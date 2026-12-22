@@ -318,8 +318,10 @@ internal class LiveCodexSession(
                         peer?.respondToServerRequest(req.rawId, CodexDynamicTools.result(false, "KIYORI_TOOL_DENIED"))
                     } else {
                         // Approvals wait outside the reader so turn/interrupt and disconnect can still progress.
+                        // Reuse Codex's own `callId` as `itemId` so host progress/image updates merge into
+                        // the single `dynamicToolCall` trace segment instead of duplicating it.
                         scope.launch {
-                            val itemId = "kiyori_tool_$callId"
+                            val itemId = callId
                             val inputPreview = args.toString().take(800)
                             sink.onEvent(
                                 EngineEvent.ItemUpsert(
@@ -427,11 +429,38 @@ internal class LiveCodexSession(
                         plan.enabledTools.sorted().joinToString().ifBlank { "none" } +
                         ".",
                 )
-                if (plan.workspaceRoots.isNotEmpty()) {
-                    appendLine("Bound project/workspace roots accessible via kiyori_fs_* tools: " + plan.workspaceRoots.joinToString("; "))
+                val bindings = plan.workspaceBindings
+                if (bindings.isNotEmpty()) {
+                    appendLine("Active Kiyori workspaces (kiyori_fs_* relative paths and kiyori_terminal_exec cwd share the primary workspace):")
+                    bindings.forEachIndexed { idx, b ->
+                        val roleTag = if (idx == 0) "primary" else "extra"
+                        appendLine("  - [$roleTag | ${b.environment}] path=${b.displayPath} (Ubuntu terminal cwd=${b.terminalPath})")
+                    }
+                } else if (plan.workspaceRoots.isNotEmpty()) {
+                    appendLine("Active Kiyori workspace roots accessible via kiyori_fs_* tools (and kiyori_terminal_exec): " + plan.workspaceRoots.joinToString("; "))
+                }
+                if ("terminal" in plan.enabledTools) {
+                    appendLine("Note: kiyori_terminal_exec runs inside Kiyori's built-in Ubuntu PRoot environment (host Android UID, bind-mounting /storage/emulated/0 and Kiyori filesDir at identical paths). It CANNOT read companion-private paths under /data/data/com.kiyori.codexruntime/. Do not attempt to cat SKILL.md files there.")
+                }
+                if (plan.webSearch != "disabled") {
+                    appendLine("Native Codex web_search (${plan.webSearch}) is enabled; prefer it directly for live web search.")
+                }
+                when (plan.imageSourceMode) {
+                    com.kiyori.capability.engines.CodexImageSourceMode.CODEX_OFFICIAL -> {
+                        appendLine("Image generation mode is Codex Official: use a native Codex image generation tool if exposed in your active tools; if none is exposed by the current ChatGPT Plan provider, inform the user honestly that they can switch to Kiyori 绘图扩展 or OpenAI 独立 API in the Codex control drawer.")
+                    }
+                    com.kiyori.capability.engines.CodexImageSourceMode.OPENAI_API,
+                    com.kiyori.capability.engines.CodexImageSourceMode.LOCAL_NIGHTMARE -> {
+                        if ("image" in plan.enabledTools) {
+                            appendLine("Use kiyori_image directly to generate images and display them inline in Kiyori.")
+                        }
+                    }
+                    com.kiyori.capability.engines.CodexImageSourceMode.DISABLED -> {
+                        appendLine("Image generation is disabled for this session.")
+                    }
                 }
                 if ("extensions" in plan.enabledTools) {
-                    appendLine("Use kiyori_list_extensions / kiyori_inspect_tool / kiyori_call_extension to discover and run Kiyori MCP servers, Skills, ToolPkg plugins, and subagents.")
+                    appendLine("Use kiyori_list_extensions and kiyori_call_extension to discover and run Kiyori MCP servers, Skills, ToolPkg plugins, and subagents.")
                 }
                 if ("plan" in plan.enabledTools) {
                     appendLine("Use kiyori_plan_update to keep the conversation goal and checklist synced with Kiyori's Workbench.")
@@ -455,7 +484,14 @@ internal class LiveCodexSession(
                 params = options.put("threadId", requestedThread).put("excludeTurns", true),
             )
         } else {
-            if (toolHandler != null) options.put("dynamicTools", CodexDynamicTools.declarations())
+            if (toolHandler != null) {
+                // Only declare currently enabled Kiyori tool groups so Codex never calls a disabled
+                // tool (such as kiyori_image when Codex Official mode is selected) and hits KIYORI_TOOL_DENIED.
+                val declarations = CodexDynamicTools.declarations(plan.enabledTools)
+                if (declarations.length() > 0) {
+                    options.put("dynamicTools", declarations)
+                }
+            }
             activePeer.request(
                 method = "thread/start",
                 params = options.put("allowProviderModelFallback", false),

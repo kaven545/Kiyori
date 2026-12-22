@@ -206,7 +206,18 @@ private fun CodexModelOptions(
     OutlinedTextField(guidance, { if (it.length <= 2000) guidance = it }, Modifier.fillMaxWidth(),
         label = { Text(stringResource(R.string.ex_guide)) },
         placeholder = { Text(stringResource(R.string.ex_guide_hint)) }, maxLines = 5)
-    val next = choice.copy(
+    val panelContext = LocalContext.current
+    val globalDefaults = remember(panelContext) { EngineAssembly.getInstance(panelContext).bindingRepository.defaultPreference.value }
+    val baseChoice = if (choice.engineId == "codex") {
+        choice
+    } else {
+        globalDefaults.copy(
+            revision = choice.revision,
+            parentChatId = choice.parentChatId,
+            tools = globalDefaults.tools.ifEmpty { DefaultEnginePreference.DEFAULT_CODEX_TOOL_GROUPS },
+        )
+    }
+    val next = baseChoice.copy(
         engineId = "codex",
         fundingKind = "chatgpt_plan",
         registrationId = account.connectionId.value,
@@ -214,10 +225,10 @@ private fun CodexModelOptions(
         effortId = effort?.takeIf { it in selected.supportedEfforts },
         grantEpoch = account.grantEpoch,
         firstChatGptPlanConfirmed = true,
-        guidance = guidance.trim(),
+        guidance = guidance.trim().ifBlank { baseChoice.guidance },
         webSearch = search,
-        tools = if (selected.supportsTools && !defaults) choice.tools.ifEmpty { DefaultEnginePreference.DEFAULT_CODEX_TOOL_GROUPS } else choice.tools,
-        imageConfigId = access.config ?: choice.imageConfigId,
+        tools = if (selected.supportsTools && !defaults) baseChoice.tools.ifEmpty { DefaultEnginePreference.DEFAULT_CODEX_TOOL_GROUPS } else baseChoice.tools,
+        imageConfigId = access.config ?: baseChoice.imageConfigId,
         hostGrantId = access.grant,
     )
     if (!defaults && execution.history && !execution.bound) {
@@ -296,7 +307,11 @@ internal fun CodexDefaultsDrawer(close: () -> Unit) {
         saving = true
         scope.launch {
             try {
-                withContext(Dispatchers.IO) { repo.updateDefaultPreference { value.copy(tools = emptySet()) } }
+                withContext(Dispatchers.IO) {
+                    repo.updateDefaultPreference {
+                        value.copy(tools = value.tools.ifEmpty { DefaultEnginePreference.DEFAULT_CODEX_TOOL_GROUPS })
+                    }
+                }
                 close()
             } catch (cancel: kotlinx.coroutines.CancellationException) {
                 throw cancel

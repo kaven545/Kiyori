@@ -49,8 +49,8 @@
 
 - **模块边界**：`:agent-runtime-contract`（Android Library，含 AIDL、有界 Parcelable 和两端共用的诊断码及说明）被 `:app` 与 `:codex-runtime`（独立 `applicationId = com.kiyori.codexruntime`、独立 UID、`allowBackup = false`）共同依赖。
 - **双向身份认证**：`CodexRuntimeService` 在每个 Binder 入口核验 `Binder.getCallingUid()`、预期宿主包名及真实 APK 签名证书 SHA-256 交集；`RuntimeConnector` 在绑定前核对安装状态、当前签名、签名权限和明确的服务组件，握手后校验契约主版本、运行时标识、CLI 版本和协议摘要。
-- **协议与能力桥接**。RPC 使用 4 MiB 上限的 UTF-8 JSONL 帧，优先处理中断、`turn/steer` 实时引导和审批。配套应用按一次性认证管道下发的受限策略运行 `codex app-server` 与伴随 V8 代码宿主，不直接获得 Android 外部存储或原始 Shell。创建线程时在 `kiyori` 命名空间注册分层动态工具（自动绑定项目与工作区目录的文件读写/搜索/编辑、Kiyori 终端/Linux 执行、记忆库语义检索与写入、对话目标/任务计划同步以及 MCP/Skills/扩展包/子智能体发现与调用），所有调用在主应用内经三档权限模式与 `ToolPermissionSystem`（显式 `FORBID` 不可绕过）及敏感路径白名单把关；文件写入自动记录基线快照并在详情「变更」页支持 Diff 审查与单文件撤销。
-- **独立设置与对话全链路适配**。提供独立「Codex 配置」设置页（含生效 `config.toml` 只读检视）与输入框底部专属 `CodexControlCenterDrawer` 及权限快捷胶囊；聊天顶栏自适应展示 Codex 权限胶囊、真实 Token 用量与一键 `thread/compact/start` 上下文压缩；左抽屉「最近 / 项目 / 归档」展示 `Codex` 徽标、引擎筛选与删除/改名双向同步；右上角详情「工作台」展示 Codex 运行态与代理路由。
+- **协议与能力桥接**。RPC 使用 4 MiB 上限的 UTF-8 JSONL 帧，优先处理中断、`turn/steer` 实时引导和审批。配套应用按一次性认证管道下发的受限策略运行 `codex app-server` 与伴随 V8 代码宿主，不直接获得 Android 外部存储或原始 Shell。创建线程时仅按当前已启用能力组向 `kiyori` 命名空间声明对应动态工具（避免暴露未启用工具），并通过 `PRootMountMapping` 统一打通 Android 目录、内置 Ubuntu Linux 工作区（`/root/...`）与未绑定项目时的独立对话沙箱路径（文件读写工具与 Ubuntu 终端会话共用同一绝对工作目录）；联网搜索补位路由至 Kiyori 已启用搜索插件或内置 `various_search:search_web`，绘图补位自动激活已启用 `*_draw` 扩展包；所有调用在主应用内经四档权限模式、`ToolPermissionSystem` 显式 `FORBID` 底线及敏感路径白名单把关，文件写入自动记录基线快照并支持 Diff 审查与单文件撤销。
+- **独立设置与对话全链路适配**。提供独立「Codex 配置」设置页（含生效 `config.toml` 只读检视），在 Agent 与 Classic 两种输入布局下均通过 `Tune` 按钮打开专属 `CodexControlCenterDrawer`（内含全宽四档权限选择卡、工作区与代理概览、Codex 官方参数与 Kiyori 能力桥接，避免窄屏输入栏拥挤）；聊天顶栏自适应展示 Codex 权限胶囊、真实 Token 用量与一键 `thread/compact/start` 上下文压缩；左抽屉「最近 / 项目 / 归档」展示 `Codex` 徽标、引擎筛选与删除/改名双向同步；右上角详情「工作台」展示 Codex 运行态、工作区环境与代理路由。
 
 ### 组件自检与故障定位
 

@@ -5,9 +5,11 @@ import com.ai.assistance.operit.data.db.AppDatabase
 import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.MemoryCognitivePolicy
 import com.ai.assistance.operit.data.model.ToolParameter
+import com.ai.assistance.operit.terminal.provider.filesystem.PRootMountMapping
 import com.kiyori.capability.engines.AdmittedRun
 import com.kiyori.capability.engines.CodexImageSourceMode
 import com.kiyori.capability.engines.CodexPermissionPreset
+import com.kiyori.capability.engines.CodexWorkspaceRoot
 import com.kiyori.capability.engines.FundingRef
 import com.kiyori.data.agent.ChatTaskDraft
 import com.kiyori.data.agent.ChatTaskStatus
@@ -154,7 +156,7 @@ class ConversationTools internal constructor(
     private suspend fun handleFsList(run: AdmittedRun, args: JSONObject): JSONObject = withContext(Dispatchers.IO) {
         val rawPath = args.optString("path").trim()
         val maxDepth = args.optInt("maxDepth", 2).coerceIn(1, 6)
-        val roots = resolveBoundRoots(run.plan.workspaceRoots)
+        val roots = resolveBoundRoots(run.plan)
         if (roots.isEmpty()) {
             return@withContext CodexDynamicTools.result(false, "NO_WORKSPACE_BOUND: 请先在工作台或项目中绑定文件夹")
         }
@@ -186,7 +188,7 @@ class ConversationTools internal constructor(
         CodexDynamicTools.result(
             true,
             JSONObject()
-                .put("roots", JSONArray(roots.map { it.absolutePath }))
+                .put("roots", JSONArray(roots.map { it.binding.displayPath }))
                 .put("entries", entries)
                 .put("truncated", entries.length() >= 300)
                 .toString(),
@@ -194,7 +196,7 @@ class ConversationTools internal constructor(
     }
 
     private suspend fun handleFsRead(run: AdmittedRun, args: JSONObject): JSONObject = withContext(Dispatchers.IO) {
-        val roots = resolveBoundRoots(run.plan.workspaceRoots)
+        val roots = resolveBoundRoots(run.plan)
         if (roots.isEmpty()) return@withContext CodexDynamicTools.result(false, "NO_WORKSPACE_BOUND")
         val target = resolveTargetFile(args.optString("path").trim(), roots)
             ?: return@withContext CodexDynamicTools.result(false, "PATH_OUTSIDE_WORKSPACE")
@@ -227,10 +229,10 @@ class ConversationTools internal constructor(
 
     private suspend fun handleFsSearch(run: AdmittedRun, args: JSONObject): JSONObject = withContext(Dispatchers.IO) {
         val query = args.optString("query").trim()
-        val roots = resolveBoundRoots(run.plan.workspaceRoots)
+        val roots = resolveBoundRoots(run.plan)
         if (roots.isEmpty()) return@withContext CodexDynamicTools.result(false, "NO_WORKSPACE_BOUND")
         val rawPath = args.optString("path").trim()
-        val baseDir = if (rawPath.isBlank()) roots.first() else (resolveTargetFile(rawPath, roots) ?: return@withContext CodexDynamicTools.result(false, "PATH_OUTSIDE_WORKSPACE"))
+        val baseDir = if (rawPath.isBlank()) roots.first().hostDir else (resolveTargetFile(rawPath, roots) ?: return@withContext CodexDynamicTools.result(false, "PATH_OUTSIDE_WORKSPACE"))
         val hits = JSONArray()
         fun scan(file: File) {
             if (hits.length() >= 80 || isSensitivePath(file)) return
@@ -261,7 +263,7 @@ class ConversationTools internal constructor(
         if (isExplicitlyForbidden("edit_file") || isExplicitlyForbidden("apply_file")) {
             return CodexDynamicTools.result(false, "TOOL_FORBIDDEN_BY_POLICY")
         }
-        val roots = resolveBoundRoots(run.plan.workspaceRoots)
+        val roots = resolveBoundRoots(run.plan)
         if (roots.isEmpty()) return CodexDynamicTools.result(false, "NO_WORKSPACE_BOUND")
         val target = resolveTargetFile(args.optString("path").trim(), roots)
             ?: return CodexDynamicTools.result(false, "PATH_OUTSIDE_WORKSPACE")
@@ -287,7 +289,7 @@ class ConversationTools internal constructor(
         if (isExplicitlyForbidden("write_file")) {
             return CodexDynamicTools.result(false, "TOOL_FORBIDDEN_BY_POLICY")
         }
-        val roots = resolveBoundRoots(run.plan.workspaceRoots)
+        val roots = resolveBoundRoots(run.plan)
         if (roots.isEmpty()) return CodexDynamicTools.result(false, "NO_WORKSPACE_BOUND")
         val target = resolveTargetFile(args.optString("path").trim(), roots)
             ?: return CodexDynamicTools.result(false, "PATH_OUTSIDE_WORKSPACE")
@@ -304,7 +306,7 @@ class ConversationTools internal constructor(
     private suspend fun commitWorkspaceFileWrite(
         run: AdmittedRun,
         source: FundingRef.ChatGptPlan,
-        roots: List<File>,
+        roots: List<ResolvedRoot>,
         target: File,
         relPath: String,
         original: String,
@@ -327,9 +329,10 @@ class ConversationTools internal constructor(
         return withContext(Dispatchers.IO) {
             target.parentFile?.mkdirs()
             val canonicalRoot = roots.firstOrNull { root ->
-                target.canonicalFile.path.startsWith(root.canonicalFile.path)
-            } ?: roots.first()
-            val relativeForGrant = target.canonicalFile.relativeTo(canonicalRoot.canonicalFile).path.replace('\\', '/')
+                target.canonicalFile.path == root.hostDir.path ||
+                    target.canonicalFile.path.startsWith(root.hostDir.path + File.separator)
+            }?.hostDir ?: roots.first().hostDir
+            val relativeForGrant = target.canonicalFile.relativeTo(canonicalRoot).path.replace('\\', '/')
             if (isCreate && !target.exists()) {
                 target.writeText("", Charsets.UTF_8)
             }
@@ -390,7 +393,7 @@ class ConversationTools internal constructor(
         if (isExplicitlyForbidden("delete_file")) {
             return CodexDynamicTools.result(false, "TOOL_FORBIDDEN_BY_POLICY")
         }
-        val roots = resolveBoundRoots(run.plan.workspaceRoots)
+        val roots = resolveBoundRoots(run.plan)
         if (roots.isEmpty()) return CodexDynamicTools.result(false, "NO_WORKSPACE_BOUND")
         val target = resolveTargetFile(args.optString("path").trim(), roots)
             ?: return CodexDynamicTools.result(false, "PATH_OUTSIDE_WORKSPACE")
@@ -421,14 +424,16 @@ class ConversationTools internal constructor(
             return CodexDynamicTools.result(false, "TOOL_FORBIDDEN_BY_POLICY")
         }
         val command = args.optString("command").trim()
-        val sessionName = args.optString("sessionName").trim().ifBlank { "codex" }
+        val chatScopedDefault = "codex_${run.chatId.replace(Regex("[^A-Za-z0-9]"), "").take(8).ifBlank { "main" }}"
+        val sessionName = args.optString("sessionName").trim().ifBlank { chatScopedDefault }
+        val primaryTerminalDir = resolveBoundRoots(run.plan).firstOrNull()?.binding?.terminalPath
         val isSafeReadOnlyCmd = isBenignReadOnlyCommand(command)
         val approved = requireApprovalIfNeeded(
             run = run,
             source = source,
             toolName = "kiyori_terminal_exec",
             category = "terminal",
-            title = "在 Kiyori 终端执行命令",
+            title = "在 Kiyori Ubuntu 终端执行命令",
             preview = "$ $command",
             autoApproveInAutoReview = isSafeReadOnlyCmd,
         )
@@ -436,10 +441,16 @@ class ConversationTools internal constructor(
 
         return withContext(Dispatchers.IO) {
             ensureDefaultToolsRegistered()
+            val createParams = buildList {
+                add(ToolParameter("session_name", sessionName))
+                if (!primaryTerminalDir.isNullOrBlank()) {
+                    add(ToolParameter("working_directory", primaryTerminalDir))
+                }
+            }
             val createRes = toolHandler.executeTool(
                 AITool(
                     name = "create_terminal_session",
-                    parameters = listOf(ToolParameter("session_name", sessionName)),
+                    parameters = createParams,
                 ),
             )
             val sessionId = extractSessionId(createRes.result.toString()) ?: sessionName
@@ -452,7 +463,14 @@ class ConversationTools internal constructor(
                     ),
                 ),
             )
-            val output = if (execRes.success) execRes.result.toString() else (execRes.error ?: execRes.result.toString())
+            val resultStr = execRes.result.toString().trim()
+            val errorStr = execRes.error?.trim().orEmpty()
+            val output = when {
+                execRes.success -> resultStr
+                errorStr.isNotEmpty() && resultStr.isNotEmpty() && resultStr != errorStr -> "$errorStr\n$resultStr"
+                errorStr.isNotEmpty() -> errorStr
+                else -> resultStr.ifEmpty { "Command execution failed" }
+            }
             CodexDynamicTools.result(execRes.success, output)
         }
     }
@@ -473,12 +491,28 @@ class ConversationTools internal constructor(
 
         return withContext(Dispatchers.IO) {
             ensureDefaultToolsRegistered()
-            val preferredTool = listOf("openai_search:search", "deepseek_search:search", "search_web", "visit_web")
-                .firstOrNull { candidate ->
-                    !isExplicitlyForbidden(candidate) && toolHandler.getToolExecutorOrActivate(candidate) != null
-                } ?: "visit_web"
-            val params = if (preferredTool == "visit_web") {
-                listOf(ToolParameter("visit_key", query))
+            val enabledPackages = runCatching {
+                toolHandler.getOrCreatePackageManager().getEnabledPackageNames().toSet()
+            }.getOrDefault(emptySet())
+            // Prefer user-enabled hosted search plugins first, then Kiyori's built-in multi-engine
+            // `various_search:search_web` package. Never fall back to `visit_web(visit_key=query)`
+            // which requires both `visit_key` and `link_number` or a full `url`.
+            val candidates = buildList {
+                if ("openai_web_search" in enabledPackages) add("openai_web_search:openai_search")
+                if ("deepseek_web_search" in enabledPackages) add("deepseek_web_search:deepseek_search")
+                add("various_search:search_web")
+            }
+            val preferredTool = candidates.firstOrNull { candidate ->
+                !isExplicitlyForbidden(candidate) && toolHandler.getToolExecutorOrActivate(candidate) != null
+            } ?: return@withContext CodexDynamicTools.result(
+                false,
+                "KIYORI_WEB_SEARCH_UNAVAILABLE: 未找到可用的 Kiyori 联网搜索工具，请在扩展设置中启用搜索插件或使用 Codex 官方联网搜索。",
+            )
+            val params = if (preferredTool == "various_search:search_web") {
+                listOf(
+                    ToolParameter("query", query),
+                    ToolParameter("includeLinks", "true"),
+                )
             } else {
                 listOf(ToolParameter("query", query))
             }
@@ -645,12 +679,24 @@ class ConversationTools internal constructor(
                 imagePath = savedFile.absolutePath,
             )
         }
-        // Local / Kiyori draw tool channel: try installed draw_image tools if available, otherwise guide to OpenAI/Nightmare.
+        // Local / Kiyori draw tool channel: check already-registered draw tools AND user-enabled
+        // *_draw packages (auto-activating via AIToolHandler) before falling back to OpenAI API key.
         val drawTool = withContext(Dispatchers.IO) {
             ensureDefaultToolsRegistered()
-            toolHandler.getAllToolNames().firstOrNull { it.endsWith(":draw_image") || it == "draw_image" }
+            val registered = toolHandler.getAllToolNames().firstOrNull {
+                (it.endsWith(":draw_image") || it == "draw_image") && !isExplicitlyForbidden(it)
+            }
+            if (registered != null) return@withContext registered
+            val enabledDrawCandidates = runCatching {
+                toolHandler.getOrCreatePackageManager().getEnabledPackageNames()
+            }.getOrDefault(emptyList())
+                .filter { it.endsWith("_draw") || it.contains("draw", ignoreCase = true) || it.contains("image", ignoreCase = true) }
+                .map { "$it:draw_image" }
+            enabledDrawCandidates.firstOrNull { candidate ->
+                !isExplicitlyForbidden(candidate) && toolHandler.getToolExecutorOrActivate(candidate) != null
+            }
         }
-        if (drawTool != null && !isExplicitlyForbidden(drawTool)) {
+        if (drawTool != null) {
             val approved = requireApprovalIfNeeded(
                 run = run,
                 source = source,
@@ -816,36 +862,71 @@ class ConversationTools internal constructor(
         }
     }
 
-    private fun resolveBoundRoots(rawRoots: List<String>): List<File> =
-        rawRoots
-            .mapNotNull { path ->
-                val f = File(path)
-                if (f.isAbsolute && f.isDirectory) runCatching { f.canonicalFile }.getOrNull() else null
-            }
-            .distinctBy { it.path }
+    private data class ResolvedRoot(
+        val binding: CodexWorkspaceRoot,
+        val hostDir: File,
+    )
 
-    private fun resolveTargetFile(rawPath: String, roots: List<File>): File? {
+    private fun resolveBoundRoots(plan: com.kiyori.capability.engines.TurnPlan): List<ResolvedRoot> {
+        val rawBindings = if (plan.workspaceBindings.isNotEmpty()) {
+            plan.workspaceBindings
+        } else {
+            plan.workspaceRoots.map {
+                CodexWorkspaceRoot(displayPath = it, hostPath = it, terminalPath = it, environment = "android")
+            }
+        }
+        return rawBindings.mapNotNull { b ->
+            val f = File(b.hostPath)
+            if (f.isAbsolute && f.isDirectory) {
+                runCatching { ResolvedRoot(b, f.canonicalFile) }.getOrNull()
+            } else {
+                null
+            }
+        }.distinctBy { it.hostDir.path }
+    }
+
+    private fun resolveTargetFile(rawPath: String, roots: List<ResolvedRoot>): File? {
         if (roots.isEmpty()) return null
-        val cleaned = rawPath.trim()
+        val cleaned = rawPath.trim().replace('\\', '/')
+        val emulatedRoot = PRootMountMapping.currentEmulatedStoragePath()
+        val normalizedInput = when {
+            cleaned == "/sdcard" -> emulatedRoot
+            cleaned.startsWith("/sdcard/") -> emulatedRoot + cleaned.removePrefix("/sdcard")
+            else -> cleaned
+        }
+
         val candidate = when {
-            cleaned.isEmpty() || cleaned == "." -> roots.first()
-            File(cleaned).isAbsolute -> File(cleaned)
-            else -> File(roots.first(), cleaned)
+            normalizedInput.isEmpty() || normalizedInput == "." -> roots.first().hostDir
+            normalizedInput.startsWith("/") -> {
+                // Support both Linux/display absolute paths (e.g. /root/myproject/foo.txt) and
+                // direct Android host absolute paths inside any bound root.
+                val matchedByDisplay = roots.firstOrNull { root ->
+                    val disp = root.binding.displayPath.trimEnd('/')
+                    normalizedInput == disp || normalizedInput.startsWith("$disp/")
+                }
+                if (matchedByDisplay != null) {
+                    val suffix = normalizedInput.removePrefix(matchedByDisplay.binding.displayPath.trimEnd('/')).trimStart('/')
+                    if (suffix.isEmpty()) matchedByDisplay.hostDir else File(matchedByDisplay.hostDir, suffix)
+                } else {
+                    File(normalizedInput)
+                }
+            }
+            else -> File(roots.first().hostDir, normalizedInput)
         }
         val canonical = runCatching { candidate.canonicalFile }.getOrNull() ?: return null
         val inside = roots.any { root ->
-            canonical.path == root.path || canonical.path.startsWith(root.path + File.separator)
+            canonical.path == root.hostDir.path || canonical.path.startsWith(root.hostDir.path + File.separator)
         }
         return if (inside) canonical else null
     }
 
-    private fun relativeToRoots(file: File, roots: List<File>): String {
+    private fun relativeToRoots(file: File, roots: List<ResolvedRoot>): String {
         val canonical = runCatching { file.canonicalFile }.getOrDefault(file)
         for (root in roots) {
-            if (canonical.path == root.path) return root.name
-            if (canonical.path.startsWith(root.path + File.separator)) {
-                val rel = canonical.relativeTo(root).path.replace('\\', '/')
-                return if (roots.size == 1) rel else "${root.name}/$rel"
+            if (canonical.path == root.hostDir.path) return root.hostDir.name
+            if (canonical.path.startsWith(root.hostDir.path + File.separator)) {
+                val rel = canonical.relativeTo(root.hostDir).path.replace('\\', '/')
+                return if (roots.size == 1) rel else "${root.hostDir.name}/$rel"
             }
         }
         return canonical.name
@@ -855,6 +936,7 @@ class ConversationTools internal constructor(
         val path = runCatching { file.canonicalPath }.getOrDefault(file.absolutePath).replace('\\', '/').lowercase()
         val name = file.name.lowercase()
         if ("/connected_services/" in path || "/engine_links/" in path || "/codex_partitions/" in path) return true
+        if (path == "/proc" || path.startsWith("/proc/") || path == "/sys" || path.startsWith("/sys/") || path == "/dev" || path.startsWith("/dev/")) return true
         if (name == ".env" || name.startsWith(".env.") || name.endsWith(".pem") || name.endsWith(".key") ||
             name.endsWith(".jks") || name.endsWith(".keystore") || name == "local.properties"
         ) return true

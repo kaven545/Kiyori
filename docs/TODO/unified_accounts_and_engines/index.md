@@ -8,6 +8,25 @@ last_updated: 2026-12-22
 
 本专项实施 Kiyori 的统一账号目录（仅新增 Google、ChatGPT、DeepSeek 三项连接，保留既有五账号与原数据）与双执行引擎架构（内置 Kiyori 引擎 + 独立 UID 配套应用内运行真实 `codex app-server` 的 Codex 引擎）。长期契约见 [统一账号与智能体引擎契约](../../doc-src/contracts/unified_accounts_and_engines.md)。
 
+## 2026-12-22 真机实测根因修复与四层路径/控制中心重构
+
+起点 `1a4697ac`。针对真机首次测试暴露的 5 类问题与输入栏拥挤反馈，完成前后端根因修复与架构统一（本次仅变更 `:app`，`:codex-runtime` 无改动，无需重装配套包）：
+
+1. **工具声明按组过滤、轨迹去重与失败态修正**：`CodexDynamicTools.declarations(enabledGroups)` 仅向 Codex 声明当前启用的 `kiyori` 工具组（默认不暴露未启用的 `kiyori_image` 与 `kiyori_web_search`，根除 `KIYORI_TOOL_DENIED`）；`CodexEngineAdapter` 复用 Codex 原生 `callId` 合并轨迹段消除重复工具卡片；`CodexEventReducer` 准确识别 `status="failed"` / `success=false` / 非零 `exitCode` 为 `FAILED`（`status="error"`）。
+2. **联网搜索、绘图扩展与终端输出修复**：`ConversationTools.handleWebSearch` 修正为真实工具名（已启用 `openai_web_search:openai_search` / `deepseek_web_search:deepseek_search` 与内置 `various_search:search_web`，不再误传 `visit_web(visit_key=query)`）；`handleImageGenerate` 自动发现并激活已启用 `*_draw` 扩展包；`handleTerminalExec` 合并错误码与输出正文并绑定会话工作目录。
+3. **Android / 内置 Ubuntu PRoot / 独立对话沙箱 / Codex 四层路径统一**：新增 `CodexWorkspaceRoot`，`EngineAssembly.resolveWorkspaceBindings` 接入 `PRootMountMapping` 同时支持 Android 目录（`/storage/emulated/0/...` 与 `/sdcard` 归一化）、Ubuntu Linux 目录（`/root/...`）及未绑定项目时的独立每对话沙箱目录（`$filesDir/codex_workspaces/<uuid>`，在 PRoot 中挂载至相同绝对路径），彻底消除空白对话 `NO_WORKSPACE_BOUND`；同步修复 `ConversationExecution` 与 `EngineModelPanel` 继承全局 Codex 设置且保存默认时不清空 `tools`。
+4. **输入栏减负与底部控制中心升级**：移除窄屏输入栏中拥挤的权限胶囊，在 Agent 与 Classic 两种输入布局的 `Tune` 按钮上以轻量状态点提示非默认权限模式并统一弹出 `CodexControlCenterDrawer`；抽屉内采用全宽四档权限选择卡（请求批准 / 帮我批准 / 完全访问权限 / 仅只读）与工作区/代理路径概览，并支持一键「同时保存为新对话默认策略」。
+
+### 本轮验证与候选包
+
+- 定向单元测试：`./gradlew.bat :app:testDebugUnitTest --tests "com.kiyori.runtime.engines.*" --tests "com.kiyori.platform.engines.*" --tests "com.kiyori.platform.accounts.*" --tests "com.kiyori.ui.engines.*" --no-daemon --console=plain` 通过（20 类 59 例，0 失败、0 错误、0 跳过，含 `CodexDynamicToolsTest` 5 例回归测试）。
+- 文档与正式准备检查：`check_documentation.py`（801 文件、0 问题）与 `check_formal_readiness.py --repository . --require-main` 均通过。
+- 主应用构建：`./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 通过；真机实测新包文件读写、Ubuntu 终端、官方/补位联网、绘图扩展及底部控制抽屉仍保留 `verification_pending`。
+
+| 2026-12-22 根因修复 Debug 包 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| app-debug.apk | 563707693 | `5ea6055f2e4bb7222b6fb3018cbbc8869a621142f5e9a33a74810b0ad2556e91` |
+
 ## 2026-12-22 深度架构升级（全链路代理、过程可视化、三档权限、能力桥接与全页面适配）
 
 起点 `7907a15ad`。本轮完成六阶段端到端重塑，保持 `:app`、`:agent-runtime-contract` 与 `:codex-runtime` 均为 `0.1.0 (1)`：

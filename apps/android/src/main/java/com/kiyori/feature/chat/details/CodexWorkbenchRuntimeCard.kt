@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kiyori.capability.engines.CodexPermissionPreset
+import com.kiyori.capability.engines.CodexWorkspaceRoot
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.resolveColors
@@ -56,7 +57,7 @@ private data class CodexWorkbenchSnapshot(
     val webSearch: String,
     val remoteThreadId: String?,
     val usageSummary: String?,
-    val workspaceRoots: List<String>,
+    val workspaceBindings: List<CodexWorkspaceRoot>,
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -85,7 +86,7 @@ internal fun CodexWorkbenchRuntimeCard(
                 "上轮 ${it.lastInputTokens ?: 0}/${it.lastOutputTokens ?: 0} · 累计 ${it.totalInputTokens ?: 0}/${it.totalOutputTokens ?: 0}"
             }
             val defaults = assembly.bindingRepository.defaultPreference.value
-            val roots = assembly.resolveWorkspaceRoots(
+            val bindings = assembly.resolveWorkspaceBindings(
                 chatId = chatId,
                 defaultWorkspaceDir = savedChoice?.defaultWorkspaceDir?.ifBlank { defaults.defaultWorkspaceDir } ?: defaults.defaultWorkspaceDir,
             )
@@ -97,7 +98,7 @@ internal fun CodexWorkbenchRuntimeCard(
                 webSearch = savedChoice?.webSearch ?: defaults.webSearch,
                 remoteThreadId = link?.remoteThreadId,
                 usageSummary = usageText,
-                workspaceRoots = roots,
+                workspaceBindings = bindings,
             )
         }
     }
@@ -152,7 +153,15 @@ internal fun CodexWorkbenchRuntimeCard(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 WorkbenchTagPill("官方联网: ${info.webSearch}")
-                WorkbenchTagPill("工作区目录: ${info.workspaceRoots.size} 个")
+                val primaryWs = info.workspaceBindings.firstOrNull()
+                WorkbenchTagPill(
+                    when (primaryWs?.environment) {
+                        "linux" -> "工作区: Ubuntu Linux"
+                        "android" -> "绑定目录: ${info.workspaceBindings.size} 个"
+                        "sandbox" -> "工作区: 对话沙箱"
+                        else -> "工作区: 未挂载"
+                    },
+                )
                 if (liveRun != null && !liveRun.phase.isTerminal) {
                     WorkbenchTagPill("状态: ${liveRun.phase.name}")
                 }

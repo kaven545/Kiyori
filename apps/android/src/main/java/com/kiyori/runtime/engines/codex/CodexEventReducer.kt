@@ -134,12 +134,13 @@ class CodexEventReducer(
                     // Calibrate buffer with authoritative final snapshot rather than appending again.
                     itemBuffers[itemId] = StringBuilder(finalText)
                 }
+                val completedState = resolveCompletedItemState(type, item)
                 listOf(
                     EngineEvent.ItemUpsert(
                         runId = runId,
                         itemId = itemId,
                         kind = kind,
-                        state = "COMPLETED",
+                        state = completedState,
                         safeSummary = buildSafeItemSummary(type, item),
                         finalText = finalText,
                         toolName = extractItemToolName(type, item),
@@ -314,6 +315,24 @@ class CodexEventReducer(
                 availableDecisions = decisions,
             ),
         )
+    }
+
+    private fun resolveCompletedItemState(type: String, item: JSONObject): String {
+        val rawStatus = item.optString("status").lowercase()
+        if (rawStatus == "failed" || rawStatus == "declined" || rawStatus == "error" || rawStatus == "cancelled" || rawStatus == "canceled") {
+            return "FAILED"
+        }
+        val successVal = item.opt("success")
+        if (successVal is Boolean && !successVal) {
+            return "FAILED"
+        }
+        if (type == "commandExecution" && item.has("exitCode") && !item.isNull("exitCode") && item.optInt("exitCode", 0) != 0) {
+            return "FAILED"
+        }
+        if (type == "imageGeneration" && !item.isNull("failure") && item.has("failure")) {
+            return "FAILED"
+        }
+        return "COMPLETED"
     }
 
     private fun mapItemKind(type: String): EngineItemKind =

@@ -135,6 +135,13 @@ enum class CodexImageSourceMode(val id: String) {
     }
 }
 
+data class CodexWorkspaceRoot(
+    val displayPath: String,
+    val hostPath: String,
+    val terminalPath: String,
+    val environment: String, // "android" | "linux" | "sandbox"
+)
+
 data class TurnPlan(
     val chatId: String,
     val bindingId: BindingId,
@@ -162,6 +169,7 @@ data class TurnPlan(
     val followUpMode: CodexFollowUpMode = CodexFollowUpMode.STEER,
     val imageSourceMode: CodexImageSourceMode = CodexImageSourceMode.CODEX_OFFICIAL,
     val workspaceRoots: List<String> = emptyList(),
+    val workspaceBindings: List<CodexWorkspaceRoot> = emptyList(),
     val codeModeEnabled: Boolean = true,
 ) {
     val isExternalEngine: Boolean

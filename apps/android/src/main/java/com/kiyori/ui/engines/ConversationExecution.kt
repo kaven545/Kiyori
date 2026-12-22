@@ -65,14 +65,39 @@ internal fun rememberConversationExecution(
             try {
                 choice = withContext(Dispatchers.IO) {
                     val assembly = EngineAssembly.getInstance(context)
+                    val defaults = assembly.bindingRepository.defaultPreference.value
                     val saved = assembly.localLinkStore.choice(id)
                     val record = assembly.bindingRepository.getResolvedBinding(id)
-                    if (record == null) return@withContext saved ?: DefaultEnginePreference()
+                    if (record == null) {
+                        return@withContext saved ?: defaults.copy(
+                            engineId = "kiyori",
+                            fundingKind = "existing_config",
+                            registrationId = null,
+                            grantEpoch = null,
+                            modelId = null,
+                            effortId = null,
+                            revision = 0,
+                            parentChatId = null,
+                            hostGrantId = null,
+                            tools = defaults.tools.ifEmpty { DefaultEnginePreference.DEFAULT_CODEX_TOOL_GROUPS },
+                        )
+                    }
                     val link = requireNotNull(record.localLink)
                     check(!record.corrupted && link.engineId == "codex")
-                    val base = DefaultEnginePreference("codex", "chatgpt_plan", requireNotNull(link.registrationId),
-                        modelId = link.actualModelId, effortId = link.effortId,
-                        grantEpoch = requireNotNull(link.grantEpoch), firstChatGptPlanConfirmed = true)
+                    val base = defaults.copy(
+                        engineId = "codex",
+                        fundingKind = "chatgpt_plan",
+                        registrationId = requireNotNull(link.registrationId),
+                        configId = null,
+                        modelId = link.actualModelId,
+                        effortId = link.effortId,
+                        grantEpoch = requireNotNull(link.grantEpoch),
+                        firstChatGptPlanConfirmed = true,
+                        revision = 0,
+                        parentChatId = null,
+                        hostGrantId = null,
+                        tools = defaults.tools.ifEmpty { DefaultEnginePreference.DEFAULT_CODEX_TOOL_GROUPS },
+                    )
                     if (saved == null) base else {
                         check(saved.engineId == "codex" && saved.registrationId == base.registrationId &&
                             saved.grantEpoch == base.grantEpoch)
@@ -104,7 +129,13 @@ internal fun rememberConversationExecution(
                                 assembly.workspaceGrantStore.revokeGrant(value.hostGrantId)
                             }
                             if (makeDefault) assembly.bindingRepository.updateDefaultPreference {
-                                next.copy(revision = 0, parentChatId = null, tools = emptySet(), hostGrantId = null, imageConfigId = null)
+                                next.copy(
+                                    revision = 0,
+                                    parentChatId = null,
+                                    tools = next.tools.ifEmpty { DefaultEnginePreference.DEFAULT_CODEX_TOOL_GROUPS },
+                                    hostGrantId = null,
+                                    imageConfigId = null,
+                                )
                             }
                             stored
                         }

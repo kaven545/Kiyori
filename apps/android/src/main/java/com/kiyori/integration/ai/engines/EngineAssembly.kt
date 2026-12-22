@@ -2,6 +2,7 @@ package com.kiyori.integration.ai.engines
 
 import android.content.Context
 import com.ai.assistance.operit.data.db.AppDatabase
+import com.ai.assistance.operit.terminal.provider.filesystem.PRootMountMapping
 import com.kiyori.capability.engines.CapabilityEvidence
 import com.kiyori.capability.engines.CapabilitySnapshot
 import com.kiyori.capability.engines.CloseReason
@@ -11,6 +12,7 @@ import com.kiyori.capability.engines.CodexOutputVerbosity
 import com.kiyori.capability.engines.CodexPermissionPreset
 import com.kiyori.capability.engines.CodexReasoningSummary
 import com.kiyori.capability.engines.CodexServiceTier
+import com.kiyori.capability.engines.CodexWorkspaceRoot
 import com.kiyori.capability.engines.EngineAdapter
 import com.kiyori.capability.engines.EngineDescriptor
 import com.kiyori.capability.engines.EngineId
@@ -141,25 +143,126 @@ class EngineAssembly private constructor(
     private val db by lazy { AppDatabase.getDatabase(appContext) }
     private val projectRepository by lazy { AgentProjectRepository(db) }
 
-    suspend fun resolveWorkspaceRoots(chatId: String, defaultWorkspaceDir: String = ""): List<String> {
-        val roots = linkedSetOf<String>()
-        runCatching { db.chatDao().getChatById(chatId)?.workspace }
-            .getOrNull()
-            ?.trim()
-            ?.takeIf { it.isNotBlank() && java.io.File(it).isDirectory }
-            ?.let { roots.add(it) }
+    fun defaultChatWorkspaceDir(chatId: String): java.io.File {
+        val safeId = java.util.UUID.nameUUIDFromBytes(chatId.toByteArray(Charsets.UTF_8)).toString()
+        return java.io.File(appContext.filesDir, "codex_workspaces/$safeId").apply { mkdirs() }
+    }
+
+    private fun resolveSingleWorkspaceBinding(
+        rawPath: String,
+        explicitEnv: String?,
+        allowCreate: Boolean = false,
+    ): CodexWorkspaceRoot? {
+        val trimmed = rawPath.trim().replace('\\', '/')
+        if (trimmed.isEmpty() || !trimmed.startsWith("/")) return null
+        val normalized = trimmed.replace(Regex("/+"), "/").let { if (it.length > 1) it.trimEnd('/') else it }
+        if (normalized.split('/').any { it == ".." }) return null
+
+        val emulatedRoot = PRootMountMapping.currentEmulatedStoragePath()
+        val androidAliasNormalized = when {
+            normalized == "/sdcard" -> emulatedRoot
+            normalized.startsWith("/sdcard/") -> emulatedRoot + normalized.removePrefix("/sdcard")
+            else -> normalized
+        }
+
+        val ubuntuRoot = java.io.File(appContext.filesDir, "usr/var/lib/proot-distro/installed-rootfs/ubuntu")
+        val chrootEnabled = appContext.getSharedPreferences("terminal_settings", Context.MODE_PRIVATE)
+            .getBoolean("chroot_enabled", false)
+        val wantsLinux = explicitEnv?.equals("linux", ignoreCase = true) == true
+        val androidDir = java.io.File(androidAliasNormalized)
+
+        // 1. Explicit Linux workspace or Ubuntu rootfs path (e.g. /root/myproject, /home/...)
+        val tryLinux = wantsLinux || (!androidDir.isDirectory && ubuntuRoot.isDirectory && !androidAliasNormalized.startsWith(emulatedRoot) && !androidAliasNormalized.startsWith("/data/"))
+        if (tryLinux && ubuntuRoot.isDirectory) {
+            if (normalized != "/" && listOf("/proc", "/sys", "/dev").none { normalized == it || normalized.startsWith("$it/") }) {
+                val mappedHost = runCatching {
+                    PRootMountMapping.mapLinuxPathToHostPath(
+                        linuxPath = normalized,
+                        ubuntuRoot = ubuntuRoot,
+                        homeDir = appContext.filesDir.absolutePath,
+                        appDataDir = appContext.applicationInfo.dataDir,
+                        packageName = appContext.packageName,
+                        chrootEnabled = chrootEnabled,
+                    )
+                }.getOrNull()
+                if (mappedHost != null) {
+                    val mappedFile = java.io.File(mappedHost)
+                    val ok = mappedFile.isDirectory || (allowCreate && runCatching { mappedFile.mkdirs() }.getOrDefault(false))
+                    if (ok) {
+                        return CodexWorkspaceRoot(
+                            displayPath = normalized,
+                            hostPath = runCatching { mappedFile.canonicalPath }.getOrDefault(mappedFile.absolutePath),
+                            terminalPath = normalized,
+                            environment = "linux",
+                        )
+                    }
+                }
+            }
+        }
+
+        // 2. Direct Android path (PRoot bind-mounts /storage/emulated/0 and $filesDir at the exact same path)
+        val androidOk = androidDir.isDirectory || (allowCreate && runCatching { androidDir.mkdirs() }.getOrDefault(false))
+        if (androidOk) {
+            val canonical = runCatching { androidDir.canonicalPath }.getOrDefault(androidDir.absolutePath)
+            return CodexWorkspaceRoot(
+                displayPath = androidAliasNormalized,
+                hostPath = canonical,
+                terminalPath = androidAliasNormalized,
+                environment = "android",
+            )
+        }
+        return null
+    }
+
+    suspend fun resolveWorkspaceBindings(chatId: String, defaultWorkspaceDir: String = ""): List<CodexWorkspaceRoot> {
+        val bindings = LinkedHashMap<String, CodexWorkspaceRoot>()
+        val chat = runCatching { db.chatDao().getChatById(chatId) }.getOrNull()
+        val chatWorkspace = chat?.workspace?.trim().orEmpty()
+        if (chatWorkspace.isNotEmpty()) {
+            resolveSingleWorkspaceBinding(chatWorkspace, chat?.workspaceEnv)?.let {
+                bindings.putIfAbsent(it.hostPath, it)
+            }
+        }
         runCatching { projectRepository.getProjectForChatWithFolders(chatId) }
             .getOrNull()
             ?.folders
             ?.forEach { folder ->
-                val p = folder.path.trim()
-                if (p.isNotBlank() && java.io.File(p).isDirectory) roots.add(p)
+                resolveSingleWorkspaceBinding(folder.path, explicitEnv = null)?.let {
+                    bindings.putIfAbsent(it.hostPath, it)
+                }
             }
-        if (roots.isEmpty() && defaultWorkspaceDir.isNotBlank() && java.io.File(defaultWorkspaceDir).isDirectory) {
-            roots.add(defaultWorkspaceDir)
+        if (bindings.isEmpty() && defaultWorkspaceDir.isNotBlank()) {
+            resolveSingleWorkspaceBinding(defaultWorkspaceDir, explicitEnv = null, allowCreate = true)?.let {
+                bindings.putIfAbsent(it.hostPath, it)
+            }
         }
-        return roots.toList()
+        // Provision an isolated per-chat sandbox workspace inside Kiyori's filesDir when nothing is
+        // bound. PRoot bind-mounts $filesDir at the identical absolute path inside Ubuntu terminal.
+        if (bindings.isEmpty() && chatId.isNotBlank()) {
+            runCatching { defaultChatWorkspaceDir(chatId) }
+                .getOrNull()
+                ?.takeIf { it.isDirectory }
+                ?.let { dir ->
+                    val canonical = runCatching { dir.canonicalPath }.getOrDefault(dir.absolutePath)
+                    bindings.putIfAbsent(
+                        canonical,
+                        CodexWorkspaceRoot(
+                            displayPath = dir.absolutePath,
+                            hostPath = canonical,
+                            terminalPath = dir.absolutePath,
+                            environment = "sandbox",
+                        ),
+                    )
+                }
+        }
+        return bindings.values.toList()
     }
+
+    suspend fun hasExplicitWorkspaceRoots(chatId: String, defaultWorkspaceDir: String = ""): Boolean =
+        resolveWorkspaceBindings(chatId, defaultWorkspaceDir).any { it.environment != "sandbox" }
+
+    suspend fun resolveWorkspaceRoots(chatId: String, defaultWorkspaceDir: String = ""): List<String> =
+        resolveWorkspaceBindings(chatId, defaultWorkspaceDir).map { it.hostPath }
 
     suspend fun compactCodexChat(chatId: String): Boolean {
         if (externalTurnRunner.compactActiveThread(chatId)) return true
@@ -233,10 +336,11 @@ class EngineAssembly private constructor(
             "disabled"
         }
         val effectiveTools = if (model.supportsTools) (access?.tools ?: defaults.tools) else emptySet()
-        val workspaceRoots = resolveWorkspaceRoots(
+        val workspaceBindings = resolveWorkspaceBindings(
             chatId = input.chatId,
             defaultWorkspaceDir = access?.defaultWorkspaceDir?.ifBlank { defaults.defaultWorkspaceDir } ?: defaults.defaultWorkspaceDir,
         )
+        val workspaceRoots = workspaceBindings.map { it.hostPath }
         if ("files" in effectiveTools && access?.hostGrantId != null) {
             val grant = workspaceGrantStore.getValidGrant(access.hostGrantId)
             if (grant != null && (grant.chatId != input.chatId || grant.grantEpoch != account.grantEpoch)) {
@@ -271,6 +375,7 @@ class EngineAssembly private constructor(
                 followUpMode = CodexFollowUpMode.parse(access?.followUpMode ?: defaults.followUpMode),
                 imageSourceMode = CodexImageSourceMode.parse(access?.imageSourceMode ?: defaults.imageSourceMode),
                 workspaceRoots = workspaceRoots,
+                workspaceBindings = workspaceBindings,
                 codeModeEnabled = access?.codeModeEnabled ?: defaults.codeModeEnabled,
             )
             is com.kiyori.capability.engines.PlanDecision.Blocked -> error(decision.reason.name)

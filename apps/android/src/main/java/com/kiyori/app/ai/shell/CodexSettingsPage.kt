@@ -499,9 +499,9 @@ internal fun CodexSettingsPage(
                 tone = KiyoriSemanticTone.CYAN,
             ) {
                 val groups = listOf(
-                    Triple("files", "工作区文件读写与搜索", "自动绑定当前项目与工作区目录，修改自动生成可撤销 Diff"),
-                    Triple("terminal", "终端与 Linux 执行", "接入 Kiyori 内置 Ubuntu/Android 终端，解锁 Python、Node.js 与 git"),
-                    Triple("web", "Kiyori 浏览器网页工具（补充）", "默认优先使用上方 Codex 官方联网搜索；按需开启此项作为共享浏览器补位"),
+                    Triple("files", "工作区文件读写与搜索", "同时支持 Android 目录与 Ubuntu Linux 路径（/root/...）；未绑定项目时自动挂载独立对话沙箱，修改自动生成可撤销 Diff"),
+                    Triple("terminal", "Ubuntu 终端执行", "接入 Kiyori 内置 Ubuntu PRoot 终端，自动定位到当前工作区目录，解锁 Python、Node.js、git 与编译工具"),
+                    Triple("web", "Kiyori 联网搜索与浏览器补位（可选）", "默认优先使用上方 Codex 官方联网搜索；按需开启此项以接入 Kiyori 多引擎搜索与共享浏览器"),
                     Triple("memory", "记忆库语义检索与保存", "读写当前激活记忆空间中允许 AI 访问的笔记"),
                     Triple("plan", "对话目标与任务计划同步", "将 Codex 计划实时同步到工作台进度胶囊与任务清单"),
                     Triple("extensions", "MCP / Skills / 扩展包与子智能体", "按需发现并调用 Kiyori 已安装的 MCP、Skills、ToolPkg 与子智能体"),
@@ -522,6 +522,11 @@ internal fun CodexSettingsPage(
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                 Text("图片生成后端", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = "默认走 Codex 官方通道；若当前 ChatGPT 套餐通道未下发原生生图工具，可在此或对话控制抽屉切换为「Kiyori 绘图扩展」或「OpenAI 独立生图 API」。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.secondaryText,
+                )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(
                         "codex_official" to "Codex 官方生图（默认）",
@@ -581,8 +586,9 @@ internal fun CodexSettingsPage(
                 OutlinedTextField(
                     value = workspaceDraft,
                     onValueChange = { if (it.length <= 512) workspaceDraft = it },
-                    label = { Text("项目外默认工作区路径（可选）") },
-                    placeholder = { Text("/storage/emulated/0/Documents/codex") },
+                    label = { Text("项目外默认工作区路径（支持 Android 或 Ubuntu Linux 路径）") },
+                    placeholder = { Text("/storage/emulated/0/Documents/codex 或 /root/workspace") },
+                    supportingText = { Text("留空时自动为每个未绑定项目的 Codex 对话分配独立沙箱工作区，文件与终端共用同一绝对路径。") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )

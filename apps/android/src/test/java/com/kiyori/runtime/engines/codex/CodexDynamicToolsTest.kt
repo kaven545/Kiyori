@@ -115,4 +115,53 @@ class CodexDynamicToolsTest {
         assertTrue("![Generated Image](file:///tmp/cat.png)" in rendered)
         assertTrue(rendered.endsWith("已完成绘制。"))
     }
+
+    @Test fun declarationsFilterDisabledGroupsAndReducerMarksFailuresWithoutDuplication() {
+        // Default Codex groups exclude "image" and "web", so kiyori_image and kiyori_web_search must NOT be declared.
+        val defaultDecls = CodexDynamicTools.declarations(setOf("files", "terminal", "memory", "plan", "extensions"))
+        val declaredNames = (0 until defaultDecls.length()).map { defaultDecls.getJSONObject(it).getString("name") }.toSet()
+        assertFalse("kiyori_image" in declaredNames)
+        assertFalse("kiyori_web_search" in declaredNames)
+        assertFalse("kiyori_visit_web" in declaredNames)
+        assertTrue("kiyori_fs_write" in declaredNames)
+        assertTrue("kiyori_terminal_exec" in declaredNames)
+
+        // Enabling "web" or "image" explicitly exposes them.
+        val webDecls = CodexDynamicTools.declarations(setOf("web"))
+        val webNames = (0 until webDecls.length()).map { webDecls.getJSONObject(it).getString("name") }.toSet()
+        assertEquals(setOf("kiyori_web_search", "kiyori_visit_web"), webNames)
+
+        // Failed dynamicToolCall must reduce to FAILED (status="error"), never COMPLETED (status="success").
+        val reducer = CodexEventReducer(RunId("run_fail"), 9L, "thr_fail", 1L)
+        val failEvents = reducer.reduceNotification(
+            CodexInboundMessage.Notification(
+                "item/completed",
+                JSONObject().put("threadId", "thr_fail").put(
+                    "item",
+                    JSONObject()
+                        .put("id", "exec-abc123")
+                        .put("type", "dynamicToolCall")
+                        .put("tool", "kiyori_terminal_exec")
+                        .put("status", "failed")
+                        .put("success", false)
+                        .put("arguments", JSONObject().put("command", "false").put("sessionName", "codex"))
+                        .put(
+                            "contentItems",
+                            org.json.JSONArray().put(JSONObject().put("type", "inputText").put("text", "Command exited with code 1")),
+                        ),
+                ),
+            ),
+        )
+        val failUpsert = failEvents.single() as EngineEvent.ItemUpsert
+        assertEquals("FAILED", failUpsert.state)
+
+        // Merging host upsert + Codex item/completed with identical callId must produce exactly ONE tool block.
+        val projector = CodexMessageProjector()
+        projector.upsertTool("exec-abc123", "kiyori_terminal_exec", "input", """{"command":"false"}""", "Command exited with code 1", "FAILED")
+        projector.upsertTool(failUpsert.itemId, failUpsert.toolName ?: "kiyori_terminal_exec", "input", failUpsert.detailInput, failUpsert.detailOutput, failUpsert.state)
+        val rendered = projector.render(finalize = true)
+        assertEquals(1, Regex("""<tool name="kiyori_terminal_exec"""").findAll(rendered).count())
+        assertTrue("""status="error"""" in rendered)
+        assertFalse("""status="success"""" in rendered)
+    }
 }
