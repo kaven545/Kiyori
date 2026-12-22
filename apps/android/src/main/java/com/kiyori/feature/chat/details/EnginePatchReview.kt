@@ -122,14 +122,25 @@ internal fun EnginePatchReviewSection(
                         color = MaterialTheme.colorScheme.surfaceContainerHighest,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(
-                            text = proposal.unifiedDiff.lines().take(24).joinToString("\n"),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontFamily = FontFamily.Monospace,
-                            modifier = Modifier.padding(10.dp),
-                            maxLines = 24,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        val boundedPreview = remember(proposal.proposalId, proposal.updatedAtMillis) {
+                            extractBoundedDiffPreview(proposal.unifiedDiff, maxLines = 24, maxChars = 4096)
+                        }
+                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (proposal.diffTruncated) {
+                                Text(
+                                    text = "差异未完整计算（已按性能预算截断）",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.tertiary,
+                                )
+                            }
+                            Text(
+                                text = boundedPreview,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 24,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -147,7 +158,7 @@ internal fun EnginePatchReviewSection(
                             ) {
                                 Icon(Icons.Outlined.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Text(
-                                    text = stringResource(R.string.kiyori_engines_patch_undo),
+                                    text = if (proposal.isCreate) "撤销创建" else "恢复上一版本",
                                     modifier = Modifier.padding(start = 6.dp),
                                 )
                             }
@@ -171,4 +182,30 @@ internal fun EnginePatchReviewSection(
             }
         }
     }
+}
+
+/**
+ * Extracts at most [maxLines] lines and [maxChars] characters from a unified diff without
+ * splitting the entire backing string into a List<String> on the UI thread.
+ */
+internal fun extractBoundedDiffPreview(
+    diff: String,
+    maxLines: Int = 24,
+    maxChars: Int = 4096,
+): String {
+    if (diff.isEmpty()) return ""
+    val limit = minOf(diff.length, maxChars)
+    var lines = 0
+    var endIndex = limit
+    for (i in 0 until limit) {
+        if (diff[i] == '\n') {
+            lines++
+            if (lines >= maxLines) {
+                endIndex = i
+                break
+            }
+        }
+    }
+    val snippet = diff.substring(0, endIndex)
+    return if (endIndex < diff.length) "$snippet\n…" else snippet
 }

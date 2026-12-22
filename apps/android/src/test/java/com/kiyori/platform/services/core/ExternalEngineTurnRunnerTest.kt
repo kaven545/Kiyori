@@ -216,4 +216,72 @@ class ExternalEngineTurnRunnerTest {
         queue.syncAutoDequeueEligibility("chat_codex", isQueueBlocked = false)
         assertNull(queue.claimHeadForAutoDequeue("chat_codex", isQueueBlocked = false))
     }
+
+    @Test
+    fun `preserves item order, blocks late IN_PROGRESS regression, and exposes saved file cue after write completes`() = runBlocking {
+        val hold = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val fake = FakeDshAdapter()
+        val adapter = object : EngineAdapter by fake {
+            override suspend fun open(plan: TurnPlan, resume: ResumeRef?): EngineSession = object : EngineSession {
+                override suspend fun start(run: AdmittedRun, sink: EngineEventSink) {
+                    sink.onEvent(EngineEvent.Started(run.runId, "thr_1", "trn_1", 1L))
+                    sink.onEvent(EngineEvent.ItemUpsert(run.runId, "call_1", EngineItemKind.DYNAMIC_TOOL, "IN_PROGRESS", "kiyori_fs_write", toolName = "kiyori_fs_write"))
+                    sink.onEvent(
+                        EngineEvent.ItemUpsert(
+                            runId = run.runId,
+                            itemId = "call_1",
+                            kind = EngineItemKind.DYNAMIC_TOOL,
+                            state = "COMPLETED",
+                            safeSummary = "kiyori_fs_write",
+                            toolName = "kiyori_fs_write",
+                            detailOutput = """{"written":true,"path":"evidence.json","sizeBytes":17898}""",
+                        ),
+                    )
+                    // Late IN_PROGRESS notification for call_1 must NEVER revert COMPLETED!
+                    sink.onEvent(EngineEvent.ItemUpsert(run.runId, "call_1", EngineItemKind.DYNAMIC_TOOL, "IN_PROGRESS", "kiyori_fs_write", toolName = "kiyori_fs_write"))
+                    sink.onEvent(EngineEvent.ItemUpsert(run.runId, "call_2", EngineItemKind.DYNAMIC_TOOL, "COMPLETED", "kiyori_fs_list", toolName = "kiyori_fs_list"))
+                    hold.await()
+                    sink.onEvent(EngineEvent.Terminal(run.runId, EngineTerminalStatus.COMPLETED))
+                }
+
+                override suspend fun interrupt(run: RunId) = InterruptReceipt(run, InterruptAckState.FAILED, "TIMEOUT")
+                override suspend fun decide(request: PendingRequestRef, decision: UserDecision) = Unit
+                override suspend fun reconcile(run: RunId) = ReconcileResult(run, ReconcileStatus.STILL_RUNNING)
+                override suspend fun close(reason: CloseReason) = Unit
+            }
+        }
+        val runner = ExternalEngineTurnRunner({ adapter }, null, null)
+        val plan = TurnPlan(
+            chatId = "chat_silent",
+            bindingId = BindingId("bind_s"),
+            revision = 1L,
+            engine = EngineId("fake-dsh"),
+            runtime = RuntimeId("test:fake-dsh"),
+            funding = FundingRef.ExistingConfig("cfg", "1", "Test"),
+            modelId = "m1",
+            effortId = null,
+            capabilityRevision = "1",
+            workspaceGrantId = null,
+            policyRevision = 1L,
+            origin = EntryOrigin.FOREGROUND_COMPOSER,
+        )
+        val job = launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            runner.execute(ChatTurnSubmissionReceipt("sub_s", "chat_silent", 1L), plan, "Run suite", recordingPort())
+        }
+        val snap = requireNotNull(runner.activityByChat.value["chat_silent"])
+        assertEquals(listOf("call_1", "call_2"), snap.items.map { it.itemId })
+        assertEquals("COMPLETED", snap.items.first().state)
+        assertTrue(snap.items.all { it.isTerminalState })
+        assertEquals("evidence.json", snap.lastSavedFileName)
+        assertEquals(17898L, snap.lastSavedFileBytes)
+
+        // Failed interrupt transitions stopping cleanly to VERIFY_REQUIRED instead of staying stuck stopping=true.
+        assertEquals(false, runner.interrupt("chat_silent"))
+        val afterFailedStop = requireNotNull(runner.activityByChat.value["chat_silent"])
+        assertEquals(false, afterFailedStop.stopping)
+        assertEquals("VERIFY_REQUIRED", afterFailedStop.stoppingOutcome)
+
+        hold.complete(Unit)
+        job.join()
+    }
 }

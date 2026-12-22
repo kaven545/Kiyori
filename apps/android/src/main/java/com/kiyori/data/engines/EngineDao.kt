@@ -78,7 +78,7 @@ interface EngineDao {
 
     @Query(
         "UPDATE engine_items SET state = :state, safeSummary = :safeSummary, updatedAt = :updatedAt " +
-            "WHERE runId = :runId AND itemKey = :itemKey AND state != 'COMPLETED'",
+            "WHERE runId = :runId AND itemKey = :itemKey AND state NOT IN ('COMPLETED', 'FAILED', 'CANCELLED', 'CANCELED', 'UNKNOWN')",
     )
     suspend fun updateItemIfNotCompleted(
         runId: String,

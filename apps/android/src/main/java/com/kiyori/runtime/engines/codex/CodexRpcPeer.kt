@@ -49,29 +49,49 @@ class CodexRpcPeer(
     private val onDisconnected: suspend (Throwable?) -> Unit,
     private val allowImageResults: Boolean = false,
 ) : AutoCloseable {
+    private enum class FrameCategory {
+        CONTROL_HIGH,
+        TOOL_REPLY_HIGH,
+        REQUEST_NORMAL,
+        NOTIFY_NORMAL,
+    }
+
+    private data class OutboundFrame(
+        val seq: Long,
+        val category: FrameCategory,
+        val bytes: ByteArray,
+        val flushed: CompletableDeferred<Unit> = CompletableDeferred(),
+    )
+
     private val nextId = AtomicLong(1L)
+    private val nextFrameSeq = AtomicLong(1L)
     private val closed = AtomicBoolean(false)
+    private val disconnectNotified = AtomicBoolean(false)
     private val pendingResponses = ConcurrentHashMap<String, CompletableDeferred<CodexInboundMessage.Response>>()
-    private val highPriorityOutbound = Channel<ByteArray>(capacity = 64)
-    private val normalOutbound = Channel<ByteArray>(capacity = 256)
-    private var readerJob: Job? = null
-    private var writerJob: Job? = null
+    private val highPriorityOutbound = Channel<OutboundFrame>(capacity = 64)
+    private val normalOutbound = Channel<OutboundFrame>(capacity = 256)
+    @Volatile private var readerJob: Job? = null
+    @Volatile private var writerJob: Job? = null
 
     fun start() {
         writerJob = scope.launch(Dispatchers.IO) {
             try {
                 while (!closed.get()) {
-                    val frame = select<ByteArray?> {
+                    val frame = select<OutboundFrame?> {
                         highPriorityOutbound.onReceiveCatching { it.getOrNull() }
                         normalOutbound.onReceiveCatching { it.getOrNull() }
                     } ?: break
-                    output.write(frame)
-                    output.flush()
+                    try {
+                        output.write(frame.bytes)
+                        output.flush()
+                        frame.flushed.complete(Unit)
+                    } catch (writeErr: Throwable) {
+                        frame.flushed.completeExceptionally(writeErr)
+                        throw writeErr
+                    }
                 }
             } catch (error: Throwable) {
-                if (!closed.get()) {
-                    failAllPending(error)
-                }
+                terminate(error, notifyDisconnect = true)
             }
         }
         readerJob = scope.launch(Dispatchers.IO) {
@@ -81,8 +101,7 @@ class CodexRpcPeer(
             } catch (error: Throwable) {
                 disconnectError = error
             } finally {
-                failAllPending(disconnectError ?: IllegalStateException("CODEX_RPC_EOF"))
-                onDisconnected(disconnectError)
+                terminate(disconnectError ?: IllegalStateException("CODEX_RPC_EOF"), notifyDisconnect = true)
             }
         }
     }
@@ -102,9 +121,16 @@ class CodexRpcPeer(
             .put("id", id)
             .put("method", method)
             .put("params", params)
-        enqueueFrame(payload, highPriority)
         return try {
-            val response = withTimeout(timeoutMillis) { deferred.await() }
+            val response = withTimeout(timeoutMillis) {
+                val frame = enqueueFrame(
+                    payload = payload,
+                    category = if (highPriority) FrameCategory.CONTROL_HIGH else FrameCategory.REQUEST_NORMAL,
+                    highPriority = highPriority,
+                )
+                frame.flushed.await()
+                deferred.await()
+            }
             if (response.error != null) {
                 val code = response.error.optInt("code", -1)
                 val msg = response.error.optString("message", "CODEX_RPC_ERROR")
@@ -112,42 +138,102 @@ class CodexRpcPeer(
             }
             response.result ?: JSONObject()
         } finally {
-            pendingResponses.remove(idKey)
+            pendingResponses.remove(idKey, deferred)
         }
     }
 
-    suspend fun notify(method: String, params: JSONObject = JSONObject()) {
+    suspend fun notify(method: String, params: JSONObject = JSONObject(), timeoutMillis: Long = 10_000L) {
         if (closed.get()) throw IllegalStateException("CODEX_RPC_CLOSED")
         val payload = JSONObject()
             .put("method", method)
             .put("params", params)
-        enqueueFrame(payload, highPriority = false)
+        withTimeout(timeoutMillis) {
+            val frame = enqueueFrame(payload, FrameCategory.NOTIFY_NORMAL, highPriority = false)
+            frame.flushed.await()
+        }
     }
 
     suspend fun respondToServerRequest(rawId: Any, result: JSONObject) {
-        if (closed.get()) return
+        respondToServerRequestConfirmed(rawId, result)
+    }
+
+    /**
+     * Enqueues a server-request reply on the high-priority lane and awaits actual pipe flush
+     * within [timeoutMillis]. Returns true only after bytes are written and flushed.
+     */
+    suspend fun respondToServerRequestConfirmed(
+        rawId: Any,
+        result: JSONObject,
+        timeoutMillis: Long = 10_000L,
+    ): Boolean {
+        if (closed.get()) return false
         val payload = JSONObject()
             .put("id", rawId)
             .put("result", result)
-        enqueueFrame(payload, highPriority = true)
+        return try {
+            withTimeout(timeoutMillis) {
+                val frame = enqueueFrame(payload, FrameCategory.TOOL_REPLY_HIGH, highPriority = true)
+                frame.flushed.await()
+            }
+            true
+        } catch (error: Throwable) {
+            if (error is kotlinx.coroutines.CancellationException && !closed.get()) {
+                throw error
+            }
+            false
+        }
     }
 
-    suspend fun respondErrorToServerRequest(rawId: Any, code: Int, message: String) {
-        if (closed.get()) return
+    suspend fun respondErrorToServerRequest(rawId: Any, code: Int, message: String, timeoutMillis: Long = 10_000L): Boolean {
+        if (closed.get()) return false
         val payload = JSONObject()
             .put("id", rawId)
             .put("error", JSONObject().put("code", code).put("message", message))
-        enqueueFrame(payload, highPriority = true)
+        return try {
+            withTimeout(timeoutMillis) {
+                val frame = enqueueFrame(payload, FrameCategory.CONTROL_HIGH, highPriority = true)
+                frame.flushed.await()
+            }
+            true
+        } catch (error: Throwable) {
+            if (error is kotlinx.coroutines.CancellationException && !closed.get()) {
+                throw error
+            }
+            false
+        }
     }
 
-    private suspend fun enqueueFrame(payload: JSONObject, highPriority: Boolean) {
+    fun failAndDisconnect(reason: Throwable) {
+        terminate(reason, notifyDisconnect = true)
+    }
+
+    fun isClosed(): Boolean = closed.get()
+
+    internal fun pendingCountForTest(): Int = pendingResponses.size
+
+    private suspend fun enqueueFrame(payload: JSONObject, category: FrameCategory, highPriority: Boolean): OutboundFrame {
+        if (closed.get()) throw IllegalStateException("CODEX_RPC_CLOSED")
         val bytes = (payload.toString() + "\n").toByteArray(StandardCharsets.UTF_8)
         require(bytes.size <= maxFrameBytes) { "OUTBOUND_FRAME_EXCEEDS_LIMIT" }
-        if (highPriority) {
-            highPriorityOutbound.send(bytes)
-        } else {
-            normalOutbound.send(bytes)
+        val frame = OutboundFrame(
+            seq = nextFrameSeq.getAndIncrement(),
+            category = category,
+            bytes = bytes,
+        )
+        try {
+            if (highPriority) {
+                highPriorityOutbound.send(frame)
+            } else {
+                normalOutbound.send(frame)
+            }
+        } catch (sendErr: Throwable) {
+            frame.flushed.completeExceptionally(sendErr)
+            throw sendErr
         }
+        if (closed.get() && !frame.flushed.isCompleted) {
+            frame.flushed.completeExceptionally(IllegalStateException("CODEX_RPC_CLOSED"))
+        }
+        return frame
     }
 
     private suspend fun readLoop() {
@@ -222,21 +308,51 @@ class CodexRpcPeer(
         }
     }
 
+    private fun drainAndFailChannels(error: Throwable) {
+        highPriorityOutbound.close(error)
+        normalOutbound.close(error)
+        while (true) {
+            val frame = highPriorityOutbound.tryReceive().getOrNull() ?: break
+            frame.flushed.completeExceptionally(error)
+        }
+        while (true) {
+            val frame = normalOutbound.tryReceive().getOrNull() ?: break
+            frame.flushed.completeExceptionally(error)
+        }
+    }
+
     private fun failAllPending(error: Throwable) {
         val entries = pendingResponses.entries.toList()
         pendingResponses.clear()
         entries.forEach { (_, deferred) -> deferred.completeExceptionally(error) }
     }
 
-    override fun close() {
-        if (!closed.compareAndSet(false, true)) return
-        highPriorityOutbound.close()
-        normalOutbound.close()
-        readerJob?.cancel()
-        writerJob?.cancel()
+    /**
+     * Single unified termination arbitrator shared by reader EOF/error, writer error,
+     * reply-flush timeout, and explicit close(). Closes streams to unblock kernel I/O,
+     * fails all pending RPC and flush waiters, and delivers onDisconnected at most once.
+     */
+    private fun terminate(reason: Throwable?, notifyDisconnect: Boolean) {
+        val firstClose = closed.compareAndSet(false, true)
+        val effectiveError = reason ?: IllegalStateException("CODEX_RPC_CLOSED")
+        drainAndFailChannels(effectiveError)
+        failAllPending(effectiveError)
+        // Close FDs before cancelling jobs so blocking InputStream.read/OutputStream.write wake promptly.
         runCatching { input.close() }
         runCatching { output.close() }
-        failAllPending(IllegalStateException("CODEX_RPC_CLOSED"))
+        if (firstClose) {
+            readerJob?.cancel()
+            writerJob?.cancel()
+        }
+        if (notifyDisconnect && disconnectNotified.compareAndSet(false, true)) {
+            scope.launch(Dispatchers.IO) {
+                runCatching { onDisconnected(reason) }
+            }
+        }
+    }
+
+    override fun close() {
+        terminate(IllegalStateException("CODEX_RPC_CLOSED"), notifyDisconnect = false)
     }
 
     companion object {

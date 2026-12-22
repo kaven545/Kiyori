@@ -113,7 +113,7 @@ internal class ProcessSupervisor(
                 process = process,
                 incomingFromHost = hostToRuntime[0],
                 outgoingToHost = runtimeToHost[1],
-                onStopped = { clearIfMatches(spec.sessionId, hostEpoch) },
+                onStopped = { _, _ -> clearIfMatches(spec.sessionId, hostEpoch) },
             )
             activeSession = ActiveSession(
                 sessionId = spec.sessionId,
@@ -161,11 +161,17 @@ internal class ProcessSupervisor(
     }
 
     private fun clearIfMatches(sessionId: String, hostEpoch: Long) {
-        synchronized(lock) {
-            if (activeSession?.sessionId == sessionId && activeSession?.hostEpoch == hostEpoch) {
-                activeSession?.network?.close()
+        val target = synchronized(lock) {
+            val current = activeSession
+            if (current != null && current.sessionId == sessionId && current.hostEpoch == hostEpoch) {
                 activeSession = null
+                current
+            } else {
+                null
             }
+        }
+        if (target != null) {
+            terminate(target, force = false)
         }
     }
 

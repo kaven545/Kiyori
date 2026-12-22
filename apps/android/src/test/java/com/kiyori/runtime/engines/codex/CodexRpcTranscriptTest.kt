@@ -198,7 +198,7 @@ class CodexRpcTranscriptTest {
                             serverToClientOut.flush()
                         }
                         "thread/items/list" -> {
-                            val resp = JSONObject("""{"id":$id,"result":{"items":[{"id":"itm_final","type":"agentMessage","text":"薄荷 42"}]}}""")
+                            val resp = JSONObject("""{"id":$id,"result":{"data":[{"turnId":"trn_target","item":{"id":"itm_final","type":"agentMessage","text":"薄荷 42"}}],"nextCursor":null}}""")
                             serverToClientOut.write((resp.toString() + "\n").toByteArray(StandardCharsets.UTF_8))
                             serverToClientOut.flush()
                         }
@@ -321,5 +321,157 @@ class CodexRpcTranscriptTest {
         )
         assertEquals(CompactionPhase.UNVERIFIED, rec.phase)
         assertEquals(CompactionPhase.UNVERIFIED, coordinator.currentRecord("chat_1")?.phase)
+    }
+
+    @Test
+    fun `writer failure disconnects peer once, fails pending requests, and wakes live reader`() = runBlocking {
+        val readerIn = PipedInputStream()
+        val readerOut = PipedOutputStream(readerIn) // kept open intentionally to simulate live input stream
+        val disconnectCount = java.util.concurrent.atomic.AtomicInteger(0)
+        val disconnected = CompletableDeferred<Throwable?>()
+        val failingOut = object : java.io.OutputStream() {
+            override fun write(b: Int) {
+                throw java.io.IOException("BROKEN_PIPE_INJECTED")
+            }
+
+            override fun write(b: ByteArray, off: Int, len: Int) {
+                throw java.io.IOException("BROKEN_PIPE_INJECTED")
+            }
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val peer = CodexRpcPeer(
+            hostEpoch = 11L,
+            input = readerIn,
+            output = failingOut,
+            scope = scope,
+            onNotification = {},
+            onServerRequest = {},
+            onDisconnected = { err ->
+                disconnectCount.incrementAndGet()
+                disconnected.complete(err)
+            },
+        )
+        peer.start()
+        val replyOk = peer.respondToServerRequestConfirmed(42, JSONObject().put("success", true), timeoutMillis = 2_000L)
+        assertFalse(replyOk)
+        kotlinx.coroutines.withTimeout(3_000L) { disconnected.await() }
+        assertEquals(1, disconnectCount.get())
+        assertEquals(0, peer.pendingCountForTest())
+        assertTrue(peer.isClosed())
+
+        val reqFailed = runCatching { peer.request("ping", timeoutMillis = 1_000L) }.isFailure
+        assertTrue(reqFailed)
+        assertEquals(0, peer.pendingCountForTest())
+
+        runCatching { readerOut.close() }
+        peer.close()
+        scope.cancel()
+    }
+
+    @Test
+    fun `recovery stops immediately on page failure, filters foreign turnIds, and detects cursor cycles without turn_start`() = runBlocking {
+        val serverToClientIn = PipedInputStream()
+        val serverToClientOut = PipedOutputStream(serverToClientIn)
+        val clientToServerIn = PipedInputStream()
+        val clientToServerOut = PipedOutputStream(clientToServerIn)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val itemsRequests = java.util.concurrent.atomic.AtomicInteger(0)
+        val turnStartCalls = java.util.concurrent.atomic.AtomicInteger(0)
+
+        val peer = CodexRpcPeer(
+            hostEpoch = 12L,
+            input = serverToClientIn,
+            output = clientToServerOut,
+            scope = scope,
+            onNotification = {},
+            onServerRequest = {},
+            onDisconnected = {},
+        )
+        peer.start()
+
+        val responder = launch(Dispatchers.IO) {
+            clientToServerIn.bufferedReader(StandardCharsets.UTF_8).useLines { lines ->
+                for (line in lines) {
+                    val req = JSONObject(line)
+                    val id = req.getLong("id")
+                    val method = req.getString("method")
+                    if (method == "turn/start") turnStartCalls.incrementAndGet()
+                    when (method) {
+                        "thread/turns/list" -> {
+                            val resp = JSONObject("""{"id":$id,"result":{"data":[{"id":"trn_p2fail","status":"completed"},{"id":"trn_ok","status":"completed"}],"nextCursor":null}}""")
+                            serverToClientOut.write((resp.toString() + "\n").toByteArray(StandardCharsets.UTF_8))
+                            serverToClientOut.flush()
+                        }
+                        "thread/items/list" -> {
+                            val turnId = req.getJSONObject("params").optString("turnId")
+                            val cursor = req.getJSONObject("params").optString("cursor")
+                            val resp = if (turnId == "trn_p2fail") {
+                                itemsRequests.incrementAndGet()
+                                if (cursor.isEmpty()) {
+                                    JSONObject("""{"id":$id,"result":{"data":[{"turnId":"trn_p2fail","item":{"id":"m1","type":"agentMessage","text":"第一页"}}],"nextCursor":"p2"}}""")
+                                } else {
+                                    JSONObject("""{"id":$id,"error":{"code":-32000,"message":"PAGE_2_BROKEN"}}""")
+                                }
+                            } else {
+                                JSONObject(
+                                    """{"id":$id,"result":{"data":[
+                                        {"turnId":"trn_other","item":{"id":"m_foreign","type":"agentMessage","text":"FOREIGN_LEAK"}},
+                                        {"turnId":"trn_ok","item":{"id":"m_prog","type":"agentMessage","phase":"commentary","text":"正在处理"}},
+                                        {"turnId":"trn_ok","item":{"id":"m_final","type":"agentMessage","phase":"final_answer","text":"真实报告结论"}},
+                                        {"turnId":"trn_ok","item":{"id":"m_final","type":"agentMessage","phase":"final_answer","text":"真实报告结论"}}
+                                    ],"nextCursor":null}}""",
+                                )
+                            }
+                            serverToClientOut.write((resp.toString() + "\n").toByteArray(StandardCharsets.UTF_8))
+                            serverToClientOut.flush()
+                        }
+                    }
+                }
+            }
+        }
+
+        // Page 2 failure must stop immediately (exactly 2 RPCs, NEVER 32 retries!) and mark UNCERTAIN.
+        val failedRec = CodexRecovery.reconcileTurn(peer, RunId("r_fail"), "thr_1", "trn_p2fail")
+        assertEquals(ReconcileStatus.UNCERTAIN_MANUAL_CHECK, failedRec.status)
+        assertEquals(2, itemsRequests.get())
+
+        // Valid turn filters foreign turnId, ignores commentary when final_answer exists, and deduplicates item.id.
+        val okRec = CodexRecovery.reconcileTurn(peer, RunId("r_ok"), "thr_1", "trn_ok")
+        assertEquals(ReconcileStatus.COMPLETED_RECONCILED, okRec.status)
+        assertEquals("真实报告结论", okRec.finalText)
+        assertEquals(0, turnStartCalls.get())
+
+        peer.close()
+        responder.cancel()
+        scope.cancel()
+    }
+
+    @Test
+    fun `reducer rejects foreign turn_completed, deduplicates turn_started, and treats error notifications as non-terminal`() {
+        val reducer = CodexEventReducer(RunId("r_turn"), 5L, "thr_1", 1L)
+        val firstStart = reducer.reduceNotification(
+            CodexInboundMessage.Notification("turn/started", JSONObject("""{"threadId":"thr_1","turn":{"id":"trn_A"}}""")),
+        )
+        assertEquals(1, firstStart.size)
+        val dupStart = reducer.reduceNotification(
+            CodexInboundMessage.Notification("turn/started", JSONObject("""{"threadId":"thr_1","turn":{"id":"trn_B"}}""")),
+        )
+        assertTrue(dupStart.isEmpty())
+        assertEquals("trn_A", reducer.currentTurnId())
+
+        val errorNotif = reducer.reduceNotification(
+            CodexInboundMessage.Notification("error", JSONObject("""{"threadId":"thr_1","message":"transient error"}""")),
+        )
+        assertTrue(errorNotif.isEmpty())
+
+        val foreignComplete = reducer.reduceNotification(
+            CodexInboundMessage.Notification("turn/completed", JSONObject("""{"threadId":"thr_1","turn":{"id":"trn_OTHER","status":"completed"}}""")),
+        )
+        assertTrue(foreignComplete.isEmpty())
+
+        val realComplete = reducer.reduceNotification(
+            CodexInboundMessage.Notification("turn/completed", JSONObject("""{"threadId":"thr_1","turn":{"id":"trn_A","status":"completed"}}""")),
+        )
+        assertEquals(EngineTerminalStatus.COMPLETED, (realComplete.single() as EngineEvent.Terminal).status)
     }
 }

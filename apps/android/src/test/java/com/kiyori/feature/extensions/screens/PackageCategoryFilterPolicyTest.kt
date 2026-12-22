@@ -10,14 +10,16 @@ import org.junit.Test
 
 class PackageCategoryFilterPolicyTest {
     @Test fun engineOwnershipAndFilteredReorderPreserveHiddenSlots() {
-        val codex = com.kiyori.integration.ai.engines.CodexConnectionPlugin.id
-        assertTrue(PluginEngineFilter.ALL.includes(codex))
-        assertTrue(PluginEngineFilter.CODEX.includes(codex))
-        assertTrue(!PluginEngineFilter.KIYORI.includes(codex))
+        val codexBridge = com.kiyori.integration.ai.engines.CodexConnectionPlugin.id
+        assertTrue(PluginEngineFilter.ALL.includes(codexBridge))
+        assertTrue(PluginEngineFilter.KIYORI.includes(codexBridge))
+        assertTrue(!PluginEngineFilter.CODEX.includes(codexBridge))
+        assertTrue(PluginEngineFilter.CODEX.includes("codex_plugin:local:sample"))
+        assertTrue(PluginEngineFilter.DSH.includes("dsh_plugin:host:sample"))
         assertTrue(PluginEngineFilter.KIYORI.includes("user.codex"))
         assertTrue(!PluginEngineFilter.DSH.includes("dsh_search"))
-        val order = listOf("a", codex, "b", "hidden")
-        assertEquals(listOf("b", codex, "a", "hidden", "new"),
+        val order = listOf("a", codexBridge, "b", "hidden")
+        assertEquals(listOf("b", codexBridge, "a", "hidden", "new"),
             mergePluginOrder(order, order.toSet() + "new", listOf("b", "a")))
     }
 

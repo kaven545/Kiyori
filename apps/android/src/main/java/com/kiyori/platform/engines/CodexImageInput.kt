@@ -31,6 +31,67 @@ internal object CodexImageInput {
             tag(4, 4) == "ftyp" && tag(8, 4) in setOf("heic", "heix", "mif1", "avif", "avis")
     }
 
+    data class PreparedWorkspaceImage(
+        val dataUrl: String,
+        val width: Int,
+        val height: Int,
+        val mimeType: String,
+        val encodedBytes: Int,
+    )
+
+    /**
+     * Reads and re-encodes a workspace image file for read-only model vision inspection
+     * (`kiyori_fs_view_image`). Validates magic bytes, pixel dimensions, subsamples to <= 1600px,
+     * strips EXIF metadata via JPEG re-encoding, and enforces outbound frame budget.
+     */
+    fun prepareWorkspaceImage(
+        file: File,
+        maxDataUrlBytes: Int = 2 * 1024 * 1024,
+    ): Result<PreparedWorkspaceImage> = runCatching {
+        require(file.isFile && !Files.isSymbolicLink(file.toPath())) { "IMAGE_UNSUPPORTED" }
+        val length = file.length()
+        require(length in 1L..LIMIT.toLong()) { "IMAGE_TOO_LARGE" }
+        val bytes = ByteArray(length.toInt())
+        java.io.DataInputStream(Files.newInputStream(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)).use {
+            it.readFully(bytes)
+            check(it.read() == -1)
+        }
+        require(isImage(bytes)) { "IMAGE_UNSUPPORTED" }
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        val longest = maxOf(options.outWidth, options.outHeight)
+        require(longest in 1..32768 && options.outWidth > 0 && options.outHeight > 0) { "IMAGE_UNSUPPORTED" }
+        while (longest / options.inSampleSize.coerceAtLeast(1) > 1600) {
+            options.inSampleSize = options.inSampleSize.coerceAtLeast(1) * 2
+        }
+        options.inJustDecodeBounds = false
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: error("IMAGE_UNSUPPORTED")
+        val outWidth = bitmap.width
+        val outHeight = bitmap.height
+        val output = ByteArrayOutputStream()
+        try {
+            val rgb = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
+            try {
+                Canvas(rgb).apply { drawColor(Color.WHITE); drawBitmap(bitmap, 0f, 0f, null) }
+                check(rgb.compress(Bitmap.CompressFormat.JPEG, 85, output)) { "IMAGE_UNSUPPORTED" }
+            } finally {
+                rgb.recycle()
+            }
+        } finally {
+            bitmap.recycle()
+        }
+        val encoded = output.toByteArray()
+        val dataUrl = "data:image/jpeg;base64," + Base64.encodeToString(encoded, Base64.NO_WRAP)
+        require(dataUrl.length <= maxDataUrlBytes) { "IMAGE_FRAME_BUDGET_EXCEEDED" }
+        PreparedWorkspaceImage(
+            dataUrl = dataUrl,
+            width = outWidth,
+            height = outHeight,
+            mimeType = "image/jpeg",
+            encodedBytes = encoded.size,
+        )
+    }
+
     fun prepare(files: List<Source>, root: File): List<InlineEngineImage> {
         require(files.size in 1..4) { "IMAGE_LIMIT" }
         var remaining = 3 * 1024 * 1024

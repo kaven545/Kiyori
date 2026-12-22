@@ -97,6 +97,58 @@ internal class LocalDshClient(private val version: String) : DshAccountRemoteCli
 
     override fun sessionTransport(): DshSessionTransport = scopedSessionTransport
 
+    fun pluginTransport(): DshPluginTransport = scopedPluginTransport
+
+    private val scopedPluginTransport = object : DshPluginTransport {
+        override val isHostAvailable: Boolean get() = this@LocalDshClient.isHostAvailable
+        override val hostEpoch: Long get() = generation
+        override val supportsParallelCancel: Boolean = false
+
+        override suspend fun probePluginCapability(): DshPluginCapabilityProbe {
+            if (!this@LocalDshClient.isHostAvailable) {
+                return DshPluginCapabilityProbe(
+                    hostPaired = false,
+                    readSupported = false,
+                    writeSupported = false,
+                    supportsParallelCancel = false,
+                    hostEpoch = generation,
+                    diagnosticCode = "HOST_NOT_PAIRED",
+                )
+            }
+            val listed = call { rawRpc("plugins/listBundles", JSONObject()) }
+            if (listed.isFailure) {
+                return DshPluginCapabilityProbe(
+                    hostPaired = true,
+                    readSupported = false,
+                    writeSupported = false,
+                    supportsParallelCancel = false,
+                    hostEpoch = generation,
+                    diagnosticCode = "PLUGIN_ENDPOINTS_UNSUPPORTED",
+                )
+            }
+            return DshPluginCapabilityProbe(
+                hostPaired = true,
+                readSupported = true,
+                // Single pinned HTTP/1.1 connection cannot safely multiplex a 30-min install with cancel;
+                // keep host writes gated until Host exposes fast async acceptance + status polling.
+                writeSupported = false,
+                supportsParallelCancel = false,
+                hostEpoch = generation,
+                diagnosticCode = "READ_ONLY_VERIFIED",
+            )
+        }
+
+        override suspend fun callPluginRpc(method: String, args: JSONObject, expectedHostEpoch: Long): Result<Any?> {
+            if (expectedHostEpoch != generation) {
+                return Result.failure(IllegalStateException("DSH_HOST_EPOCH_STALE"))
+            }
+            if (method !in ALLOWED_PLUGIN_METHODS) {
+                return Result.failure(SecurityException("DSH_PLUGIN_METHOD_NOT_ALLOWED"))
+            }
+            return call { rawRpc(method, args) }
+        }
+    }
+
     private val scopedSessionTransport = object : DshSessionTransport {
         override val isHostAvailable: Boolean get() = this@LocalDshClient.isHostAvailable
         override val origin: String get() = this@LocalDshClient.origin
@@ -282,5 +334,29 @@ internal class LocalDshClient(private val version: String) : DshAccountRemoteCli
             "session/events",
             "\$events/result",
         )
+        private val ALLOWED_PLUGIN_METHODS = setOf(
+            "plugins/listBundles",
+            "plugins/inspect",
+            "plugins/setBundleEnabled",
+            "plugins/removeBundle",
+            "plugins/waitForInstall",
+        )
     }
+}
+
+data class DshPluginCapabilityProbe(
+    val hostPaired: Boolean,
+    val readSupported: Boolean,
+    val writeSupported: Boolean,
+    val supportsParallelCancel: Boolean,
+    val hostEpoch: Long,
+    val diagnosticCode: String,
+)
+
+interface DshPluginTransport {
+    val isHostAvailable: Boolean
+    val hostEpoch: Long
+    val supportsParallelCancel: Boolean
+    suspend fun probePluginCapability(): DshPluginCapabilityProbe
+    suspend fun callPluginRpc(method: String, args: JSONObject = JSONObject(), expectedHostEpoch: Long = hostEpoch): Result<Any?>
 }

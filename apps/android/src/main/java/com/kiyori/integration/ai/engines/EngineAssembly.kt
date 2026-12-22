@@ -407,6 +407,75 @@ class EngineAssembly private constructor(
         )
     }
 
+    /**
+     * Read-only status check for either an active live Codex run (reusing the active peer without
+     * competing for `singleSessionGate`) or a disconnected/uncertain stored run from Room.
+     * Never re-submits `turn/start`.
+     */
+    suspend fun reconcileChatStatus(chatId: String): com.kiyori.capability.engines.ReconcileResult? {
+        if (externalTurnRunner.isRunningLive(chatId)) {
+            return externalTurnRunner.reconcileActiveRun(chatId)
+        }
+        val binding = bindingRepository.getResolvedBinding(chatId) ?: return null
+        val link = binding.localLink ?: return null
+        if (binding.corrupted || link.engineId != EngineId.CODEX.value) return null
+        val pendingRuns = runRepository.getRunsNeedingReconciliation()
+            .filter { it.bindingId == link.bindingId }
+        val latest = pendingRuns.firstOrNull() ?: return null
+        val runLink = localLinkStore.readRunLink(com.kiyori.capability.engines.RunId(latest.runId))
+        if (runLink == null || runLink.restoreGeneration != localLinkStore.currentRestoreGeneration()) {
+            return com.kiyori.capability.engines.ReconcileResult(
+                runId = com.kiyori.capability.engines.RunId(latest.runId),
+                status = com.kiyori.capability.engines.ReconcileStatus.UNCERTAIN_MANUAL_CHECK,
+                terminalCode = "MISSING_OR_STALE_RUN_MAPPING",
+            )
+        }
+        val regId = link.registrationId?.takeIf { it.isNotBlank() } ?: return null
+        val epoch = link.grantEpoch ?: return null
+        val adapter = registry.get(EngineId.CODEX) as? CodexEngineAdapter ?: return null
+        val res = adapter.reconcileRunStandalone(
+            funding = FundingRef.ChatGptPlan(com.kiyori.capability.accounts.ConnectionId(regId), epoch, "ChatGPT"),
+            runId = com.kiyori.capability.engines.RunId(latest.runId),
+            threadId = runLink.remoteThreadId ?: link.remoteThreadId.orEmpty(),
+            remoteTurnId = runLink.remoteTurnId,
+            managedLoginId = link.managedLoginId,
+        )
+        val currentPhase = runCatching { com.kiyori.capability.engines.EngineRunPhase.valueOf(latest.phase) }.getOrNull()
+        val nextPhase = when (res.status) {
+            com.kiyori.capability.engines.ReconcileStatus.COMPLETED_RECONCILED -> com.kiyori.capability.engines.EngineRunPhase.COMPLETED
+            com.kiyori.capability.engines.ReconcileStatus.INTERRUPTED_RECONCILED -> com.kiyori.capability.engines.EngineRunPhase.INTERRUPTED
+            com.kiyori.capability.engines.ReconcileStatus.FAILED_RECONCILED -> com.kiyori.capability.engines.EngineRunPhase.FAILED
+            else -> null
+        }
+        if (currentPhase != null && nextPhase != null && currentPhase != nextPhase) {
+            runRepository.transitionPhase(
+                runId = res.runId,
+                expectedPhase = currentPhase,
+                nextPhase = nextPhase,
+                terminalCode = res.terminalCode,
+            )
+        }
+        return res
+    }
+
+    /**
+     * Reconciles all non-active stored runs needing verification after app restart / disconnect.
+     * Deduplicates by binding, skips active chats, and never re-issues `turn/start`.
+     */
+    suspend fun reconcilePendingStoredRuns(): List<com.kiyori.capability.engines.ReconcileResult> {
+        val pending = runRepository.getRunsNeedingReconciliation()
+        if (pending.isEmpty()) return emptyList()
+        val seenBindings = HashSet<String>()
+        val results = mutableListOf<com.kiyori.capability.engines.ReconcileResult>()
+        for (entity in pending) {
+            if (!seenBindings.add(entity.bindingId)) continue
+            val bindingEntity = db.engineDao().getBindingById(entity.bindingId) ?: continue
+            if (externalTurnRunner.hasActiveRun(bindingEntity.chatId)) continue
+            reconcileChatStatus(bindingEntity.chatId)?.let { results += it }
+        }
+        return results
+    }
+
     suspend fun prepareCodex(input: com.kiyori.platform.services.core.FrozenComposerSubmission): TurnPlan {
         val current = bindingRepository.getResolvedBinding(input.chatId)
         val access = input.execution
@@ -501,7 +570,14 @@ class EngineAssembly private constructor(
         } else null
 
         val requestedTools = CodexConnectionPlugin.groups(defaults, access, current != null)
-        val nativeImages = "image" in requestedTools && CodexConnectionPlugin.nativeImages(
+        val validSelectionGrant = access?.hostGrantId?.let { grantId ->
+            workspaceGrantStore.getValidGrant(grantId)?.also { grant ->
+                if (grant.chatId != input.chatId || grant.grantEpoch != account.grantEpoch) {
+                    error("WORKSPACE_EXPIRED")
+                }
+            }
+        }
+        val nativeImages = CodexConnectionPlugin.nativeImages(
             defaults, managedId, preset, model.supportsVision || !model.visionDeclared,
         )
         val toolCatalog = EngineToolCatalog.resolveSnapshot(
@@ -515,6 +591,7 @@ class EngineAssembly private constructor(
             imageProvider = imageDiag,
             hasExplicitOpenAiImageConfig = hasValidOpenAiImageConfig,
             supportsReverseHostTools = true,
+            hasValidSelectionGrant = validSelectionGrant != null,
         )
         val effectiveTools = toolCatalog.effectiveGroups
         val workspaceBindings = resolveWorkspaceBindings(
@@ -522,12 +599,6 @@ class EngineAssembly private constructor(
             defaultWorkspaceDir = access?.defaultWorkspaceDir?.ifBlank { defaults.defaultWorkspaceDir } ?: defaults.defaultWorkspaceDir,
         )
         val workspaceRoots = workspaceBindings.map { it.hostPath }
-        if ("files" in effectiveTools && access?.hostGrantId != null) {
-            val grant = workspaceGrantStore.getValidGrant(access.hostGrantId)
-            if (grant != null && (grant.chatId != input.chatId || grant.grantEpoch != account.grantEpoch)) {
-                error("WORKSPACE_EXPIRED")
-            }
-        }
         val images = if (input.attachments.isEmpty()) emptyList() else {
             check(model.supportsVision || !model.visionDeclared) { "IMAGE_UNSUPPORTED" }
             com.kiyori.platform.engines.CodexImageInput.prepare(input.attachments.map {
@@ -583,6 +654,7 @@ class EngineAssembly private constructor(
                 characterCardId = charProjection?.cardId,
                 characterCardRevision = charProjection?.cardRevision ?: 0L,
                 characterStylePrompt = charProjection?.stylePrompt.orEmpty(),
+                modelSupportsVision = model.supportsVision || !model.visionDeclared,
             )
             is com.kiyori.capability.engines.PlanDecision.Blocked -> error(decision.reason.name)
             is com.kiyori.capability.engines.PlanDecision.NeedsConfirmation -> error("CONFIRMATION_REQUIRED")
@@ -606,8 +678,15 @@ class EngineAssembly private constructor(
                     val patchRepo = PatchProposalRepository(grantStore)
                     val broker = EngineToolBroker(grantStore, patchRepo, runRepo)
                     val tools = ConversationTools(appCtx, broker, grantStore, patchRepo, { bindingRepo.codexPreset.value }) { funding ->
-                        directory.chatGpt.value.registrations.any {
-                            it.connectionId == funding.registration && it.grantEpoch == funding.grantEpoch && it.hasInferenceGrant
+                        when (funding) {
+                            is FundingRef.ChatGptPlan -> directory.chatGpt.value.registrations.any {
+                                it.connectionId == funding.registration && it.grantEpoch == funding.grantEpoch && it.hasInferenceGrant
+                            }
+                            is FundingRef.CodexManaged -> {
+                                val preset = bindingRepo.codexPreset.value
+                                preset.managedLoginId != null && preset.managedLoginId == funding.partitionId
+                            }
+                            else -> false
                         }
                     }
                     val connector = RuntimeConnector(appCtx)

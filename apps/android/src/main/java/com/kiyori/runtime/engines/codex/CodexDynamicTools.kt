@@ -18,7 +18,38 @@ object CodexDynamicTools {
         val required: Boolean = true,
         val maxLen: Int = 512,
         val enumValues: Set<String>? = null,
+        val minInt: Int? = null,
+        val maxInt: Int? = null,
+        val allowEmpty: Boolean = false,
+        val description: String? = null,
     )
+
+    sealed interface ValidationResult {
+        data object Valid : ValidationResult
+        data class ToolNotAllowed(val code: String = "KIYORI_TOOL_DENIED") : ValidationResult
+        data class InvalidArgument(
+            val field: String,
+            val reason: String,
+            val min: Int? = null,
+            val max: Int? = null,
+            val maxLength: Int? = null,
+            val allowedValues: List<String>? = null,
+            val retryable: Boolean = true,
+        ) : ValidationResult {
+            fun toJsonString(): String = JSONObject()
+                .put("code", "INVALID_ARGUMENT")
+                .put("field", field)
+                .put("reason", reason)
+                .apply {
+                    if (min != null) put("min", min)
+                    if (max != null) put("max", max)
+                    if (maxLength != null) put("maxLength", maxLength)
+                    if (!allowedValues.isNullOrEmpty()) put("allowedValues", JSONArray(allowedValues))
+                }
+                .put("retryable", retryable)
+                .toString()
+        }
+    }
 
     data class Spec(
         val name: String,
@@ -95,8 +126,8 @@ object CodexDynamicTools {
             fields = listOf(
                 FieldSpec("fileRef", maxLen = 256),
                 FieldSpec("expectedDigest", maxLen = 256),
-                FieldSpec("startLine", type = "integer"),
-                FieldSpec("lineCount", type = "integer"),
+                FieldSpec("startLine", type = "integer", minInt = 1, maxInt = 1_000_000),
+                FieldSpec("lineCount", type = "integer", minInt = 1, maxInt = 500),
             ),
         ),
         "kiyori_propose_patch" to Spec(
@@ -108,7 +139,7 @@ object CodexDynamicTools {
             fields = listOf(
                 FieldSpec("fileRef", maxLen = 256),
                 FieldSpec("baseDigest", maxLen = 256),
-                FieldSpec("patch", maxLen = 96_000),
+                FieldSpec("patch", maxLen = 96_000, allowEmpty = true),
                 FieldSpec("explanation", maxLen = 1000),
             ),
         ),
@@ -125,59 +156,135 @@ object CodexDynamicTools {
             name = "kiyori_fs_list",
             group = "files",
             displayTitle = "列出工作区文件",
-            help = "List files and directories inside the conversation's bound project/workspace folders.",
+            help = "List files and directories inside bound workspace folders (returns stable rootId + relativePath; maxDepth 1..6).",
             isMutating = false,
             fields = listOf(
-                FieldSpec("path", maxLen = 1024),
-                FieldSpec("maxDepth", type = "integer"),
+                FieldSpec("path", maxLen = 1024, allowEmpty = true),
+                FieldSpec("maxDepth", type = "integer", minInt = 1, maxInt = 6, description = "Recursion depth between 1 and 6."),
+                FieldSpec("rootId", maxLen = 64, required = false, allowEmpty = true, description = "Optional workspace rootId from previous listing."),
+                FieldSpec("cursor", type = "integer", required = false, minInt = 0, maxInt = 10_000, description = "Pagination offset."),
+                FieldSpec("limit", type = "integer", required = false, minInt = 1, maxInt = 200, description = "Page size (1..200)."),
             ),
         ),
         "kiyori_fs_read" to Spec(
             name = "kiyori_fs_read",
             group = "files",
             displayTitle = "读取工作区文件",
-            help = "Read a bounded line slice of a text file inside the bound project/workspace.",
+            help = "Read a bounded line slice (lineCount 1..500) of a UTF-8 text file (<= 1 MiB) inside the bound project/workspace.",
             isMutating = false,
             fields = listOf(
-                FieldSpec("path", maxLen = 1024),
-                FieldSpec("startLine", type = "integer"),
-                FieldSpec("lineCount", type = "integer"),
+                FieldSpec("path", maxLen = 1024, allowEmpty = true),
+                FieldSpec("startLine", type = "integer", minInt = 1, maxInt = 1_000_000),
+                FieldSpec("lineCount", type = "integer", minInt = 1, maxInt = 500, description = "Number of lines to read (1..500)."),
+                FieldSpec("rootId", maxLen = 64, required = false, allowEmpty = true),
             ),
         ),
         "kiyori_fs_search" to Spec(
             name = "kiyori_fs_search",
             group = "files",
             displayTitle = "搜索工作区文本",
-            help = "Search text across files inside the bound project/workspace.",
+            help = "Search text across files inside the bound project/workspace (bounded scan, skips files > 512 KiB and reports skippedLargeFiles).",
             isMutating = false,
             fields = listOf(
                 FieldSpec("query", maxLen = 512),
+                FieldSpec("path", maxLen = 1024, allowEmpty = true),
+                FieldSpec("rootId", maxLen = 64, required = false, allowEmpty = true),
+            ),
+        ),
+        "kiyori_fs_view_image" to Spec(
+            name = "kiyori_fs_view_image",
+            group = "files",
+            displayTitle = "查看工作区图片",
+            help = "Read a local image file inside the bound workspace through Kiyori host and return it as a vision image input.",
+            isMutating = false,
+            fields = listOf(
                 FieldSpec("path", maxLen = 1024),
+                FieldSpec("rootId", maxLen = 64, required = false, allowEmpty = true),
             ),
         ),
         "kiyori_fs_edit" to Spec(
             name = "kiyori_fs_edit",
             group = "files",
             displayTitle = "编辑工作区文件",
-            help = "Replace an exact target snippet in a bound workspace file (records undoable diff in Kiyori Changes tab).",
+            help = "Replace an exact target snippet in a bound workspace file (records undoable diff in Kiyori Changes tab; oldText <= 64,000, newText <= 96,000 UTF-16 units).",
             isMutating = true,
             fields = listOf(
-                FieldSpec("path", maxLen = 1024),
-                FieldSpec("oldText", maxLen = 64_000),
-                FieldSpec("newText", maxLen = 96_000),
+                FieldSpec("path", maxLen = 1024, allowEmpty = true),
+                FieldSpec("oldText", maxLen = 64_000, allowEmpty = true),
+                FieldSpec("newText", maxLen = 96_000, allowEmpty = true),
                 FieldSpec("explanation", maxLen = 1000),
+                FieldSpec("rootId", maxLen = 64, required = false, allowEmpty = true),
             ),
         ),
         "kiyori_fs_write" to Spec(
             name = "kiyori_fs_write",
             group = "files",
             displayTitle = "写入工作区文件",
-            help = "Create or overwrite a text file inside the bound workspace (records undoable diff in Kiyori Changes tab).",
+            help = "Create or overwrite a short text file inside the bound workspace (records undoable diff; for large files use kiyori_fs_write_begin/_chunk/_commit).",
+            isMutating = true,
+            fields = listOf(
+                FieldSpec("path", maxLen = 1024, allowEmpty = true),
+                FieldSpec("content", maxLen = 96_000, allowEmpty = true),
+                FieldSpec("explanation", maxLen = 1000),
+                FieldSpec("rootId", maxLen = 64, required = false, allowEmpty = true),
+            ),
+        ),
+        "kiyori_fs_write_begin" to Spec(
+            name = "kiyori_fs_write_begin",
+            group = "files",
+            displayTitle = "开始分段写入文件",
+            help = "Start a staged multi-chunk write transaction for a long text file (<= 1 MiB total; <= 32,768 UTF-16 units & 64 KiB UTF-8 per chunk).",
             isMutating = true,
             fields = listOf(
                 FieldSpec("path", maxLen = 1024),
-                FieldSpec("content", maxLen = 96_000),
+                FieldSpec("mode", maxLen = 32, required = false, enumValues = setOf("create", "overwrite", "create_or_overwrite")),
                 FieldSpec("explanation", maxLen = 1000),
+                FieldSpec("expectedBaseDigest", maxLen = 128, required = false, allowEmpty = true),
+                FieldSpec("rootId", maxLen = 64, required = false, allowEmpty = true),
+            ),
+        ),
+        "kiyori_fs_write_chunk" to Spec(
+            name = "kiyori_fs_write_chunk",
+            group = "files",
+            displayTitle = "写入文件分段",
+            help = "Append one sequential text chunk (seq = 0, 1, ...) to an active staged file write transaction without touching the target path yet.",
+            isMutating = true,
+            fields = listOf(
+                FieldSpec("writeId", maxLen = 64),
+                FieldSpec("seq", type = "integer", minInt = 0, maxInt = 1000),
+                FieldSpec("content", maxLen = 32_768, allowEmpty = true),
+            ),
+        ),
+        "kiyori_fs_write_status" to Spec(
+            name = "kiyori_fs_write_status",
+            group = "files",
+            displayTitle = "查询分段写入进度",
+            help = "Inspect received chunk count, staged bytes, next expected seq, and expiry or commit receipt of a staged file write.",
+            isMutating = false,
+            fields = listOf(
+                FieldSpec("writeId", maxLen = 64),
+            ),
+        ),
+        "kiyori_fs_write_commit" to Spec(
+            name = "kiyori_fs_write_commit",
+            group = "files",
+            displayTitle = "提交分段写入文件",
+            help = "Freeze staged chunks, verify count/bytes and baseline digest, request approval, and atomically commit the file to the workspace.",
+            isMutating = true,
+            fields = listOf(
+                FieldSpec("writeId", maxLen = 64),
+                FieldSpec("expectedChunks", type = "integer", minInt = 0, maxInt = 1000),
+                FieldSpec("expectedTotalBytes", type = "integer", minInt = 0, maxInt = 1_048_576),
+            ),
+        ),
+        "kiyori_fs_write_abort" to Spec(
+            name = "kiyori_fs_write_abort",
+            group = "files",
+            displayTitle = "取消分段写入",
+            help = "Safely discard an uncommitted staged file write draft (never deletes an already-committed file).",
+            isMutating = true,
+            fields = listOf(
+                FieldSpec("writeId", maxLen = 64),
             ),
         ),
         "kiyori_fs_delete" to Spec(
@@ -187,8 +294,9 @@ object CodexDynamicTools {
             help = "Delete a file inside the bound workspace (subject to permission policy).",
             isMutating = true,
             fields = listOf(
-                FieldSpec("path", maxLen = 1024),
+                FieldSpec("path", maxLen = 1024, allowEmpty = true),
                 FieldSpec("explanation", maxLen = 500),
+                FieldSpec("rootId", maxLen = 64, required = false, allowEmpty = true),
             ),
         ),
         // --- L0 Terminal / Linux Execution ---
@@ -200,7 +308,7 @@ object CodexDynamicTools {
             isMutating = true,
             fields = listOf(
                 FieldSpec("command", maxLen = 8000),
-                FieldSpec("sessionName", maxLen = 128),
+                FieldSpec("sessionName", maxLen = 128, allowEmpty = true),
             ),
         ),
         // --- L0 Web Search & Shared Browser (separated permissions: web_search vs web_open) ---
@@ -225,35 +333,53 @@ object CodexDynamicTools {
             name = "kiyori_plan_update",
             group = "plan",
             displayTitle = "同步任务计划",
-            help = "Update the current conversation's Goal and checklist Tasks in Kiyori Workbench.",
+            help = "Atomically update the current conversation's Goal and checklist Tasks in Kiyori Workbench.",
             isMutating = true,
             fields = listOf(
-                FieldSpec("goal", maxLen = 500),
-                FieldSpec("tasksJson", maxLen = 16_000),
+                FieldSpec("goal", maxLen = 500, required = false, allowEmpty = true),
+                FieldSpec("tasksJson", maxLen = 16_000, required = false, allowEmpty = true),
             ),
         ),
-        // --- L1 Progressive Extension Discovery (scoped & paginated) ---
+        // --- L1 Progressive Extension Discovery (scoped & paginated across Scripts, ToolPkg, Skills, MCP) ---
         "kiyori_list_extensions" to Spec(
             name = "kiyori_list_extensions",
             group = "extensions",
             displayTitle = "查询可用扩展",
-            help = "List enabled and permitted Kiyori tools, MCP servers, Skills, and ToolPkg plugins with pagination.",
+            help = "List enabled and permitted Kiyori Scripts, ToolPkg plugins, AI-visible Skills, and MCP tools with pagination (limit 1..50, cursor 0..10000).",
             isMutating = false,
             fields = listOf(
-                FieldSpec("filter", maxLen = 128, required = true),
-                FieldSpec("cursor", type = "integer", required = false),
-                FieldSpec("limit", type = "integer", required = false),
+                FieldSpec("filter", maxLen = 128, required = true, allowEmpty = true),
+                FieldSpec(
+                    name = "category",
+                    maxLen = 32,
+                    required = false,
+                    enumValues = setOf("all", "scripts", "toolpkg", "skills", "mcp"),
+                    description = "Optional extension category filter.",
+                ),
+                FieldSpec("cursor", type = "integer", required = false, minInt = 0, maxInt = 10_000, description = "Pagination offset (0..10000)."),
+                FieldSpec("limit", type = "integer", required = false, minInt = 1, maxInt = 50, description = "Page size (1..50)."),
+            ),
+        ),
+        "kiyori_read_skill" to Spec(
+            name = "kiyori_read_skill",
+            group = "extensions",
+            displayTitle = "读取 Kiyori 技能文档",
+            help = "Read bounded text of an AI-visible Kiyori Skill by stable skillId (paginated by character cursor). Reading a skill never grants tool permissions.",
+            isMutating = false,
+            fields = listOf(
+                FieldSpec("skillId", maxLen = 256),
+                FieldSpec("cursor", type = "integer", required = false, minInt = 0, maxInt = 200_000, description = "Character offset."),
             ),
         ),
         "kiyori_call_extension" to Spec(
             name = "kiyori_call_extension",
             group = "extensions",
             displayTitle = "调用已授权扩展",
-            help = "Invoke an explicitly visible and allowed Kiyori tool, MCP tool, Skill, or ToolPkg package.",
+            help = "Invoke an explicitly visible and allowed Kiyori tool, MCP tool, or ToolPkg package.",
             isMutating = true,
             fields = listOf(
                 FieldSpec("toolName", maxLen = 256),
-                FieldSpec("paramsJson", maxLen = 32_000),
+                FieldSpec("paramsJson", maxLen = 32_000, allowEmpty = true),
             ),
         ),
     )
@@ -279,6 +405,13 @@ object CodexDynamicTools {
             val required = JSONArray()
             spec.fields.forEach { field ->
                 val propObj = JSONObject().put("type", field.type)
+                if (field.type == "string") {
+                    propObj.put("maxLength", field.maxLen)
+                } else if (field.type == "integer") {
+                    field.minInt?.let { propObj.put("minimum", it) }
+                    field.maxInt?.let { propObj.put("maximum", it) }
+                }
+                field.description?.let { propObj.put("description", it) }
                 field.enumValues?.let { enums ->
                     propObj.put("enum", JSONArray(enums.sorted()))
                 }
@@ -304,28 +437,35 @@ object CodexDynamicTools {
     }
 
     /**
-     * Strictly validates required fields, optional fields, unknown extra keys, types, ranges,
-     * and enum constraints without forcing optional fields to be present.
+     * Checks session/group visibility first, then validates argument schema with structured,
+     * model-correctable error details for authorized callers (never leaking info to unauthorized callers).
      */
-    fun allowed(name: String, args: JSONObject, groups: Set<String>): Boolean {
-        val spec = specs[name] ?: return false
-        if (!groupMatches(spec.group, groups)) return false
+    fun validate(name: String, args: JSONObject, groups: Set<String>): ValidationResult {
+        val spec = specs[name] ?: return ValidationResult.ToolNotAllowed()
+        if (!groupMatches(spec.group, groups)) return ValidationResult.ToolNotAllowed()
 
         val fieldsByName = spec.fields.associateBy { it.name }
         val keys = args.keys()
         while (keys.hasNext()) {
-            if (keys.next() !in fieldsByName) return false
+            val extra = keys.next()
+            if (extra !in fieldsByName) {
+                return ValidationResult.InvalidArgument(
+                    field = extra,
+                    reason = "UNKNOWN_ARGUMENT",
+                )
+            }
         }
 
-        val allowEmptyFields = setOf(
-            "patch", "oldText", "newText", "content", "path", "filter",
-            "sessionName", "goal", "tasksJson", "paramsJson",
-        )
-
-        return spec.fields.all { field ->
+        for (field in spec.fields) {
             val present = args.has(field.name) && !args.isNull(field.name)
             if (!present) {
-                return@all !field.required
+                if (field.required) {
+                    return ValidationResult.InvalidArgument(
+                        field = field.name,
+                        reason = "MISSING_REQUIRED_ARGUMENT",
+                    )
+                }
+                continue
             }
             val value = args.opt(field.name)
             if (field.type == "integer") {
@@ -333,24 +473,126 @@ object CodexDynamicTools {
                     is Int -> value
                     is Long -> if (value in Int.MIN_VALUE..Int.MAX_VALUE) value.toInt() else null
                     else -> null
-                } ?: return@all false
-                when (field.name) {
-                    "lineCount" -> intVal in 1..500
-                    "maxDepth" -> intVal in 1..6
-                    "cursor" -> intVal in 0..10_000
-                    "limit" -> intVal in 1..50
-                    else -> intVal in 1..1_000_000
+                } ?: return ValidationResult.InvalidArgument(
+                    field = field.name,
+                    reason = "EXPECTED_INTEGER",
+                    min = field.minInt,
+                    max = field.maxInt,
+                )
+                val min = field.minInt ?: 1
+                val max = field.maxInt ?: 1_000_000
+                if (intVal !in min..max) {
+                    return ValidationResult.InvalidArgument(
+                        field = field.name,
+                        reason = "OUT_OF_RANGE",
+                        min = min,
+                        max = max,
+                    )
                 }
             } else {
-                if (value !is String) return@all false
-                if (value.length > field.maxLen) return@all false
-                if (field.name !in allowEmptyFields && value.isBlank()) return@all false
+                if (value !is String) {
+                    return ValidationResult.InvalidArgument(
+                        field = field.name,
+                        reason = "EXPECTED_STRING",
+                        maxLength = field.maxLen,
+                    )
+                }
+                if (value.length > field.maxLen) {
+                    return ValidationResult.InvalidArgument(
+                        field = field.name,
+                        reason = "MAX_LENGTH_EXCEEDED",
+                        maxLength = field.maxLen,
+                    )
+                }
+                if (!field.allowEmpty && value.isBlank()) {
+                    return ValidationResult.InvalidArgument(
+                        field = field.name,
+                        reason = "BLANK_STRING_NOT_ALLOWED",
+                    )
+                }
                 val allowedEnums = field.enumValues
-                if (allowedEnums != null && value.trim() !in allowedEnums) return@all false
-                true
+                if (allowedEnums != null && value.trim() !in allowedEnums) {
+                    return ValidationResult.InvalidArgument(
+                        field = field.name,
+                        reason = "INVALID_ENUM_VALUE",
+                        allowedValues = allowedEnums.sorted(),
+                    )
+                }
             }
         }
+        return ValidationResult.Valid
     }
+
+    /**
+     * Strictly validates required fields, optional fields, unknown extra keys, types, ranges,
+     * and enum constraints without forcing optional fields to be present.
+     */
+    fun allowed(name: String, args: JSONObject, groups: Set<String>): Boolean =
+        validate(name, args, groups) is ValidationResult.Valid
+
+    /**
+     * Builds whitelisted, redacted trace previews so raw file bodies, memory text, secrets,
+     * or base64 data URLs never leak into chat timelines, diagnostics, or audit records.
+     */
+    fun sanitizeInputPreview(toolName: String, args: JSONObject?): String {
+        if (args == null) return ""
+        val summary = when (toolName) {
+            "kiyori_fs_write" -> {
+                val path = args.optString("path").ifBlank { "(未指定路径)" }
+                val bytes = args.optString("content").toByteArray(Charsets.UTF_8).size
+                val exp = args.optString("explanation").trim().take(120)
+                buildString {
+                    append("path=").append(path).append(" · ").append(bytes).append(" B (正文预览已省略)")
+                    if (exp.isNotEmpty()) append(" · ").append(exp)
+                }
+            }
+            "kiyori_fs_write_chunk" -> {
+                val writeId = args.optString("writeId").take(32)
+                val seq = args.optInt("seq", -1)
+                val bytes = args.optString("content").toByteArray(Charsets.UTF_8).size
+                "writeId=$writeId · seq=$seq · $bytes B (分段正文已省略)"
+            }
+            "kiyori_fs_edit" -> {
+                val path = args.optString("path").ifBlank { "(未指定路径)" }
+                val oldBytes = args.optString("oldText").toByteArray(Charsets.UTF_8).size
+                val newBytes = args.optString("newText").toByteArray(Charsets.UTF_8).size
+                val exp = args.optString("explanation").trim().take(120)
+                buildString {
+                    append("path=").append(path).append(" · old=").append(oldBytes).append(" B → new=").append(newBytes).append(" B")
+                    if (exp.isNotEmpty()) append(" · ").append(exp)
+                }
+            }
+            "kiyori_propose_patch" -> {
+                val ref = args.optString("fileRef").ifBlank { "(unknown)" }
+                val bytes = args.optString("patch").toByteArray(Charsets.UTF_8).size
+                "fileRef=$ref · patch=$bytes B (正文预览已省略)"
+            }
+            "kiyori_memory_save" -> {
+                val title = args.optString("title").take(80)
+                val bytes = args.optString("content").toByteArray(Charsets.UTF_8).size
+                "title=$title · content=$bytes B (正文预览已省略)"
+            }
+            "kiyori_terminal_exec" -> {
+                val cmd = redactSecrets(args.optString("command")).take(360)
+                "command=$cmd"
+            }
+            else -> redactSecrets(args.toString()).take(600)
+        }
+        return redactSecrets(summary).take(600)
+    }
+
+    fun sanitizeOutputPreview(rawOutput: String): String =
+        redactSecrets(rawOutput)
+            .replace(DATA_URL_PATTERN, "[DATA_URL_OMITTED]")
+            .take(2000)
+
+    fun redactSecrets(raw: String): String =
+        SECRET_PATTERN.replace(raw, "[REDACTED]")
+
+    private val SECRET_PATTERN = Regex(
+        """(Bearer\s+[A-Za-z0-9._\-]+|sk-[A-Za-z0-9_\-]{8,}|eyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+|(?i)(?:api[_-]?key|token|password|secret)\s*[=:]\s*["']?[^\s"',}]{6,})""",
+    )
+    private val DATA_URL_PATTERN = Regex("""data:image/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=]{32,}""")
 
     fun result(
         success: Boolean,
@@ -375,6 +617,20 @@ object CodexDynamicTools {
                     }
                 }
             }
+
+    /**
+     * Builds a locked `rust-v0.178.0` dynamic tool response carrying both safe metadata text
+     * and an `inputImage` data URL. Never store `imageDataUrl` in trace previews or audit logs.
+     */
+    fun resultWithInputImage(metadataJson: String, imageDataUrl: String): JSONObject =
+        JSONObject()
+            .put("success", true)
+            .put(
+                "contentItems",
+                JSONArray()
+                    .put(JSONObject().put("type", "inputText").put("text", metadataJson.take(16_000)))
+                    .put(JSONObject().put("type", "inputImage").put("imageUrl", imageDataUrl)),
+            )
 }
 
 fun interface CodexToolHandler {

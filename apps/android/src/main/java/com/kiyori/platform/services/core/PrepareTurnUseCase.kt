@@ -58,6 +58,7 @@ class PrepareTurnUseCase(
             is FundingRef.ChatGptPlan ->
                 connectionDirectory.overviewFor(ConnectionProvider.CHATGPT).value.registrations
                     .firstOrNull { it.connectionId == funding.registration }
+            is FundingRef.CodexManaged -> null
             is FundingRef.HostAccount ->
                 connectionDirectory.overviewFor(ConnectionProvider.DEEPSEEK).value.registrations
                     .firstOrNull { it.connectionId == funding.registration }

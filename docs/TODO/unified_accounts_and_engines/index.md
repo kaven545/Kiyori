@@ -6,6 +6,28 @@ last_updated: 2026-12-22
 
 # 统一账号与智能体引擎融合专项
 
+## 2026-12-22 Codex 长任务可靠性、分段写入、统一账号来源与三生态市场（A–F 六批）
+
+起点 `d49abc377`。对照《Kiyori × Codex 长任务交付、统一账号与三生态扩展》实施方案，按 A–F 六批完成核心修复、分段暂存写入、账号来源解耦与三生态市场桥接（`:app` 与 `:codex-runtime` 均保持 `0.1.0 (1)`）：
+
+1. **A 批（P0 核心缺陷与文件事务安全）**：删除 `ConversationTools.commitWorkspaceFileWrite` 在提案失败/冲突后的 `tmp.renameTo` / `target.writeText` 静默覆盖路径及 0 字节占位写入；在 `WorkspaceGrantStore` 增加无磁盘副作用的 `createWriteGrant` 与严格 UTF-8 解码，在 `PatchProposalRepository` 区分新建（`CREATE_NEW`/硬链防覆盖，撤销删除新建文件）与覆盖（保留换行/单 BOM，撤销恢复旧字节）、内置 `Dispatchers.IO` 与有界 Diff 预算；读写统一 1 MiB 上限；`CodexDynamicTools` 用 `FieldSpec` 同步输出 Schema 范围（`minimum`/`maximum`/`maxLength`）并向有权调用者返回可自纠的结构化 `INVALID_ARGUMENT` JSON（同时无有效选区授权时不声明旧选区工具）；`handlePlanUpdate` 改为 `applyPlanUpdate` 原子事务、`handleMemorySearch`/`Save` 诚实返回结果并区分精确与语义匹配；新增脱敏轨迹预览 `sanitizeInputPreview` / `sanitizeOutputPreview`。
+2. **B 批（P0 协议生命周期、真实状态条与恢复）**：`CodexRpcPeer` 为出站帧引入 `flushed` 信号、将待决注册/编码/入队/等待纳入同一 `withTimeout` 生命周期，并建立 reader/writer/EOF/close 单次断连仲裁（先关流唤醒阻塞 I/O、排空挂起等待）；`:codex-runtime` `StdioPump` 不再空吞管道异常并执行有界进程清理；`LiveCodexSession` 为每个 `item/tool/call` 绑定一次性答复协调器、解耦展示层异常与真实落盘回包、支持 `turnId` 分配前的中断记录；`CodexEventReducer` 核对 `turn/completed` 嵌套 `turn.id`、幂等去重 `turn/started` 并将普通 `error` 通知与终态分离；`ExternalEngineTurnRunner` 保留 item 首次出现顺序、禁止迟到 `IN_PROGRESS` 覆盖终态、`EngineDao` 保护全部终态项、`ConversationToolsPanel` 仅选取非终态活动项并提供 15s/45s/90s 非阻塞进展提示与「检查状态」入口；`CodexRecovery` 对齐锁定版 `rust-v0.178.0` 的 `data[].turnId + data[].item` 结构，页错立即终止（不再重试 32 次），并接入 `EngineAssembly.reconcileChatStatus` / `reconcilePendingStoredRuns`（绝不重发 `turn/start`）。
+3. **C 批（P1 分段长文件写入、交付卡片与只读看图）**：新增 `StagedWorkspaceWriteStore` 与 `kiyori_fs_write_begin/_chunk/_status/_commit/_abort`（每轮最多 2 草稿 / 2 MiB、单段 ≤ 32,768 UTF-16 与 ≤ 64 KiB UTF-8、顺序校验与幂等重放、单轮 48 次配额原子预留 2 槽位）；多工作区统一稳定 `rootId + relativePath`，读写列表搜索在序列化前按字符预算分页；分离 `EngineItemKind.IMAGE_VIEW` 与 `IMAGE_GENERATION`，新增只读宿主看图工具 `kiyori_fs_view_image`（复用 `CodexImageInput.prepareWorkspaceImage`，不向审计/历史落盘 data URL）；优化 `EnginePatchReview` 为有界惰性预览（`extractBoundedDiffPreview`）并在聊天区呈现已保存文件交付卡与「撤销创建 / 恢复」操作。
+4. **D 批（P1 统一账号来源、登录/额度/模型目录与能力解耦）**：新增 `FundingRef.CodexManaged`（仅限 Codex，保留既有 `ChatGptPlan` 兼容与旧线程不自动迁移），打通 `ResolveTurnPlan` / `PrepareTurnUseCase` / `EngineBindingRepository` / `CodexEngineAdapter` / `ConversationTools` / `EngineAssembly`；`ManagedCodexLogin` 增加 `LoginCompletionMatcher`（正确承接早到 `account/login/completed` 并按 `loginId` 匹配）、浏览器授权 URL 校验与 `account/rateLimits/read` 解析；`CodexEngineAdapter` 新增完整元数据分页 `listRuntimeModelCatalog` 与 `readManagedRateLimits`；`CodexConnectionPlugin.nativeImages` 与宿主工具桥解耦。
+5. **E/F 批（P2 四类扩展桥接、三生态归属与安全配置持久化）**：`kiyori_list_extensions` 覆盖脚本/ToolPkg/AI 可见 Skills/MCP 四类目录，新增只读分页 `kiyori_read_skill`，`isExplicitlyForbidden` 改为失败关闭；`CodexConnectionPlugin` 归属调整至 `PluginEngineFilter.KIYORI`（副标题标明提供给 Codex）；新增 `CodexPluginMarketClient`（强制 `plugin/list` 传 `marketplaceKinds:["local"]`、保留 `marketplaceLoadErrors`、分页 `plugin/search`）与独立于配对的 `DshPublicMarketClient`（严格区分 `CLEAN`/`WARNING`/`RISK_FLAGGED`/`VERSION_MISMATCH`/`AUDIT_MISSING`）；`:codex-runtime` `RuntimePolicy` 新增按分区隔离的白名单插件配置持久化（安全 `[features]` 始终优先）；`LocalDshClient` 新增受限 `DshPluginTransport`（沿用固定连接与 `hostEpoch` 校验，未具备并行取消能力时不展示虚假取消）。
+
+### 本轮验证与候选包（2026-12-22）
+
+- 定向单元测试：`./gradlew.bat :codex-runtime:testDebugUnitTest --tests "*RuntimePolicyTest" --no-daemon --console=plain && ./gradlew.bat :app:testDebugUnitTest --tests "*CodexRpcTranscriptTest" --tests "*ExternalEngineTurnRunnerTest" --tests "*EngineWorkspacePatchTest" --tests "*StagedWorkspaceWriteStoreTest" --tests "*CodexDynamicToolsTest" --tests "*EngineToolCatalogTest" --tests "*PackageCategoryFilterPolicyTest" --tests "*ExternalEcosystemMarketsTest" --tests "*ResolveTurnPlanTest" --no-daemon --console=plain` 全部通过（`:codex-runtime` 1 类 7 例、`:app` 9 类 52 例，合计 10 类 59 例，0 失败 / 0 错误 / 0 跳过）。
+- 文档与正式准备检查：`check_documentation.py --base d49abc377`（802 文件、0 问题）与 `check_formal_readiness.py --repository . --require-main` 均通过。
+- 串行双包构建：`:codex-runtime:assembleDebug` 与 `:app:assembleDebug --no-daemon --console=plain` 均通过。
+- 尚未验证边界（`verification_pending`）：Android 真机同签名双包覆盖安装、真实 ChatGPT OAuth/设备码与额度接口、真机大文件分段写入长任务与断连恢复、真机跨 UID `kiyori_fs_view_image`、真机 320/360/412dp/大字体/TalkBack 与 Perfetto 帧率采样、真实 Codex/DSH 插件安装与远端市场联调。
+
+| 2026-12-22 A–F 批 Debug 包 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| app-debug.apk | 578997834 | `cdc248a06523176c91676962d6108ae876a7cd236096f5d157056b573e0f29f4` |
+| codex-runtime-debug.apk | 162880739 | `498959a68a571a83e04128bc1df21aae579603956102f5ab3b36b91e40b0af5b` |
+
 ## 2026-12-22 Codex 连接和实际工具复核
 
 从干净的 `main@3fac26ac7` 出发。复现 CLI 目录误路由，核验官方联网和生图的真实声明、事件与产物。

@@ -22,6 +22,18 @@ sealed interface FundingRef {
         override val kindId: String = "chatgpt_plan"
     }
 
+    /**
+     * Codex companion-managed official ChatGPT login (isolated UID partition, no SIWC token lease).
+     * Valid exclusively for [EngineId.CODEX].
+     */
+    data class CodexManaged(
+        val partitionId: String,
+        val grantEpoch: Long,
+        val workspaceAlias: String,
+    ) : FundingRef {
+        override val kindId: String = "codex_managed"
+    }
+
     data class HostAccount(
         val runtime: RuntimeId,
         val registration: ConnectionId,
@@ -192,6 +204,7 @@ data class TurnPlan(
     val characterStylePrompt: String = "",
     val characterForbiddenTools: Set<String> = emptySet(),
     val guidanceExplicitlySet: Boolean = false,
+    val modelSupportsVision: Boolean = true,
 ) {
     val isExternalEngine: Boolean
         get() = engine != EngineId.KIYORI

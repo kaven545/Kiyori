@@ -69,28 +69,81 @@ internal fun ConversationActivity(execution: ConversationExecution?) {
     val run = all[execution.chatId]
     val proposals by engine.patchProposalRepository.allProposals.collectAsStateWithLifecycle()
     val pendingPatchCount = proposals.count { it.chatId == execution.chatId && it.state == PatchProposalState.PENDING_REVIEW }
+    val recentSavedProposals = remember(proposals, execution.chatId, run?.runId) {
+        proposals.filter {
+            it.chatId == execution.chatId &&
+                it.state == PatchProposalState.APPLIED &&
+                (run == null || it.runId == run.runId)
+        }.take(2)
+    }
 
     var activeProtocolApproval by remember { mutableStateOf<PendingRequestRef?>(null) }
     val pendingProtocol = run?.pendingApproval
 
-    // 1. Live compact status strip (only when actively running, queued, erroring, or having pending patches)
-    val latestActiveItem = run?.items?.lastOrNull { it.kind != EngineItemKind.AGENT_MESSAGE }
+    // 1. Live compact status strip: NEVER pick already-completed/failed tools as active!
+    val activeNonMessageItems = run?.items.orEmpty().filter { item ->
+        item.kind != EngineItemKind.AGENT_MESSAGE && !item.isTerminalState
+    }
+    val latestActiveItem = activeNonMessageItems.lastOrNull()
     val isLive = run != null && !run.phase.isTerminal
-    val statusText = when {
-        run?.queued == true -> stringResource(R.string.ex_queued)
-        run?.stopping == true -> stringResource(R.string.kiyori_engines_activity_stopping)
-        run?.phase == EngineRunPhase.WAITING_APPROVAL -> "Codex 等待你的审批…"
-        isLive && latestActiveItem != null -> when (latestActiveItem.kind) {
-            EngineItemKind.IMAGE_GENERATION -> if (latestActiveItem.toolName == "codex_image_view") "正在查看图片" else "正在生成图片"
-            EngineItemKind.WEB_SEARCH -> "联网搜索 · ${latestActiveItem.summary}"
-            EngineItemKind.COMMAND_EXECUTION -> "代码执行 · ${latestActiveItem.summary}"
-            EngineItemKind.DYNAMIC_TOOL -> "调用 Kiyori 工具 · ${latestActiveItem.toolName ?: latestActiveItem.summary}"
-            EngineItemKind.AUTO_APPROVAL_REVIEW -> "智能审阅 · ${latestActiveItem.summary}"
-            EngineItemKind.REASONING_SUMMARY -> "深度思考中…"
-            else -> "Codex · ${latestActiveItem.summary}"
+    val hostConfirmationForChat = confirmation?.takeIf { it.chatId == execution.chatId }
+
+    // Monotonic elapsed seconds since last meaningful progress (only while actively waiting on model/tool).
+    var elapsedSeconds by remember(run?.runId, run?.lastMeaningfulProgressAtMillis, isLive) { mutableIntStateOf(0) }
+    var checkingStatus by remember(run?.runId) { mutableStateOf(false) }
+    var reconcileNote by remember(run?.runId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(run?.runId, run?.lastMeaningfulProgressAtMillis, isLive, run?.queued, run?.phase, hostConfirmationForChat?.id) {
+        if (!isLive || run == null || run.queued || run.phase == EngineRunPhase.WAITING_APPROVAL || hostConfirmationForChat != null) {
+            elapsedSeconds = 0
+            return@LaunchedEffect
         }
+        while (true) {
+            val delta = ((System.currentTimeMillis() - run.lastMeaningfulProgressAtMillis).coerceAtLeast(0L) / 1000L).toInt()
+            elapsedSeconds = delta
+            kotlinx.coroutines.delay(1_000L)
+        }
+    }
+
+    val statusText = when {
+        // Priority 1: Stopping / Uncertain / Failed
+        run?.stopping == true -> "正在停止，已保存的文件会保留"
+        run?.stoppingOutcome == "VERIFY_REQUIRED" -> "停止结果待核对"
+        run?.phase == EngineRunPhase.UNCERTAIN -> "连接中断 · 写入结果待核对"
+        // Priority 2: Approval (host confirmation or Codex protocol approval)
+        hostConfirmationForChat != null -> "等待你确认 · ${hostConfirmationForChat.title}"
+        run?.phase == EngineRunPhase.WAITING_APPROVAL || pendingProtocol != null -> "等待你审批 Codex 请求"
+        // Priority 3: Queued
+        run?.queued == true -> "正在等待另一场 Codex 任务结束"
+        // Priority 4: Active non-terminal tools
+        isLive && latestActiveItem != null -> {
+            val base = when (latestActiveItem.kind) {
+                EngineItemKind.IMAGE_GENERATION -> "正在生成图片"
+                EngineItemKind.IMAGE_VIEW -> "正在查看图片"
+                EngineItemKind.WEB_SEARCH -> "联网搜索 · ${latestActiveItem.summary}"
+                EngineItemKind.COMMAND_EXECUTION -> "代码执行 · ${latestActiveItem.summary}"
+                EngineItemKind.DYNAMIC_TOOL -> when (latestActiveItem.toolName) {
+                    "kiyori_fs_write", "kiyori_fs_edit", "kiyori_fs_write_commit" -> "正在保存文件"
+                    "kiyori_fs_write_begin" -> "正在准备分段写入"
+                    "kiyori_fs_write_chunk" -> "正在分段暂存文件"
+                    "kiyori_fs_read", "kiyori_fs_list", "kiyori_fs_search" -> "正在读取工作区"
+                    "kiyori_fs_view_image" -> "正在读取图片"
+                    "kiyori_terminal_exec" -> "正在执行终端命令"
+                    "kiyori_plan_update" -> "正在更新任务计划"
+                    else -> "正在执行 · ${latestActiveItem.toolName ?: latestActiveItem.summary}"
+                }
+                EngineItemKind.AUTO_APPROVAL_REVIEW -> "智能审阅 · ${latestActiveItem.summary}"
+                EngineItemKind.REASONING_SUMMARY -> "深度思考中…"
+                else -> "Codex · ${latestActiveItem.summary}"
+            }
+            if (activeNonMessageItems.size > 1) "$base · 另有 ${activeNonMessageItems.size - 1} 项" else base
+        }
+        // Priority 5: Active text streaming (no active tool)
+        isLive && run?.hasAgentTextDelta == true -> "正在回答…"
+        // Priority 6: No active tool, waiting for Codex next step (honestly distinguish saved file!)
+        isLive && !run?.lastSavedFileName.isNullOrBlank() -> "${run?.lastSavedFileName} 已保存 · 等待 Codex 继续"
         isLive && run?.reasoningPreview?.isNotBlank() == true -> "思考中 · ${run.reasoningPreview.lineSequence().lastOrNull().orEmpty().take(48)}"
-        isLive -> "Codex 正在执行…"
+        isLive -> "等待 Codex 继续"
+        // Terminal error states
         run?.errorCode == "USAGE_LIMIT" -> stringResource(R.string.ex_limit)
         run?.errorCode == "CODE_HOST_FAILED" -> stringResource(R.string.ex_host_update)
         run?.errorCode == "CODEX_MANAGED_SIGN_IN_REQUIRED" -> stringResource(R.string.codex_managed_login_required)
@@ -98,19 +151,92 @@ internal fun ConversationActivity(execution: ConversationExecution?) {
         run?.errorCode == "CODEX_UPDATE_REQUIRED" -> stringResource(R.string.ex_engine_hint)
         run?.errorCode == "CODEX_AUTH_FAILED" -> stringResource(R.string.ex_account)
         run?.errorCode == "USAGE_STORAGE_FAILED" -> stringResource(R.string.ex_unavailable)
-        run?.errorCode == "CODEX_PIPE_DISCONNECTED" -> "Codex 运行连接已断开，请重试"
+        run?.errorCode == "CODEX_PIPE_DISCONNECTED" || run?.errorCode == "TOOL_REPLY_FLUSH_FAILED" -> "连接中断 · 写入结果待核对"
         run?.errorCode == "CODEX_RUNTIME_BUSY" -> "另一场 Codex 任务正在运行，请稍候"
         run?.errorCode != null -> "${stringResource(R.string.engine_failed)} (${run.errorCode})"
         pendingPatchCount > 0 -> stringResource(R.string.ex_pending, pendingPatchCount)
         else -> null
     }
+    val secondaryProgressText = when {
+        reconcileNote != null -> reconcileNote
+        isLive && !run.queued && run.phase != EngineRunPhase.WAITING_APPROVAL && hostConfirmationForChat == null && elapsedSeconds >= 15 ->
+            "上次进展 ${elapsedSeconds} 秒前"
+        else -> null
+    }
+    val showCheckStatus = (isLive && elapsedSeconds >= 45) ||
+        run?.phase == EngineRunPhase.UNCERTAIN ||
+        run?.stoppingOutcome == "VERIFY_REQUIRED"
+    val showStalledStop = isLive && !run.stopping && !run.queued && elapsedSeconds >= 90
 
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (statusText != null) {
-            val isError = run?.errorCode != null && !isLive
+        // Verified File Delivery Cards: let the user inspect or undo already-saved files even while waiting for Codex.
+        recentSavedProposals.forEach { saved ->
+            key("delivery_${saved.proposalId}") {
+                var undoing by remember { mutableStateOf(false) }
+                Surface(
+                    shape = KiyoriUiShapes.card,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.CheckCircle,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = saved.relativePath.substringAfterLast('/'),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "已保存 · ${saved.targetBytes.size} B · +${saved.addedLines}/-${saved.removedLines}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        TextButton(
+                            enabled = !undoing,
+                            onClick = {
+                                undoing = true
+                                scope.launch {
+                                    val res = engine.patchProposalRepository.undoApplied(saved.proposalId)
+                                    undoing = false
+                                    Toast.makeText(
+                                        context,
+                                        if (res is WritebackResult.Applied) R.string.ex_done else R.string.ex_conflict,
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            modifier = Modifier.heightIn(min = 36.dp),
+                        ) {
+                            Text(
+                                text = if (saved.isCreate) "撤销创建" else "恢复",
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (statusText != null && hostConfirmationForChat == null && pendingProtocol == null) {
+            val isError = (run?.errorCode != null && !isLive) || run?.phase == EngineRunPhase.UNCERTAIN
             Surface(
                 shape = KiyoriUiShapes.control,
                 color = when {
@@ -138,14 +264,24 @@ internal fun ConversationActivity(execution: ConversationExecution?) {
                         tint = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(16.dp),
                     )
-                    Text(
-                        text = statusText,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (secondaryProgressText != null) {
+                            Text(
+                                text = secondaryProgressText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isError) MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                     if (run != null && run.steerCount > 0 && isLive) {
                         Text(
                             text = "已引导 ${run.steerCount}",
@@ -153,21 +289,43 @@ internal fun ConversationActivity(execution: ConversationExecution?) {
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }
-                    if (run?.queued == true) {
+                    if (showCheckStatus && !checkingStatus) {
                         TextButton(
                             onClick = {
-                                scope.launch { engine.externalTurnRunner.interrupt(execution.chatId, expectedRun = run.runId) }
+                                checkingStatus = true
+                                scope.launch {
+                                    val res = engine.reconcileChatStatus(execution.chatId)
+                                    reconcileNote = when (res?.status) {
+                                        com.kiyori.capability.engines.ReconcileStatus.STILL_RUNNING -> "Codex 仍在运行中"
+                                        com.kiyori.capability.engines.ReconcileStatus.COMPLETED_RECONCILED -> "远端回合已结束"
+                                        com.kiyori.capability.engines.ReconcileStatus.INTERRUPTED_RECONCILED -> "远端回合已中断"
+                                        com.kiyori.capability.engines.ReconcileStatus.FAILED_RECONCILED -> "远端回合失败 (${res.terminalCode ?: "FAILED"})"
+                                        else -> "状态待核对 (${res?.terminalCode ?: "UNKNOWN"})"
+                                    }
+                                    checkingStatus = false
+                                }
                             },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                            modifier = Modifier.heightIn(min = 28.dp),
+                            modifier = Modifier.heightIn(min = 36.dp),
+                        ) {
+                            Text("检查状态", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                    if (run?.queued == true || showStalledStop) {
+                        TextButton(
+                            onClick = {
+                                scope.launch { engine.externalTurnRunner.interrupt(execution.chatId, expectedRun = run?.runId) }
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            modifier = Modifier.heightIn(min = 36.dp),
                         ) {
                             Icon(Icons.Outlined.Stop, null, Modifier.size(14.dp))
-                            Text("取消", Modifier.padding(start = 2.dp), style = MaterialTheme.typography.labelSmall)
+                            Text(if (run?.queued == true) "取消" else "停止", Modifier.padding(start = 2.dp), style = MaterialTheme.typography.labelSmall)
                         }
-                    } else if (isError) {
+                    } else if (isError && run?.phase != EngineRunPhase.UNCERTAIN) {
                         IconButton(
                             onClick = { engine.externalTurnRunner.dismissTerminalActivity(execution.chatId) },
-                            modifier = Modifier.size(28.dp),
+                            modifier = Modifier.size(36.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Close,
@@ -332,8 +490,15 @@ private fun ReviewPanel(engine: EngineAssembly, id: String) {
                 }
                 if (expanded) {
                     Text(proposal.explanation)
+                    val boundedPreview = remember(proposal.proposalId, proposal.updatedAtMillis) {
+                        com.kiyori.feature.chat.details.extractBoundedDiffPreview(
+                            proposal.unifiedDiff,
+                            maxLines = 60,
+                            maxChars = 8192,
+                        )
+                    }
                     Text(
-                        proposal.unifiedDiff,
+                        boundedPreview,
                         Modifier.fillMaxWidth().heightIn(max = 260.dp).verticalScroll(rememberScrollState()),
                         fontFamily = FontFamily.Monospace,
                         style = MaterialTheme.typography.bodySmall,
@@ -346,8 +511,8 @@ private fun ReviewPanel(engine: EngineAssembly, id: String) {
                         Button(enabled = !busy, onClick = {
                             busy = true
                             scope.launch {
-                                val result = withContext(Dispatchers.IO) {
-                                    if (applied) repo.undoApplied(proposal.proposalId) else repo.approveAndApply(
+                                val result = repo.let {
+                                    if (applied) it.undoApplied(proposal.proposalId) else it.approveAndApply(
                                         proposal.proposalId, proposal.baseDigest, proposal.targetDigest, proposal.grantEpoch,
                                     )
                                 }
@@ -358,7 +523,15 @@ private fun ReviewPanel(engine: EngineAssembly, id: String) {
                                     Toast.LENGTH_LONG,
                                 ).show()
                             }
-                        }) { Text(stringResource(if (applied) R.string.ex_undo else R.string.ex_write)) }
+                        }) {
+                            Text(
+                                if (applied) {
+                                    if (proposal.isCreate) "撤销创建" else "恢复上一版本"
+                                } else {
+                                    stringResource(R.string.ex_write)
+                                },
+                            )
+                        }
                     }
                 }
             }

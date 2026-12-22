@@ -48,6 +48,16 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
+data class CodexRuntimeModelMetadata(
+    val id: String,
+    val model: String,
+    val displayName: String,
+    val hidden: Boolean,
+    val supportedReasoningEfforts: List<String>,
+    val defaultReasoningEffort: String?,
+    val inputModalities: Set<String>,
+)
+
 /**
  * Production [EngineAdapter] driving real `codex app-server --listen stdio://` inside the
  * isolated-UID `:codex-runtime` companion APK via signature-verified Binder + pipe FDs.
@@ -139,10 +149,13 @@ class CodexEngineAdapter(
         var handle: RuntimeConnector.BoundRuntimeHandle? = null
         var relay: HostCodexProxyRelay? = null
         try {
-            val managedLoginId = plan.managedLoginId
-            val funding = plan.funding as? FundingRef.ChatGptPlan
-                ?: throw IllegalStateException("CODEX_REQUIRES_CHATGPT_PLAN")
-            val lease = if (managedLoginId != null) null else when (val res = chatGptOwner.acquireScopedLease(funding.registration, funding.grantEpoch)) {
+            val managedFunding = plan.funding as? FundingRef.CodexManaged
+            val planFunding = plan.funding as? FundingRef.ChatGptPlan
+            val managedLoginId = managedFunding?.partitionId ?: plan.managedLoginId
+            if (managedFunding == null && planFunding == null) {
+                throw IllegalStateException("CODEX_REQUIRES_CHATGPT_PLAN")
+            }
+            val lease = if (managedLoginId != null) null else when (val res = chatGptOwner.acquireScopedLease(requireNotNull(planFunding).registration, planFunding.grantEpoch)) {
                 is RefreshResult.Success -> res.lease
                 is RefreshResult.Failed -> throw IllegalStateException("CODEX_AUTH_FAILED")
             }
@@ -155,11 +168,12 @@ class CodexEngineAdapter(
                 relay = if (managedLoginId == null) proxyRelayFactory() else requireNotNull(managedRelayFactory())
             }
             val sessionId = "cs_${UUID.randomUUID().toString().replace("-", "").take(20)}"
+            val partitionId = managedLoginId ?: requireNotNull(planFunding).registration.value
             val channel = bound.openChannel(
                 spec = RuntimeOpenSpec(
                     sessionId = sessionId,
                     hostEpoch = bound.hello.hostEpoch,
-                    registrationPartitionId = managedLoginId ?: funding.registration.value,
+                    registrationPartitionId = partitionId,
                     fundingMode = if (managedLoginId == null) "chatgpt_plan" else "codex_managed",
                     securityLevel = "L1",
                     enableWorkspaceTools = false,
@@ -368,23 +382,26 @@ class CodexEngineAdapter(
     }
 
     /**
-     * Queries the runtime's `model/list` (paginated with duplicate-cursor guard) to collect
-     * runtime model recognition evidence independently from the ChatGPT account catalog.
+     * Queries the runtime's `model/list` (paginated with duplicate-cursor guard) and parses full
+     * model metadata (`id`, `model`, `displayName`, `hidden`, `supportedReasoningEfforts`,
+     * `defaultReasoningEffort`, `inputModalities`).
      */
-    suspend fun listRuntimeRecognizedModels(
-        funding: FundingRef.ChatGptPlan,
+    suspend fun listRuntimeModelCatalog(
+        funding: FundingRef,
         managedLoginId: String? = null,
-    ): Result<Set<String>> {
+    ): Result<List<CodexRuntimeModelMetadata>> {
         if (!singleSessionGate.tryAcquire()) {
             return Result.failure(IllegalStateException("CODEX_RUNTIME_BUSY"))
         }
         var handle: RuntimeConnector.BoundRuntimeHandle? = null
         var relay: HostCodexProxyRelay? = null
         var channel: RuntimeChannel? = null
-        val sessionId = "ml_${UUID.randomUUID().toString().replace("-", "").take(20)}"
+        val sessionId = "mc_${UUID.randomUUID().toString().replace("-", "").take(20)}"
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         return try {
-            val lease = if (managedLoginId != null) null else when (val res = chatGptOwner.acquireScopedLease(funding.registration, funding.grantEpoch)) {
+            val resolvedManagedId = (funding as? FundingRef.CodexManaged)?.partitionId ?: managedLoginId
+            val planFunding = funding as? FundingRef.ChatGptPlan
+            val lease = if (resolvedManagedId != null) null else when (val res = chatGptOwner.acquireScopedLease(requireNotNull(planFunding).registration, planFunding.grantEpoch)) {
                 is RefreshResult.Success -> res.lease
                 is RefreshResult.Failed -> return Result.failure(IllegalStateException("CODEX_AUTH_FAILED"))
             }
@@ -392,14 +409,14 @@ class CodexEngineAdapter(
             handle = bound
             check(bound.hello.binaryReady && bound.hello.statusCode == "READY") { "CODEX_BINARY_UNAVAILABLE" }
             if ("host_proxy_relay" in bound.hello.supportedCapabilities) {
-                relay = if (managedLoginId == null) proxyRelayFactory() else requireNotNull(managedRelayFactory())
+                relay = if (resolvedManagedId == null) proxyRelayFactory() else requireNotNull(managedRelayFactory())
             }
             val opened = bound.openChannel(
                 spec = RuntimeOpenSpec(
                     sessionId = sessionId,
                     hostEpoch = bound.hello.hostEpoch,
-                    registrationPartitionId = managedLoginId ?: funding.registration.value,
-                    fundingMode = if (managedLoginId == null) "chatgpt_plan" else "codex_managed",
+                    registrationPartitionId = resolvedManagedId ?: requireNotNull(planFunding).registration.value,
+                    fundingMode = if (resolvedManagedId == null) "chatgpt_plan" else "codex_managed",
                     securityLevel = "L1",
                     enableWorkspaceTools = false,
                 ),
@@ -427,8 +444,8 @@ class CodexEngineAdapter(
                     timeoutMillis = 12_000L,
                 )
                 peer.notify("initialized", JSONObject())
-                if (managedLoginId != null) ManagedCodexLogin.requireAccount(peer)
-                val recognized = LinkedHashSet<String>()
+                if (resolvedManagedId != null) ManagedCodexLogin.requireAccount(peer)
+                val modelsById = LinkedHashMap<String, CodexRuntimeModelMetadata>()
                 val seenCursors = HashSet<String>()
                 var cursor: String? = null
                 for (page in 0 until 16) {
@@ -440,18 +457,15 @@ class CodexEngineAdapter(
                     if (data != null) {
                         for (i in 0 until data.length()) {
                             val item = data.optJSONObject(i) ?: continue
-                            if (item.optBoolean("hidden")) continue
-                            val id = sequenceOf("model", "id", "slug")
-                                .map { item.optString(it).trim() }
-                                .firstOrNull { it.isNotEmpty() && it != "null" } ?: continue
-                            recognized += id
+                            val parsed = parseRuntimeModelMetadata(item) ?: continue
+                            modelsById.putIfAbsent(parsed.model, parsed)
                         }
                     }
                     val next = resp.optString("nextCursor").takeIf { it.isNotBlank() && it != "null" }
                     if (next == null || !seenCursors.add(next)) break
                     cursor = next
                 }
-                Result.success(recognized)
+                Result.success(modelsById.values.toList())
             } finally {
                 runCatching { peer.close() }
             }
@@ -459,6 +473,256 @@ class CodexEngineAdapter(
             throw cancel
         } catch (error: Throwable) {
             Result.failure(error)
+        } finally {
+            scope.cancel()
+            runCatching { handle?.binder?.close(sessionId, handle.hello.hostEpoch) }
+            runCatching { channel?.close() }
+            runCatching { relay?.close() }
+            handle?.let(runtimeConnector::release)
+            singleSessionGate.release()
+        }
+    }
+
+    suspend fun readManagedRateLimits(partition: String): Result<CodexRateLimitSnapshot> {
+        if (!singleSessionGate.tryAcquire()) {
+            return Result.failure(IllegalStateException("CODEX_RUNTIME_BUSY"))
+        }
+        var handle: RuntimeConnector.BoundRuntimeHandle? = null
+        var relay: HostCodexProxyRelay? = null
+        var channel: RuntimeChannel? = null
+        val sessionId = "rl_${UUID.randomUUID().toString().replace("-", "").take(20)}"
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        return try {
+            val bound = runtimeConnector.bindAndHello(timeoutMillis = 10_000L).getOrThrow()
+            handle = bound
+            check(bound.hello.binaryReady && bound.hello.statusCode == "READY") { "CODEX_BINARY_UNAVAILABLE" }
+            if ("host_proxy_relay" in bound.hello.supportedCapabilities) {
+                relay = requireNotNull(managedRelayFactory())
+            }
+            val opened = bound.openChannel(
+                spec = RuntimeOpenSpec(
+                    sessionId = sessionId,
+                    hostEpoch = bound.hello.hostEpoch,
+                    registrationPartitionId = partition,
+                    fundingMode = "codex_managed",
+                    securityLevel = "L1",
+                    enableWorkspaceTools = false,
+                ),
+                accessToken = "",
+                proxyRelay = relay,
+            )
+            channel = opened
+            check(opened.accepted && opened.protocolReadFd != null && opened.protocolWriteFd != null) { "CODEX_OPEN_REJECTED" }
+            val peer = CodexRpcPeer(
+                hostEpoch = bound.hello.hostEpoch,
+                input = ParcelFileDescriptor.AutoCloseInputStream(opened.protocolReadFd),
+                output = ParcelFileDescriptor.AutoCloseOutputStream(opened.protocolWriteFd),
+                scope = scope,
+                onNotification = {},
+                onServerRequest = {},
+                onDisconnected = {},
+            )
+            peer.start()
+            try {
+                peer.request(
+                    method = "initialize",
+                    params = JSONObject()
+                        .put("clientInfo", JSONObject().put("name", "Kiyori").put("title", "Kiyori").put("version", clientVersion))
+                        .put("capabilities", JSONObject().put("experimentalApi", true)),
+                    timeoutMillis = 12_000L,
+                )
+                peer.notify("initialized", JSONObject())
+                ManagedCodexLogin.requireAccount(peer)
+                Result.success(ManagedCodexLogin.readRateLimits(peer))
+            } finally {
+                runCatching { peer.close() }
+            }
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (error: Throwable) {
+            Result.failure(error)
+        } finally {
+            scope.cancel()
+            runCatching { handle?.binder?.close(sessionId, handle.hello.hostEpoch) }
+            runCatching { channel?.close() }
+            runCatching { relay?.close() }
+            handle?.let(runtimeConnector::release)
+            singleSessionGate.release()
+        }
+    }
+
+    /**
+     * Queries the runtime's `model/list` (paginated with duplicate-cursor guard) to collect
+     * runtime model recognition evidence independently from the ChatGPT account catalog.
+     */
+    suspend fun listRuntimeRecognizedModels(
+        funding: FundingRef.ChatGptPlan,
+        managedLoginId: String? = null,
+    ): Result<Set<String>> = listRuntimeModelCatalog(funding, managedLoginId).map { list ->
+        list.filterNot { it.hidden }.mapTo(LinkedHashSet()) { it.model }
+    }
+
+    companion object {
+        fun parseRuntimeModelMetadata(item: JSONObject): CodexRuntimeModelMetadata? {
+            val model = sequenceOf("model", "id", "slug")
+                .map { item.optString(it).trim() }
+                .firstOrNull { it.isNotEmpty() && it != "null" } ?: return null
+            val id = item.optString("id").trim().takeIf { it.isNotEmpty() && it != "null" } ?: model
+            val displayName = item.optString("displayName").trim().takeIf { it.isNotEmpty() && it != "null" } ?: model
+            val hidden = item.optBoolean("hidden", false)
+            val efforts = buildList {
+                val arr = item.optJSONArray("supportedReasoningEfforts")
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        val el = arr.opt(i)
+                        val eff = when (el) {
+                            is String -> el.trim()
+                            is JSONObject -> el.optString("reasoningEffort").ifBlank { el.optString("effort") }.trim()
+                            else -> ""
+                        }
+                        if (eff.isNotEmpty()) add(eff)
+                    }
+                }
+            }.distinct()
+            val defaultEffort = item.optString("defaultReasoningEffort").trim().takeIf { it.isNotEmpty() && it != "null" }
+            val modalities = buildSet {
+                val arr = item.optJSONArray("inputModalities")
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        val m = arr.optString(i).trim().lowercase()
+                        if (m.isNotEmpty()) add(m)
+                    }
+                }
+            }
+            return CodexRuntimeModelMetadata(
+                id = id,
+                model = model,
+                displayName = displayName,
+                hidden = hidden,
+                supportedReasoningEfforts = efforts,
+                defaultReasoningEffort = defaultEffort,
+                inputModalities = modalities,
+            )
+        }
+    }
+
+    /**
+     * Read-only standalone reconciliation for disconnected/reopened runs when no active session
+     * owns the peer. Opens a short-lived session with the original partition/account, queries
+     * `thread/turns/list` + `thread/items/list`, and NEVER issues `turn/start`.
+     */
+    suspend fun reconcileRunStandalone(
+        funding: FundingRef.ChatGptPlan,
+        runId: RunId,
+        threadId: String,
+        remoteTurnId: String?,
+        managedLoginId: String? = null,
+    ): ReconcileResult {
+        if (threadId.isBlank() || remoteTurnId.isNullOrBlank()) {
+            return ReconcileResult(
+                runId = runId,
+                status = com.kiyori.capability.engines.ReconcileStatus.UNCERTAIN_MANUAL_CHECK,
+                terminalCode = "MISSING_REMOTE_TURN_MAPPING",
+            )
+        }
+        if (!singleSessionGate.tryAcquire()) {
+            return ReconcileResult(
+                runId = runId,
+                status = com.kiyori.capability.engines.ReconcileStatus.UNCERTAIN_MANUAL_CHECK,
+                terminalCode = "CODEX_RUNTIME_BUSY",
+            )
+        }
+        var handle: RuntimeConnector.BoundRuntimeHandle? = null
+        var relay: HostCodexProxyRelay? = null
+        var channel: RuntimeChannel? = null
+        val sessionId = "rc_${UUID.randomUUID().toString().replace("-", "").take(20)}"
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        return try {
+            val lease = if (managedLoginId != null) null else when (val res = chatGptOwner.acquireScopedLease(funding.registration, funding.grantEpoch)) {
+                is RefreshResult.Success -> res.lease
+                is RefreshResult.Failed -> return ReconcileResult(
+                    runId = runId,
+                    status = com.kiyori.capability.engines.ReconcileStatus.UNCERTAIN_MANUAL_CHECK,
+                    terminalCode = "CODEX_AUTH_FAILED",
+                )
+            }
+            val bound = runtimeConnector.bindAndHello(timeoutMillis = 10_000L).getOrNull()
+                ?: return ReconcileResult(
+                    runId = runId,
+                    status = com.kiyori.capability.engines.ReconcileStatus.UNCERTAIN_MANUAL_CHECK,
+                    terminalCode = "CODEX_BIND_FAILED",
+                )
+            handle = bound
+            if (!bound.hello.binaryReady || bound.hello.statusCode != "READY") {
+                return ReconcileResult(
+                    runId = runId,
+                    status = com.kiyori.capability.engines.ReconcileStatus.UNCERTAIN_MANUAL_CHECK,
+                    terminalCode = "CODEX_BINARY_UNAVAILABLE",
+                )
+            }
+            if ("host_proxy_relay" in bound.hello.supportedCapabilities) {
+                relay = if (managedLoginId == null) proxyRelayFactory() else requireNotNull(managedRelayFactory())
+            }
+            val opened = bound.openChannel(
+                spec = RuntimeOpenSpec(
+                    sessionId = sessionId,
+                    hostEpoch = bound.hello.hostEpoch,
+                    registrationPartitionId = managedLoginId ?: funding.registration.value,
+                    fundingMode = if (managedLoginId == null) "chatgpt_plan" else "codex_managed",
+                    securityLevel = "L1",
+                    enableWorkspaceTools = false,
+                ),
+                accessToken = lease?.accessToken.orEmpty(),
+                proxyRelay = relay,
+                approvalPolicy = "on-request",
+                sandboxMode = "read-only",
+                webSearch = "disabled",
+            )
+            channel = opened
+            if (!opened.accepted || opened.protocolReadFd == null || opened.protocolWriteFd == null) {
+                return ReconcileResult(
+                    runId = runId,
+                    status = com.kiyori.capability.engines.ReconcileStatus.UNCERTAIN_MANUAL_CHECK,
+                    terminalCode = opened.errorCode ?: "CODEX_OPEN_REJECTED",
+                )
+            }
+            val peer = CodexRpcPeer(
+                hostEpoch = bound.hello.hostEpoch,
+                input = ParcelFileDescriptor.AutoCloseInputStream(opened.protocolReadFd),
+                output = ParcelFileDescriptor.AutoCloseOutputStream(opened.protocolWriteFd),
+                scope = scope,
+                onNotification = {},
+                onServerRequest = {},
+                onDisconnected = {},
+            )
+            peer.start()
+            try {
+                peer.request(
+                    method = "initialize",
+                    params = JSONObject()
+                        .put("clientInfo", JSONObject().put("name", "Kiyori").put("title", "Kiyori").put("version", clientVersion))
+                        .put("capabilities", JSONObject().put("experimentalApi", true)),
+                    timeoutMillis = 12_000L,
+                )
+                peer.notify("initialized", JSONObject())
+                if (managedLoginId != null) ManagedCodexLogin.requireAccount(peer)
+                CodexRecovery.reconcileTurn(
+                    peer = peer,
+                    runId = runId,
+                    threadId = threadId,
+                    knownRemoteTurnId = remoteTurnId,
+                )
+            } finally {
+                runCatching { peer.close() }
+            }
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (error: Throwable) {
+            ReconcileResult(
+                runId = runId,
+                status = com.kiyori.capability.engines.ReconcileStatus.UNCERTAIN_MANUAL_CHECK,
+                terminalCode = "RECONCILE_ERROR:${error.javaClass.simpleName}",
+            )
         } finally {
             scope.cancel()
             runCatching { handle?.binder?.close(sessionId, handle.hello.hostEpoch) }
@@ -559,6 +823,7 @@ internal class LiveCodexSession(
     private val onReleaseGate: () -> Unit,
 ) : EngineSession {
     private val closed = AtomicBoolean(false)
+    private val interruptPendingBeforeTurnId = AtomicBoolean(false)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val pendingServerRequests = ConcurrentHashMap<String, CodexInboundMessage.ServerRequest>()
     @Volatile
@@ -576,7 +841,9 @@ internal class LiveCodexSession(
         val hostEpoch = bound.hello.hostEpoch
 
         val calls = ConcurrentHashMap.newKeySet<String>()
-        val activePeer = CodexRpcPeer(
+        val reservedCommitSlots = java.util.concurrent.atomic.AtomicInteger(0)
+        lateinit var activePeer: CodexRpcPeer
+        activePeer = CodexRpcPeer(
             allowImageResults = plan.nativeImages,
             hostEpoch = hostEpoch,
             input = readStream,
@@ -586,10 +853,28 @@ internal class LiveCodexSession(
                 val currentReducer = reducer ?: return@CodexRpcPeer
                 val events = currentReducer.reduceNotification(notification)
                 for (event in events) {
+                    if (event is EngineEvent.Started && interruptPendingBeforeTurnId.compareAndSet(true, false)) {
+                        scope.launch {
+                            runCatching {
+                                activePeer.request(
+                                    method = "turn/interrupt",
+                                    params = JSONObject().put("threadId", event.threadId).put("turnId", event.remoteTurnId),
+                                    timeoutMillis = 8_000L,
+                                    highPriority = true,
+                                )
+                            }
+                        }
+                    }
                     if (event is EngineEvent.ApprovalCleared) {
                         pendingServerRequests.remove(event.rpcId)
                     }
-                    sink.onEvent(event)
+                    try {
+                        sink.onEvent(event)
+                    } catch (cancel: kotlinx.coroutines.CancellationException) {
+                        throw cancel
+                    } catch (_: Throwable) {
+                        // Never drop terminal delivery or crash reader due to a non-fatal display/sink error.
+                    }
                     if (event is EngineEvent.Terminal) {
                         terminalReached.complete(Unit)
                     }
@@ -603,21 +888,81 @@ internal class LiveCodexSession(
                     val name = p.optString("tool")
                     val callId = p.optString("callId")
                     val handler = toolHandler
-                    val accepted = handler != null && args != null && !closed.get() && !terminalReached.isCompleted &&
+                    // One-shot reply coordinator pinned strictly to `activePeer`.
+                    val replied = AtomicBoolean(false)
+                    suspend fun replyOnce(payload: JSONObject): Boolean {
+                        if (!replied.compareAndSet(false, true)) return false
+                        if (closed.get() || activePeer.isClosed()) return false
+                        val flushed = activePeer.respondToServerRequestConfirmed(req.rawId, payload)
+                        if (!flushed && !closed.get()) {
+                            activePeer.failAndDisconnect(IllegalStateException("TOOL_REPLY_FLUSH_FAILED"))
+                        }
+                        return flushed
+                    }
+
+                    // 1. Session/scope/authorization checks FIRST (never leak details to unauthorized callers).
+                    val sessionValid = handler != null && args != null && !closed.get() && !terminalReached.isCompleted &&
                         p.optString("namespace") == "kiyori" && p.optString("threadId") == threadId &&
                         !currentReducer?.currentTurnId().isNullOrBlank() && p.optString("turnId") == currentReducer.currentTurnId() &&
                         plan.allowedToolIds?.contains(name) != false &&
-                        CodexDynamicTools.allowed(name, args, plan.enabledTools) &&
-                        callId.matches(Regex("[a-zA-Z0-9_-]{1,128}")) && calls.size < 48 && calls.add(callId)
-                    if (!accepted) {
-                        peer?.respondToServerRequest(req.rawId, CodexDynamicTools.result(false, "KIYORI_TOOL_DENIED"))
-                    } else {
-                        // Approvals wait outside the reader so turn/interrupt and disconnect can still progress.
-                        // Reuse Codex's own `callId` as `itemId` so host progress/image updates merge into
-                        // the single `dynamicToolCall` trace segment instead of duplicating it.
-                        scope.launch {
-                            val itemId = callId
-                            val inputPreview = args.toString().take(800)
+                        callId.matches(Regex("[a-zA-Z0-9_-]{1,128}"))
+                    if (!sessionValid) {
+                        scope.launch { replyOnce(CodexDynamicTools.result(false, "KIYORI_TOOL_DENIED")) }
+                        return@CodexRpcPeer
+                    }
+
+                    // 2. Validate tool visibility & argument schema: authorized callers receive structured INVALID_ARGUMENT.
+                    when (val validation = CodexDynamicTools.validate(name, requireNotNull(args), plan.enabledTools)) {
+                        is CodexDynamicTools.ValidationResult.ToolNotAllowed -> {
+                            scope.launch { replyOnce(CodexDynamicTools.result(false, validation.code)) }
+                            return@CodexRpcPeer
+                        }
+                        is CodexDynamicTools.ValidationResult.InvalidArgument -> {
+                            scope.launch { replyOnce(CodexDynamicTools.result(false, validation.toJsonString())) }
+                            return@CodexRpcPeer
+                        }
+                        is CodexDynamicTools.ValidationResult.Valid -> Unit
+                    }
+
+                    // 3. Per-turn call budget & duplicate callId admission guard with atomic commit-slot reservation.
+                    val admitted = synchronized(calls) {
+                        val isCommitOrAbort = name == "kiyori_fs_write_commit" || name == "kiyori_fs_write_abort"
+                        val isStatus = name == "kiyori_fs_write_status"
+                        val isBegin = name == "kiyori_fs_write_begin"
+                        val reservedNow = reservedCommitSlots.get()
+                        val effectiveUsed = calls.size + if (isCommitOrAbort || isStatus) 0 else reservedNow
+                        when {
+                            callId in calls -> "DUPLICATE_CALL_ID"
+                            isBegin && (calls.size + reservedNow + 1 + com.kiyori.data.engines.StagedWorkspaceWriteStore.RESERVED_COMMIT_CALLS > MAX_HOST_CALLS_PER_TURN) ->
+                                "CALL_BUDGET_INSUFFICIENT_FOR_STAGED_WRITE"
+                            effectiveUsed >= MAX_HOST_CALLS_PER_TURN -> "CALL_BUDGET_EXHAUSTED"
+                            else -> {
+                                calls.add(callId)
+                                if (isBegin) {
+                                    reservedCommitSlots.addAndGet(com.kiyori.data.engines.StagedWorkspaceWriteStore.RESERVED_COMMIT_CALLS)
+                                } else if (isCommitOrAbort && reservedNow > 0) {
+                                    reservedCommitSlots.addAndGet(-minOf(reservedNow, com.kiyori.data.engines.StagedWorkspaceWriteStore.RESERVED_COMMIT_CALLS))
+                                }
+                                null
+                            }
+                        }
+                    }
+                    if (admitted != null) {
+                        val errJson = JSONObject()
+                            .put("code", admitted)
+                            .put("maxCallsPerTurn", MAX_HOST_CALLS_PER_TURN)
+                            .put("retryable", false)
+                            .toString()
+                        scope.launch { replyOnce(CodexDynamicTools.result(false, errJson)) }
+                        return@CodexRpcPeer
+                    }
+
+                    // 4. Execute outside the reader so turn/interrupt and disconnect can always progress.
+                    scope.launch {
+                        val itemId = callId
+                        val inputPreview = CodexDynamicTools.sanitizeInputPreview(name, args)
+                        // Pre-execution recording failure -> zero side effects & explicit reply.
+                        val preRecordOk = try {
                             sink.onEvent(
                                 EngineEvent.ItemUpsert(
                                     runId = run.runId,
@@ -629,19 +974,33 @@ internal class LiveCodexSession(
                                     detailInput = inputPreview,
                                 ),
                             )
-                            val answer = try {
-                                requireNotNull(handler).invoke(run, callId, name, requireNotNull(args))
-                            } catch (cancel: kotlinx.coroutines.CancellationException) {
-                                throw cancel
-                            } catch (_: Exception) {
-                                CodexDynamicTools.result(false, "KIYORI_TOOL_FAILED")
-                            }
-                            val ok = answer.optBoolean("success", false)
-                            val outputText = answer.optJSONArray("contentItems")
-                                ?.optJSONObject(0)
-                                ?.optString("text")
-                                .orEmpty()
-                            val imagePath = answer.optString("kiyoriImagePath").takeIf { it.isNotBlank() }
+                            true
+                        } catch (cancel: kotlinx.coroutines.CancellationException) {
+                            throw cancel
+                        } catch (_: Throwable) {
+                            false
+                        }
+                        if (!preRecordOk) {
+                            replyOnce(CodexDynamicTools.result(false, "KIYORI_PRE_EXEC_RECORD_FAILED"))
+                            return@launch
+                        }
+
+                        val answer = try {
+                            requireNotNull(handler).invoke(run, callId, name, args)
+                        } catch (cancel: kotlinx.coroutines.CancellationException) {
+                            throw cancel
+                        } catch (_: Throwable) {
+                            CodexDynamicTools.result(false, "KIYORI_TOOL_FAILED")
+                        }
+                        val ok = answer.optBoolean("success", false)
+                        val outputText = answer.optJSONArray("contentItems")
+                            ?.optJSONObject(0)
+                            ?.optString("text")
+                            .orEmpty()
+                        val imagePath = answer.optString("kiyoriImagePath").takeIf { it.isNotBlank() }
+
+                        // Post-execution display/sink failure MUST NOT drop the wire reply or re-run the tool!
+                        try {
                             sink.onEvent(
                                 EngineEvent.ItemUpsert(
                                     runId = run.runId,
@@ -651,29 +1010,41 @@ internal class LiveCodexSession(
                                     safeSummary = name,
                                     toolName = name,
                                     detailInput = inputPreview,
-                                    detailOutput = outputText.take(4000),
+                                    detailOutput = CodexDynamicTools.sanitizeOutputPreview(outputText),
                                     imagePath = imagePath,
                                 ),
                             )
-                            // Strip host-only hint before returning strict protocol JSON to app-server.
-                            val wireReply = JSONObject()
-                                .put("success", ok)
-                                .put("contentItems", answer.optJSONArray("contentItems") ?: JSONArray())
-                            if (!closed.get()) peer?.respondToServerRequest(req.rawId, wireReply)
+                        } catch (cancel: kotlinx.coroutines.CancellationException) {
+                            throw cancel
+                        } catch (_: Throwable) {
+                            // Real execution already settled; proceed to send wire reply.
                         }
+
+                        // Strip host-only hint before returning strict protocol JSON to app-server.
+                        val wireReply = JSONObject()
+                            .put("success", ok)
+                            .put("contentItems", answer.optJSONArray("contentItems") ?: JSONArray())
+                        replyOnce(wireReply)
                     }
                     return@CodexRpcPeer
                 }
                 if (currentReducer == null) {
-                    peer?.respondErrorToServerRequest(req.rawId, -32000, "SESSION_NOT_READY")
+                    scope.launch { activePeer.respondErrorToServerRequest(req.rawId, -32000, "SESSION_NOT_READY") }
                     return@CodexRpcPeer
                 }
                 val approvalEvent = currentReducer.reduceServerRequest(req)
                 if (approvalEvent != null) {
                     pendingServerRequests[req.idKey] = req
-                    sink.onEvent(approvalEvent)
+                    try {
+                        sink.onEvent(approvalEvent)
+                    } catch (cancel: kotlinx.coroutines.CancellationException) {
+                        throw cancel
+                    } catch (_: Throwable) {
+                        pendingServerRequests.remove(req.idKey)
+                        scope.launch { activePeer.respondToServerRequestConfirmed(req.rawId, JSONObject().put("decision", UserDecision.DECLINE.wireValue)) }
+                    }
                 } else {
-                    peer?.respondErrorToServerRequest(req.rawId, -32601, "UNSUPPORTED_OR_SCOPED_OUT_REQUEST")
+                    scope.launch { activePeer.respondErrorToServerRequest(req.rawId, -32601, "UNSUPPORTED_OR_SCOPED_OUT_REQUEST") }
                 }
             },
             onDisconnected = { error ->
@@ -684,7 +1055,7 @@ internal class LiveCodexSession(
                             EngineEvent.Terminal(
                                 runId = run.runId,
                                 status = EngineTerminalStatus.UNCERTAIN,
-                                errorCode = "CODEX_PIPE_DISCONNECTED",
+                                errorCode = error?.message?.takeIf { it == "TOOL_REPLY_FLUSH_FAILED" } ?: "CODEX_PIPE_DISCONNECTED",
                             ),
                         )
                     } finally {
@@ -900,8 +1271,13 @@ internal class LiveCodexSession(
 
     override suspend fun interrupt(run: RunId): InterruptReceipt {
         val activePeer = peer ?: return InterruptReceipt(run, InterruptAckState.NOT_FOUND)
-        val tid = threadId ?: return InterruptReceipt(run, InterruptAckState.NOT_FOUND)
-        val turnId = reducer?.currentTurnId() ?: return InterruptReceipt(run, InterruptAckState.NOT_FOUND)
+        val tid = threadId
+        val turnId = reducer?.currentTurnId()
+        if (tid.isNullOrBlank() || turnId.isNullOrBlank()) {
+            // Stop requested before turnId was assigned: remember and issue turn/interrupt as soon as turn/started arrives.
+            interruptPendingBeforeTurnId.set(true)
+            return InterruptReceipt(run, InterruptAckState.ACCEPTED_WAITING_TERMINAL, "INTERRUPT_DEFERRED_UNTIL_TURN_ID")
+        }
         return try {
             activePeer.request(
                 method = "turn/interrupt",
@@ -954,5 +1330,9 @@ internal class LiveCodexSession(
         } finally {
             onReleaseGate()
         }
+    }
+
+    companion object {
+        const val MAX_HOST_CALLS_PER_TURN = 48
     }
 }

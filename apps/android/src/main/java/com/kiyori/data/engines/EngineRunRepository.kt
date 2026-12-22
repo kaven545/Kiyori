@@ -152,8 +152,8 @@ class EngineRunRepository(
         val now = clockMillis()
         val existing = dao.getItem(runId.value, itemKey)
         if (existing != null) {
-            // Never resurrect a completed item with a stale/late started event.
-            if (existing.state != "COMPLETED") {
+            // Never resurrect a terminal item (COMPLETED/FAILED/CANCELLED/UNKNOWN) with a stale/late started event.
+            if (existing.state !in TERMINAL_ITEM_STATES) {
                 dao.updateItemIfNotCompleted(
                     runId = runId.value,
                     itemKey = itemKey,
@@ -242,4 +242,8 @@ class EngineRunRepository(
                 EngineRunPhase.UNCERTAIN.name,
             ),
         )
+
+    companion object {
+        val TERMINAL_ITEM_STATES = setOf("COMPLETED", "FAILED", "CANCELLED", "CANCELED", "UNKNOWN")
+    }
 }

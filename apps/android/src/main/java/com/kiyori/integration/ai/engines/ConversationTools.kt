@@ -15,7 +15,13 @@ import com.kiyori.data.agent.ChatTaskDraft
 import com.kiyori.data.agent.ChatTaskStatus
 import com.kiyori.data.agent.ConversationWorkspaceRepository
 import com.kiyori.data.agent.PlanAuthor
+import com.kiyori.data.agent.PlanTaskMutation
 import com.kiyori.data.engines.PatchProposalRepository
+import com.kiyori.data.engines.StagedAbortResult
+import com.kiyori.data.engines.StagedBeginResult
+import com.kiyori.data.engines.StagedChunkResult
+import com.kiyori.data.engines.StagedCommitFreezeResult
+import com.kiyori.data.engines.StagedWorkspaceWriteStore
 import com.kiyori.data.engines.WorkspaceGrantStore
 import com.kiyori.data.engines.WritebackResult
 import com.kiyori.data.preferences.ModelConfigManager
@@ -80,14 +86,26 @@ class ConversationTools internal constructor(
     private val grants: WorkspaceGrantStore,
     private val patchProposals: PatchProposalRepository,
     private val connection: () -> com.kiyori.platform.engines.DefaultEnginePreference,
-    private val authorized: (FundingRef.ChatGptPlan) -> Boolean,
+    private val authorized: (FundingRef) -> Boolean,
 ) : CodexToolHandler {
+    internal data class HostAuthContext(
+        val funding: FundingRef,
+        val grantEpoch: Long,
+    )
+
+    private fun extractHostAuthContext(funding: FundingRef): HostAuthContext? =
+        when (funding) {
+            is FundingRef.ChatGptPlan -> HostAuthContext(funding, funding.grantEpoch)
+            is FundingRef.CodexManaged -> HostAuthContext(funding, funding.grantEpoch)
+            else -> null
+        }
     private class Pending(val prompt: ToolConfirmation, val decision: CompletableDeferred<ToolDecisionChoice>)
 
     private val appContext = context.applicationContext
     private val approvalMutex = Mutex()
     private val fileLocks = ConcurrentHashMap<String, Mutex>()
     private val executedCalls = ConcurrentHashMap<String, JSONObject>()
+    val stagedWrites = StagedWorkspaceWriteStore(File(appContext.noBackupFilesDir, "staged_writes"))
     private val outstanding = MutableStateFlow<ToolConfirmation?>(null)
     val confirmation = outstanding.asStateFlow()
     @Volatile private var pending: Pending? = null
@@ -101,6 +119,7 @@ class ConversationTools internal constructor(
     private val workspaceRepo by lazy { ConversationWorkspaceRepository(AppDatabase.getDatabase(appContext)) }
     private val envPreferences by lazy { com.kiyori.data.preferences.EnvPreferences.getInstance(appContext) }
     private val toolPkgEnvRepo by lazy { com.kiyori.data.preferences.ToolPkgHostEnvironmentRepository.getInstance(appContext) }
+    private val skillRepository by lazy { com.kiyori.data.skill.SkillRepository.getInstance(appContext) }
 
     fun decide(id: String, allow: Boolean) {
         decideChoice(id, if (allow) ToolDecisionChoice.ALLOW_ONCE else ToolDecisionChoice.DENY)
@@ -122,11 +141,17 @@ class ConversationTools internal constructor(
 
     override suspend fun invoke(run: AdmittedRun, callId: String, name: String, args: JSONObject): JSONObject {
         val plan = run.plan
-        val source = plan.funding as? FundingRef.ChatGptPlan ?: return denied()
-        if (!authorized(source) || !CodexConnectionPlugin.accepts(connection(), plan, name) ||
-            isExplicitlyForbidden(name) || !CodexDynamicTools.allowed(name, args, plan.enabledTools)
+        val source = extractHostAuthContext(plan.funding) ?: return denied()
+        if (!authorized(source.funding) || !CodexConnectionPlugin.accepts(connection(), plan, name) ||
+            isExplicitlyForbidden(name)
         ) {
             return denied()
+        }
+        when (val validation = CodexDynamicTools.validate(name, args, plan.enabledTools)) {
+            is CodexDynamicTools.ValidationResult.Valid -> Unit
+            is CodexDynamicTools.ValidationResult.ToolNotAllowed -> return denied()
+            is CodexDynamicTools.ValidationResult.InvalidArgument ->
+                return CodexDynamicTools.result(false, validation.toJsonString())
         }
         // Character card or policy explicit tool denial check.
         if (name.lowercase() in plan.characterForbiddenTools) {
@@ -147,8 +172,25 @@ class ConversationTools internal constructor(
 
         // Legacy selection-scoped broker tools (backward compatibility).
         if (name in EngineToolBroker.ALLOWED_TOOLS) {
-            val grant = plan.hostGrantId?.let(grants::getValidGrant) ?: return denied()
-            if (grant.chatId != run.chatId || grant.grantEpoch != source.grantEpoch) return denied()
+            val grant = plan.hostGrantId?.let(grants::getValidGrant)
+                ?: return CodexDynamicTools.result(
+                    false,
+                    JSONObject()
+                        .put("code", "SELECTION_GRANT_REQUIRED")
+                        .put("message", "当前对话未绑定选区文件授权，请先选择文件或改用工作区文件工具 kiyori_fs_*。")
+                        .put("retryable", false)
+                        .toString(),
+                )
+            if (grant.chatId != run.chatId || grant.grantEpoch != source.grantEpoch) {
+                return CodexDynamicTools.result(
+                    false,
+                    JSONObject()
+                        .put("code", "SELECTION_GRANT_EXPIRED")
+                        .put("message", "选区授权已过期或不属于当前对话，请重新选择文件。")
+                        .put("retryable", false)
+                        .toString(),
+                )
+            }
             val result = broker.invoke(run.chatId, run.runId, grant.grantId, callId, name, args)
             return CodexDynamicTools.result(
                 result.ok,
@@ -161,8 +203,14 @@ class ConversationTools internal constructor(
             "kiyori_fs_list" -> handleFsList(run, args)
             "kiyori_fs_read" -> handleFsRead(run, args)
             "kiyori_fs_search" -> handleFsSearch(run, args)
+            "kiyori_fs_view_image" -> handleFsViewImage(run, source, args)
             "kiyori_fs_edit" -> handleFsEdit(run, source, args)
             "kiyori_fs_write" -> handleFsWrite(run, source, args)
+            "kiyori_fs_write_begin" -> handleFsWriteBegin(run, source, args)
+            "kiyori_fs_write_chunk" -> handleFsWriteChunk(run, args)
+            "kiyori_fs_write_status" -> handleFsWriteStatus(run, args)
+            "kiyori_fs_write_commit" -> handleFsWriteCommit(run, source, args)
+            "kiyori_fs_write_abort" -> handleFsWriteAbort(run, args)
             "kiyori_fs_delete" -> handleFsDelete(run, source, args)
             "kiyori_terminal_exec" -> handleTerminalExec(run, source, args)
             "kiyori_web_search" -> handleWebSearch(run, source, args)
@@ -172,6 +220,7 @@ class ConversationTools internal constructor(
             "kiyori_plan_update" -> handlePlanUpdate(run, args)
             "kiyori_image" -> handleImageGenerate(run, source, args)
             "kiyori_list_extensions" -> handleListExtensions(run, args)
+            "kiyori_read_skill" -> handleReadSkill(run, args)
             "kiyori_call_extension" -> handleCallExtension(run, source, args)
             else -> denied()
         }
@@ -199,42 +248,83 @@ class ConversationTools internal constructor(
 
     private suspend fun handleFsList(run: AdmittedRun, args: JSONObject): JSONObject = withContext(Dispatchers.IO) {
         val rawPath = args.optString("path").trim()
+        val rootId = args.optString("rootId").trim().takeIf { it.isNotEmpty() }
         val maxDepth = args.optInt("maxDepth", 2).coerceIn(1, 6)
+        val cursor = args.optInt("cursor", 0).coerceAtLeast(0)
+        val limit = args.optInt("limit", 150).coerceIn(1, 200)
         val roots = resolveBoundRoots(run.plan)
         if (roots.isEmpty()) {
             return@withContext CodexDynamicTools.result(false, "NO_WORKSPACE_BOUND: 请先在工作台或项目中绑定文件夹")
         }
-        val target = resolveTargetFile(rawPath, roots)
+        val target = resolveTargetFile(rawPath, roots, rootId)
             ?: return@withContext CodexDynamicTools.result(false, "PATH_OUTSIDE_WORKSPACE")
-        if (!target.exists() || !target.isDirectory) {
+        if (!target.exists() || !target.isDirectory || java.nio.file.Files.isSymbolicLink(target.toPath())) {
             return@withContext CodexDynamicTools.result(false, "DIRECTORY_NOT_FOUND")
         }
-        val entries = JSONArray()
+        val collected = mutableListOf<JSONObject>()
+        var skippedSymlinks = 0
+        var scanCapped = false
+        val maxScan = (cursor + limit + 1).coerceAtMost(2000)
         fun walk(dir: File, depth: Int) {
-            if (entries.length() >= 300 || depth > maxDepth) return
+            if (collected.size >= maxScan || depth > maxDepth) {
+                if (collected.size >= maxScan) scanCapped = true
+                return
+            }
             val children = dir.listFiles()?.sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase() })) ?: return
             for (child in children) {
-                if (entries.length() >= 300) break
+                if (collected.size >= maxScan) {
+                    scanCapped = true
+                    break
+                }
+                if (java.nio.file.Files.isSymbolicLink(child.toPath())) {
+                    skippedSymlinks++
+                    continue
+                }
                 if (isSensitivePath(child)) continue
-                val rel = relativeToRoots(child, roots)
-                entries.put(
-                    JSONObject()
-                        .put("path", rel)
-                        .put("type", if (child.isDirectory) "dir" else "file")
-                        .put("size", if (child.isFile) child.length() else 0L),
-                )
+                val (entryRootId, entryRel, entryDisplay) = describeRelativePath(child, roots)
+                collected += JSONObject()
+                    .put("rootId", entryRootId)
+                    .put("relativePath", entryRel)
+                    .put("path", entryDisplay)
+                    .put("type", if (child.isDirectory) "dir" else "file")
+                    .put("size", if (child.isFile) child.length() else 0L)
                 if (child.isDirectory && depth < maxDepth && child.name !in IGNORED_DIRS) {
                     walk(child, depth + 1)
                 }
             }
         }
         walk(target, 1)
+        val entries = JSONArray()
+        var approxChars = 0
+        var idx = cursor
+        while (idx < collected.size && entries.length() < limit) {
+            val item = collected[idx]
+            val itemLen = item.toString().length + 2
+            if (entries.length() > 0 && approxChars + itemLen > MAX_SERIALIZED_RESULT_CHARS) break
+            entries.put(item)
+            approxChars += itemLen
+            idx++
+        }
+        val hasMore = idx < collected.size || scanCapped
+        val rootsArr = JSONArray().apply {
+            roots.forEach { r ->
+                put(
+                    JSONObject()
+                        .put("rootId", r.rootId)
+                        .put("displayPath", r.binding.displayPath)
+                        .put("environment", r.binding.environment),
+                )
+            }
+        }
         CodexDynamicTools.result(
             true,
             JSONObject()
-                .put("roots", JSONArray(roots.map { it.binding.displayPath }))
+                .put("roots", rootsArr)
                 .put("entries", entries)
-                .put("truncated", entries.length() >= 300)
+                .put("returned", entries.length())
+                .put("skippedSymlinks", skippedSymlinks)
+                .put("truncated", hasMore)
+                .apply { if (hasMore) put("nextCursor", idx) }
                 .toString(),
         )
     }
@@ -242,31 +332,77 @@ class ConversationTools internal constructor(
     private suspend fun handleFsRead(run: AdmittedRun, args: JSONObject): JSONObject = withContext(Dispatchers.IO) {
         val roots = resolveBoundRoots(run.plan)
         if (roots.isEmpty()) return@withContext CodexDynamicTools.result(false, "NO_WORKSPACE_BOUND")
-        val target = resolveTargetFile(args.optString("path").trim(), roots)
+        val rootId = args.optString("rootId").trim().takeIf { it.isNotEmpty() }
+        val target = resolveTargetFile(args.optString("path").trim(), roots, rootId)
             ?: return@withContext CodexDynamicTools.result(false, "PATH_OUTSIDE_WORKSPACE")
         if (isSensitivePath(target)) return@withContext CodexDynamicTools.result(false, "SENSITIVE_FILE_BLOCKED")
         if (!target.isFile || !target.canRead()) return@withContext CodexDynamicTools.result(false, "FILE_NOT_FOUND")
-        if (target.length() > MAX_READ_FILE_BYTES) return@withContext CodexDynamicTools.result(false, "FILE_TOO_LARGE")
+        val fileSize = target.length()
+        if (fileSize > MAX_READ_FILE_BYTES) {
+            return@withContext CodexDynamicTools.result(
+                false,
+                JSONObject()
+                    .put("code", "FILE_TOO_LARGE")
+                    .put("sizeBytes", fileSize)
+                    .put("maxBytes", MAX_READ_FILE_BYTES)
+                    .put("retryable", false)
+                    .toString(),
+            )
+        }
 
         val bytes = runCatching { WorkspaceGrantStore.readRegular(target.canonicalFile) }.getOrElse {
             return@withContext CodexDynamicTools.result(false, "FILE_READ_FAILED")
         }
+        if (WorkspaceGrantStore.looksBinary(bytes)) {
+            return@withContext CodexDynamicTools.result(false, "BINARY_FILE_BLOCKED")
+        }
+        val decoded = WorkspaceGrantStore.decodeUtf8Strict(bytes, stripBom = true).getOrElse {
+            return@withContext CodexDynamicTools.result(false, "INVALID_UTF8_FILE")
+        }
         val digest = WorkspaceGrantStore.sha256Hex(bytes)
-        val lines = String(bytes, Charsets.UTF_8).replace("\r\n", "\n").lines()
+        val lines = decoded.replace("\r\n", "\n").lines()
         val startLine = args.optInt("startLine", 1).coerceAtLeast(1)
         val lineCount = args.optInt("lineCount", 200).coerceIn(1, 500)
         val from = (startLine - 1).coerceAtMost(lines.size)
-        val to = (from + lineCount).coerceAtMost(lines.size)
-        val content = lines.subList(from, to).joinToString("\n")
+        val maxTo = (from + lineCount).coerceAtMost(lines.size)
+        // Bound content BEFORE JSON serialization so the serialized JSON is NEVER chopped mid-string!
+        val sb = StringBuilder()
+        var actualTo = from
+        var clippedLongLine = false
+        for (i in from until maxTo) {
+            val line = lines[i]
+            val addition = if (sb.isEmpty()) line.length else line.length + 1
+            if (sb.isNotEmpty() && sb.length + addition > MAX_READ_CONTENT_CHARS) break
+            if (sb.isNotEmpty()) sb.append('\n')
+            if (line.length > MAX_READ_CONTENT_CHARS) {
+                // Unicode-safe boundary cut for single giant line
+                var cut = MAX_READ_CONTENT_CHARS
+                if (cut in 1 until line.length && Character.isHighSurrogate(line[cut - 1])) cut--
+                sb.append(line, 0, cut)
+                clippedLongLine = true
+                actualTo = i + 1
+                break
+            }
+            sb.append(line)
+            actualTo = i + 1
+        }
+        val (entryRootId, entryRel, entryDisplay) = describeRelativePath(target, roots)
+        val hasMore = actualTo < lines.size || clippedLongLine
         CodexDynamicTools.result(
             true,
             JSONObject()
-                .put("path", relativeToRoots(target, roots))
+                .put("rootId", entryRootId)
+                .put("relativePath", entryRel)
+                .put("path", entryDisplay)
+                .put("sizeBytes", bytes.size)
                 .put("digest", digest)
                 .put("startLine", startLine)
+                .put("endLine", actualTo)
                 .put("totalLines", lines.size)
-                .put("truncated", to < lines.size)
-                .put("content", content)
+                .put("truncated", hasMore)
+                .put("clippedLongLine", clippedLongLine)
+                .apply { if (actualTo < lines.size) put("nextLine", actualTo + 1) }
+                .put("content", sb.toString())
                 .toString(),
         )
     }
@@ -276,48 +412,183 @@ class ConversationTools internal constructor(
         val roots = resolveBoundRoots(run.plan)
         if (roots.isEmpty()) return@withContext CodexDynamicTools.result(false, "NO_WORKSPACE_BOUND")
         val rawPath = args.optString("path").trim()
-        val baseDir = if (rawPath.isBlank()) roots.first().hostDir else (resolveTargetFile(rawPath, roots) ?: return@withContext CodexDynamicTools.result(false, "PATH_OUTSIDE_WORKSPACE"))
+        val rootId = args.optString("rootId").trim().takeIf { it.isNotEmpty() }
+        val baseDir = if (rawPath.isBlank() && rootId == null) {
+            roots.first().hostDir
+        } else {
+            resolveTargetFile(rawPath, roots, rootId)
+                ?: return@withContext CodexDynamicTools.result(false, "PATH_OUTSIDE_WORKSPACE")
+        }
         val hits = JSONArray()
-        fun scan(file: File) {
-            if (hits.length() >= 80 || isSensitivePath(file)) return
-            if (file.isDirectory) {
-                if (file.name in IGNORED_DIRS) return
-                file.listFiles()?.forEach(::scan)
+        var skippedLargeFiles = 0
+        var skippedBinaryOrUnreadable = 0
+        var scannedFiles = 0
+        var scannedBytes = 0L
+        var budgetReached = false
+        val startMs = System.currentTimeMillis()
+        var approxChars = 0
+
+        suspend fun scan(file: File, depth: Int) {
+            currentCoroutineContext().ensureActive()
+            if (budgetReached || hits.length() >= 80 || depth > 12) return
+            if (System.currentTimeMillis() - startMs > MAX_SEARCH_TIME_MS ||
+                scannedFiles >= MAX_SEARCH_FILES ||
+                scannedBytes >= MAX_SEARCH_TOTAL_BYTES
+            ) {
+                budgetReached = true
                 return
             }
-            if (!file.isFile || file.length() > 512 * 1024) return
-            val text = runCatching { file.readText(Charsets.UTF_8) }.getOrNull() ?: return
-            if ('\u0000' in text) return
+            if (java.nio.file.Files.isSymbolicLink(file.toPath()) || isSensitivePath(file)) return
+            if (file.isDirectory) {
+                if (file.name in IGNORED_DIRS) return
+                file.listFiles()?.forEach { scan(it, depth + 1) }
+                return
+            }
+            if (!file.isFile) return
+            val len = file.length()
+            if (len > MAX_SEARCH_SINGLE_FILE_BYTES) {
+                skippedLargeFiles++
+                return
+            }
+            scannedFiles++
+            scannedBytes += len
+            val bytes = runCatching { WorkspaceGrantStore.readRegular(file.canonicalFile) }.getOrNull() ?: run {
+                skippedBinaryOrUnreadable++
+                return
+            }
+            if (WorkspaceGrantStore.looksBinary(bytes)) {
+                skippedBinaryOrUnreadable++
+                return
+            }
+            val text = WorkspaceGrantStore.decodeUtf8Strict(bytes, stripBom = true).getOrNull() ?: run {
+                skippedBinaryOrUnreadable++
+                return
+            }
+            val (entryRootId, entryRel, entryDisplay) = describeRelativePath(file, roots)
             text.lineSequence().forEachIndexed { idx, line ->
-                if (hits.length() < 80 && line.contains(query, ignoreCase = true)) {
-                    hits.put(
-                        JSONObject()
-                            .put("path", relativeToRoots(file, roots))
-                            .put("line", idx + 1)
-                            .put("text", line.trim().take(240)),
-                    )
+                if (hits.length() < 80 && !budgetReached && line.contains(query, ignoreCase = true)) {
+                    val obj = JSONObject()
+                        .put("rootId", entryRootId)
+                        .put("relativePath", entryRel)
+                        .put("path", entryDisplay)
+                        .put("line", idx + 1)
+                        .put("text", line.trim().take(240))
+                    val sz = obj.toString().length + 2
+                    if (approxChars + sz > MAX_SERIALIZED_RESULT_CHARS) {
+                        budgetReached = true
+                    } else {
+                        hits.put(obj)
+                        approxChars += sz
+                    }
                 }
             }
         }
-        scan(baseDir)
-        CodexDynamicTools.result(true, JSONObject().put("matches", hits).toString())
+        scan(baseDir, 0)
+        CodexDynamicTools.result(
+            true,
+            JSONObject()
+                .put("matches", hits)
+                .put("scannedFiles", scannedFiles)
+                .put("skippedLargeFiles", skippedLargeFiles)
+                .put("skippedBinaryOrUnreadable", skippedBinaryOrUnreadable)
+                .put("truncated", budgetReached || hits.length() >= 80)
+                .toString(),
+        )
     }
 
-    private suspend fun handleFsEdit(run: AdmittedRun, source: FundingRef.ChatGptPlan, args: JSONObject): JSONObject {
+    private suspend fun handleFsViewImage(run: AdmittedRun, source: HostAuthContext, args: JSONObject): JSONObject {
+        if (!run.plan.modelSupportsVision) {
+            return CodexDynamicTools.result(
+                false,
+                JSONObject()
+                    .put("code", "MODEL_VISION_UNSUPPORTED")
+                    .put("message", "当前模型不支持图片输入。")
+                    .put("retryable", false)
+                    .toString(),
+            )
+        }
+        val roots = resolveBoundRoots(run.plan)
+        if (roots.isEmpty()) return CodexDynamicTools.result(false, "NO_WORKSPACE_BOUND")
+        val rootId = args.optString("rootId").trim().takeIf { it.isNotEmpty() }
+        val target = resolveTargetFile(args.optString("path").trim(), roots, rootId)
+            ?: return CodexDynamicTools.result(false, "PATH_OUTSIDE_WORKSPACE")
+        if (isSensitivePath(target)) return CodexDynamicTools.result(false, "SENSITIVE_FILE_BLOCKED")
+        if (!target.isFile || !target.canRead()) return CodexDynamicTools.result(false, "FILE_NOT_FOUND")
+        val (entryRootId, entryRel, entryDisplay) = describeRelativePath(target, roots)
+        val approved = requireApprovalIfNeeded(
+            run = run,
+            source = source,
+            toolName = "kiyori_fs_view_image",
+            category = "files_view_image",
+            title = "向模型发送工作区图片 · ${target.name}",
+            preview = "只读查看并发送至当前模型：$entryDisplay (${target.length()} B)",
+            targetPath = entryDisplay,
+            autoApproveInAutoReview = true,
+            autoApproveInAsk = false,
+        )
+        if (!approved) return denied()
+        val prepared = withContext(Dispatchers.IO) {
+            com.kiyori.platform.engines.CodexImageInput.prepareWorkspaceImage(target.canonicalFile)
+        }.getOrElse { err ->
+            return CodexDynamicTools.result(
+                false,
+                JSONObject()
+                    .put("code", err.message ?: "IMAGE_READ_FAILED")
+                    .put("path", entryDisplay)
+                    .put("retryable", false)
+                    .toString(),
+            )
+        }
+        val metadata = JSONObject()
+            .put("viewed", true)
+            .put("rootId", entryRootId)
+            .put("relativePath", entryRel)
+            .put("path", entryDisplay)
+            .put("width", prepared.width)
+            .put("height", prepared.height)
+            .put("mimeType", prepared.mimeType)
+            .put("encodedBytes", prepared.encodedBytes)
+            .toString()
+        return CodexDynamicTools.resultWithInputImage(metadata, prepared.dataUrl)
+    }
+
+    private suspend fun handleFsEdit(run: AdmittedRun, source: HostAuthContext, args: JSONObject): JSONObject {
         if (isExplicitlyForbidden("edit_file") || isExplicitlyForbidden("apply_file")) {
             return CodexDynamicTools.result(false, "TOOL_FORBIDDEN_BY_POLICY")
         }
         val roots = resolveBoundRoots(run.plan)
         if (roots.isEmpty()) return CodexDynamicTools.result(false, "NO_WORKSPACE_BOUND")
-        val target = resolveTargetFile(args.optString("path").trim(), roots)
+        val rootId = args.optString("rootId").trim().takeIf { it.isNotEmpty() }
+        val target = resolveTargetFile(args.optString("path").trim(), roots, rootId)
             ?: return CodexDynamicTools.result(false, "PATH_OUTSIDE_WORKSPACE")
         if (isSensitivePath(target)) return CodexDynamicTools.result(false, "SENSITIVE_FILE_BLOCKED")
         if (!target.isFile) return CodexDynamicTools.result(false, "FILE_NOT_FOUND")
+        val existingSize = target.length()
+        if (existingSize > MAX_READ_FILE_BYTES) {
+            return CodexDynamicTools.result(
+                false,
+                JSONObject()
+                    .put("code", "FILE_TOO_LARGE")
+                    .put("sizeBytes", existingSize)
+                    .put("maxBytes", MAX_READ_FILE_BYTES)
+                    .put("retryable", false)
+                    .toString(),
+            )
+        }
 
         val oldText = args.optString("oldText")
         val newText = args.optString("newText")
         val explanation = args.optString("explanation").ifBlank { "Codex 文件编辑" }
-        val original = withContext(Dispatchers.IO) { target.readText(Charsets.UTF_8) }
+        val baseBytes = withContext(Dispatchers.IO) {
+            runCatching { WorkspaceGrantStore.readRegular(target.canonicalFile) }.getOrNull()
+        } ?: return CodexDynamicTools.result(false, "FILE_READ_FAILED")
+        if (WorkspaceGrantStore.looksBinary(baseBytes)) {
+            return CodexDynamicTools.result(false, "BINARY_FILE_BLOCKED")
+        }
+        val original = WorkspaceGrantStore.decodeUtf8Strict(baseBytes, stripBom = true).getOrElse {
+            return CodexDynamicTools.result(false, "INVALID_UTF8_FILE")
+        }
+        val baseDigest = WorkspaceGrantStore.sha256Hex(baseBytes)
         val updated = if (oldText.isEmpty()) {
             newText
         } else {
@@ -326,138 +597,525 @@ class ConversationTools internal constructor(
             original.replaceFirst(oldText, newText)
         }
         val relPath = relativeToRoots(target, roots)
-        return commitWorkspaceFileWrite(run, source, roots, target, relPath, original, updated, explanation, isCreate = false)
+        return commitWorkspaceFileWrite(
+            run = run,
+            source = source,
+            roots = roots,
+            target = target,
+            relPath = relPath,
+            calledToolName = "kiyori_fs_edit",
+            frozenBaseDigest = baseDigest,
+            original = original,
+            updated = updated,
+            explanation = explanation,
+            isCreate = false,
+        )
     }
 
-    private suspend fun handleFsWrite(run: AdmittedRun, source: FundingRef.ChatGptPlan, args: JSONObject): JSONObject {
+    private suspend fun handleFsWrite(run: AdmittedRun, source: HostAuthContext, args: JSONObject): JSONObject {
         if (isExplicitlyForbidden("write_file")) {
             return CodexDynamicTools.result(false, "TOOL_FORBIDDEN_BY_POLICY")
         }
         val roots = resolveBoundRoots(run.plan)
         if (roots.isEmpty()) return CodexDynamicTools.result(false, "NO_WORKSPACE_BOUND")
-        val target = resolveTargetFile(args.optString("path").trim(), roots)
+        val rootId = args.optString("rootId").trim().takeIf { it.isNotEmpty() }
+        val target = resolveTargetFile(args.optString("path").trim(), roots, rootId)
             ?: return CodexDynamicTools.result(false, "PATH_OUTSIDE_WORKSPACE")
         if (isSensitivePath(target)) return CodexDynamicTools.result(false, "SENSITIVE_FILE_BLOCKED")
 
         val content = args.optString("content")
+        val proposedByteCount = content.toByteArray(Charsets.UTF_8).size.toLong()
+        if (proposedByteCount > MAX_READ_FILE_BYTES) {
+            return CodexDynamicTools.result(
+                false,
+                JSONObject()
+                    .put("code", "FILE_TOO_LARGE")
+                    .put("sizeBytes", proposedByteCount)
+                    .put("maxBytes", MAX_READ_FILE_BYTES)
+                    .put("retryable", false)
+                    .toString(),
+            )
+        }
         val explanation = args.optString("explanation").ifBlank { "Codex 写入文件" }
-        val existed = target.isFile
-        val original = if (existed) withContext(Dispatchers.IO) { target.readText(Charsets.UTF_8) } else ""
+        val existsOnDisk = java.nio.file.Files.exists(target.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
+        val baseDigest: String
+        val original: String
+        if (existsOnDisk) {
+            if (!target.isFile) return CodexDynamicTools.result(false, "TARGET_NOT_REGULAR_FILE")
+            val existingSize = target.length()
+            if (existingSize > MAX_READ_FILE_BYTES) {
+                return CodexDynamicTools.result(
+                    false,
+                    JSONObject()
+                        .put("code", "FILE_TOO_LARGE")
+                        .put("sizeBytes", existingSize)
+                        .put("maxBytes", MAX_READ_FILE_BYTES)
+                        .put("retryable", false)
+                        .toString(),
+                )
+            }
+            val baseBytes = withContext(Dispatchers.IO) {
+                runCatching { WorkspaceGrantStore.readRegular(target.canonicalFile) }.getOrNull()
+            } ?: return CodexDynamicTools.result(false, "FILE_READ_FAILED")
+            if (WorkspaceGrantStore.looksBinary(baseBytes)) {
+                return CodexDynamicTools.result(false, "BINARY_FILE_BLOCKED")
+            }
+            original = WorkspaceGrantStore.decodeUtf8Strict(baseBytes, stripBom = true).getOrElse {
+                return CodexDynamicTools.result(false, "INVALID_UTF8_FILE")
+            }
+            baseDigest = WorkspaceGrantStore.sha256Hex(baseBytes)
+        } else {
+            original = ""
+            baseDigest = WorkspaceGrantStore.ABSENT_BASE_DIGEST
+        }
         val relPath = relativeToRoots(target, roots)
-        return commitWorkspaceFileWrite(run, source, roots, target, relPath, original, content, explanation, isCreate = !existed)
+        return commitWorkspaceFileWrite(
+            run = run,
+            source = source,
+            roots = roots,
+            target = target,
+            relPath = relPath,
+            calledToolName = "kiyori_fs_write",
+            frozenBaseDigest = baseDigest,
+            original = original,
+            updated = content,
+            explanation = explanation,
+            isCreate = !existsOnDisk,
+        )
     }
 
-    private suspend fun commitWorkspaceFileWrite(
+    internal suspend fun commitWorkspaceFileWrite(
         run: AdmittedRun,
-        source: FundingRef.ChatGptPlan,
+        source: HostAuthContext,
         roots: List<ResolvedRoot>,
         target: File,
         relPath: String,
+        calledToolName: String,
+        frozenBaseDigest: String,
         original: String,
         updated: String,
         explanation: String,
         isCreate: Boolean,
     ): JSONObject {
+        val originalBytes = original.toByteArray(Charsets.UTF_8).size
+        val updatedBytes = updated.toByteArray(Charsets.UTF_8).size
+        val operationLabel = when {
+            isCreate -> "新建文件"
+            calledToolName == "kiyori_fs_edit" -> "编辑文件"
+            else -> "覆盖文件"
+        }
         val approved = requireApprovalIfNeeded(
             run = run,
             source = source,
-            toolName = if (isCreate) "kiyori_fs_write" else "kiyori_fs_edit",
+            toolName = calledToolName,
             category = "files_write",
-            title = if (isCreate) "创建/覆盖工作区文件" else "编辑工作区文件",
-            preview = "$explanation\n目标: $relPath (${original.lines().size} → ${updated.lines().size} 行)",
+            title = "$operationLabel · ${target.name}",
+            preview = "$explanation\n目标: $relPath ($originalBytes B → $updatedBytes B)",
             targetPath = relPath,
             autoApproveInAutoReview = true,
         )
         if (!approved) return denied()
 
-        val canonicalTargetPath = runCatching { target.canonicalPath }.getOrDefault(target.absolutePath)
-        return fileMutexFor(canonicalTargetPath).withLock {
-            withContext(Dispatchers.IO) {
-                target.parentFile?.mkdirs()
-                val canonicalRoot = roots.firstOrNull { root ->
-                    target.canonicalFile.path == root.hostDir.path ||
-                        target.canonicalFile.path.startsWith(root.hostDir.path + File.separator)
-                }?.hostDir ?: roots.first().hostDir
-                val relativeForGrant = target.canonicalFile.relativeTo(canonicalRoot).path.replace('\\', '/')
-                var createdPlaceholder = false
-                if (isCreate && !target.exists()) {
-                    createdPlaceholder = runCatching { target.writeText("", Charsets.UTF_8); true }.getOrDefault(false)
+        // No-op write on existing file produces no mutation and no bogus undo entry.
+        if (!isCreate && original == updated) {
+            return CodexDynamicTools.result(
+                true,
+                JSONObject()
+                    .put("written", false)
+                    .put("noOp", true)
+                    .put("path", relPath)
+                    .put("absolutePath", runCatching { target.canonicalPath }.getOrDefault(target.absolutePath))
+                    .put("sizeBytes", originalBytes)
+                    .put("sha256", frozenBaseDigest)
+                    .put("undoAvailable", false)
+                    .toString(),
+            )
+        }
+
+        // All workspace writes go strictly through WorkspaceGrantStore + PatchProposalRepository.
+        // Never silently fall back to renameTo / writeText on conflict, expiration, or failure!
+        return withContext(Dispatchers.IO) {
+            val canonicalTargetPath = runCatching { target.canonicalFile }.getOrDefault(target)
+            val matchedRoot = roots.firstOrNull { root ->
+                canonicalTargetPath.path == root.hostDir.path ||
+                    canonicalTargetPath.path.startsWith(root.hostDir.path + File.separator)
+            }?.hostDir ?: return@withContext CodexDynamicTools.result(false, "PATH_OUTSIDE_WORKSPACE")
+            val relativeForGrant = canonicalTargetPath.relativeTo(matchedRoot).path.replace('\\', '/')
+
+            val grant = grants.createWriteGrant(
+                chatId = run.chatId,
+                rootDirectory = matchedRoot,
+                rootAlias = matchedRoot.name,
+                relativePath = relativeForGrant,
+                grantEpoch = source.grantEpoch,
+                workspaceRevision = run.plan.policyRevision,
+                allowCreate = isCreate,
+                expectedBaseDigest = frozenBaseDigest,
+            ).getOrElse { err ->
+                val reason = err.message ?: "WORKSPACE_GRANT_FAILED"
+                val code = if (reason in setOf("BASELINE_DIGEST_MISMATCH", "FILE_ALREADY_EXISTS")) {
+                    "FILE_CONFLICT"
+                } else {
+                    "WRITE_REJECTED"
                 }
-                val grant = runCatching {
-                    grants.createGrant(
-                        chatId = run.chatId,
-                        rootDirectory = canonicalRoot,
-                        rootAlias = canonicalRoot.name,
-                        selectedRelativePaths = listOf(relativeForGrant),
-                        grantEpoch = source.grantEpoch,
-                        workspaceRevision = run.plan.policyRevision,
-                    )
-                }.getOrNull()
-                val entry = grant?.files?.firstOrNull()
-                if (grant != null && entry != null) {
-                    val proposal = patchProposals.createProposal(
-                        chatId = run.chatId,
-                        runId = run.runId,
-                        grantId = grant.grantId,
-                        fileRef = entry.fileRef,
-                        expectedBaseDigest = entry.sha256,
-                        proposedContent = updated,
-                        explanation = explanation,
-                    ).getOrNull()
-                    if (proposal != null) {
-                        val writeback = patchProposals.approveAndApply(
-                            proposalId = proposal.proposalId,
-                            expectedBaseDigest = proposal.baseDigest,
-                            expectedTargetDigest = proposal.targetDigest,
-                            expectedGrantEpoch = source.grantEpoch,
-                        )
-                        if (writeback is WritebackResult.Applied) {
-                            return@withContext CodexDynamicTools.result(
-                                true,
-                                JSONObject()
-                                    .put("written", true)
-                                    .put("path", relPath)
-                                    .put("absolutePath", target.canonicalPath)
-                                    .put("proposalId", proposal.proposalId)
-                                    .put("addedLines", proposal.addedLines)
-                                    .put("removedLines", proposal.removedLines)
-                                    .put("undoAvailable", true)
-                                    .toString(),
-                            )
-                        }
-                    }
+                return@withContext CodexDynamicTools.result(
+                    false,
+                    JSONObject()
+                        .put("code", code)
+                        .put("reason", reason)
+                        .put("path", relPath)
+                        .put("retryable", false)
+                        .toString(),
+                )
+            }
+            val entry = grant.files.firstOrNull()
+                ?: return@withContext CodexDynamicTools.result(
+                    false,
+                    JSONObject()
+                        .put("code", "WRITE_REJECTED")
+                        .put("reason", "GRANT_ENTRY_MISSING")
+                        .put("path", relPath)
+                        .put("retryable", false)
+                        .toString(),
+                )
+
+            val proposal = patchProposals.createProposal(
+                chatId = run.chatId,
+                runId = run.runId,
+                grantId = grant.grantId,
+                fileRef = entry.fileRef,
+                expectedBaseDigest = frozenBaseDigest,
+                proposedContent = updated,
+                explanation = explanation,
+            ).getOrElse { err ->
+                val reason = err.message ?: "PROPOSAL_FAILED"
+                val code = if (reason in setOf("BASELINE_DIGEST_MISMATCH", "FILE_ALREADY_EXISTS")) {
+                    "FILE_CONFLICT"
+                } else {
+                    "WRITE_REJECTED"
                 }
-                val tmp = File(target.parentFile, ".kiyori_codex_${UUID.randomUUID()}.tmp")
-                try {
-                    tmp.writeText(updated, Charsets.UTF_8)
-                    if (!tmp.renameTo(target)) {
-                        target.writeText(updated, Charsets.UTF_8)
-                    }
-                    CodexDynamicTools.result(
-                        true,
-                        JSONObject()
-                            .put("written", true)
-                            .put("path", relPath)
-                            .put("absolutePath", target.canonicalPath)
-                            .toString(),
-                    )
-                } catch (error: Exception) {
-                    if (createdPlaceholder) runCatching { target.delete() }
-                    CodexDynamicTools.result(false, "FILE_WRITE_FAILED: ${error.message ?: error.javaClass.simpleName}")
-                } finally {
-                    tmp.delete()
-                }
+                return@withContext CodexDynamicTools.result(
+                    false,
+                    JSONObject()
+                        .put("code", code)
+                        .put("reason", reason)
+                        .put("path", relPath)
+                        .put("retryable", false)
+                        .toString(),
+                )
+            }
+
+            when (
+                val writeback = patchProposals.approveAndApply(
+                    proposalId = proposal.proposalId,
+                    expectedBaseDigest = proposal.baseDigest,
+                    expectedTargetDigest = proposal.targetDigest,
+                    expectedGrantEpoch = source.grantEpoch,
+                )
+            ) {
+                is WritebackResult.Applied -> CodexDynamicTools.result(
+                    true,
+                    JSONObject()
+                        .put("written", true)
+                        .put("operation", if (isCreate) "create" else "overwrite")
+                        .put("path", relPath)
+                        .put("absolutePath", proposal.targetFile.canonicalPath)
+                        .put("sizeBytes", proposal.targetBytes.size)
+                        .put("sha256", writeback.verifiedDigest)
+                        .put("proposalId", proposal.proposalId)
+                        .put("addedLines", proposal.addedLines)
+                        .put("removedLines", proposal.removedLines)
+                        .put("undoAvailable", true)
+                        .toString(),
+                )
+
+                is WritebackResult.AlreadyApplied -> CodexDynamicTools.result(
+                    true,
+                    JSONObject()
+                        .put("written", true)
+                        .put("alreadyApplied", true)
+                        .put("path", relPath)
+                        .put("absolutePath", proposal.targetFile.canonicalPath)
+                        .put("sizeBytes", proposal.targetBytes.size)
+                        .put("sha256", proposal.targetDigest)
+                        .put("proposalId", proposal.proposalId)
+                        .put("undoAvailable", proposal.baseDigest != proposal.targetDigest)
+                        .toString(),
+                )
+
+                is WritebackResult.Conflict -> CodexDynamicTools.result(
+                    false,
+                    JSONObject()
+                        .put("code", "FILE_CONFLICT")
+                        .put("reason", writeback.reason)
+                        .put("path", relPath)
+                        .put("proposalId", proposal.proposalId)
+                        .put("retryable", false)
+                        .toString(),
+                )
+
+                is WritebackResult.Rejected -> CodexDynamicTools.result(
+                    false,
+                    JSONObject()
+                        .put("code", "WRITE_REJECTED")
+                        .put("reason", writeback.reason)
+                        .put("path", relPath)
+                        .put("proposalId", proposal.proposalId)
+                        .put("retryable", false)
+                        .toString(),
+                )
+
+                is WritebackResult.Uncertain -> CodexDynamicTools.result(
+                    false,
+                    JSONObject()
+                        .put("code", "WRITE_RESULT_UNCERTAIN")
+                        .put("reason", writeback.reason)
+                        .put("path", relPath)
+                        .put("proposalId", proposal.proposalId)
+                        .put("retryable", false)
+                        .toString(),
+                )
             }
         }
     }
 
-    private suspend fun handleFsDelete(run: AdmittedRun, source: FundingRef.ChatGptPlan, args: JSONObject): JSONObject {
+    private suspend fun handleFsWriteBegin(run: AdmittedRun, source: HostAuthContext, args: JSONObject): JSONObject {
+        if (isExplicitlyForbidden("write_file")) {
+            return CodexDynamicTools.result(false, "TOOL_FORBIDDEN_BY_POLICY")
+        }
+        val roots = resolveBoundRoots(run.plan)
+        if (roots.isEmpty()) return CodexDynamicTools.result(false, "NO_WORKSPACE_BOUND")
+        val rootIdArg = args.optString("rootId").trim().takeIf { it.isNotEmpty() }
+        val rawPath = args.optString("path").trim()
+        val target = resolveTargetFile(rawPath, roots, rootIdArg)
+            ?: return CodexDynamicTools.result(false, "PATH_OUTSIDE_WORKSPACE")
+        if (isSensitivePath(target)) return CodexDynamicTools.result(false, "SENSITIVE_FILE_BLOCKED")
+        val mode = args.optString("mode").trim().ifBlank { "create_or_overwrite" }
+        val explanation = args.optString("explanation").ifBlank { "Codex 分段写入文件" }
+        val expectedBaseArg = args.optString("expectedBaseDigest").trim().takeIf { it.isNotEmpty() }
+
+        val existsOnDisk = java.nio.file.Files.exists(target.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
+        if (mode == "create" && existsOnDisk) {
+            return CodexDynamicTools.result(
+                false,
+                JSONObject().put("code", "FILE_CONFLICT").put("reason", "FILE_ALREADY_EXISTS").put("retryable", false).toString(),
+            )
+        }
+        if (mode == "overwrite" && !existsOnDisk) {
+            return CodexDynamicTools.result(
+                false,
+                JSONObject().put("code", "FILE_NOT_FOUND").put("reason", "TARGET_DOES_NOT_EXIST").put("retryable", false).toString(),
+            )
+        }
+        val frozenBaseDigest: String
+        if (existsOnDisk) {
+            if (!target.isFile) return CodexDynamicTools.result(false, "TARGET_NOT_REGULAR_FILE")
+            if (target.length() > MAX_READ_FILE_BYTES) {
+                return CodexDynamicTools.result(
+                    false,
+                    JSONObject().put("code", "FILE_TOO_LARGE").put("sizeBytes", target.length()).put("maxBytes", MAX_READ_FILE_BYTES).toString(),
+                )
+            }
+            val baseBytes = withContext(Dispatchers.IO) {
+                runCatching { WorkspaceGrantStore.readRegular(target.canonicalFile) }.getOrNull()
+            } ?: return CodexDynamicTools.result(false, "FILE_READ_FAILED")
+            if (WorkspaceGrantStore.looksBinary(baseBytes)) {
+                return CodexDynamicTools.result(false, "BINARY_FILE_BLOCKED")
+            }
+            frozenBaseDigest = WorkspaceGrantStore.sha256Hex(baseBytes)
+            if (expectedBaseArg != null && expectedBaseArg != frozenBaseDigest) {
+                return CodexDynamicTools.result(
+                    false,
+                    JSONObject().put("code", "FILE_CONFLICT").put("reason", "BASELINE_DIGEST_MISMATCH").put("retryable", false).toString(),
+                )
+            }
+        } else {
+            frozenBaseDigest = WorkspaceGrantStore.ABSENT_BASE_DIGEST
+        }
+
+        val (entryRootId, entryRel, entryDisplay) = describeRelativePath(target, roots)
+        val matchedRoot = roots.first { it.rootId == entryRootId }
+        return when (
+            val begun = withContext(Dispatchers.IO) {
+                stagedWrites.begin(
+                    chatId = run.chatId,
+                    runId = run.runId,
+                    rootId = entryRootId,
+                    rootDirectory = matchedRoot.hostDir,
+                    relativePath = entryRel,
+                    targetFile = target,
+                    mode = mode,
+                    isCreate = !existsOnDisk,
+                    frozenBaseDigest = frozenBaseDigest,
+                    explanation = explanation,
+                    grantEpoch = source.grantEpoch,
+                    workspaceRevision = run.plan.policyRevision,
+                )
+            }
+        ) {
+            is StagedBeginResult.Created -> CodexDynamicTools.result(
+                true,
+                JSONObject()
+                    .put("writeId", begun.draft.writeId)
+                    .put("rootId", entryRootId)
+                    .put("relativePath", entryRel)
+                    .put("path", entryDisplay)
+                    .put("operation", if (begun.draft.isCreate) "create" else "overwrite")
+                    .put("nextSeq", 0)
+                    .put("maxFileBytes", StagedWorkspaceWriteStore.MAX_FILE_BYTES)
+                    .put("maxChunkUtf16", StagedWorkspaceWriteStore.MAX_CHUNK_UTF16)
+                    .put("maxChunkBytes", StagedWorkspaceWriteStore.MAX_CHUNK_UTF8_BYTES)
+                    .put("reservedCommitCalls", StagedWorkspaceWriteStore.RESERVED_COMMIT_CALLS)
+                    .put("expiresAtMillis", begun.draft.expiresAtMillis)
+                    .toString(),
+            )
+            is StagedBeginResult.Rejected -> CodexDynamicTools.result(
+                false,
+                JSONObject().put("code", begun.code).put("message", begun.message).put("retryable", false).toString(),
+            )
+        }
+    }
+
+    private suspend fun handleFsWriteChunk(run: AdmittedRun, args: JSONObject): JSONObject {
+        val writeId = args.optString("writeId").trim()
+        val seq = args.optInt("seq", -1)
+        val content = args.optString("content")
+        return when (
+            val res = withContext(Dispatchers.IO) {
+                stagedWrites.appendChunk(writeId, run.chatId, run.runId, seq, content)
+            }
+        ) {
+            is StagedChunkResult.Accepted -> CodexDynamicTools.result(
+                true,
+                JSONObject()
+                    .put("writeId", res.writeId)
+                    .put("acceptedSeq", res.acceptedSeq)
+                    .put("nextSeq", res.nextSeq)
+                    .put("totalBytes", res.totalBytes)
+                    .put("remainingBytes", res.remainingBytes)
+                    .put("chunkSha256", res.chunkSha256)
+                    .put("replayed", res.replayed)
+                    .toString(),
+            )
+            is StagedChunkResult.Rejected -> CodexDynamicTools.result(
+                false,
+                JSONObject()
+                    .put("code", res.code)
+                    .put("message", res.message)
+                    .apply {
+                        res.expectedSeq?.let { put("expectedSeq", it) }
+                        res.maxChunkUtf16?.let { put("maxChunkUtf16", it) }
+                        res.maxChunkBytes?.let { put("maxChunkBytes", it) }
+                        res.maxFileBytes?.let { put("maxFileBytes", it) }
+                    }
+                    .put("retryable", res.code in setOf("CHUNK_OUT_OF_ORDER", "CHUNK_UTF16_EXCEEDED", "CHUNK_BYTES_EXCEEDED"))
+                    .toString(),
+            )
+        }
+    }
+
+    private suspend fun handleFsWriteStatus(run: AdmittedRun, args: JSONObject): JSONObject {
+        val writeId = args.optString("writeId").trim()
+        val statusObj = withContext(Dispatchers.IO) {
+            stagedWrites.status(writeId, run.chatId, run.runId)
+        } ?: return CodexDynamicTools.result(
+            false,
+            JSONObject().put("code", "STAGED_WRITE_NOT_FOUND").put("retryable", false).toString(),
+        )
+        return CodexDynamicTools.result(true, statusObj.toString())
+    }
+
+    private suspend fun handleFsWriteCommit(run: AdmittedRun, source: HostAuthContext, args: JSONObject): JSONObject {
+        if (isExplicitlyForbidden("write_file")) {
+            return CodexDynamicTools.result(false, "TOOL_FORBIDDEN_BY_POLICY")
+        }
+        val writeId = args.optString("writeId").trim()
+        val expectedChunks = args.optInt("expectedChunks", -1)
+        val expectedTotalBytes = args.optLong("expectedTotalBytes", -1L)
+        return when (
+            val frozen = withContext(Dispatchers.IO) {
+                stagedWrites.freezeForCommit(writeId, run.chatId, run.runId, expectedChunks, expectedTotalBytes)
+            }
+        ) {
+            is StagedCommitFreezeResult.AlreadyCommitted -> CodexDynamicTools.result(true, frozen.receiptJson)
+            is StagedCommitFreezeResult.Rejected -> CodexDynamicTools.result(
+                false,
+                JSONObject().put("code", frozen.code).put("message", frozen.message).put("retryable", false).toString(),
+            )
+            is StagedCommitFreezeResult.Ready -> {
+                val draft = frozen.draft
+                val roots = resolveBoundRoots(run.plan)
+                val originalText = if (draft.isCreate) {
+                    ""
+                } else {
+                    withContext(Dispatchers.IO) {
+                        runCatching { WorkspaceGrantStore.readRegular(draft.targetFile.canonicalFile) }
+                            .getOrNull()
+                            ?.let { WorkspaceGrantStore.decodeUtf8Strict(it, stripBom = true).getOrNull() }
+                    }.orEmpty()
+                }
+                val commitOutcome = try {
+                    commitWorkspaceFileWrite(
+                        run = run,
+                        source = source,
+                        roots = roots,
+                        target = draft.targetFile,
+                        relPath = draft.relativePath,
+                        calledToolName = "kiyori_fs_write_commit",
+                        frozenBaseDigest = draft.frozenBaseDigest,
+                        original = originalText,
+                        updated = frozen.fullText,
+                        explanation = draft.explanation,
+                        isCreate = draft.isCreate,
+                    )
+                } catch (error: Throwable) {
+                    stagedWrites.releaseCommitLock(writeId, abortDraft = false)
+                    throw error
+                }
+                if (commitOutcome.optBoolean("success", false)) {
+                    val receiptText = commitOutcome.optJSONArray("contentItems")
+                        ?.optJSONObject(0)
+                        ?.optString("text")
+                        .orEmpty()
+                    stagedWrites.completeCommit(writeId, receiptText)
+                } else {
+                    stagedWrites.releaseCommitLock(writeId, abortDraft = false)
+                }
+                commitOutcome
+            }
+        }
+    }
+
+    private suspend fun handleFsWriteAbort(run: AdmittedRun, args: JSONObject): JSONObject {
+        val writeId = args.optString("writeId").trim()
+        return when (val res = withContext(Dispatchers.IO) { stagedWrites.abort(writeId, run.chatId, run.runId) }) {
+            is StagedAbortResult.Discarded -> CodexDynamicTools.result(
+                true,
+                JSONObject().put("writeId", res.writeId).put("status", "discarded").toString(),
+            )
+            is StagedAbortResult.AlreadyCommitted -> CodexDynamicTools.result(
+                true,
+                JSONObject()
+                    .put("writeId", res.writeId)
+                    .put("status", "alreadyCommitted")
+                    .put("receipt", runCatching { JSONObject(res.receiptJson) }.getOrNull() ?: res.receiptJson)
+                    .toString(),
+            )
+            is StagedAbortResult.Rejected -> CodexDynamicTools.result(
+                false,
+                JSONObject().put("code", res.code).put("message", res.message).put("retryable", false).toString(),
+            )
+        }
+    }
+
+    private suspend fun handleFsDelete(run: AdmittedRun, source: HostAuthContext, args: JSONObject): JSONObject {
         if (isExplicitlyForbidden("delete_file")) {
             return CodexDynamicTools.result(false, "TOOL_FORBIDDEN_BY_POLICY")
         }
         val roots = resolveBoundRoots(run.plan)
         if (roots.isEmpty()) return CodexDynamicTools.result(false, "NO_WORKSPACE_BOUND")
-        val target = resolveTargetFile(args.optString("path").trim(), roots)
+        val rootId = args.optString("rootId").trim().takeIf { it.isNotEmpty() }
+        val target = resolveTargetFile(args.optString("path").trim(), roots, rootId)
             ?: return CodexDynamicTools.result(false, "PATH_OUTSIDE_WORKSPACE")
         if (isSensitivePath(target) || !target.isFile) return CodexDynamicTools.result(false, "FILE_NOT_DELETABLE")
         val relPath = relativeToRoots(target, roots)
@@ -481,7 +1139,7 @@ class ConversationTools internal constructor(
 
     // region Terminal, Web, Memory, Plan, Image, Extensions
 
-    private suspend fun handleTerminalExec(run: AdmittedRun, source: FundingRef.ChatGptPlan, args: JSONObject): JSONObject {
+    private suspend fun handleTerminalExec(run: AdmittedRun, source: HostAuthContext, args: JSONObject): JSONObject {
         if (isExplicitlyForbidden("execute_in_terminal_session")) {
             return CodexDynamicTools.result(false, "TOOL_FORBIDDEN_BY_POLICY")
         }
@@ -622,7 +1280,7 @@ class ConversationTools internal constructor(
         )
     }
 
-    private suspend fun handleWebSearch(run: AdmittedRun, source: FundingRef.ChatGptPlan, args: JSONObject): JSONObject {
+    private suspend fun handleWebSearch(run: AdmittedRun, source: HostAuthContext, args: JSONObject): JSONObject {
         val query = args.optString("query").trim()
         val selectedProviderId = run.plan.webSearchProviderId?.trim()?.takeIf { it.isNotEmpty() }
             ?: return CodexDynamicTools.result(
@@ -672,7 +1330,7 @@ class ConversationTools internal constructor(
         }
     }
 
-    private suspend fun handleVisitWeb(run: AdmittedRun, source: FundingRef.ChatGptPlan, args: JSONObject): JSONObject {
+    private suspend fun handleVisitWeb(run: AdmittedRun, source: HostAuthContext, args: JSONObject): JSONObject {
         if (isExplicitlyForbidden("visit_web")) return CodexDynamicTools.result(false, "TOOL_FORBIDDEN_BY_POLICY")
         val url = args.optString("url").trim()
         if (!url.startsWith("https://") && !url.startsWith("http://")) {
@@ -700,7 +1358,7 @@ class ConversationTools internal constructor(
         }
     }
 
-    private suspend fun handleMemorySearch(run: AdmittedRun, source: FundingRef.ChatGptPlan, args: JSONObject): JSONObject {
+    private suspend fun handleMemorySearch(run: AdmittedRun, source: HostAuthContext, args: JSONObject): JSONObject {
         val query = args.optString("query").trim()
         val profile = preferencesManager.activeMemorySpaceIdFlow.first()
         val approved = requireApprovalIfNeeded(
@@ -717,25 +1375,59 @@ class ConversationTools internal constructor(
 
         return withContext(Dispatchers.IO) {
             val repo = MemoryRepository(appContext, profile)
-            val semantic = runCatching { repo.searchMemories(query = query) }.getOrDefault(emptyList())
-            val exact = runCatching { repo.findMemoriesByTitle(query) }.getOrDefault(emptyList())
-            val merged = (exact + semantic)
-                .distinctBy { it.uuid }
+            val exactResult = runCatching { repo.findMemoriesByTitle(query) }
+            val semanticResult = runCatching { repo.searchMemories(query = query) }
+            if (exactResult.isFailure && semanticResult.isFailure) {
+                val err = exactResult.exceptionOrNull() ?: semanticResult.exceptionOrNull()
+                return@withContext CodexDynamicTools.result(
+                    false,
+                    JSONObject()
+                        .put("code", "MEMORY_SEARCH_FAILED")
+                        .put("spaceId", profile)
+                        .put("message", err?.javaClass?.simpleName ?: "UNKNOWN_ERROR")
+                        .put("retryable", true)
+                        .toString(),
+                )
+            }
+            val exact = exactResult.getOrDefault(emptyList())
                 .filter { MemoryCognitivePolicy.isAiEnabled(it) && it.contentType == "text/plain" }
                 .take(5)
-            val arr = JSONArray()
-            merged.forEach { m ->
-                arr.put(
+            val exactIds = exact.map { it.uuid }.toSet()
+            val semantic = semanticResult.getOrDefault(emptyList())
+                .filter { it.uuid !in exactIds && MemoryCognitivePolicy.isAiEnabled(it) && it.contentType == "text/plain" }
+                .take(5)
+            val exactArr = JSONArray()
+            exact.forEach { m ->
+                exactArr.put(
                     JSONObject()
+                        .put("matchKind", "exact_title")
                         .put("title", m.title)
                         .put("content", m.content.take(2000)),
                 )
             }
-            CodexDynamicTools.result(true, arr.toString())
+            val semanticArr = JSONArray()
+            semantic.forEach { m ->
+                semanticArr.put(
+                    JSONObject()
+                        .put("matchKind", "semantic")
+                        .put("title", m.title)
+                        .put("content", m.content.take(2000)),
+                )
+            }
+            CodexDynamicTools.result(
+                true,
+                JSONObject()
+                    .put("spaceId", profile)
+                    .put("exactMatches", exactArr)
+                    .put("semanticMatches", semanticArr)
+                    .put("exactCount", exactArr.length())
+                    .put("semanticCount", semanticArr.length())
+                    .toString(),
+            )
         }
     }
 
-    private suspend fun handleMemorySave(run: AdmittedRun, source: FundingRef.ChatGptPlan, args: JSONObject): JSONObject {
+    private suspend fun handleMemorySave(run: AdmittedRun, source: HostAuthContext, args: JSONObject): JSONObject {
         val title = args.optString("title").trim()
         val content = args.optString("content").trim()
         val profile = preferencesManager.activeMemorySpaceIdFlow.first()
@@ -752,49 +1444,154 @@ class ConversationTools internal constructor(
         if (preferencesManager.activeMemorySpaceIdFlow.first() != profile) return denied()
 
         return withContext(Dispatchers.IO) {
-            val created = MemoryRepository(appContext, profile).createMemory(
-                title = title,
-                content = content,
-                contentType = "text/plain",
+            val created = runCatching {
+                MemoryRepository(appContext, profile).createMemory(
+                    title = title,
+                    content = content,
+                    contentType = "text/plain",
+                )
+            }.getOrElse { err ->
+                return@withContext CodexDynamicTools.result(
+                    false,
+                    JSONObject()
+                        .put("code", "MEMORY_SAVE_FAILED")
+                        .put("spaceId", profile)
+                        .put("message", err.javaClass.simpleName)
+                        .put("retryable", false)
+                        .toString(),
+                )
+            }
+            if (created == null) {
+                return@withContext CodexDynamicTools.result(
+                    false,
+                    JSONObject()
+                        .put("code", "MEMORY_SAVE_FAILED")
+                        .put("spaceId", profile)
+                        .put("message", "MEMORY_NOT_PERSISTED")
+                        .put("retryable", false)
+                        .toString(),
+                )
+            }
+            CodexDynamicTools.result(
+                true,
+                JSONObject()
+                    .put("saved", true)
+                    .put("spaceId", profile)
+                    .put("memoryId", created.uuid)
+                    .put("title", created.title)
+                    .toString(),
             )
-            CodexDynamicTools.result(true, JSONObject().put("saved", true).put("title", created?.title ?: title).toString())
         }
     }
 
     private suspend fun handlePlanUpdate(run: AdmittedRun, args: JSONObject): JSONObject = withContext(Dispatchers.IO) {
-        val goal = args.optString("goal").trim()
-        val tasksJson = args.optString("tasksJson").trim()
-        if (goal.isNotEmpty()) {
-            runCatching { workspaceRepo.setGoal(run.chatId, goal) }
+        val hasGoal = args.has("goal") && !args.isNull("goal")
+        val hasTasks = args.has("tasksJson") && !args.isNull("tasksJson")
+        val rawGoal = if (hasGoal) args.optString("goal").trim() else null
+        val rawTasksJson = if (hasTasks) args.optString("tasksJson").trim() else null
+        if ((rawGoal == null || rawGoal.isEmpty()) && (rawTasksJson == null || rawTasksJson.isEmpty())) {
+            return@withContext CodexDynamicTools.result(
+                false,
+                JSONObject()
+                    .put("code", "INVALID_ARGUMENT")
+                    .put("field", "goal/tasksJson")
+                    .put("reason", "EMPTY_PLAN_UPDATE")
+                    .put("retryable", true)
+                    .toString(),
+            )
         }
-        if (tasksJson.isNotEmpty()) {
-            val drafts = runCatching {
-                val arr = JSONArray(tasksJson)
-                buildList {
-                    for (i in 0 until arr.length()) {
-                        val obj = arr.optJSONObject(i) ?: continue
-                        val title = obj.optString("title").ifBlank { obj.optString("step") }.trim()
-                        if (title.isEmpty()) continue
-                        val statusStr = obj.optString("status", "pending").lowercase()
-                        val status = when (statusStr) {
-                            "completed", "done" -> ChatTaskStatus.DONE
-                            "in_progress", "inprogress", "running" -> ChatTaskStatus.IN_PROGRESS
-                            "blocked" -> ChatTaskStatus.BLOCKED
-                            "cancelled", "canceled", "skipped" -> ChatTaskStatus.SKIPPED
-                            else -> ChatTaskStatus.PENDING
-                        }
-                        add(ChatTaskDraft(title = title, status = status))
-                    }
-                }
-            }.getOrDefault(emptyList())
-            if (drafts.isNotEmpty()) {
-                runCatching { workspaceRepo.replaceTasks(run.chatId, drafts, author = PlanAuthor.AI) }
+        val taskMutation: PlanTaskMutation = if (!rawTasksJson.isNullOrEmpty()) {
+            val arr = runCatching { JSONArray(rawTasksJson) }.getOrElse {
+                return@withContext CodexDynamicTools.result(
+                    false,
+                    JSONObject()
+                        .put("code", "INVALID_ARGUMENT")
+                        .put("field", "tasksJson")
+                        .put("reason", "INVALID_JSON_ARRAY")
+                        .put("retryable", true)
+                        .toString(),
+                )
             }
+            if (arr.length() == 0) {
+                PlanTaskMutation.Clear
+            } else {
+                val drafts = mutableListOf<ChatTaskDraft>()
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: return@withContext CodexDynamicTools.result(
+                        false,
+                        JSONObject()
+                            .put("code", "INVALID_ARGUMENT")
+                            .put("field", "tasksJson[$i]")
+                            .put("reason", "EXPECTED_TASK_OBJECT")
+                            .put("retryable", true)
+                            .toString(),
+                    )
+                    val title = obj.optString("title").ifBlank { obj.optString("step") }.trim()
+                    if (title.isEmpty()) {
+                        return@withContext CodexDynamicTools.result(
+                            false,
+                            JSONObject()
+                                .put("code", "INVALID_ARGUMENT")
+                                .put("field", "tasksJson[$i].title")
+                                .put("reason", "EMPTY_TASK_TITLE")
+                                .put("retryable", true)
+                                .toString(),
+                        )
+                    }
+                    val statusStr = obj.optString("status", "pending").lowercase()
+                    val status = when (statusStr) {
+                        "completed", "done" -> ChatTaskStatus.DONE
+                        "in_progress", "inprogress", "running" -> ChatTaskStatus.IN_PROGRESS
+                        "blocked" -> ChatTaskStatus.BLOCKED
+                        "cancelled", "canceled", "skipped" -> ChatTaskStatus.SKIPPED
+                        "pending", "" -> ChatTaskStatus.PENDING
+                        else -> return@withContext CodexDynamicTools.result(
+                            false,
+                            JSONObject()
+                                .put("code", "INVALID_ARGUMENT")
+                                .put("field", "tasksJson[$i].status")
+                                .put("reason", "INVALID_TASK_STATUS")
+                                .put("retryable", true)
+                                .toString(),
+                        )
+                    }
+                    drafts += ChatTaskDraft(title = title, status = status)
+                }
+                PlanTaskMutation.Replace(drafts)
+            }
+        } else {
+            PlanTaskMutation.None
         }
-        CodexDynamicTools.result(true, """{"synced":true}""")
+
+        val snapshot = runCatching {
+            workspaceRepo.applyPlanUpdate(
+                chatId = run.chatId,
+                goalTitle = rawGoal?.takeIf { it.isNotEmpty() },
+                taskMutation = taskMutation,
+                author = PlanAuthor.AI,
+            )
+        }.getOrElse { err ->
+            return@withContext CodexDynamicTools.result(
+                false,
+                JSONObject()
+                    .put("code", "PLAN_UPDATE_FAILED")
+                    .put("reason", err.message?.take(200) ?: err.javaClass.simpleName)
+                    .put("retryable", false)
+                    .toString(),
+            )
+        }
+        CodexDynamicTools.result(
+            true,
+            JSONObject()
+                .put("synced", true)
+                .put("goal", snapshot.goal?.title ?: JSONObject.NULL)
+                .put("taskCount", snapshot.tasks.size)
+                .put("updatedAt", snapshot.goal?.updatedAt ?: snapshot.tasks.maxOfOrNull { it.updatedAt } ?: 0L)
+                .toString(),
+        )
     }
 
-    private suspend fun handleImageGenerate(run: AdmittedRun, source: FundingRef.ChatGptPlan, args: JSONObject): JSONObject {
+    private suspend fun handleImageGenerate(run: AdmittedRun, source: HostAuthContext, args: JSONObject): JSONObject {
         val prompt = args.optString("prompt").trim()
         val requestedSize = args.optString("size").trim().takeIf { it.isNotEmpty() }
         val requestedRatio = args.optString("aspect_ratio").trim().takeIf { it.isNotEmpty() }
@@ -952,43 +1749,135 @@ class ConversationTools internal constructor(
     private suspend fun handleListExtensions(run: AdmittedRun, args: JSONObject): JSONObject = withContext(Dispatchers.IO) {
         ensureDefaultToolsRegistered()
         val filter = args.optString("filter").trim().lowercase()
+        val category = args.optString("category").trim().lowercase().ifBlank { "all" }
         val cursor = args.optInt("cursor", 0).coerceAtLeast(0)
         val limit = args.optInt("limit", 25).coerceIn(1, 50)
         val allNames = toolHandler.getAllToolNames()
         val forbidden = allNames.filter { isExplicitlyForbidden(it) }.toSet() + run.plan.characterForbiddenTools
-        val visible = EngineToolCatalog.filterVisibleExtensionNames(
+        val visibleTools = EngineToolCatalog.filterVisibleExtensionNames(
             allToolNames = allNames,
             permissionPreset = run.plan.permissionPreset,
             forbiddenTools = forbidden,
             enabledGroups = run.plan.enabledTools,
-        ).filter { name ->
-            filter.isEmpty() || name.lowercase().contains(filter)
+        )
+        val pm = runCatching { toolHandler.getOrCreatePackageManager() }.getOrNull()
+        val toolPkgContainers = runCatching { pm?.getAvailablePackages(false).orEmpty() }.getOrDefault(emptyMap())
+
+        data class CatalogEntry(
+            val id: String,
+            val category: String,
+            val source: String,
+            val summary: String,
+            val callable: Boolean,
+        )
+
+        val entries = mutableListOf<CatalogEntry>()
+        if (category in setOf("all", "scripts", "toolpkg", "mcp")) {
+            for (name in visibleTools) {
+                val prefix = if (':' in name) name.substringBefore(':') else "kiyori_builtin"
+                val entryCategory = when {
+                    prefix.startsWith("mcp") || name.startsWith("mcp_") -> "mcp"
+                    pm?.resolveToolPkgSubpackageRuntimeInternal(prefix) != null -> "toolpkg"
+                    prefix in toolPkgContainers -> "scripts"
+                    else -> "scripts"
+                }
+                if (category != "all" && entryCategory != category) continue
+                if (filter.isNotEmpty() && !name.lowercase().contains(filter) && !prefix.lowercase().contains(filter)) continue
+                entries += CatalogEntry(
+                    id = name,
+                    category = entryCategory,
+                    source = prefix,
+                    summary = runCatching { toolHandler.getToolDescription(name) }.getOrDefault(name).take(140),
+                    callable = true,
+                )
+            }
         }
-        val page = visible.drop(cursor).take(limit)
+        if (category in setOf("all", "skills")) {
+            val skills = runCatching { skillRepository.getAiVisibleSkillPackages() }.getOrDefault(emptyMap())
+            for ((skillId, skill) in skills.entries.sortedBy { it.key.lowercase() }) {
+                val desc = skill.description.take(140)
+                if (filter.isNotEmpty() && !skillId.lowercase().contains(filter) && !desc.lowercase().contains(filter)) continue
+                entries += CatalogEntry(
+                    id = "skill:$skillId",
+                    category = "skills",
+                    source = "kiyori_skill",
+                    summary = desc.ifBlank { skillId },
+                    callable = false,
+                )
+            }
+        }
+
+        val page = entries.drop(cursor).take(limit)
         val arr = JSONArray()
-        for (name in page) {
-            arr.put(
-                JSONObject()
-                    .put("toolId", name)
-                    .put("source", if (':' in name) name.substringBefore(':') else "kiyori_builtin")
-                    .put("summary", runCatching { toolHandler.getToolDescription(name) }.getOrDefault(name).take(120)),
-            )
+        var approxChars = 0
+        var included = 0
+        for (entry in page) {
+            val obj = JSONObject()
+                .put("toolId", entry.id)
+                .put("category", entry.category)
+                .put("source", entry.source)
+                .put("summary", entry.summary)
+                .put("callable", entry.callable)
+            val sz = obj.toString().length + 2
+            if (included > 0 && approxChars + sz > MAX_SERIALIZED_RESULT_CHARS) break
+            arr.put(obj)
+            approxChars += sz
+            included++
         }
-        val nextCursor = cursor + page.size
-        val hasMore = nextCursor < visible.size
+        val nextCursor = cursor + included
+        val hasMore = nextCursor < entries.size
         CodexDynamicTools.result(
             true,
             JSONObject()
+                .put("category", category)
                 .put("tools", arr)
-                .put("returned", page.size)
-                .put("totalVisible", visible.size)
+                .put("returned", included)
+                .put("totalVisible", entries.size)
                 .put("hasMore", hasMore)
                 .apply { if (hasMore) put("nextCursor", nextCursor) }
                 .toString(),
         )
     }
 
-    private suspend fun handleCallExtension(run: AdmittedRun, source: FundingRef.ChatGptPlan, args: JSONObject): JSONObject {
+    private suspend fun handleReadSkill(run: AdmittedRun, args: JSONObject): JSONObject = withContext(Dispatchers.IO) {
+        val rawSkillId = args.optString("skillId").trim().removePrefix("skill:")
+        val cursor = args.optInt("cursor", 0).coerceAtLeast(0)
+        val visible = runCatching { skillRepository.getAiVisibleSkillPackages() }.getOrElse {
+            return@withContext CodexDynamicTools.result(
+                false,
+                JSONObject().put("code", "SKILL_CATALOG_UNAVAILABLE").put("retryable", true).toString(),
+            )
+        }
+        if (rawSkillId !in visible) {
+            return@withContext CodexDynamicTools.result(
+                false,
+                JSONObject().put("code", "SKILL_NOT_FOUND_OR_HIDDEN").put("skillId", rawSkillId).put("retryable", false).toString(),
+            )
+        }
+        val fullContent = runCatching { skillRepository.readSkillContent(rawSkillId) }.getOrNull()
+            ?: return@withContext CodexDynamicTools.result(
+                false,
+                JSONObject().put("code", "SKILL_READ_FAILED").put("skillId", rawSkillId).put("retryable", false).toString(),
+            )
+        val safeCursor = cursor.coerceAtMost(fullContent.length)
+        val end = (safeCursor + MAX_SKILL_PAGE_CHARS).coerceAtMost(fullContent.length)
+        val slice = fullContent.substring(safeCursor, end)
+        val hasMore = end < fullContent.length
+        CodexDynamicTools.result(
+            true,
+            JSONObject()
+                .put("skillId", rawSkillId)
+                .put("cursor", safeCursor)
+                .put("totalChars", fullContent.length)
+                .put("truncated", hasMore)
+                .apply { if (hasMore) put("nextCursor", end) }
+                .put("note", "Skill documentation is reference text only and grants no extra tool permissions.")
+                .put("content", slice)
+                .toString(),
+        )
+    }
+
+    private suspend fun handleCallExtension(run: AdmittedRun, source: HostAuthContext, args: JSONObject): JSONObject {
         val targetTool = args.optString("toolName").trim()
         if (targetTool.isEmpty()) return CodexDynamicTools.result(false, "MISSING_TOOL_NAME")
         if (isExplicitlyForbidden(targetTool) || targetTool.lowercase() in run.plan.characterForbiddenTools) {
@@ -1057,12 +1946,13 @@ class ConversationTools internal constructor(
 
     // region Permission & Security Guards
 
+    // Fail-closed: a policy-store lookup failure must never be treated as an explicit allow.
     private suspend fun isExplicitlyForbidden(toolName: String): Boolean =
-        runCatching { permissionSystem.getToolPermissionOverride(toolName) == PermissionLevel.FORBID }.getOrDefault(false)
+        runCatching { permissionSystem.getToolPermissionOverride(toolName) == PermissionLevel.FORBID }.getOrDefault(true)
 
     private suspend fun requireApprovalIfNeeded(
         run: AdmittedRun,
-        source: FundingRef.ChatGptPlan,
+        source: HostAuthContext,
         toolName: String,
         category: String,
         title: String,
@@ -1088,7 +1978,7 @@ class ConversationTools internal constructor(
             preset == CodexPermissionPreset.ASK && autoApproveInAsk -> false
             else -> true
         }
-        if (!needsPrompt) return authorized(source) && CodexConnectionPlugin.accepts(connection(), run.plan, toolName)
+        if (!needsPrompt) return authorized(source.funding) && CodexConnectionPlugin.accepts(connection(), run.plan, toolName)
 
         val epochBefore = sessionPolicyEpoch[run.chatId] ?: 0L
         return approvalMutex.withLock {
@@ -1114,7 +2004,7 @@ class ConversationTools internal constructor(
                 pending = null
             }
             currentCoroutineContext().ensureActive()
-            if (!authorized(source) || isExplicitlyForbidden(toolName) ||
+            if (!authorized(source.funding) || isExplicitlyForbidden(toolName) ||
                 !CodexConnectionPlugin.accepts(connection(), run.plan, toolName)
             ) return@withLock false
             if ((sessionPolicyEpoch[run.chatId] ?: 0L) != epochBefore) return@withLock false
@@ -1130,7 +2020,8 @@ class ConversationTools internal constructor(
         }
     }
 
-    private data class ResolvedRoot(
+    internal data class ResolvedRoot(
+        val rootId: String,
         val binding: CodexWorkspaceRoot,
         val hostDir: File,
     )
@@ -1143,18 +2034,26 @@ class ConversationTools internal constructor(
                 CodexWorkspaceRoot(displayPath = it, hostPath = it, terminalPath = it, environment = "android")
             }
         }
-        return rawBindings.mapNotNull { b ->
+        val unique = rawBindings.mapNotNull { b ->
             val f = File(b.hostPath)
             if (f.isAbsolute && f.isDirectory) {
-                runCatching { ResolvedRoot(b, f.canonicalFile) }.getOrNull()
+                runCatching { b to f.canonicalFile }.getOrNull()
             } else {
                 null
             }
-        }.distinctBy { it.hostDir.path }
+        }.distinctBy { it.second.path }
+        return unique.mapIndexed { idx, (b, dir) ->
+            ResolvedRoot(rootId = "root_$idx", binding = b, hostDir = dir)
+        }
     }
 
-    private fun resolveTargetFile(rawPath: String, roots: List<ResolvedRoot>): File? {
+    private fun resolveTargetFile(rawPath: String, roots: List<ResolvedRoot>, rootId: String? = null): File? {
         if (roots.isEmpty()) return null
+        val preferredRoot = if (!rootId.isNullOrBlank()) {
+            roots.firstOrNull { it.rootId == rootId } ?: return null
+        } else {
+            roots.first()
+        }
         val cleaned = rawPath.trim().replace('\\', '/')
         val emulatedRoot = PRootMountMapping.currentEmulatedStoragePath()
         val normalizedInput = when {
@@ -1164,10 +2063,8 @@ class ConversationTools internal constructor(
         }
 
         val candidate = when {
-            normalizedInput.isEmpty() || normalizedInput == "." -> roots.first().hostDir
+            normalizedInput.isEmpty() || normalizedInput == "." -> preferredRoot.hostDir
             normalizedInput.startsWith("/") -> {
-                // Support both Linux/display absolute paths (e.g. /root/myproject/foo.txt) and
-                // direct Android host absolute paths inside any bound root.
                 val matchedByDisplay = roots.firstOrNull { root ->
                     val disp = root.binding.displayPath.trimEnd('/')
                     normalizedInput == disp || normalizedInput.startsWith("$disp/")
@@ -1179,26 +2076,33 @@ class ConversationTools internal constructor(
                     File(normalizedInput)
                 }
             }
-            else -> File(roots.first().hostDir, normalizedInput)
+            else -> File(preferredRoot.hostDir, normalizedInput)
         }
         val canonical = runCatching { candidate.canonicalFile }.getOrNull() ?: return null
-        val inside = roots.any { root ->
+        val allowedRoots = if (rootId != null) listOf(preferredRoot) else roots
+        val inside = allowedRoots.any { root ->
             canonical.path == root.hostDir.path || canonical.path.startsWith(root.hostDir.path + File.separator)
         }
         return if (inside) canonical else null
     }
 
-    private fun relativeToRoots(file: File, roots: List<ResolvedRoot>): String {
+    private fun describeRelativePath(file: File, roots: List<ResolvedRoot>): Triple<String, String, String> {
         val canonical = runCatching { file.canonicalFile }.getOrDefault(file)
         for (root in roots) {
-            if (canonical.path == root.hostDir.path) return root.hostDir.name
+            if (canonical.path == root.hostDir.path) {
+                return Triple(root.rootId, "", root.hostDir.name)
+            }
             if (canonical.path.startsWith(root.hostDir.path + File.separator)) {
                 val rel = canonical.relativeTo(root.hostDir).path.replace('\\', '/')
-                return if (roots.size == 1) rel else "${root.hostDir.name}/$rel"
+                val display = if (roots.size == 1) rel else "${root.rootId}:$rel"
+                return Triple(root.rootId, rel, display)
             }
         }
-        return canonical.name
+        return Triple(roots.firstOrNull()?.rootId ?: "root_0", canonical.name, canonical.name)
     }
+
+    private fun relativeToRoots(file: File, roots: List<ResolvedRoot>): String =
+        describeRelativePath(file, roots).third
 
     private fun isSensitivePath(file: File): Boolean {
         val path = runCatching { file.canonicalPath }.getOrDefault(file.absolutePath).replace('\\', '/').lowercase()
@@ -1273,12 +2177,23 @@ class ConversationTools internal constructor(
     private fun denied() = CodexDynamicTools.result(false, "KIYORI_PERMISSION_DENIED")
 
     companion object {
-        private const val MAX_READ_FILE_BYTES = 2 * 1024 * 1024L
+        private const val MAX_READ_FILE_BYTES = WorkspaceGrantStore.MAX_FILE_BYTES
+        private const val MAX_READ_CONTENT_CHARS = 48_000
+        private const val MAX_SERIALIZED_RESULT_CHARS = 52_000
+        private const val MAX_SEARCH_SINGLE_FILE_BYTES = 512 * 1024L
+        private const val MAX_SEARCH_FILES = 1500
+        private const val MAX_SEARCH_TOTAL_BYTES = 24L * 1024 * 1024
+        private const val MAX_SEARCH_TIME_MS = 8_000L
+        private const val MAX_SKILL_PAGE_CHARS = 24_000
         private val IGNORED_DIRS = setOf(".git", ".gradle", "build", "node_modules", ".cxx", ".venv", "__pycache__")
         private val MUTATING_OR_EXEC_TOOLS = setOf(
             "kiyori_propose_patch",
             "kiyori_fs_edit",
             "kiyori_fs_write",
+            "kiyori_fs_write_begin",
+            "kiyori_fs_write_chunk",
+            "kiyori_fs_write_commit",
+            "kiyori_fs_write_abort",
             "kiyori_fs_delete",
             "kiyori_terminal_exec",
             "kiyori_memory_save",

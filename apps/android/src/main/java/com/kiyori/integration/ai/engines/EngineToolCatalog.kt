@@ -93,6 +93,10 @@ object EngineToolCatalog {
         "kiyori_visit_web",
         "kiyori_terminal_exec",
         "kiyori_fs_write",
+        "kiyori_fs_write_begin",
+        "kiyori_fs_write_chunk",
+        "kiyori_fs_write_commit",
+        "kiyori_fs_write_abort",
         "kiyori_fs_edit",
         "kiyori_fs_delete",
     )
@@ -161,6 +165,7 @@ object EngineToolCatalog {
         forbiddenTools: Set<String> = emptySet(),
         characterForbiddenTools: Set<String> = emptySet(),
         supportsReverseHostTools: Boolean = engineId == EngineId.CODEX,
+        hasValidSelectionGrant: Boolean = true,
     ): EngineToolCatalogSnapshot {
         val allForbidden = (forbiddenTools + characterForbiddenTools).map { it.lowercase() }.toSet()
         val hasExplicitImage = when (imageSourceMode) {
@@ -215,6 +220,8 @@ object EngineToolCatalog {
                     }
                     ToolCapabilityAvailability.DISABLED_BY_USER to detail
                 }
+                toolId in com.kiyori.runtime.engines.tools.EngineToolBroker.ALLOWED_TOOLS && !hasValidSelectionGrant ->
+                    ToolCapabilityAvailability.DISABLED_BY_USER to "当前对话未绑定选区文件授权"
                 permissionPreset == CodexPermissionPreset.READ_ONLY && isMutating ->
                     ToolCapabilityAvailability.FORBIDDEN_BY_POLICY to "当前对话为只读模式，禁止写入、执行或持久化变更"
                 else -> ToolCapabilityAvailability.AVAILABLE to null
@@ -358,8 +365,18 @@ object EngineToolCatalog {
         group == GROUP_TERMINAL -> ToolRiskClass.TERMINAL_EXEC
         group == GROUP_WEB_SEARCH || group == GROUP_WEB_OPEN -> ToolRiskClass.EXTERNAL_NETWORK
         group == GROUP_EXTENSIONS -> ToolRiskClass.EXTENSION_CALL
-        toolId in setOf("kiyori_fs_edit", "kiyori_fs_write", "kiyori_fs_delete", "kiyori_propose_patch", "kiyori_memory_save", "kiyori_plan_update") ->
-            ToolRiskClass.WORKSPACE_MUTATION
+        toolId in setOf(
+            "kiyori_fs_edit",
+            "kiyori_fs_write",
+            "kiyori_fs_write_begin",
+            "kiyori_fs_write_chunk",
+            "kiyori_fs_write_commit",
+            "kiyori_fs_write_abort",
+            "kiyori_fs_delete",
+            "kiyori_propose_patch",
+            "kiyori_memory_save",
+            "kiyori_plan_update",
+        ) -> ToolRiskClass.WORKSPACE_MUTATION
         else -> ToolRiskClass.READ_ONLY
     }
 }

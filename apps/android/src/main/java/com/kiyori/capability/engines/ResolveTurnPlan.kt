@@ -84,6 +84,7 @@ object ResolveTurnPlan {
 
         val usesNewRoute = input.requestedEngine != EngineId.KIYORI ||
             input.requestedFunding is FundingRef.ChatGptPlan ||
+            input.requestedFunding is FundingRef.CodexManaged ||
             input.requestedFunding is FundingRef.HostAccount
 
         // 3. Origin gate: non-interactive/background/external origins cannot invoke new engine/account routes.
@@ -99,11 +100,13 @@ object ResolveTurnPlan {
             EngineId.KIYORI -> when (input.requestedFunding) {
                 is FundingRef.ExistingConfig -> true
                 is FundingRef.ChatGptPlan -> true
+                is FundingRef.CodexManaged -> false
                 is FundingRef.HostAccount -> false
             }
 
             EngineId.CODEX -> when (input.requestedFunding) {
                 is FundingRef.ChatGptPlan -> true
+                is FundingRef.CodexManaged -> true
                 is FundingRef.ExistingConfig ->
                     input.allowCodexOpenAiApi && input.requestedFunding.officialOpenAiSingleKey
                 is FundingRef.HostAccount -> false
@@ -202,6 +205,21 @@ object ResolveTurnPlan {
                 }
             }
 
+            is FundingRef.CodexManaged -> {
+                if (funding.partitionId.isBlank()) {
+                    return PlanDecision.Blocked(
+                        reason = BlockCode.GRANT_REQUIRED,
+                        action = NextAction.CONNECT_ACCOUNT,
+                    )
+                }
+                if (input.requestedModelId.isBlank()) {
+                    return PlanDecision.Blocked(
+                        reason = BlockCode.MODEL_UNAVAILABLE,
+                        action = NextAction.SELECT_MODEL,
+                    )
+                }
+            }
+
             is FundingRef.HostAccount -> {
                 val reg = input.registration
                 if (reg == null || reg.connectionId != funding.registration || reg.grantEpoch != funding.grantEpoch) {
@@ -294,9 +312,16 @@ object ResolveTurnPlan {
                 pendingPlan = plan,
             )
         }
-        if (input.requestedFunding is FundingRef.ChatGptPlan && !input.firstTimeChatGptPlanConfirmed) {
+        if ((input.requestedFunding is FundingRef.ChatGptPlan || input.requestedFunding is FundingRef.CodexManaged) &&
+            !input.firstTimeChatGptPlanConfirmed
+        ) {
+            val alias = when (val f = input.requestedFunding) {
+                is FundingRef.ChatGptPlan -> f.workspaceAlias
+                is FundingRef.CodexManaged -> f.workspaceAlias
+                else -> "ChatGPT"
+            }
             return PlanDecision.NeedsConfirmation(
-                impact = Impact.FirstChatGptPlanUse(input.requestedFunding.workspaceAlias),
+                impact = Impact.FirstChatGptPlanUse(alias),
                 revision = revision,
                 pendingPlan = plan,
             )

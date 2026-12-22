@@ -41,7 +41,17 @@ data class EngineActivityItemSnapshot(
     val detailInput: String? = null,
     val detailOutput: String? = null,
     val imagePath: String? = null,
-)
+    val hostOutcome: String? = null,
+    val replyState: String? = null,
+    val remoteOutcome: String? = null,
+) {
+    val isTerminalState: Boolean
+        get() = state in TERMINAL_ITEM_STATES
+
+    companion object {
+        val TERMINAL_ITEM_STATES = setOf("COMPLETED", "FAILED", "CANCELLED", "CANCELED", "UNKNOWN")
+    }
+}
 
 data class EngineActivitySnapshot(
     val chatId: String,
@@ -61,6 +71,11 @@ data class EngineActivitySnapshot(
     val startedAtMillis: Long = System.currentTimeMillis(),
     val lastEventAtMillis: Long = System.currentTimeMillis(),
     val errorCode: String? = null,
+    val lastMeaningfulProgressAtMillis: Long = lastEventAtMillis,
+    val hasAgentTextDelta: Boolean = false,
+    val lastSavedFileName: String? = null,
+    val lastSavedFileBytes: Long? = null,
+    val stoppingOutcome: String? = null,
 )
 
 /**
@@ -123,7 +138,12 @@ internal class CodexMessageProjector {
             seg.output.clear()
             seg.output.append(output)
         }
-        seg.state = state
+        // Never allow a late IN_PROGRESS event to regress an already-terminal tool state.
+        if (seg.state !in EngineActivityItemSnapshot.TERMINAL_ITEM_STATES ||
+            state in EngineActivityItemSnapshot.TERMINAL_ITEM_STATES
+        ) {
+            seg.state = state
+        }
         if (!imagePath.isNullOrBlank()) seg.imagePath = imagePath
     }
 
@@ -338,9 +358,34 @@ class ExternalEngineTurnRunner(
         val active = activeSessions[chatId] ?: return false
         if (expectedRun != null && active.runId != expectedRun) return false
         if (expectedTurnId != null && active.turnId != expectedTurnId) return false
-        updateActivity(chatId) { it.copy(stopping = true, lastEventAtMillis = clockMillis()) }
-        return active.session.interrupt(active.runId).state ==
-            com.kiyori.capability.engines.InterruptAckState.ACCEPTED_WAITING_TERMINAL
+        val now = clockMillis()
+        updateActivity(chatId) {
+            it.copy(
+                stopping = true,
+                stoppingOutcome = "WAITING_TERMINAL",
+                lastEventAtMillis = now,
+                lastMeaningfulProgressAtMillis = now,
+            )
+        }
+        val receipt = active.session.interrupt(active.runId)
+        return if (receipt.state == com.kiyori.capability.engines.InterruptAckState.ACCEPTED_WAITING_TERMINAL) {
+            true
+        } else {
+            updateActivity(chatId) {
+                it.copy(
+                    stopping = false,
+                    stoppingOutcome = "VERIFY_REQUIRED",
+                    errorCode = it.errorCode ?: "STOP_VERIFICATION_REQUIRED",
+                    lastEventAtMillis = clockMillis(),
+                )
+            }
+            false
+        }
+    }
+
+    suspend fun reconcileActiveRun(chatId: String): com.kiyori.capability.engines.ReconcileResult? {
+        val active = activeSessions[chatId] ?: return null
+        return runCatching { active.session.reconcile(active.runId) }.getOrNull()
     }
 
     suspend fun submitApprovalDecision(
@@ -502,8 +547,17 @@ class ExternalEngineTurnRunner(
                             confirmedEffortId = event.confirmedEffortId ?: plan.effortId,
                             toolDeclarationFingerprint = plan.toolDeclarationFingerprint.takeIf { it.isNotBlank() },
                         )
-                        runRepository?.markRunning(runId, event.threadId, event.remoteTurnId, event.hostEpoch)
-                        updateActivity(plan.chatId) { it.copy(phase = EngineRunPhase.RUNNING, lastEventAtMillis = eventNow) }
+                        val runStarted = runRepository?.markRunning(runId, event.threadId, event.remoteTurnId, event.hostEpoch)
+                        if (runStarted == false) {
+                            runRepository?.transitionPhase(runId, currentPhase, EngineRunPhase.RUNNING)
+                        }
+                        updateActivity(plan.chatId) {
+                            it.copy(
+                                phase = EngineRunPhase.RUNNING,
+                                lastEventAtMillis = eventNow,
+                                lastMeaningfulProgressAtMillis = eventNow,
+                            )
+                        }
                         runCatching {
                             val engineLabel = when (plan.engine) {
                                 com.kiyori.capability.engines.EngineId.DEEPSEEK_HARNESS -> "DeepSeek Harness"
@@ -524,7 +578,13 @@ class ExternalEngineTurnRunner(
                         projector.appendText(event.itemId, event.delta)
                         pendingBytesSinceCheckpoint += event.delta.length
                         checkpointMessage()
-                        updateActivity(plan.chatId) { it.copy(lastEventAtMillis = eventNow) }
+                        updateActivity(plan.chatId) {
+                            it.copy(
+                                hasAgentTextDelta = true,
+                                lastEventAtMillis = eventNow,
+                                lastMeaningfulProgressAtMillis = eventNow,
+                            )
+                        }
                     }
 
                     is EngineEvent.ReasoningDelta -> {
@@ -536,7 +596,11 @@ class ExternalEngineTurnRunner(
                         pendingBytesSinceCheckpoint += event.delta.length
                         checkpointMessage()
                         updateActivity(plan.chatId) {
-                            it.copy(reasoningPreview = reasoningTail.toString().takeLast(600), lastEventAtMillis = eventNow)
+                            it.copy(
+                                reasoningPreview = reasoningTail.toString().takeLast(600),
+                                lastEventAtMillis = eventNow,
+                                lastMeaningfulProgressAtMillis = eventNow,
+                            )
                         }
                     }
 
@@ -567,6 +631,7 @@ class ExternalEngineTurnRunner(
                             EngineItemKind.MCP_TOOL,
                             EngineItemKind.DYNAMIC_TOOL,
                             EngineItemKind.IMAGE_GENERATION,
+                            EngineItemKind.IMAGE_VIEW,
                             EngineItemKind.AUTO_APPROVAL_REVIEW,
                             EngineItemKind.COLLAB_AGENT -> {
                                 val resolvedToolName = item.toolName ?: when (item.kind) {
@@ -574,6 +639,7 @@ class ExternalEngineTurnRunner(
                                     EngineItemKind.COMMAND_EXECUTION -> "codex_exec"
                                     EngineItemKind.FILE_CHANGE -> "apply_file"
                                     EngineItemKind.IMAGE_GENERATION -> "codex_image_gen"
+                                    EngineItemKind.IMAGE_VIEW -> "codex_image_view"
                                     EngineItemKind.AUTO_APPROVAL_REVIEW -> "codex_auto_review"
                                     EngineItemKind.COLLAB_AGENT -> "codex_subagent"
                                     else -> "codex_tool"
@@ -614,19 +680,42 @@ class ExternalEngineTurnRunner(
                             else -> Unit
                         }
                         runRepository?.upsertItem(runId, item.itemId, item.kind, item.state, item.safeSummary)
+                        // Extract verified saved-file receipt cue for the honest post-save status strip.
+                        val savedFileInfo = extractSavedFileReceiptCue(item)
                         updateActivity(plan.chatId) { current ->
-                            val updated = current.items.filterNot { it.itemId == item.itemId } +
-                                EngineActivityItemSnapshot(
-                                    itemId = item.itemId,
-                                    kind = item.kind,
-                                    state = item.state,
-                                    summary = item.safeSummary,
-                                    toolName = item.toolName,
-                                    detailInput = item.detailInput,
-                                    detailOutput = item.detailOutput,
-                                    imagePath = item.imagePath,
-                                )
-                            current.copy(items = updated, lastEventAtMillis = eventNow)
+                            val existingIndex = current.items.indexOfFirst { it.itemId == item.itemId }
+                            val existing = if (existingIndex >= 0) current.items[existingIndex] else null
+                            // Never let a late IN_PROGRESS overwrite a terminal item state, and preserve first-appearance order!
+                            val mergedState = if (existing != null && existing.isTerminalState && item.state !in EngineActivityItemSnapshot.TERMINAL_ITEM_STATES) {
+                                existing.state
+                            } else {
+                                item.state
+                            }
+                            val mergedItem = EngineActivityItemSnapshot(
+                                itemId = item.itemId,
+                                kind = item.kind,
+                                state = mergedState,
+                                summary = item.safeSummary,
+                                toolName = item.toolName ?: existing?.toolName,
+                                detailInput = item.detailInput ?: existing?.detailInput,
+                                detailOutput = item.detailOutput ?: existing?.detailOutput,
+                                imagePath = item.imagePath ?: existing?.imagePath,
+                                hostOutcome = existing?.hostOutcome ?: if (item.kind == EngineItemKind.DYNAMIC_TOOL && mergedState in EngineActivityItemSnapshot.TERMINAL_ITEM_STATES) mergedState else null,
+                                remoteOutcome = if (mergedState in EngineActivityItemSnapshot.TERMINAL_ITEM_STATES) mergedState else existing?.remoteOutcome,
+                            )
+                            val updatedItems = if (existingIndex >= 0) {
+                                current.items.toMutableList().apply { this[existingIndex] = mergedItem }
+                            } else {
+                                current.items + mergedItem
+                            }
+                            val meaningful = existing == null || existing.state != mergedState || item.finalText != null
+                            current.copy(
+                                items = updatedItems,
+                                lastEventAtMillis = eventNow,
+                                lastMeaningfulProgressAtMillis = if (meaningful) eventNow else current.lastMeaningfulProgressAtMillis,
+                                lastSavedFileName = savedFileInfo?.first ?: current.lastSavedFileName,
+                                lastSavedFileBytes = savedFileInfo?.second ?: current.lastSavedFileBytes,
+                            )
                         }
                     }
 
@@ -666,6 +755,7 @@ class ExternalEngineTurnRunner(
                                 phase = EngineRunPhase.WAITING_APPROVAL,
                                 pendingApproval = event.request,
                                 lastEventAtMillis = eventNow,
+                                lastMeaningfulProgressAtMillis = eventNow,
                             )
                         }
                         runCatching {
@@ -684,7 +774,12 @@ class ExternalEngineTurnRunner(
                         runRepository?.transitionPhase(runId, EngineRunPhase.WAITING_APPROVAL, EngineRunPhase.RUNNING)
                         updateActivity(plan.chatId) { current ->
                             val cleared = if (current.pendingApproval?.rpcId == event.rpcId) null else current.pendingApproval
-                            current.copy(phase = EngineRunPhase.RUNNING, pendingApproval = cleared, lastEventAtMillis = eventNow)
+                            current.copy(
+                                phase = EngineRunPhase.RUNNING,
+                                pendingApproval = cleared,
+                                lastEventAtMillis = eventNow,
+                                lastMeaningfulProgressAtMillis = eventNow,
+                            )
                         }
                     }
 
@@ -699,7 +794,11 @@ class ExternalEngineTurnRunner(
                             checkpointMessage()
                         }
                         updateActivity(plan.chatId) {
-                            it.copy(terminalOutputTail = terminalTail.toString(), lastEventAtMillis = eventNow)
+                            it.copy(
+                                terminalOutputTail = terminalTail.toString(),
+                                lastEventAtMillis = eventNow,
+                                lastMeaningfulProgressAtMillis = if (!event.outputDelta.isNullOrEmpty()) eventNow else it.lastMeaningfulProgressAtMillis,
+                            )
                         }
                     }
 
@@ -733,9 +832,11 @@ class ExternalEngineTurnRunner(
                             it.copy(
                                 phase = nextPhase,
                                 stopping = false,
+                                stoppingOutcome = null,
                                 pendingApproval = null,
                                 errorCode = event.errorCode,
                                 lastEventAtMillis = eventNow,
+                                lastMeaningfulProgressAtMillis = eventNow,
                             )
                         }
                         runCatching {
@@ -835,6 +936,23 @@ class ExternalEngineTurnRunner(
         }
     }
 
+    private fun extractSavedFileReceiptCue(item: EngineEvent.ItemUpsert): Pair<String, Long?>? {
+        if (item.state != "COMPLETED") return null
+        val tool = item.toolName ?: return null
+        if (tool !in setOf("kiyori_fs_write", "kiyori_fs_edit", "kiyori_fs_write_commit")) return null
+        val out = item.detailOutput?.trim() ?: return null
+        if (!out.startsWith("{")) return null
+        return runCatching {
+            val obj = org.json.JSONObject(out)
+            if (!obj.optBoolean("written", false)) return@runCatching null
+            val path = obj.optString("path").ifBlank { obj.optString("absolutePath") }.trim()
+            if (path.isEmpty()) return@runCatching null
+            val fileName = path.substringAfterLast('/').substringAfterLast('\\').ifBlank { path }
+            val bytes = if (obj.has("sizeBytes") && !obj.isNull("sizeBytes")) obj.optLong("sizeBytes") else null
+            fileName to bytes
+        }.getOrNull()
+    }
+
     private fun sha256Hex(value: String): String =
         MessageDigest.getInstance("SHA-256")
             .digest(value.toByteArray(Charsets.UTF_8))
@@ -852,6 +970,7 @@ internal suspend fun resolveImageResult(
     chatId: String,
     save: suspend (String, String) -> String?,
 ): EngineEvent.ItemUpsert {
+    if (item.kind == EngineItemKind.IMAGE_VIEW) return item.copy(imagePath = null, imageBase64 = null)
     if (item.kind != EngineItemKind.IMAGE_GENERATION || item.state != "COMPLETED") return item
     if (item.toolName == "codex_image_view") return item.copy(imagePath = null, imageBase64 = null)
     val path = when {

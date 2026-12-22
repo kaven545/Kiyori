@@ -16,7 +16,7 @@ internal object CodexConnectionPlugin : OperitPlugin {
     val entry = PackageManager.ToolPkgContainerDetails(
         packageName = id,
         displayName = "Codex引擎连接",
-        description = "内置插件 · 官方登录、联网搜索、图片生成与 Kiyori 工具授权",
+        description = "内置插件 · 提供给 Codex 的宿主能力连接与扩展桥接",
         category = "ai",
         version = "0.1.0",
         author = listOf("Kiyori"),
@@ -44,14 +44,19 @@ internal object CodexConnectionPlugin : OperitPlugin {
         } else configured
     }
 
+    /**
+     * Native Codex image generation is decoupled from host tool bridge (`connectionEnabled` /
+     * host `image` group). It depends solely on explicit managed login match, vision capability,
+     * non-READ_ONLY permission preset, and explicit `CODEX_OFFICIAL` selection.
+     */
     fun nativeImages(
         preset: DefaultEnginePreference,
         loginId: String?,
         permission: CodexPermissionPreset,
         vision: Boolean,
     ): Boolean = loginId != null && loginId == preset.managedLoginId && vision &&
-        permission != CodexPermissionPreset.READ_ONLY && preset.connectionEnabled &&
-        preset.imageSourceMode == CodexImageSourceMode.CODEX_OFFICIAL.id && "image" in preset.tools
+        permission != CodexPermissionPreset.READ_ONLY &&
+        preset.imageSourceMode == CodexImageSourceMode.CODEX_OFFICIAL.id
 
     fun accepts(preset: DefaultEnginePreference, plan: TurnPlan, name: String): Boolean {
         if (!preset.connectionEnabled || plan.allowedToolIds?.contains(name) == false) return false

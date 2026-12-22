@@ -58,18 +58,17 @@ class EngineToolCatalogTest {
     }
 
     @Test
-    fun nativeImageRequiresExplicitMatchingManagedLoginAndWritePermission() {
-        val preset = DefaultEnginePreference(managedLoginId = "current", tools = setOf("image"),
-            imageSourceMode = "codex_official")
+    fun nativeImageIsDecoupledFromHostBridgeAndRequiresManagedLoginAndWritePermission() {
+        val preset = DefaultEnginePreference(managedLoginId = "current", tools = emptySet(),
+            connectionEnabled = false, imageSourceMode = "codex_official")
         fun allowed(p: DefaultEnginePreference = preset, id: String? = "current", vision: Boolean = true) =
             CodexConnectionPlugin.nativeImages(p, id, CodexPermissionPreset.ASK, vision)
+        // Native image generation works even when host tool bridge is off or host image group is off!
         assertTrue(allowed())
         assertFalse(allowed(id = null))
         assertFalse(allowed(id = "old"))
         assertFalse(allowed(vision = false))
-        assertFalse(allowed(preset.copy(connectionEnabled = false)))
         assertFalse(allowed(preset.copy(imageSourceMode = "disabled")))
-        assertFalse(allowed(preset.copy(tools = emptySet())))
         assertFalse(CodexConnectionPlugin.nativeImages(preset, "current", CodexPermissionPreset.READ_ONLY, true))
     }
 
@@ -239,5 +238,21 @@ class EngineToolCatalogTest {
         val (after, cursor) = EngineSlashCommands.consumeSlashToken("请帮我分析 /model 这段代码", 12)
         assertEquals("请帮我分析 这段代码", after)
         assertEquals(6, cursor)
+    }
+
+    @Test
+    fun `selection tools are excluded from declarations when no valid selection grant is bound`() {
+        val withoutSelection = EngineToolCatalog.resolveSnapshot(
+            engineId = EngineId.CODEX,
+            modelSupportsTools = true,
+            requestedGroups = setOf(EngineToolCatalog.GROUP_FILES),
+            permissionPreset = CodexPermissionPreset.ASK,
+            officialWebSearchMode = "disabled",
+            imageSourceMode = CodexImageSourceMode.DISABLED,
+            hasValidSelectionGrant = false,
+        )
+        assertTrue("kiyori_fs_write" in withoutSelection.visibleToolIds)
+        assertFalse("kiyori_list_selection" in withoutSelection.visibleToolIds)
+        assertFalse("kiyori_get_patch_status" in withoutSelection.visibleToolIds)
     }
 }

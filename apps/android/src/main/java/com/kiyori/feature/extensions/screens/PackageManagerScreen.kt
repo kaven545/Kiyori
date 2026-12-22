@@ -867,9 +867,15 @@ fun PackageManagerScreen(
                                         pluginEngine = engine
                                     }
                                 }
+                                if (pluginEngine == PluginEngineFilter.CODEX && pluginDirectory.isEmpty()) {
+                                    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                                        EmptyState(message = "暂无已安装的 Codex 原生插件。Kiyori 提供的「Codex引擎连接」位于 Kiyori 分类中；浏览 Codex 插件请前往扩展市场。")
+                                    }
+                                    return@Column
+                                }
                                 if (pluginEngine == PluginEngineFilter.DSH && pluginDirectory.isEmpty()) {
                                     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                                        EmptyState(message = "DSH 的工具由本机 Host 管理，当前没有可在这里启用的 DSH 插件。")
+                                        EmptyState(message = "DSH 的插件由本机 Host 管理。未配对时可在扩展市场浏览公开目录，配对 Host 后可管理本机已安装插件。")
                                     }
                                     return@Column
                                 }

@@ -227,4 +227,51 @@ class CodexDynamicToolsTest {
         assertTrue(finalRender.contains("<think>"))
         assertTrue(finalRender.contains("""<tool name="kiyori_fs_read""""))
     }
+
+    @Test fun validateReturnsStructuredInvalidArgumentForAuthorizedCallerAndSanitizesPreviews() {
+        // Authorized caller with limit=100 receives retryable INVALID_ARGUMENT with exact min/max.
+        val res = CodexDynamicTools.validate(
+            name = "kiyori_list_extensions",
+            args = JSONObject().put("filter", "").put("limit", 100),
+            groups = setOf("extensions"),
+        )
+        assertTrue(res is CodexDynamicTools.ValidationResult.InvalidArgument)
+        val json = JSONObject((res as CodexDynamicTools.ValidationResult.InvalidArgument).toJsonString())
+        assertEquals("INVALID_ARGUMENT", json.getString("code"))
+        assertEquals("limit", json.getString("field"))
+        assertEquals(1, json.getInt("min"))
+        assertEquals(50, json.getInt("max"))
+        assertTrue(json.getBoolean("retryable"))
+
+        // Unauthorized caller receives ToolNotAllowed without leaking field bounds.
+        val denied = CodexDynamicTools.validate(
+            name = "kiyori_list_extensions",
+            args = JSONObject().put("filter", "").put("limit", 100),
+            groups = emptySet(),
+        )
+        assertTrue(denied is CodexDynamicTools.ValidationResult.ToolNotAllowed)
+
+        // Declarations expose minimum/maximum/maxLength directly in JSON Schema.
+        val decls = CodexDynamicTools.declarations(setOf("extensions"))
+        val listExt = (0 until decls.length()).map { decls.getJSONObject(it) }.first { it.getString("name") == "kiyori_list_extensions" }
+        val limitProp = listExt.getJSONObject("inputSchema").getJSONObject("properties").getJSONObject("limit")
+        assertEquals(1, limitProp.getInt("minimum"))
+        assertEquals(50, limitProp.getInt("maximum"))
+
+        // Trace sanitizer omits raw file bodies, redacts tokens, and strips base64 data URLs.
+        val writePreview = CodexDynamicTools.sanitizeInputPreview(
+            "kiyori_fs_write",
+            JSONObject().put("path", "evidence.json").put("content", "SECRET_BODY_SHOULD_NOT_APPEAR").put("explanation", "save"),
+        )
+        assertTrue("evidence.json" in writePreview)
+        assertFalse("SECRET_BODY_SHOULD_NOT_APPEAR" in writePreview)
+
+        val outPreview = CodexDynamicTools.sanitizeOutputPreview(
+            "Authorization: Bearer abc123456789 and data:image/png;base64,${"A".repeat(80)}",
+        )
+        assertFalse("abc123456789" in outPreview)
+        assertFalse("data:image/png;base64," in outPreview)
+        assertTrue("[REDACTED]" in outPreview)
+        assertTrue("[DATA_URL_OMITTED]" in outPreview)
+    }
 }

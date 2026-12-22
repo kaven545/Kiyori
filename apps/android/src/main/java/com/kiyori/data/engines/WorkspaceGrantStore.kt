@@ -17,6 +17,7 @@ data class GrantedFileEntry(
     val lineEnding: String,
     val hasUtf8Bom: Boolean,
     val endsWithNewline: Boolean,
+    val baseExists: Boolean = true,
 )
 
 data class ExcludedFileNotice(
@@ -153,6 +154,146 @@ class WorkspaceGrantStore(
         return record
     }
 
+    /**
+     * Creates a single-target write grant for either an existing file (verifying its frozen baseline
+     * SHA-256) or a brand-new file creation intent without writing any placeholder or mutating
+     * directories on disk.
+     */
+    fun createWriteGrant(
+        chatId: String,
+        rootDirectory: File,
+        rootAlias: String,
+        relativePath: String,
+        grantEpoch: Long,
+        workspaceRevision: Long,
+        allowCreate: Boolean,
+        expectedBaseDigest: String? = null,
+        ttlMillis: Long = DEFAULT_GRANT_TTL_MILLIS,
+    ): Result<WorkspaceGrantRecord> {
+        val canonicalRoot = runCatching { rootDirectory.canonicalFile }.getOrElse {
+            return Result.failure(IllegalStateException("ROOT_UNRESOLVABLE"))
+        }
+        val rootPath = canonicalRoot.toPath()
+        if (!canonicalRoot.isDirectory || Files.isSymbolicLink(rootPath)) {
+            return Result.failure(IllegalStateException("ROOT_INVALID"))
+        }
+        val normalized = relativePath.replace('\\', '/').trim()
+        if (normalized.isEmpty() || normalized.contains("..") || normalized.startsWith("/") || normalized.contains(":")) {
+            return Result.failure(IllegalArgumentException("PATH_TRAVERSAL"))
+        }
+        if (isSensitivePath(normalized)) {
+            return Result.failure(SecurityException("SENSITIVE_PATH_EXCLUDED"))
+        }
+        val targetPath = rootPath.resolve(normalized).normalize()
+        if (!targetPath.startsWith(rootPath) || targetPath == rootPath) {
+            return Result.failure(IllegalArgumentException("OUTSIDE_ROOT"))
+        }
+        if (hasSymlinkSegment(rootPath, targetPath)) {
+            return Result.failure(SecurityException("SYMLINK_REJECTED"))
+        }
+
+        val existsOnDisk = Files.exists(targetPath, LinkOption.NOFOLLOW_LINKS)
+        val entry = if (existsOnDisk) {
+            if (allowCreate && expectedBaseDigest == ABSENT_BASE_DIGEST) {
+                return Result.failure(IllegalStateException("FILE_ALREADY_EXISTS"))
+            }
+            if (Files.isSymbolicLink(targetPath) || !Files.isRegularFile(targetPath, LinkOption.NOFOLLOW_LINKS)) {
+                return Result.failure(IllegalStateException("TARGET_NOT_REGULAR_FILE"))
+            }
+            val canonicalTarget = runCatching { targetPath.toFile().canonicalFile }.getOrElse {
+                return Result.failure(IllegalStateException("TARGET_UNRESOLVABLE"))
+            }
+            if (!canonicalTarget.toPath().startsWith(rootPath)) {
+                return Result.failure(SecurityException("OUTSIDE_ROOT"))
+            }
+            val size = canonicalTarget.length()
+            if (size > MAX_FILE_BYTES) {
+                return Result.failure(IllegalArgumentException("FILE_TOO_LARGE"))
+            }
+            val bytes = runCatching { readRegular(canonicalTarget) }.getOrElse {
+                return Result.failure(IllegalStateException("UNREADABLE"))
+            }
+            if (looksBinary(bytes)) {
+                return Result.failure(IllegalArgumentException("BINARY_FILE_EXCLUDED"))
+            }
+            val actualDigest = sha256Hex(bytes)
+            if (expectedBaseDigest != null && actualDigest != expectedBaseDigest) {
+                return Result.failure(IllegalStateException("BASELINE_DIGEST_MISMATCH"))
+            }
+            val hasBom = hasUtf8Bom(bytes)
+            val text = decodeUtf8Strict(bytes, stripBom = true).getOrElse {
+                return Result.failure(IllegalArgumentException("INVALID_UTF8"))
+            }
+            GrantedFileEntry(
+                fileRef = "f_1_${UUID.randomUUID().toString().take(8)}",
+                relativePath = normalized,
+                canonicalFile = canonicalTarget,
+                sizeBytes = size,
+                sha256 = actualDigest,
+                lineEnding = if (text.contains("\r\n")) "\r\n" else "\n",
+                hasUtf8Bom = hasBom,
+                endsWithNewline = text.endsWith("\n"),
+                baseExists = true,
+            )
+        } else {
+            if (!allowCreate) {
+                return Result.failure(IllegalStateException("FILE_NOT_FOUND"))
+            }
+            if (expectedBaseDigest != null && expectedBaseDigest != ABSENT_BASE_DIGEST) {
+                return Result.failure(IllegalStateException("BASELINE_DIGEST_MISMATCH"))
+            }
+            // Verify nearest existing ancestor is a real directory inside root without symlinks.
+            var ancestor = targetPath.parent
+            while (ancestor != null && !Files.exists(ancestor, LinkOption.NOFOLLOW_LINKS)) {
+                if (ancestor == rootPath) break
+                ancestor = ancestor.parent
+            }
+            if (ancestor == null || !ancestor.startsWith(rootPath) ||
+                Files.isSymbolicLink(ancestor) || !Files.isDirectory(ancestor, LinkOption.NOFOLLOW_LINKS)
+            ) {
+                return Result.failure(SecurityException("PARENT_INVALID"))
+            }
+            val canonicalAncestor = runCatching { ancestor.toFile().canonicalFile }.getOrElse {
+                return Result.failure(IllegalStateException("PARENT_UNRESOLVABLE"))
+            }
+            if (!canonicalAncestor.toPath().startsWith(rootPath)) {
+                return Result.failure(SecurityException("OUTSIDE_ROOT"))
+            }
+            val remainingRelative = ancestor.relativize(targetPath)
+            val resolvedFile = canonicalAncestor.toPath().resolve(remainingRelative).normalize().toFile()
+            if (!resolvedFile.toPath().startsWith(rootPath)) {
+                return Result.failure(SecurityException("OUTSIDE_ROOT"))
+            }
+            GrantedFileEntry(
+                fileRef = "f_create_${UUID.randomUUID().toString().take(8)}",
+                relativePath = normalized,
+                canonicalFile = resolvedFile,
+                sizeBytes = 0L,
+                sha256 = ABSENT_BASE_DIGEST,
+                lineEnding = "\n",
+                hasUtf8Bom = false,
+                endsWithNewline = false,
+                baseExists = false,
+            )
+        }
+
+        val now = clockMillis()
+        val record = WorkspaceGrantRecord(
+            grantId = "wg_${UUID.randomUUID()}",
+            chatId = chatId,
+            rootAlias = rootAlias,
+            rootDirectory = canonicalRoot,
+            grantEpoch = grantEpoch,
+            workspaceRevision = workspaceRevision,
+            createdAtMillis = now,
+            expiresAtMillis = now + ttlMillis,
+            files = listOf(entry),
+            excluded = emptyList(),
+        )
+        grants[record.grantId] = record
+        return Result.success(record)
+    }
+
     fun getValidGrant(grantId: String): WorkspaceGrantRecord? {
         val record = grants[grantId] ?: return null
         if (record.revoked || clockMillis() > record.expiresAtMillis) return null
@@ -181,6 +322,7 @@ class WorkspaceGrantStore(
         const val MAX_FILE_BYTES = 1L * 1024 * 1024
         const val MAX_TOTAL_BYTES = 10L * 1024 * 1024
         const val DEFAULT_GRANT_TTL_MILLIS = 60L * 60 * 1000L
+        const val ABSENT_BASE_DIGEST = "ABSENT"
 
         private val forbiddenSegments = setOf(
             ".git", ".codex", ".ssh", ".gnupg", ".aws", ".gradle", "build", "node_modules", ".venv",
@@ -220,6 +362,17 @@ class WorkspaceGrantStore(
                 check(it.read() == -1)
             }
             return bytes
+        }
+
+        fun hasUtf8Bom(bytes: ByteArray): Boolean =
+            bytes.size >= 3 && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()
+
+        fun decodeUtf8Strict(bytes: ByteArray, stripBom: Boolean = false): Result<String> = runCatching {
+            val offset = if (stripBom && hasUtf8Bom(bytes)) 3 else 0
+            val decoder = Charsets.UTF_8.newDecoder()
+                .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+            decoder.decode(java.nio.ByteBuffer.wrap(bytes, offset, bytes.size - offset)).toString()
         }
 
         fun sha256Hex(bytes: ByteArray): String =

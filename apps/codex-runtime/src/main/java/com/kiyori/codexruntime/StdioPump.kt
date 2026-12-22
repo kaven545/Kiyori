@@ -4,6 +4,7 @@ import android.os.ParcelFileDescriptor
 import com.kiyori.engine.ipc.AgentRuntimeContractVersion
 import java.io.InputStream
 import java.io.OutputStream
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,36 +20,43 @@ internal class StdioPump(
     private val process: Process,
     private val incomingFromHost: ParcelFileDescriptor,
     private val outgoingToHost: ParcelFileDescriptor,
-    private val onStopped: (Int?) -> Unit,
+    private val onStopped: (Int?, String?) -> Unit,
 ) {
     private val closed = AtomicBoolean(false)
+    private val stopNotified = AtomicBoolean(false)
     private val stderrRing = ArrayDeque<String>()
     private var stderrBytes = 0
     private val jobs = mutableListOf<Job>()
 
     fun start() {
         jobs += scope.launch(Dispatchers.IO) {
+            var failureReason: String? = null
             try {
                 ParcelFileDescriptor.AutoCloseInputStream(incomingFromHost).use { hostIn ->
                     process.outputStream.use { procIn ->
                         copyBounded(hostIn, procIn)
                     }
                 }
-            } catch (_: Throwable) {
+            } catch (error: Throwable) {
+                failureReason = "HOST_TO_PROC_PIPE_ERROR:${error.javaClass.simpleName}"
+            } finally {
+                if (failureReason != null) {
+                    signalStopped(failureReason)
+                }
             }
         }
         jobs += scope.launch(Dispatchers.IO) {
+            var failureReason: String? = null
             try {
                 process.inputStream.use { procOut ->
                     ParcelFileDescriptor.AutoCloseOutputStream(outgoingToHost).use { hostOut ->
                         copyBounded(procOut, hostOut)
                     }
                 }
-            } catch (_: Throwable) {
+            } catch (error: Throwable) {
+                failureReason = "PROC_TO_HOST_PIPE_ERROR:${error.javaClass.simpleName}"
             } finally {
-                val code = runCatching { process.waitFor() }.getOrNull()
-                close()
-                onStopped(code)
+                signalStopped(failureReason)
             }
         }
         jobs += scope.launch(Dispatchers.IO) {
@@ -62,6 +70,22 @@ internal class StdioPump(
             } catch (_: Throwable) {
             }
         }
+    }
+
+    private fun signalStopped(reason: String?) {
+        if (!stopNotified.compareAndSet(false, true)) return
+        // Close pipes first so blocked peer streams unblock immediately, then wait with a hard bound.
+        close()
+        val exitCode = runCatching {
+            if (!process.waitFor(2, TimeUnit.SECONDS)) {
+                process.destroy()
+                if (!process.waitFor(1, TimeUnit.SECONDS)) {
+                    process.destroyForcibly()
+                }
+            }
+            if (!process.isAlive) process.exitValue() else null
+        }.getOrNull()
+        onStopped(exitCode, reason)
     }
 
     @Synchronized
@@ -90,9 +114,12 @@ internal class StdioPump(
 
     fun close() {
         if (!closed.compareAndSet(false, true)) return
-        jobs.forEach { it.cancel() }
+        // Close FDs first so blocking stream read/write calls wake up reliably.
         runCatching { incomingFromHost.close() }
         runCatching { outgoingToHost.close() }
+        runCatching { process.outputStream.close() }
+        runCatching { process.inputStream.close() }
+        jobs.forEach { it.cancel() }
     }
 
     companion object {

@@ -128,4 +128,93 @@ class EngineWorkspacePatchTest {
             root.deleteRecursively()
         }
     }
+
+    @Test
+    fun `createWriteGrant avoids zero-byte placeholder, detects concurrent create conflict, and deletes created file on undo`() = runBlocking {
+        val root = createTempDirectory("kiyori_ws_create_test").toFile()
+        try {
+            val grantStore = WorkspaceGrantStore()
+            val patchRepo = PatchProposalRepository(grantStore)
+            val newFile = File(root, "reports/final-report.md")
+            assertFalse(newFile.exists())
+            assertFalse(newFile.parentFile!!.exists())
+
+            // Create-intent grant MUST NOT create parent directories or a zero-byte placeholder.
+            val grant = grantStore.createWriteGrant(
+                chatId = "chat_c",
+                rootDirectory = root,
+                rootAlias = "proj",
+                relativePath = "reports/final-report.md",
+                grantEpoch = 1L,
+                workspaceRevision = 1L,
+                allowCreate = true,
+                expectedBaseDigest = WorkspaceGrantStore.ABSENT_BASE_DIGEST,
+            ).getOrThrow()
+            assertFalse(newFile.exists())
+            assertFalse(newFile.parentFile!!.exists())
+            val entry = grant.files.single()
+            assertFalse(entry.baseExists)
+
+            val proposal = patchRepo.createProposal(
+                chatId = "chat_c",
+                runId = RunId("run_c"),
+                grantId = grant.grantId,
+                fileRef = entry.fileRef,
+                expectedBaseDigest = WorkspaceGrantStore.ABSENT_BASE_DIGEST,
+                proposedContent = "# Final Report\nAll passed.\n",
+                explanation = "Create final report",
+            ).getOrThrow()
+            assertTrue(proposal.isCreate)
+            assertEquals(2, proposal.addedLines)
+            assertEquals(0, proposal.removedLines)
+
+            // Concurrent creation before apply must trigger Conflict and MUST NOT overwrite!
+            newFile.parentFile!!.mkdirs()
+            newFile.writeText("USER_CREATED_FIRST\n")
+            val conflict = patchRepo.approveAndApply(
+                proposal.proposalId,
+                proposal.baseDigest,
+                proposal.targetDigest,
+                proposal.grantEpoch,
+            )
+            assertTrue(conflict is WritebackResult.Conflict)
+            assertEquals("USER_CREATED_FIRST\n", newFile.readText())
+
+            // Clean create succeeds and undo removes the newly created file cleanly.
+            newFile.delete()
+            val grant2 = grantStore.createWriteGrant(
+                chatId = "chat_c",
+                rootDirectory = root,
+                rootAlias = "proj",
+                relativePath = "reports/final-report.md",
+                grantEpoch = 1L,
+                workspaceRevision = 1L,
+                allowCreate = true,
+                expectedBaseDigest = WorkspaceGrantStore.ABSENT_BASE_DIGEST,
+            ).getOrThrow()
+            val proposal2 = patchRepo.createProposal(
+                chatId = "chat_c",
+                runId = RunId("run_c2"),
+                grantId = grant2.grantId,
+                fileRef = grant2.files.single().fileRef,
+                expectedBaseDigest = WorkspaceGrantStore.ABSENT_BASE_DIGEST,
+                proposedContent = "# Final Report\nVerified.\n",
+                explanation = "Create report cleanly",
+            ).getOrThrow()
+            val applied = patchRepo.approveAndApply(
+                proposal2.proposalId,
+                proposal2.baseDigest,
+                proposal2.targetDigest,
+                proposal2.grantEpoch,
+            )
+            assertTrue(applied is WritebackResult.Applied)
+            assertEquals("# Final Report\nVerified.\n", newFile.readText())
+
+            val undo = patchRepo.undoApplied(proposal2.proposalId)
+            assertTrue(undo is WritebackResult.Applied)
+            assertFalse("Undoing a newly created file must remove it instead of leaving an empty file", newFile.exists())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
 }

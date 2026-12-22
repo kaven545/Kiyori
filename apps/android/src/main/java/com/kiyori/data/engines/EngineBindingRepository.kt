@@ -109,11 +109,13 @@ class EngineBindingRepository(
             fundingKind = funding.kindId,
             registrationId = when (funding) {
                 is FundingRef.ChatGptPlan -> funding.registration.value
+                is FundingRef.CodexManaged -> funding.partitionId
                 is FundingRef.HostAccount -> funding.registration.value
                 is FundingRef.ExistingConfig -> null
             },
             grantEpoch = when (funding) {
                 is FundingRef.ChatGptPlan -> funding.grantEpoch
+                is FundingRef.CodexManaged -> funding.grantEpoch
                 is FundingRef.HostAccount -> funding.grantEpoch
                 is FundingRef.ExistingConfig -> null
             },
@@ -124,6 +126,8 @@ class EngineBindingRepository(
             remoteThreadId = if (existingLink?.engineId == engineId.value && existingLink.fundingKind == funding.kindId &&
                 ((funding is FundingRef.ChatGptPlan && existingLink.registrationId == funding.registration.value &&
                     existingLink.grantEpoch == funding.grantEpoch) ||
+                    (funding is FundingRef.CodexManaged && existingLink.managedLoginId == funding.partitionId &&
+                        existingLink.grantEpoch == funding.grantEpoch) ||
                     (funding is FundingRef.HostAccount && existingLink.registrationId == funding.registration.value &&
                         existingLink.grantEpoch == funding.grantEpoch))
             ) {
@@ -132,7 +136,7 @@ class EngineBindingRepository(
                 null
             },
             toolDeclarationFingerprint = existingLink?.toolDeclarationFingerprint,
-            managedLoginId = existingLink?.managedLoginId ?: managedLoginId,
+            managedLoginId = existingLink?.managedLoginId ?: (funding as? FundingRef.CodexManaged)?.partitionId ?: managedLoginId,
             commitTxnId = txnId,
             committed = false,
         )

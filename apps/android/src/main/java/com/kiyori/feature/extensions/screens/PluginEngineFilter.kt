@@ -23,11 +23,13 @@ import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.integration.ai.engines.CodexConnectionPlugin
 
-/** Ownership is explicit. An engine name in a description cannot grant it any tools. */
+/** Ownership is explicit. CodexConnectionPlugin is a Kiyori built-in host bridge ("提供给 Codex"). */
 internal enum class PluginEngineFilter { ALL, KIYORI, CODEX, DSH }
 
-internal fun pluginOwner(id: String): PluginEngineFilter = when (id) {
-    CodexConnectionPlugin.id -> PluginEngineFilter.CODEX
+internal fun pluginOwner(id: String): PluginEngineFilter = when {
+    id == CodexConnectionPlugin.id -> PluginEngineFilter.KIYORI
+    id.startsWith("codex_plugin:") -> PluginEngineFilter.CODEX
+    id.startsWith("dsh_plugin:") -> PluginEngineFilter.DSH
     else -> PluginEngineFilter.KIYORI
 }
 

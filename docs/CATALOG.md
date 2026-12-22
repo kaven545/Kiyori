@@ -31,6 +31,7 @@
 | [2026-12-21-music-source-ipc-chunking.md](../.agents/project-memory/2026-12-21-music-source-ipc-chunking.md) | 2026-12-21 音乐隔离服务 IPC 分片传输修复 |
 | [2026-12-21-settings-reimagined-completion.md](../.agents/project-memory/2026-12-21-settings-reimagined-completion.md) | 2026-12-21 工具箱、界面定制、主题方案库与数据治理全面重构收尾 |
 | [2026-12-21-stable-execution-timeline-audit.md](../.agents/project-memory/2026-12-21-stable-execution-timeline-audit.md) | 2026-12-21 稳定执行轨迹合并审计、渲染性能与详情交互加固 |
+| [2026-12-22-codex-reliability-staged-writes-markets.md](../.agents/project-memory/2026-12-22-codex-reliability-staged-writes-markets.md) | 2026-12-22 Codex 长任务可靠性、分段写入事务、统一来源与三生态市场边界 |
 | [2026-12-22-multi-engine-codex-dsh-architecture.md](../.agents/project-memory/2026-12-22-multi-engine-codex-dsh-architecture.md) | 2026-12-22 多引擎（Kiyori / Codex / DSH）架构重构与防跳动契约 |
 
 ## .agents/rules

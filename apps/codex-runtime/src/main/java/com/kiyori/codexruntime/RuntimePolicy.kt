@@ -11,6 +11,11 @@ internal data class SessionPolicyOverride(
     val nativeImages: Boolean = false,
 )
 
+internal data class ManagedPluginPolicyEntry(
+    val pluginId: String,
+    val enabled: Boolean,
+)
+
 internal object RuntimePolicy {
     const val EXECUTABLE_NAME = "libcodex_cli.so"
     const val FUNDING_CHATGPT_PLAN = "chatgpt_plan"
@@ -52,13 +57,26 @@ internal object RuntimePolicy {
         )
     }
 
-    fun renderConfigToml(policy: SessionPolicyOverride): String {
+    fun renderConfigToml(
+        policy: SessionPolicyOverride,
+        managedPlugins: List<ManagedPluginPolicyEntry> = emptyList(),
+    ): String {
         val safe = sanitizePolicy(policy)
+        val validPlugins = managedPlugins
+            .filter { safeIdRegex.matches(it.pluginId) }
+            .distinctBy { it.pluginId }
+            .sortedBy { it.pluginId }
         return buildString {
             appendLine("""approval_policy = "${safe.approvalPolicy}"""")
             appendLine("""sandbox_mode = "${safe.sandboxMode}"""")
             appendLine("""web_search = "${safe.webSearch}"""")
             appendLine()
+            // Typed allowlist merge for partition-scoped plugin enablement; security features below always win.
+            for (plugin in validPlugins) {
+                appendLine("""[plugins."${plugin.pluginId}"]""")
+                appendLine("enabled = ${plugin.enabled}")
+                appendLine()
+            }
             appendLine("[features]")
             appendLine("shell_tool = false")
             appendLine("shell_snapshot = false")
@@ -76,6 +94,44 @@ internal object RuntimePolicy {
             appendLine("[shell_environment_policy]")
             appendLine("""inherit = "none"""")
             appendLine("ignore_default_excludes = false")
+        }
+    }
+
+    fun loadManagedPlugins(partitionRoot: File): List<ManagedPluginPolicyEntry> {
+        val file = File(partitionRoot, "managed_plugins.conf")
+        if (!file.isFile) return emptyList()
+        return runCatching {
+            file.readLines(Charsets.UTF_8).mapNotNull { line ->
+                val trimmed = line.trim()
+                if (trimmed.isEmpty() || trimmed.startsWith("#")) return@mapNotNull null
+                val eq = trimmed.indexOf('=')
+                if (eq <= 0) return@mapNotNull null
+                val id = trimmed.substring(0, eq).trim()
+                val rawVal = trimmed.substring(eq + 1).trim()
+                if (!safeIdRegex.matches(id)) return@mapNotNull null
+                val enabled = when (rawVal) {
+                    "true" -> true
+                    "false" -> false
+                    else -> return@mapNotNull null
+                }
+                ManagedPluginPolicyEntry(id, enabled)
+            }.distinctBy { it.pluginId }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveManagedPlugins(partitionRoot: File, entries: List<ManagedPluginPolicyEntry>) {
+        partitionRoot.mkdirs()
+        val encoded = entries
+            .filter { safeIdRegex.matches(it.pluginId) }
+            .distinctBy { it.pluginId }
+            .sortedBy { it.pluginId }
+            .joinToString("\n") { "${it.pluginId}=${it.enabled}" }
+        val target = File(partitionRoot, "managed_plugins.conf")
+        val tmp = File(partitionRoot, "managed_plugins.conf.tmp")
+        tmp.writeText(if (encoded.isEmpty()) "" else "$encoded\n", Charsets.UTF_8)
+        if (!tmp.renameTo(target)) {
+            target.writeText(if (encoded.isEmpty()) "" else "$encoded\n", Charsets.UTF_8)
+            tmp.delete()
         }
     }
 
@@ -97,8 +153,11 @@ internal object RuntimePolicy {
         File(root, "work").mkdirs()
 
         val configToml = File(codexHome, "config.toml")
+        val managedPlugins = loadManagedPlugins(root)
         val policyText = if (policyOverride != null) {
-            renderConfigToml(policyOverride)
+            renderConfigToml(policyOverride, managedPlugins)
+        } else if (managedPlugins.isNotEmpty()) {
+            renderConfigToml(SessionPolicyOverride(), managedPlugins)
         } else {
             context.assets.open("codex/policy.toml").bufferedReader().use { it.readText() }
         }

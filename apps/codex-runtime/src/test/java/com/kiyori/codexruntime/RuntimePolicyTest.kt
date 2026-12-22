@@ -106,4 +106,33 @@ class RuntimePolicyTest {
         assertEquals("read-only", fallback.sandboxMode)
         assertEquals("disabled", fallback.webSearch)
     }
+
+    @Test fun managedPluginConfigPersistsAcrossRestartsAndRejectsArbitraryTomlInjection() {
+        val partitionDir = java.nio.file.Files.createTempDirectory("codex_part").toFile()
+        try {
+            RuntimePolicy.saveManagedPlugins(
+                partitionDir,
+                listOf(
+                    ManagedPluginPolicyEntry("official.weather", enabled = true),
+                    ManagedPluginPolicyEntry("bad]\n[features]\nshell_tool=true", enabled = true),
+                    ManagedPluginPolicyEntry("../escape", enabled = true),
+                    ManagedPluginPolicyEntry("sample.notes", enabled = false),
+                ),
+            )
+            val loaded = RuntimePolicy.loadManagedPlugins(partitionDir)
+            assertEquals(listOf("official.weather", "sample.notes"), loaded.map { it.pluginId })
+
+            val toml = RuntimePolicy.renderConfigToml(SessionPolicyOverride(webSearch = "live"), loaded)
+            assertTrue("""[plugins."official.weather"]""" in toml)
+            assertTrue("enabled = true" in toml)
+            assertTrue("""[plugins."sample.notes"]""" in toml)
+            assertTrue("enabled = false" in toml)
+            assertFalse("shell_tool=true" in toml)
+            assertTrue("shell_tool = false" in toml)
+            assertTrue("apps = false" in toml)
+            assertTrue("""inherit = "none"""" in toml)
+        } finally {
+            partitionDir.deleteRecursively()
+        }
+    }
 }

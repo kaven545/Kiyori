@@ -38,6 +38,12 @@ class CodexEventReducer(
     private var confirmedProviderId: String? = null
     @Volatile
     private var unknownNotificationCount: Int = 0
+    @Volatile
+    private var errorNotificationCount: Int = 0
+    @Volatile
+    private var reconnectNoticeCount: Int = 0
+    @Volatile
+    private var startedEmittedTurnId: String? = null
 
     fun setConfirmedThreadMetadata(modelId: String?, effortId: String?, providerId: String?) {
         confirmedModelId = modelId
@@ -80,7 +86,12 @@ class CodexEventReducer(
                     ?.takeIf { it.isNotBlank() }
                     ?: params.optString("turnId").takeIf { it.isNotBlank() }
                     ?: return emptyList()
+                // Duplicate turn/started for the same turn is idempotent; foreign turn cannot hijack active ownership.
+                if (activeTurnId != null) {
+                    return emptyList()
+                }
                 activeTurnId = turnId
+                startedEmittedTurnId = turnId
                 listOf(
                     EngineEvent.Started(
                         runId = runId,
@@ -304,6 +315,10 @@ class CodexEventReducer(
 
             "turn/completed" -> {
                 val turnObj = params.optJSONObject("turn") ?: JSONObject()
+                val completedTurnId = turnObj.optString("id").ifBlank { params.optString("turnId") }
+                if (activeTurnId != null && completedTurnId.isNotBlank() && completedTurnId != activeTurnId) {
+                    return emptyList()
+                }
                 val rawStatus = turnObj.optString("status").lowercase()
                 val terminalStatus = when (rawStatus) {
                     "completed" -> EngineTerminalStatus.COMPLETED
@@ -323,7 +338,7 @@ class CodexEventReducer(
                     }
                 }
                     ?: if (terminalStatus == EngineTerminalStatus.UNCERTAIN) "UNKNOWN_TURN_STATUS:$rawStatus" else null
-                val safeMsg = errorObj?.optString("message")?.take(240)?.takeIf { it.isNotBlank() }
+                val safeMsg = errorObj?.optString("message")?.let(CodexDynamicTools::redactSecrets)?.take(240)?.takeIf { it.isNotBlank() }
                 listOf(
                     EngineEvent.Terminal(
                         runId = runId,
@@ -332,6 +347,17 @@ class CodexEventReducer(
                         safeMessage = safeMsg,
                     ),
                 )
+            }
+
+            "error", "codex/event/error", "codex/event/stream_error" -> {
+                // Ordinary error/reconnect notifications are observed and counted, never treated as terminal turn completion.
+                errorNotificationCount++
+                emptyList()
+            }
+
+            "codex/event/reconnect", "stream/reconnecting" -> {
+                reconnectNoticeCount++
+                emptyList()
             }
 
             else -> {
@@ -401,7 +427,8 @@ class CodexEventReducer(
             "webSearch" -> EngineItemKind.WEB_SEARCH
             "mcpToolCall" -> EngineItemKind.MCP_TOOL
             "dynamicToolCall" -> EngineItemKind.DYNAMIC_TOOL
-            "imageGeneration", "imageView" -> EngineItemKind.IMAGE_GENERATION
+            "imageGeneration" -> EngineItemKind.IMAGE_GENERATION
+            "imageView" -> EngineItemKind.IMAGE_VIEW
             "collabAgentToolCall", "subAgentActivity" -> EngineItemKind.COLLAB_AGENT
             "contextCompaction" -> EngineItemKind.CONTEXT_COMPACTION
             "plan" -> EngineItemKind.PLAN
@@ -481,7 +508,15 @@ class CodexEventReducer(
                         .joinToString(", ").take(500).takeIf { it.isNotBlank() }
                 } else item.optString("path").take(500).takeIf { it.isNotBlank() }
             }
-            "dynamicToolCall", "mcpToolCall" -> item.opt("arguments")?.toString()?.take(800)
+            "dynamicToolCall", "mcpToolCall" -> {
+                val toolName = item.optString("tool").ifBlank { item.optString("name") }
+                val rawArgs = item.opt("arguments")
+                if (rawArgs is JSONObject) {
+                    CodexDynamicTools.sanitizeInputPreview(toolName, rawArgs)
+                } else {
+                    rawArgs?.toString()?.let(CodexDynamicTools::redactSecrets)?.take(600)
+                }
+            }
             "imageGeneration" -> item.optString("revisedPrompt").ifBlank { item.optString("prompt") }.take(500).takeIf { it.isNotBlank() }
             else -> null
         }
@@ -515,8 +550,8 @@ class CodexEventReducer(
                 val items = item.optJSONArray("contentItems")
                 if (items != null && items.length() > 0) {
                     (0 until items.length()).mapNotNull { items.optJSONObject(it)?.optString("text") }
-                        .joinToString("\n").take(4000).takeIf { it.isNotBlank() }
-                } else item.opt("result")?.toString()?.take(4000)
+                        .joinToString("\n").let(CodexDynamicTools::sanitizeOutputPreview).takeIf { it.isNotBlank() }
+                } else item.opt("result")?.toString()?.let(CodexDynamicTools::sanitizeOutputPreview)
             }
             else -> null
         }
