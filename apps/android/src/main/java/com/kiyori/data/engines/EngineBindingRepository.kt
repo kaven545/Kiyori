@@ -90,6 +90,7 @@ class EngineBindingRepository(
         workspaceGrantId: String? = null,
         parentChatId: String? = null,
         initialId: BindingId? = null,
+        managedLoginId: String? = null,
     ): ResolvedChatBinding {
         val existing = dao.getBindingByChatId(chatId)
         check(initialId == null || existing == null) { "BINDING_ALREADY_EXISTS" }
@@ -131,6 +132,7 @@ class EngineBindingRepository(
                 null
             },
             toolDeclarationFingerprint = existingLink?.toolDeclarationFingerprint,
+            managedLoginId = existingLink?.managedLoginId ?: managedLoginId,
             commitTxnId = txnId,
             committed = false,
         )

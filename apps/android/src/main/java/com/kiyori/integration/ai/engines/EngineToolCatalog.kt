@@ -85,6 +85,7 @@ object EngineToolCatalog {
 
     /** Tools that can never be invoked recursively through generic extension dispatch. */
     private val RECURSIVE_OR_BLOCKED_EXTENSIONS = setOf(
+        "search", "proxy", "tool_search", "use_package", "package_proxy",
         "kiyori_list_extensions",
         "kiyori_call_extension",
         "kiyori_image",
@@ -140,11 +141,7 @@ object EngineToolCatalog {
             CodexImageSourceMode.LOCAL_NIGHTMARE,
             CodexImageSourceMode.DISABLED -> false
         }
-        if (imageAllowed) {
-            out += GROUP_IMAGE
-        } else {
-            out -= GROUP_IMAGE
-        }
+        if (!imageAllowed) out -= GROUP_IMAGE
         return out
     }
 
@@ -203,7 +200,7 @@ object EngineToolCatalog {
                 group !in normalizedGroups -> {
                     val detail = when {
                         group == GROUP_IMAGE && imageSourceMode == CodexImageSourceMode.CODEX_OFFICIAL ->
-                            "当前 ChatGPT 套餐通道不含原生绘图，请在「扩展 → 引擎工具连接」选择绘图服务"
+                            "当前 ChatGPT 套餐通道不含原生绘图，请在「扩展 → 插件 → Codex引擎连接」选择绘图服务"
                         group == GROUP_IMAGE && imageSourceMode == CodexImageSourceMode.LOCAL_NIGHTMARE ->
                             "旧绘图配置需明确指定绘图扩展提供方"
                         group == GROUP_IMAGE && imageSourceMode == CodexImageSourceMode.KIYORI_EXTENSION ->
@@ -312,12 +309,11 @@ object EngineToolCatalog {
                     return@filter false
                 }
                 // Block tools whose dedicated capability group was explicitly turned off.
-                if (GROUP_IMAGE !in enabledGroups && (lower.contains("draw_image") || lower.contains("image_gen"))) {
-                    return@filter false
-                }
-                if (GROUP_WEB_SEARCH !in enabledGroups && (lower.contains("web_search") || lower.contains("search_web"))) {
-                    return@filter false
-                }
+                // Dedicated calls own provider selection and billing. Generic dispatch must never
+                // bypass them, even when the corresponding group is currently enabled.
+                if (lower.contains("draw_image") || lower.contains("image_gen") ||
+                    lower.contains("web_search") || lower.contains("search_web")
+                ) return@filter false
                 if (GROUP_WEB_OPEN !in enabledGroups && lower == "visit_web") {
                     return@filter false
                 }

@@ -36,6 +36,7 @@ data class LocalBindingLink(
     val lastCompactionAtMillis: Long? = null,
     val lastCompactionOrigin: String? = null,
     val usagePreCompaction: Boolean = false,
+    val managedLoginId: String? = null,
 )
 
 @Serializable
@@ -86,6 +87,9 @@ data class DefaultEnginePreference(
     val characterStyleConsented: Boolean = false,
     val characterCardRevision: Long = 0L,
     val runtimeScopeKey: String? = null,
+    val connectionEnabled: Boolean = true,
+    val managedLoginId: String? = null,
+    val managedIdentity: String? = null,
 ) {
     companion object {
         const val CURRENT_SCHEMA_VERSION = 2

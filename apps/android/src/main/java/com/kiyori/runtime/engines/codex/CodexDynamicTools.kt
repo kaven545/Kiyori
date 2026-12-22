@@ -271,8 +271,9 @@ object CodexDynamicTools {
         return false
     }
 
-    fun declarations(enabledGroups: Set<String>? = null): JSONArray = JSONArray().apply {
+    fun declarations(enabledGroups: Set<String>? = null, allowedIds: Set<String>? = null): JSONArray = JSONArray().apply {
         specs.forEach { (name, spec) ->
+            if (allowedIds != null && name !in allowedIds) return@forEach
             if (enabledGroups != null && !groupMatches(spec.group, enabledGroups)) return@forEach
             val props = JSONObject()
             val required = JSONArray()

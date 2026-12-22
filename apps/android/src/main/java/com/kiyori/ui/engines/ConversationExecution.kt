@@ -60,10 +60,7 @@ internal class ConversationExecution(
         }
 
     val label: String?
-        get() = if (external) {
-            listOfNotNull(engineDisplayName, choice.modelId, choice.effortId?.takeIf { isCodex })
-                .joinToString(" · ")
-        } else null
+        get() = if (external) composerModelLabel(engineId, engineDisplayName, choice.modelId, choice.effortId) else null
 
     val mapping: FunctionConfigMapping?
         get() = choice.configId?.let { FunctionConfigMapping(it, choice.modelIndex) }
@@ -171,6 +168,8 @@ internal fun rememberConversationExecution(
                             modelId = link.actualModelId,
                             effortId = link.effortId,
                             grantEpoch = requireNotNull(link.grantEpoch),
+                            managedLoginId = link.managedLoginId,
+                            managedIdentity = codexDefaults.managedIdentity?.takeIf { link.managedLoginId != null && link.managedLoginId == codexDefaults.managedLoginId },
                             firstChatGptPlanConfirmed = true,
                             revision = 0,
                             parentChatId = null,
@@ -253,5 +252,14 @@ internal fun rememberConversationExecution(
                 }
             }
         }
+    }
+}
+
+/** The engine remains explicit in the picker. Keep the compact composer focused on the model. */
+internal fun composerModelLabel(engine: EngineId, title: String, model: String?, effort: String?): String {
+    val name = model?.trim()?.takeIf { it.isNotEmpty() } ?: return title
+    return when (engine) {
+        EngineId.CODEX -> listOfNotNull(name, effort?.takeIf { it.isNotBlank() }).joinToString(" · ")
+        else -> "$title · $name"
     }
 }

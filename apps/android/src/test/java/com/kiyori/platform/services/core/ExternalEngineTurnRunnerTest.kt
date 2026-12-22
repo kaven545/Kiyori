@@ -42,6 +42,26 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ExternalEngineTurnRunnerTest {
+    @Test fun nativeImageIsNormalizedBeforeTimelineAndMessagePublication() = runBlocking {
+        val source = EngineEvent.ItemUpsert(RunId("r"), "img", EngineItemKind.IMAGE_GENERATION,
+            "COMPLETED", "image", toolName = "codex_image_gen", imageBase64 = "data")
+        val imported = resolveImageResult(source, "chat") { chat, data ->
+            assertEquals("chat", chat)
+            assertEquals("data", data)
+            "/gallery/image.png"
+        }
+        assertEquals("COMPLETED", imported.state)
+        assertEquals("/gallery/image.png", imported.imagePath)
+        assertNull(imported.imageBase64)
+        val failed = resolveImageResult(source, "chat") { _, _ -> null }
+        assertEquals("FAILED", failed.state)
+        assertNull(failed.imagePath)
+        assertNull(failed.imageBase64)
+        val viewed = resolveImageResult(source.copy(toolName = "codex_image_view"), "chat") { _, _ -> error("no write") }
+        assertNull(viewed.imagePath)
+        assertEquals("COMPLETED", viewed.state)
+    }
+
     private class FakeDshAdapter : EngineAdapter {
         override val descriptor = EngineDescriptor(
             id = EngineId("fake-dsh"),

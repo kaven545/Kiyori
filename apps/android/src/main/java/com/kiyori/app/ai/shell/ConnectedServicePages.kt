@@ -289,17 +289,35 @@ internal fun ChatGptAccountDetailPage(
     val active = overview.activeRegistration
     val (statusText, statusStyle) = resolveChatGptStatus(overview)
     var catalogCount by remember(active?.connectionId, active?.grantEpoch) {
-        mutableStateOf(active?.let { directory.cachedCatalog(it.connectionId)?.models?.size })
+        mutableStateOf(active?.let { registration ->
+            directory.cachedCatalog(registration.connectionId)?.takeIf {
+                registration.hasInferenceGrant && it.grantEpoch == registration.grantEpoch &&
+                    !it.isExpired(System.currentTimeMillis())
+            }?.models?.size
+        })
     }
     var catalogError by remember(active?.connectionId, active?.grantEpoch) { mutableStateOf(false) }
-    var loadingCatalog by remember { mutableStateOf(false) }
+    var loadingCatalog by remember(active?.connectionId, active?.grantEpoch) { mutableStateOf(false) }
+    var browserFailed by remember { mutableStateOf(false) }
+    var confirmSignOut by remember { mutableStateOf<ConnectionId?>(null) }
+    confirmSignOut?.let { target ->
+        KiyoriConfirmDialog(
+            title = stringResource(R.string.kiyori_account_logout),
+            message = "退出后，使用这个套餐授权的对话将无法继续。配套组件中的官方登录需在 Codex引擎连接中单独退出。",
+            onConfirm = {
+                confirmSignOut = null
+                scope.launch(Dispatchers.IO) { directory.signOut(ConnectionProvider.CHATGPT, target) }
+            },
+            onDismiss = { confirmSignOut = null },
+        )
+    }
     var managing by remember(active?.connectionId, active?.grantEpoch) { mutableStateOf(false) }
     var renew by remember(active?.connectionId, active?.grantEpoch) { mutableStateOf(false) }
     val openInAppBrowser = com.kiyori.app.ai.navigation.LocalOpenUrlInBrowser.current
     val preferInAppBrowser = remember(context) {
         com.kiyori.platform.engines.HostCodexProxyRelay.isEmbeddedProxyPreferredForBrowser(context)
     }
-    var useSystemBrowser by remember { mutableStateOf(!preferInAppBrowser) }
+    var useSystemBrowser by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(!preferInAppBrowser) }
     val proxyRouteSummary = remember(context) {
         com.kiyori.platform.engines.HostCodexProxyRelay.currentProxySummary(context)
     }
@@ -315,6 +333,7 @@ internal fun ChatGptAccountDetailPage(
         }
     }
     fun connect(id: ConnectionId?, forceExternal: Boolean = false) {
+        browserFailed = false
         directory.chatGptOwner.connect(id) { url ->
             launchUrl(url, forceExternal = forceExternal)
         }
@@ -414,6 +433,12 @@ internal fun ChatGptAccountDetailPage(
                 ) {
                     val canAuthorize = overview.eligibilityMode == ChatGptEligibilityMode.LOCAL_PERSONAL_OR_OSS
                     if (!canAuthorize) LoginNotice(R.string.kiyori_account_status_unsupported_build)
+                    if (active == null && !overview.busy && canAuthorize) {
+                        Text("先在浏览器授权 ChatGPT 套餐，再返回 Kiyori 选择模型。原生绘图需在 Codex引擎连接中另行开启。",
+                            style = MaterialTheme.typography.bodyMedium)
+                    }
+                    if (browserFailed) LoginNotice(R.string.account_no_browser)
+                    if (overview.busy || loadingCatalog) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
                     if (overview.busy) {
                         if (overview.attempt == AttemptState.WAITING_BROWSER) {
                             if (active != null) Text(
@@ -464,8 +489,14 @@ internal fun ChatGptAccountDetailPage(
                                         val result = withContext(Dispatchers.IO) {
                                             directory.chatGptOwner.refreshCatalog(active.connectionId)
                                         }
-                                        catalogCount = result.getOrNull()?.models?.size
-                                        catalogError = result.isFailure
+                                        val current = directory.chatGpt.value.activeRegistration
+                                        if (current?.connectionId == active.connectionId && current.grantEpoch == active.grantEpoch) {
+                                            val fetched = result.getOrNull()?.takeIf {
+                                                it.connectionId == active.connectionId && it.grantEpoch == active.grantEpoch
+                                            }
+                                            catalogCount = fetched?.models?.size
+                                            catalogError = fetched?.models.isNullOrEmpty()
+                                        }
                                     } finally {
                                         loadingCatalog = false
                                     }
@@ -485,35 +516,30 @@ internal fun ChatGptAccountDetailPage(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    if (openInAppBrowser != null) {
-                        Row(
+                    if (openInAppBrowser != null && !overview.busy) {
+                        androidx.compose.foundation.layout.FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            androidx.compose.material3.FilterChip(
-                                selected = !useSystemBrowser,
-                                onClick = { useSystemBrowser = false },
-                                label = { Text("内置浏览器（走内置代理）") },
-                            )
-                            androidx.compose.material3.FilterChip(
-                                selected = useSystemBrowser,
-                                onClick = { useSystemBrowser = true },
-                                label = { Text("外部浏览器") },
-                            )
+                            listOf(false to "内置浏览器", true to "系统浏览器").forEach { (system, label) ->
+                                androidx.compose.material3.FilterChip(
+                                    selected = useSystemBrowser == system,
+                                    onClick = { useSystemBrowser = system; browserFailed = false },
+                                    label = { Text(label) },
+                                )
+                            }
                         }
                     }
-                    OutlinedButton(
-                        onClick = {
-                            runCatching { launchUrl("https://chatgpt.com/settings/usage") }
-                        },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    ) {
-                        Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Text(
-                            text = stringResource(R.string.kiyori_account_detail_usage_portal),
-                            modifier = Modifier.padding(start = 8.dp),
-                        )
+                    if (active != null && !overview.busy) {
+                        OutlinedButton(
+                            onClick = {
+                                browserFailed = runCatching { launchUrl("https://chatgpt.com/settings/usage") }.isFailure
+                            },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        ) {
+                            Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Text(stringResource(R.string.kiyori_account_detail_usage_portal), Modifier.padding(start = 8.dp))
+                        }
                     }
                     if (!overview.busy && !loadingCatalog && active != null) {
                         if (canAuthorize) OutlinedButton(onClick = { connect(null) }, modifier = Modifier.fillMaxWidth()) {
@@ -533,9 +559,7 @@ internal fun ChatGptAccountDetailPage(
                             }
                             OutlinedButton(
                                 onClick = {
-                                    scope.launch(Dispatchers.IO) {
-                                        directory.signOut(ConnectionProvider.CHATGPT, active.connectionId)
-                                    }
+                                    confirmSignOut = active.connectionId
                                 },
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                             ) {
@@ -653,7 +677,9 @@ internal fun DeepSeekAccountDetailPage(
                         Text(stringResource(R.string.account_dsh_pair_hint), style = MaterialTheme.typography.bodyMedium)
                         OutlinedTextField(
                             value = launchUrl,
-                            onValueChange = { launchUrl = it.take(640) },
+                            onValueChange = { if (it.length <= 640) launchUrl = it },
+                            enabled = !pending,
+                            supportingText = { Text("仅使用本机 dsh web 的完整链接，包含令牌，请勿分享。") },
                             modifier = Modifier.fillMaxWidth(),
                             label = { Text(stringResource(R.string.account_dsh_url)) },
                             singleLine = true,
@@ -663,9 +689,11 @@ internal fun DeepSeekAccountDetailPage(
                         Button(
                             enabled = !pending && launchUrl.isNotBlank(),
                             onClick = {
-                                val url = launchUrl
-                                launchUrl = ""
-                                perform { host.pair(url).getOrThrow() }
+                                val url = launchUrl.trim()
+                                perform {
+                                    host.pair(url).getOrThrow()
+                                    launchUrl = ""
+                                }
                             },
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text(stringResource(R.string.account_dsh_pair)) }
@@ -858,7 +886,7 @@ private fun resolveDeepSeekStatus(overview: ProviderConnectionOverview): Pair<St
     }
 }
 
-private val ProviderConnectionOverview.busy: Boolean
+internal val ProviderConnectionOverview.busy: Boolean
     get() = attempt == AttemptState.WAITING_BROWSER || attempt == AttemptState.EXCHANGING || attempt == AttemptState.VERIFYING
 
 @Composable

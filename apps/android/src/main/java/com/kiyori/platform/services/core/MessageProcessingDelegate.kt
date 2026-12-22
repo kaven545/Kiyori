@@ -1227,6 +1227,9 @@ class MessageProcessingDelegate(
                 val label = when (code) {
                     "USAGE_LIMIT" -> R.string.ex_limit
                     "USAGE_UNAVAILABLE" -> R.string.ex_unavailable
+                    "CODEX_MANAGED_SIGN_IN_REQUIRED" -> R.string.codex_managed_login_required
+                    "CODEX_UPDATE_REQUIRED" -> R.string.ex_engine_hint
+                    "CODEX_MODEL_CHANGED" -> R.string.ex_model_missing
                     "CODEX_AUTH_FAILED" -> R.string.ex_account
                     "BINDING_CHANGED" -> R.string.ex_bad_binding
                     "CODE_HOST_FAILED" -> R.string.ex_host_update

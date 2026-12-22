@@ -99,7 +99,7 @@
     <string name="ex_title">모델 및 엔진</string>
     <string name="ex_bad_binding">대화 설정을 읽을 수 없습니다. 계정을 확인하거나 새 대화를 시작하세요.</string>
     <string name="ex_saved">새 대화에도 사용</string>
-    <string name="ex_apply">현재 대화에 적용</string>
+    <string name="codex_connection_title">Codex 엔진 연결</string>
     <string name="ex_locked">현재 캐릭터 또는 대화 모드는 Kiyori를 사용합니다.</string>
     <string name="ex_busy">작업과 대기열이 끝난 후 변경하세요.</string>
     <string name="ex_account">내 계정에서 ChatGPT 요금제를 승인하세요.</string>

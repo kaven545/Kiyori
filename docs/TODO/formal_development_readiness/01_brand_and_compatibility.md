@@ -13,6 +13,7 @@ Kiyori 是用户可见的产品品牌、仓库名、Gradle 根项目名和 Andro
 - `.operit/config.json` 等外部格式；历史 `com.operit.*` ToolPkg ID、`remote_operit`、`operit-pc-agent` 和 `OPERIT_*` 只作为显式导入兼容输入保留
 - 独立于 Kiyori 产品版本的 Operit 市场兼容版本，用于插件 `minAppVer` 和 `maxAppVer` 范围判断
 - 上游作者、许可证、历史归属和源码来源
+- 「Codex引擎连接」是 Kiyori 内置插件，Codex 指对应的外部引擎。保留配套应用 ID、已有账号分区和线程归属，官方登录另用独立分区。
 - 内部资源 key、类名、日志标识和 native 文件名，除非它们直接出现在用户界面
 
 必须使用 Kiyori 的位置包括：

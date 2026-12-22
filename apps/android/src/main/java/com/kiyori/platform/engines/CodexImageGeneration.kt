@@ -95,11 +95,20 @@ class CodexImageGeneration(context: Context) {
     /** Persists a Codex official `imageGeneration` base64 payload into the chat's private image gallery. */
     fun saveBase64Image(chatId: String, rawBase64: String): File? = runCatching {
         val cleaned = rawBase64.substringAfter("base64,", rawBase64).trim()
+        if (cleaned.length !in 64..(32 * 1024 * 1024)) return null
         val bytes = Base64.decode(cleaned, Base64.DEFAULT)
         if (bytes.isEmpty() || bytes.size > 24 * 1024 * 1024) return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth !in 1..8192 || bounds.outHeight !in 1..8192) return null
+        if (bounds.outMimeType !in setOf("image/png", "image/jpeg", "image/webp")) return null
+        val sample = BitmapFactory.Options().apply {
+            while (maxOf(bounds.outWidth, bounds.outHeight) / inSampleSize.coerceAtLeast(1) > 512) {
+                inSampleSize = inSampleSize.coerceAtLeast(1) * 2
+            }
+        }
+        val preview = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, sample) ?: return null
+        preview.recycle()
         val ext = when (bounds.outMimeType) {
             "image/jpeg" -> "jpg"
             "image/webp" -> "webp"

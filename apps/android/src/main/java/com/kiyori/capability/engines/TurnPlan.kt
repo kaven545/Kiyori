@@ -128,7 +128,7 @@ enum class CodexFollowUpMode(val id: String) {
 }
 
 enum class CodexImageSourceMode(val id: String) {
-    /** Legacy value kept for decoding existing configs; unsupported on ChatGPT Plan channel. */
+    /** Only the explicitly linked official app-server login can provide this tool. */
     CODEX_OFFICIAL("codex_official"),
     /** Explicit Kiyori drawing extension selected in Engine Tool Connections. */
     KIYORI_EXTENSION("kiyori_extension"),
@@ -184,6 +184,9 @@ data class TurnPlan(
     val workspaceBindings: List<CodexWorkspaceRoot> = emptyList(),
     val codeModeEnabled: Boolean = true,
     val toolDeclarationFingerprint: String = "",
+    val managedLoginId: String? = null,
+    val nativeImages: Boolean = false,
+    val allowedToolIds: Set<String>? = null,
     val characterCardId: String? = null,
     val characterCardRevision: Long = 0L,
     val characterStylePrompt: String = "",

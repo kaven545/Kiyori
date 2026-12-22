@@ -1606,7 +1606,7 @@ internal fun AgentModelSelectorDrawer(
     }
 
     val controls = LocalConversationExecution.current
-    var external by remember(controls?.chatId) { mutableStateOf(controls?.external == true) }
+    var tabEngine by remember(controls?.chatId) { mutableStateOf(controls?.engineId ?: com.kiyori.capability.engines.EngineId.KIYORI) }
     KiyoriModalBottomDrawer(
         onDismissRequest = onDismiss,
     ) { dismissDrawer ->
@@ -1616,7 +1616,7 @@ internal fun AgentModelSelectorDrawer(
             compact = true,
             showScrollHandle = true,
             footer = {
-                if (!external && controls?.bound != true) FilledTonalButton(
+                if (tabEngine == com.kiyori.capability.engines.EngineId.KIYORI && controls?.bound != true) FilledTonalButton(
                     onClick = {
                         dismissDrawer()
                         onManageModels()
@@ -1635,8 +1635,8 @@ internal fun AgentModelSelectorDrawer(
             },
         ) {
             if (controls != null) {
-                EngineTabs(controls, external, { external = it }, dismissDrawer)
-                if (external || controls.bound) return@KiyoriDrawerScaffold
+                EngineTabs(controls, tabEngine, { tabEngine = it }, dismissDrawer)
+                if (tabEngine != com.kiyori.capability.engines.EngineId.KIYORI || controls.bound) return@KiyoriDrawerScaffold
             }
             // 当前模型与上下文概览条（单行紧凑排版：模型名 + 上下文窗口徽标）
             if (currentModelName.isNotBlank() || maxContextLengthInK > 0f) {

@@ -1,6 +1,9 @@
 package com.kiyori.feature.extensions.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kiyori.integration.ai.engines.CodexConnectionPlugin
+import com.kiyori.integration.ai.engines.EngineAssembly
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -191,13 +194,26 @@ fun PackageManagerScreen(
     }
     var pluginSearchInput by rememberSaveable { mutableStateOf("") }
     var selectedPluginCategoryKey by rememberSaveable { mutableStateOf<String?>(null) }
-    val pluginCategories = remember(pluginContainers.value) { buildPluginCategories(pluginContainers.value) }
+    val bindingRepo = remember(context) { EngineAssembly.getInstance(context).bindingRepository }
+    val codexPreset by bindingRepo.codexPreset.collectAsStateWithLifecycle()
+    var pluginEngine by rememberSaveable { mutableStateOf(PluginEngineFilter.ALL) }
+    val allPlugins = remember(pluginContainers.value) {
+        pluginContainers.value + (CodexConnectionPlugin.id to CodexConnectionPlugin.entry)
+    }
+    val pluginDirectory = remember(allPlugins, pluginEngine) {
+        if (pluginEngine == PluginEngineFilter.ALL) allPlugins else allPlugins.filterKeys(pluginEngine::includes)
+    }
+    val enabledPlugins = remember(visibleImportedPackages.value, codexPreset.connectionEnabled) {
+        val scripts = visibleImportedPackages.value - CodexConnectionPlugin.id
+        if (codexPreset.connectionEnabled) scripts + CodexConnectionPlugin.id else scripts
+    }
+    val pluginCategories = remember(pluginDirectory) { buildPluginCategories(pluginDirectory) }
     val effectivePluginCategoryKey = selectedPluginCategoryKey?.takeIf { key -> pluginCategories.any { it.key == key } }
     LaunchedEffect(pluginCategories, isLoading) {
         if (!isLoading) selectedPluginCategoryKey = effectivePluginCategoryKey
     }
     var pluginSearchQuery by rememberSaveable { mutableStateOf("") }
-    var filteredPluginContainers by remember {
+    var filteredPluginContainers by remember(pluginDirectory) {
         mutableStateOf<Map<String, PackageManager.ToolPkgContainerDetails>>(emptyMap())
     }
     var isPluginSearchFiltering by remember { mutableStateOf(false) }
@@ -354,8 +370,8 @@ fun PackageManagerScreen(
         mcpSearchQuery = mcpSearchInput.trim()
     }
 
-    LaunchedEffect(pluginContainers.value, pluginSearchQuery) {
-        val pluginsMap = pluginContainers.value
+    LaunchedEffect(pluginDirectory, pluginSearchQuery) {
+        val pluginsMap = pluginDirectory
         val searchText = pluginSearchQuery.trim()
         if (searchText.isEmpty()) {
             filteredPluginContainers = pluginsMap
@@ -845,55 +861,24 @@ fun PackageManagerScreen(
                     when (pageTab) {
                         PackageTab.PLUGINS -> {
                             Column(modifier = Modifier.fillMaxSize()) {
-                                // Built-in Engine Tool Connection entry at top of Plugins tab (no extra tab needed).
-                                Surface(
-                                    onClick = onOpenEngineToolConnections,
-                                    shape = KiyoriUiShapes.card,
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    border = androidx.compose.foundation.BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Build,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = "引擎工具连接",
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                            )
-                                            Text(
-                                                text = "管理 Codex 对 Kiyori 文件、终端、搜索、绘图与扩展的可见范围",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                        Icon(
-                                            imageVector = Icons.Default.ChevronRight,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(20.dp),
-                                        )
+                                PluginEngineFilterRow(pluginEngine) { engine ->
+                                    if (pluginEngine != engine) {
+                                        selectedPluginCategoryKey = null
+                                        pluginEngine = engine
                                     }
                                 }
-                                val enabledPluginCount = remember(pluginContainers.value, visibleImportedPackages.value) {
-                                    val enabledSet = visibleImportedPackages.value.toSet()
-                                    pluginContainers.value.keys.count { it in enabledSet }
+                                if (pluginEngine == PluginEngineFilter.DSH && pluginDirectory.isEmpty()) {
+                                    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                                        EmptyState(message = "DSH 的工具由本机 Host 管理，当前没有可在这里启用的 DSH 插件。")
+                                    }
+                                    return@Column
+                                }
+                                val enabledPluginCount = remember(pluginDirectory, enabledPlugins) {
+                                    val enabledSet = enabledPlugins.toSet()
+                                    pluginDirectory.keys.count { it in enabledSet }
                                 }
                                 PackageCategoryFilterRow(
-                                    allPackageCount = pluginContainers.value.size,
+                                    allPackageCount = pluginDirectory.size,
                                     categories = pluginCategories,
                                     selectedCategoryKey = effectivePluginCategoryKey,
                                     onCategorySelected = { selectedPluginCategoryKey = it },
@@ -911,26 +896,44 @@ fun PackageManagerScreen(
                                     filteredPluginContainers,
                                     effectivePluginCategoryKey,
                                     pluginEnabledOnly,
-                                    visibleImportedPackages.value,
+                                    enabledPlugins,
                                 ) {
                                     val byCategory = filterPluginsByCategory(filteredPluginContainers, effectivePluginCategoryKey)
                                     if (!pluginEnabledOnly) byCategory
                                     else {
-                                        val enabledSet = visibleImportedPackages.value.toSet()
+                                        val enabledSet = enabledPlugins.toSet()
                                         byCategory.filterKeys { it in enabledSet }
                                     }
                                 }
                                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                                     PluginTabContent(
                                         plugins = visiblePlugins,
-                                        enabledPackageNames = visibleImportedPackages.value,
+                                        enabledPackageNames = enabledPlugins,
                                         isLoading = isLoading,
                                         isSearchActive = pluginSearchQuery.isNotBlank() || effectivePluginCategoryKey != null || pluginEnabledOnly,
                                         onPluginClick = { packageName ->
-                                            selectedPackage = packageName
-                                            showDetails = true
+                                            if (packageName == CodexConnectionPlugin.id) {
+                                                onOpenEngineToolConnections()
+                                            } else {
+                                                selectedPackage = packageName
+                                                showDetails = true
+                                            }
                                         },
-                                        onTogglePlugin = { details, isChecked ->
+                                        onTogglePlugin = toggle@{ details, isChecked ->
+                                            if (details.packageName == CodexConnectionPlugin.id) {
+                                                scope.launch {
+                                                    try {
+                                                        withContext(Dispatchers.IO) {
+                                                            bindingRepo.updateCodexPreset { it.copy(connectionEnabled = isChecked) }
+                                                        }
+                                                    } catch (cancel: kotlinx.coroutines.CancellationException) {
+                                                        throw cancel
+                                                    } catch (_: Exception) {
+                                                        snackbarHostState.showSnackbar("无法保存 Codex 连接设置")
+                                                    }
+                                                }
+                                                return@toggle
+                                            }
                                             val currentImported =
                                                 visibleImportedPackages.value.toMutableList()
                                             if (isChecked) {
@@ -981,14 +984,15 @@ fun PackageManagerScreen(
                                             packageManager.readToolPkgLogoBytes(packageName)
                                         },
                                         pluginOrder = pluginOrder,
-                                        onSavePluginOrder = { newOrder ->
+                                        onSavePluginOrder = { visibleOrder ->
+                                            val newOrder = mergePluginOrder(pluginOrder, allPlugins.keys, visibleOrder)
                                             scope.launch {
                                                 try {
                                                     pluginOrderSaveMutex.withLock {
                                                         // 落盘成功后再更新运行时顺序；连续拖动按原顺序提交。
                                                         apiPreferences.savePluginOrder(newOrder)
                                                         pluginOrder = newOrder
-                                                        packageManager.updateToolPkgPluginOrder(newOrder)
+                                                        packageManager.updateToolPkgPluginOrder(newOrder - CodexConnectionPlugin.id)
                                                     }
                                                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                                                     throw cancelled

@@ -58,7 +58,8 @@ internal class ProcessSupervisor(
         spec: RuntimeOpenSpec,
         oneShotAuth: ParcelFileDescriptor?,
     ): RuntimeChannel {
-        val payload = readOneShotPayload(oneShotAuth)
+        val managed = spec.fundingMode == RuntimePolicy.MANAGED
+        val payload = readOneShotPayload(oneShotAuth, managed)
             ?: return rejectedChannel(spec.sessionId, hostEpoch, "AUTH_MATERIAL_MISSING")
         RuntimePolicy.validateOpenRequest(
             sessionId = spec.sessionId,
@@ -80,6 +81,7 @@ internal class ProcessSupervisor(
                 context = context,
                 registrationPartitionId = spec.registrationPartitionId,
                 policyOverride = payload.policy,
+                managed = managed,
             )
             val args = RuntimePolicy.buildLaunchArguments(executable.absolutePath, spec.fundingMode)
             val env = RuntimePolicy.buildIsolatedEnvironment(partitionRoot, spec.fundingMode, payload.accessToken)
@@ -92,6 +94,7 @@ internal class ProcessSupervisor(
             val hostToRuntime = ParcelFileDescriptor.createReliablePipe()
             val runtimeToHost = ParcelFileDescriptor.createReliablePipe()
             val network = CodexNetwork(
+                managed = managed,
                 upstreamRelayPort = payload.proxyPort,
                 upstreamRelaySecret = payload.proxySecret,
             )
@@ -181,7 +184,7 @@ internal class ProcessSupervisor(
         }
     }
 
-    private fun readOneShotPayload(fd: ParcelFileDescriptor?): OneShotAuthPayload? {
+    private fun readOneShotPayload(fd: ParcelFileDescriptor?, managed: Boolean): OneShotAuthPayload? {
         if (fd == null) return null
         return try {
             val raw = ParcelFileDescriptor.AutoCloseInputStream(fd).use { input ->
@@ -199,13 +202,14 @@ internal class ProcessSupervisor(
             }
             if (raw.isEmpty()) return null
             if (!raw.startsWith("{")) {
-                return OneShotAuthPayload(accessToken = raw)
+                return if (managed) null else OneShotAuthPayload(accessToken = raw)
             }
             val json = org.json.JSONObject(raw)
             val token = json.optString("token").trim()
-            if (token.isEmpty()) return null
+            if (managed != token.isEmpty()) return null
             val proxyPort = json.optInt("proxyPort", -1).takeIf { it in 1..65535 }
             val proxySecret = json.optString("proxySecret").trim().takeIf { it.isNotEmpty() && proxyPort != null }
+            if (managed && proxySecret == null) return null
             val policyObj = json.optJSONObject("policy")
             val policy = policyObj?.let {
                 RuntimePolicy.sanitizePolicy(
@@ -213,6 +217,7 @@ internal class ProcessSupervisor(
                         approvalPolicy = it.optString("approvalPolicy", "on-request"),
                         sandboxMode = it.optString("sandboxMode", "read-only"),
                         webSearch = it.optString("webSearch", "disabled"),
+                        nativeImages = managed && it.optBoolean("nativeImages", false),
                         codeMode = it.optBoolean("codeMode", true),
                     ),
                 )

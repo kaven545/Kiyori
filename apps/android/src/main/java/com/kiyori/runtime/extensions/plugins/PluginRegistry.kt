@@ -62,6 +62,7 @@ object PluginRegistry {
         if (builtinsInitialized) return
         builtinsInitialized = true
 
+        register(com.kiyori.integration.ai.engines.CodexConnectionPlugin)
         register(ToolboxPlugin)
         register(ToolPkgCommonBridgePlugin)
         register(NativePlanModePlugin)

@@ -81,6 +81,7 @@ internal fun ConversationActivity(execution: ConversationExecution?) {
         run?.stopping == true -> stringResource(R.string.kiyori_engines_activity_stopping)
         run?.phase == EngineRunPhase.WAITING_APPROVAL -> "Codex 等待你的审批…"
         isLive && latestActiveItem != null -> when (latestActiveItem.kind) {
+            EngineItemKind.IMAGE_GENERATION -> if (latestActiveItem.toolName == "codex_image_view") "正在查看图片" else "正在生成图片"
             EngineItemKind.WEB_SEARCH -> "联网搜索 · ${latestActiveItem.summary}"
             EngineItemKind.COMMAND_EXECUTION -> "代码执行 · ${latestActiveItem.summary}"
             EngineItemKind.DYNAMIC_TOOL -> "调用 Kiyori 工具 · ${latestActiveItem.toolName ?: latestActiveItem.summary}"
@@ -92,6 +93,9 @@ internal fun ConversationActivity(execution: ConversationExecution?) {
         isLive -> "Codex 正在执行…"
         run?.errorCode == "USAGE_LIMIT" -> stringResource(R.string.ex_limit)
         run?.errorCode == "CODE_HOST_FAILED" -> stringResource(R.string.ex_host_update)
+        run?.errorCode == "CODEX_MANAGED_SIGN_IN_REQUIRED" -> stringResource(R.string.codex_managed_login_required)
+        run?.errorCode == "CODEX_MODEL_CHANGED" -> stringResource(R.string.ex_model_missing)
+        run?.errorCode == "CODEX_UPDATE_REQUIRED" -> stringResource(R.string.ex_engine_hint)
         run?.errorCode == "CODEX_AUTH_FAILED" -> stringResource(R.string.ex_account)
         run?.errorCode == "USAGE_STORAGE_FAILED" -> stringResource(R.string.ex_unavailable)
         run?.errorCode == "CODEX_PIPE_DISCONNECTED" -> "Codex 运行连接已断开，请重试"

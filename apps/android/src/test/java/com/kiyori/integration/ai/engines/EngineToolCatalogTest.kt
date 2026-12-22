@@ -9,12 +9,70 @@ import com.kiyori.capability.engines.CodexPermissionPreset
 import com.kiyori.capability.engines.EngineId
 import com.kiyori.feature.chat.components.style.input.common.EngineSlashActionKind
 import com.kiyori.feature.chat.components.style.input.common.EngineSlashCommands
+import com.kiyori.platform.engines.DefaultEnginePreference
+import com.kiyori.runtime.engines.codex.CodexDynamicTools
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EngineToolCatalogTest {
+    @Test
+    fun cliOnlyToolsAndDedicatedProvidersNeverLeakThroughGenericExtensionCalls() {
+        val names = listOf("search", "proxy", "package_proxy", "tool_search", "openai_draw:draw_image",
+            "openai_web_search:openai_search", "various_search:search_web", "weather_service")
+        val visible = EngineToolCatalog.filterVisibleExtensionNames(
+            names, CodexPermissionPreset.FULL_ACCESS, emptySet(),
+            enabledGroups = setOf("web_search", "extensions", "image"),
+        )
+        assertEquals(listOf("weather_service"), visible)
+    }
+
+    @Test
+    fun readOnlyDeclarationsAreExactlyTheAdmittedIdsEvenForMixedFileGroup() {
+        val snapshot = EngineToolCatalog.resolveSnapshot(
+            EngineId.CODEX, true, setOf("files", "extensions"), CodexPermissionPreset.READ_ONLY,
+            "live", CodexImageSourceMode.DISABLED,
+        )
+        val tools = CodexDynamicTools.declarations(snapshot.effectiveGroups, snapshot.visibleToolIds)
+        val names = (0 until tools.length()).map { tools.getJSONObject(it).getString("name") }.toSet()
+        assertEquals(snapshot.visibleToolIds, names)
+        assertFalse("kiyori_fs_write" in names)
+        assertTrue("kiyori_fs_read" in names)
+    }
+
+    @Test
+    fun oldThreadsCanLoseButNeverSilentlyGainHostGroups() {
+        val choice = DefaultEnginePreference(tools = setOf("web", "files"))
+        val preset = choice.copy(tools = setOf("web_open", "terminal"))
+        assertEquals(setOf("web_open"), CodexConnectionPlugin.groups(preset, choice, true))
+        assertEquals(preset.tools, CodexConnectionPlugin.groups(preset, choice, false))
+        assertTrue(CodexConnectionPlugin.groups(preset, null, true).isEmpty())
+        assertTrue(CodexConnectionPlugin.groups(preset, choice.copy(tools = emptySet(), parentChatId = "parent"), false).isEmpty())
+        assertEquals(setOf("web_open"), CodexConnectionPlugin.groups(preset, choice.copy(toolsExplicitlyConfigured = true), false))
+        assertTrue(CodexConnectionPlugin.groups(preset.copy(connectionEnabled = false), choice, false).isEmpty())
+        assertTrue(CodexConnectionPlugin.groups(preset, choice.copy(tools = emptySet()), true).isEmpty())
+        assertTrue(EngineToolCatalog.normalizeRequestedGroups(
+            emptySet(), "disabled", CodexImageSourceMode.OPENAI_API, true, true,
+        ).isEmpty())
+    }
+
+    @Test
+    fun nativeImageRequiresExplicitMatchingManagedLoginAndWritePermission() {
+        val preset = DefaultEnginePreference(managedLoginId = "current", tools = setOf("image"),
+            imageSourceMode = "codex_official")
+        fun allowed(p: DefaultEnginePreference = preset, id: String? = "current", vision: Boolean = true) =
+            CodexConnectionPlugin.nativeImages(p, id, CodexPermissionPreset.ASK, vision)
+        assertTrue(allowed())
+        assertFalse(allowed(id = null))
+        assertFalse(allowed(id = "old"))
+        assertFalse(allowed(vision = false))
+        assertFalse(allowed(preset.copy(connectionEnabled = false)))
+        assertFalse(allowed(preset.copy(imageSourceMode = "disabled")))
+        assertFalse(allowed(preset.copy(tools = emptySet())))
+        assertFalse(CodexConnectionPlugin.nativeImages(preset, "current", CodexPermissionPreset.READ_ONLY, true))
+    }
+
     private fun readyProvider(id: String, tool: String) = HostProviderDiagnostic(
         providerId = id,
         toolName = tool,

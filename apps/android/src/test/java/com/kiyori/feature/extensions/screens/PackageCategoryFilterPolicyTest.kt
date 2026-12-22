@@ -9,6 +9,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PackageCategoryFilterPolicyTest {
+    @Test fun engineOwnershipAndFilteredReorderPreserveHiddenSlots() {
+        val codex = com.kiyori.integration.ai.engines.CodexConnectionPlugin.id
+        assertTrue(PluginEngineFilter.ALL.includes(codex))
+        assertTrue(PluginEngineFilter.CODEX.includes(codex))
+        assertTrue(!PluginEngineFilter.KIYORI.includes(codex))
+        assertTrue(PluginEngineFilter.KIYORI.includes("user.codex"))
+        assertTrue(!PluginEngineFilter.DSH.includes("dsh_search"))
+        val order = listOf("a", codex, "b", "hidden")
+        assertEquals(listOf("b", codex, "a", "hidden", "new"),
+            mergePluginOrder(order, order.toSet() + "new", listOf("b", "a")))
+    }
+
     private fun plugin(name: String, category: String = "") = PackageManager.ToolPkgContainerDetails(
         packageName = name, displayName = name, description = "", version = "1", author = emptyList(),
         resourceCount = 0, wasmModuleCount = 0, workflowTemplateCount = 0, workspaceTemplateCount = 0,

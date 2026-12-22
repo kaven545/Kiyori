@@ -836,7 +836,7 @@ sealed class Screen(
                 onGestureConsumed: (Boolean) -> Unit
         ) {
             EngineManagementPage(
-                onOpenAccounts = { navigateTo(AccountConnectionsSettings) },
+                onOpenAccounts = { navigateTo(ChatGptAccount) },
                 onOpenToolPermissions = { navigateTo(ToolPermission) },
                 onOpenCodexSettings = { navigateTo(CodexSettings) },
                 onOpenDeepSeekAccount = { navigateTo(DeepSeekAccount) },
@@ -872,7 +872,7 @@ sealed class Screen(
     data object EngineToolConnection :
             Screen(
                 navItem = NavItem.Settings,
-                titleRes = R.string.kiyori_engines_title,
+                titleRes = R.string.codex_connection_title,
                 participatesInCrossfadeTransition = false,
                 usesEmbeddedSettingsTopBar = true,
             ) {
@@ -887,6 +887,7 @@ sealed class Screen(
                 onGestureConsumed: (Boolean) -> Unit
         ) {
             EngineToolConnectionPage(
+                onOpenAccount = { navigateTo(ChatGptAccount) },
                 onOpenToolPermissions = { navigateTo(ToolPermission) },
             )
         }

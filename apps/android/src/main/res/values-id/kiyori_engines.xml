@@ -99,7 +99,7 @@
     <string name="ex_title">Model dan mesin</string>
     <string name="ex_bad_binding">Pengaturan obrolan tidak terbaca. Periksa akun atau mulai obrolan baru.</string>
     <string name="ex_saved">Gunakan untuk obrolan baru</string>
-    <string name="ex_apply">Terapkan ke obrolan ini</string>
+    <string name="codex_connection_title">Koneksi mesin Codex</string>
     <string name="ex_locked">Mode atau karakter ini memakai Kiyori.</string>
     <string name="ex_busy">Tunggu tugas dan antrean selesai.</string>
     <string name="ex_account">Izinkan paket ChatGPT di Akun saya.</string>

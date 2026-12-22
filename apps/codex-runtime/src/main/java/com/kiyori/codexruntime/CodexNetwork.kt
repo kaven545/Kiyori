@@ -21,11 +21,12 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /**
- * musl cannot consult Android Network's resolver. Resolve exactly one destination via Android
+ * musl cannot consult Android Network's resolver. Resolve only provider-specific destinations via Android
  * (or via Kiyori's authenticated host proxy relay so embedded Mihomo / system VPN rules apply)
  * and relay TLS bytes untouched. The child still checks the official hostname and certificate.
  */
 internal class CodexNetwork(
+    private val managed: Boolean = false,
     private val upstreamRelayPort: Int? = null,
     private val upstreamRelaySecret: String? = null,
 ) : Closeable {
@@ -87,9 +88,9 @@ internal class CodexNetwork(
             if (ch < 0) return
             head.append(ch.toChar())
         }
-        if (!accepts(head.toString(), auth)) return
+        val host = target(head.toString(), auth, managed) ?: return
         val remote = try {
-            openUpstream()
+            openUpstream(host)
         } catch (_: IOException) {
             return
         }
@@ -116,7 +117,7 @@ internal class CodexNetwork(
         }
     }
 
-    private fun openUpstream(): Socket {
+    private fun openUpstream(host: String): Socket {
         val relayPort = upstreamRelayPort
         val relaySecret = upstreamRelaySecret
         if (relayPort != null && relayPort in 1..65535 && !relaySecret.isNullOrBlank()) {
@@ -125,7 +126,7 @@ internal class CodexNetwork(
                 socket.connect(InetSocketAddress("127.0.0.1", relayPort), 15_000)
                 socket.soTimeout = 15_000
                 val relayAuth = "Basic " + Base64.getEncoder().encodeToString("kiyori:$relaySecret".toByteArray(Charsets.UTF_8))
-                val req = "CONNECT api.openai.com:443 HTTP/1.1\r\nHost: api.openai.com:443\r\nProxy-Authorization: $relayAuth\r\n\r\n"
+                val req = "CONNECT $host:443 HTTP/1.1\r\nHost: $host:443\r\nProxy-Authorization: $relayAuth\r\n\r\n"
                 socket.getOutputStream().write(req.toByteArray(Charsets.US_ASCII))
                 socket.getOutputStream().flush()
                 val resp = StringBuilder()
@@ -146,7 +147,7 @@ internal class CodexNetwork(
             }
         }
         return Socket().apply {
-            connect(InetSocketAddress("api.openai.com", 443), 15_000)
+            connect(InetSocketAddress(host, 443), 15_000)
         }
     }
 
@@ -157,12 +158,16 @@ internal class CodexNetwork(
     }
 
     companion object {
-        internal fun accepts(head: String, auth: String): Boolean {
-            if (!head.endsWith("\r\n\r\n")) return false
+        internal fun accepts(head: String, auth: String) = target(head, auth, false) != null
+
+        internal fun target(head: String, auth: String, managed: Boolean): String? {
+            if (!head.endsWith("\r\n\r\n")) return null
             val lines = head.split("\r\n")
-            if (lines.first() != "CONNECT api.openai.com:443 HTTP/1.1") return false
             val credential = lines.singleOrNull { it.startsWith("Proxy-Authorization:", ignoreCase = true) }
-            return credential?.substringAfter(':')?.trim() == auth
+            if (credential?.substringAfter(':')?.trim() != auth) return null
+            val hosts = if (managed) listOf("auth.openai.com", "chatgpt.com", "api.openai.com")
+                else listOf("api.openai.com")
+            return hosts.singleOrNull { lines.first() == "CONNECT $it:443 HTTP/1.1" }
         }
     }
 }

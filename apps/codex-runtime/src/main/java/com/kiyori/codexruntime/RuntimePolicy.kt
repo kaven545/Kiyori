@@ -8,14 +8,16 @@ internal data class SessionPolicyOverride(
     val sandboxMode: String = "read-only",
     val webSearch: String = "disabled",
     val codeMode: Boolean = true,
+    val nativeImages: Boolean = false,
 )
 
 internal object RuntimePolicy {
     const val EXECUTABLE_NAME = "libcodex_cli.so"
     const val FUNDING_CHATGPT_PLAN = "chatgpt_plan"
+    const val MANAGED = "codex_managed"
     const val SECURITY_L1 = "L1"
 
-    private val allowedFundingModes = setOf(FUNDING_CHATGPT_PLAN)
+    private val allowedFundingModes = setOf(FUNDING_CHATGPT_PLAN, MANAGED)
     private val allowedSecurityLevels = setOf(SECURITY_L1)
     private val allowedApprovalPolicies = setOf("on-request", "untrusted", "never")
     private val allowedSandboxModes = setOf("read-only", "workspace-write", "danger-full-access")
@@ -46,6 +48,7 @@ internal object RuntimePolicy {
             sandboxMode = override.sandboxMode.takeIf { it in allowedSandboxModes } ?: "read-only",
             webSearch = override.webSearch.takeIf { it in allowedWebSearchModes } ?: "disabled",
             codeMode = override.codeMode,
+            nativeImages = override.nativeImages,
         )
     }
 
@@ -60,6 +63,9 @@ internal object RuntimePolicy {
             appendLine("shell_tool = false")
             appendLine("shell_snapshot = false")
             appendLine("view_image = true")
+            appendLine("image_generation = ${safe.nativeImages}")
+            appendLine("apps = false")
+            appendLine("standalone_web_search = false")
             appendLine("multi_agent = false")
             appendLine("multi_agent_v2 = false")
             appendLine("goals = false")
@@ -81,9 +87,11 @@ internal object RuntimePolicy {
         context: Context,
         registrationPartitionId: String,
         policyOverride: SessionPolicyOverride? = null,
+        managed: Boolean = false,
     ): File {
         require(safeIdRegex.matches(registrationPartitionId)) { "INVALID_PARTITION_ID" }
-        val root = File(context.noBackupFilesDir, "codex_partitions/$registrationPartitionId")
+        val group = if (managed) "codex_managed" else "codex_partitions"
+        val root = File(context.noBackupFilesDir, "$group/$registrationPartitionId")
         val codexHome = File(root, "codex_home").apply { mkdirs() }
         File(root, "tmp").mkdirs()
         File(root, "work").mkdirs()
@@ -135,6 +143,11 @@ internal object RuntimePolicy {
         fundingMode: String,
         accessToken: String,
     ): Map<String, String> {
+        if (fundingMode == MANAGED) {
+            // Only app-server owns this login. Never expose a SIWC token to the managed provider.
+            require(accessToken.isEmpty())
+            return localEnvironment(partitionRoot)
+        }
         require(fundingMode == FUNDING_CHATGPT_PLAN && accessToken.isNotBlank())
         return localEnvironment(partitionRoot) + ("ACCESS_TOKEN" to accessToken)
     }

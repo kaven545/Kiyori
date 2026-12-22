@@ -49,10 +49,13 @@ class KiyoriTopBarLayoutTest {
     @Test fun ordinaryBarsMatchSettingsPositionsAndKeepTheirHeightAcrossWidthsAndThemes() {
         for (width in listOf(280, 320, 600)) for (font in listOf(1f, 2f)) for (dark in listOf(false, true)) {
             val icons = mutableListOf<Rect>()
+            var actionStrip = Rect.Zero
             render(width, font, dark) {
                 Column {
                     KiyoriSettingsTheme { KiyoriCollapsingSettingsHeader("设置", {}, KiyoriSettingsNavigationIcon.BACK,
-                        headerAction = { Row { repeat(4) { index ->
+                        headerAction = { Row(Modifier.fillMaxWidth().onGloballyPositioned {
+                            actionStrip = it.boundsInRoot()
+                        }) { repeat(4) { index ->
                             KiyoriTopBarIconButton({}) {
                                 Icon(Icons.Outlined.Search, "设置$index", Modifier.onGloballyPositioned { icons += it.boundsInRoot() })
                             }
@@ -67,6 +70,9 @@ class KiyoriTopBarLayoutTest {
                         {}, {}, {}, {}, {}, {}, false, {}, {})
                 }
             }.use { rendered ->
+                // Home uses fillMaxWidth. Its opaque background must stay inside the reserved slot.
+                assertEquals(192f, actionStrip.width, .1f)
+                assertEquals(width - 200f, actionStrip.left, .1f)
                 val settings = rendered.actions().filter { it.label().startsWith("设置") }
                 val ai = rendered.actions().filter { it.label().startsWith("AI") }
                 val files = rendered.actions().filter { it.label() in listOf("搜索当前列", "筛选当前列", "排序当前列", "上一级", "刷新当前列") }

@@ -58,6 +58,7 @@ class CodexEngineAdapter(
     private val chatGptOwner: ChatGptConnectionOwner,
     private val clientVersion: String = "0.1.0",
     private val toolHandler: CodexToolHandler? = null,
+    private val managedRelayFactory: () -> HostCodexProxyRelay? = { null },
     private val proxyRelayFactory: () -> HostCodexProxyRelay? = { null },
     private val clockMillis: () -> Long = System::currentTimeMillis,
 ) : EngineAdapter {
@@ -120,14 +121,28 @@ class CodexEngineAdapter(
         )
     }
 
+    suspend fun manageLogin(
+        partition: String,
+        logout: Boolean,
+        onChallenge: suspend (String) -> Unit = {},
+    ): String {
+        check(singleSessionGate.tryAcquire()) { "CODEX_RUNTIME_BUSY" }
+        return try {
+            ManagedCodexLogin.run(runtimeConnector, managedRelayFactory, partition, logout, onChallenge)
+        } finally {
+            singleSessionGate.release()
+        }
+    }
+
     override suspend fun open(plan: TurnPlan, resume: ResumeRef?): EngineSession {
         check(singleSessionGate.tryAcquire()) { "CODEX_RUNTIME_BUSY" }
         var handle: RuntimeConnector.BoundRuntimeHandle? = null
         var relay: HostCodexProxyRelay? = null
         try {
+            val managedLoginId = plan.managedLoginId
             val funding = plan.funding as? FundingRef.ChatGptPlan
                 ?: throw IllegalStateException("CODEX_REQUIRES_CHATGPT_PLAN")
-            val lease = when (val res = chatGptOwner.acquireScopedLease(funding.registration, funding.grantEpoch)) {
+            val lease = if (managedLoginId != null) null else when (val res = chatGptOwner.acquireScopedLease(funding.registration, funding.grantEpoch)) {
                 is RefreshResult.Success -> res.lease
                 is RefreshResult.Failed -> throw IllegalStateException("CODEX_AUTH_FAILED")
             }
@@ -137,24 +152,25 @@ class CodexEngineAdapter(
                 if (bound.hello.statusCode == "CODE_HOST_FAILED") "CODE_HOST_FAILED" else "CODEX_BINARY_UNAVAILABLE"
             }
             if ("host_proxy_relay" in bound.hello.supportedCapabilities) {
-                relay = runCatching { proxyRelayFactory() }.getOrNull()
+                relay = if (managedLoginId == null) proxyRelayFactory() else requireNotNull(managedRelayFactory())
             }
             val sessionId = "cs_${UUID.randomUUID().toString().replace("-", "").take(20)}"
             val channel = bound.openChannel(
                 spec = RuntimeOpenSpec(
                     sessionId = sessionId,
                     hostEpoch = bound.hello.hostEpoch,
-                    registrationPartitionId = funding.registration.value,
-                    fundingMode = "chatgpt_plan",
+                    registrationPartitionId = managedLoginId ?: funding.registration.value,
+                    fundingMode = if (managedLoginId == null) "chatgpt_plan" else "codex_managed",
                     securityLevel = "L1",
                     enableWorkspaceTools = false,
                 ),
-                accessToken = lease.accessToken,
+                accessToken = lease?.accessToken.orEmpty(),
                 proxyRelay = relay,
                 approvalPolicy = plan.permissionPreset.approvalPolicy,
                 sandboxMode = plan.permissionPreset.sandboxMode,
                 webSearch = plan.webSearch,
                 codeMode = plan.codeModeEnabled,
+                nativeImages = plan.nativeImages,
             )
             if (!channel.accepted || channel.protocolReadFd == null || channel.protocolWriteFd == null) {
                 channel.close()
@@ -196,6 +212,7 @@ class CodexEngineAdapter(
         modelId: String,
         permissionPreset: CodexPermissionPreset,
         webSearch: String,
+        managedLoginId: String? = null,
         onPhase: (CompactionPhase, String?) -> Unit = { _, _ -> },
     ): CompactionTransportOutcome {
         if (!singleSessionGate.tryAcquire()) {
@@ -207,7 +224,7 @@ class CodexEngineAdapter(
         val sessionId = "cmp_${UUID.randomUUID().toString().replace("-", "").take(20)}"
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         return try {
-            val lease = when (val res = chatGptOwner.acquireScopedLease(funding.registration, funding.grantEpoch)) {
+            val lease = if (managedLoginId != null) null else when (val res = chatGptOwner.acquireScopedLease(funding.registration, funding.grantEpoch)) {
                 is RefreshResult.Success -> res.lease
                 is RefreshResult.Failed -> return CompactionTransportOutcome.Rejected("CODEX_AUTH_FAILED", "账号授权已失效，请重新授权")
             }
@@ -218,18 +235,18 @@ class CodexEngineAdapter(
                 return CompactionTransportOutcome.Failed("CODEX_BINARY_UNAVAILABLE", "Codex 配套组件未就绪")
             }
             if ("host_proxy_relay" in bound.hello.supportedCapabilities) {
-                relay = runCatching { proxyRelayFactory() }.getOrNull()
+                relay = if (managedLoginId == null) proxyRelayFactory() else requireNotNull(managedRelayFactory())
             }
             val opened = bound.openChannel(
                 spec = RuntimeOpenSpec(
                     sessionId = sessionId,
                     hostEpoch = bound.hello.hostEpoch,
-                    registrationPartitionId = funding.registration.value,
-                    fundingMode = "chatgpt_plan",
+                    registrationPartitionId = managedLoginId ?: funding.registration.value,
+                    fundingMode = if (managedLoginId == null) "chatgpt_plan" else "codex_managed",
                     securityLevel = "L1",
                     enableWorkspaceTools = false,
                 ),
-                accessToken = lease.accessToken,
+                accessToken = lease?.accessToken.orEmpty(),
                 proxyRelay = relay,
                 approvalPolicy = permissionPreset.approvalPolicy,
                 sandboxMode = permissionPreset.sandboxMode,
@@ -308,6 +325,7 @@ class CodexEngineAdapter(
                     timeoutMillis = 12_000L,
                 )
                 peer.notify("initialized", JSONObject())
+                if (managedLoginId != null) ManagedCodexLogin.requireAccount(peer)
                 val resumeResp = peer.request(
                     method = "thread/resume",
                     params = JSONObject()
@@ -320,7 +338,7 @@ class CodexEngineAdapter(
                     timeoutMillis = 15_000L,
                 )
                 val resumedId = resumeResp.optJSONObject("thread")?.optString("id")
-                if (resumedId != threadId || resumeResp.optString("modelProvider") != "openai_chatgpt_plan") {
+                if (resumedId != threadId || resumeResp.optString("modelProvider") != ManagedCodexLogin.provider(managedLoginId)) {
                     return CompactionTransportOutcome.Rejected("THREAD_MISMATCH", "线程或提供方校验不匹配")
                 }
                 onPhase(CompactionPhase.REQUESTING, "已提交压缩请求，等待确认…")
@@ -355,6 +373,7 @@ class CodexEngineAdapter(
      */
     suspend fun listRuntimeRecognizedModels(
         funding: FundingRef.ChatGptPlan,
+        managedLoginId: String? = null,
     ): Result<Set<String>> {
         if (!singleSessionGate.tryAcquire()) {
             return Result.failure(IllegalStateException("CODEX_RUNTIME_BUSY"))
@@ -365,7 +384,7 @@ class CodexEngineAdapter(
         val sessionId = "ml_${UUID.randomUUID().toString().replace("-", "").take(20)}"
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         return try {
-            val lease = when (val res = chatGptOwner.acquireScopedLease(funding.registration, funding.grantEpoch)) {
+            val lease = if (managedLoginId != null) null else when (val res = chatGptOwner.acquireScopedLease(funding.registration, funding.grantEpoch)) {
                 is RefreshResult.Success -> res.lease
                 is RefreshResult.Failed -> return Result.failure(IllegalStateException("CODEX_AUTH_FAILED"))
             }
@@ -373,18 +392,18 @@ class CodexEngineAdapter(
             handle = bound
             check(bound.hello.binaryReady && bound.hello.statusCode == "READY") { "CODEX_BINARY_UNAVAILABLE" }
             if ("host_proxy_relay" in bound.hello.supportedCapabilities) {
-                relay = runCatching { proxyRelayFactory() }.getOrNull()
+                relay = if (managedLoginId == null) proxyRelayFactory() else requireNotNull(managedRelayFactory())
             }
             val opened = bound.openChannel(
                 spec = RuntimeOpenSpec(
                     sessionId = sessionId,
                     hostEpoch = bound.hello.hostEpoch,
-                    registrationPartitionId = funding.registration.value,
-                    fundingMode = "chatgpt_plan",
+                    registrationPartitionId = managedLoginId ?: funding.registration.value,
+                    fundingMode = if (managedLoginId == null) "chatgpt_plan" else "codex_managed",
                     securityLevel = "L1",
                     enableWorkspaceTools = false,
                 ),
-                accessToken = lease.accessToken,
+                accessToken = lease?.accessToken.orEmpty(),
                 proxyRelay = relay,
             )
             channel = opened
@@ -408,10 +427,11 @@ class CodexEngineAdapter(
                     timeoutMillis = 12_000L,
                 )
                 peer.notify("initialized", JSONObject())
+                if (managedLoginId != null) ManagedCodexLogin.requireAccount(peer)
                 val recognized = LinkedHashSet<String>()
                 val seenCursors = HashSet<String>()
                 var cursor: String? = null
-                repeat(16) {
+                for (page in 0 until 16) {
                     val params = JSONObject().apply {
                         if (!cursor.isNullOrBlank()) put("cursor", cursor)
                     }
@@ -420,12 +440,15 @@ class CodexEngineAdapter(
                     if (data != null) {
                         for (i in 0 until data.length()) {
                             val item = data.optJSONObject(i) ?: continue
-                            val id = item.optString("id").ifBlank { item.optString("model") }.ifBlank { item.optString("slug") }.trim()
-                            if (id.isNotEmpty()) recognized += id
+                            if (item.optBoolean("hidden")) continue
+                            val id = sequenceOf("model", "id", "slug")
+                                .map { item.optString(it).trim() }
+                                .firstOrNull { it.isNotEmpty() && it != "null" } ?: continue
+                            recognized += id
                         }
                     }
                     val next = resp.optString("nextCursor").takeIf { it.isNotBlank() && it != "null" }
-                    if (next == null || !seenCursors.add(next)) return@repeat
+                    if (next == null || !seenCursors.add(next)) break
                     cursor = next
                 }
                 Result.success(recognized)
@@ -454,6 +477,7 @@ class CodexEngineAdapter(
         funding: FundingRef.ChatGptPlan,
         method: String,
         params: JSONObject,
+        managedLoginId: String? = null,
     ): Boolean {
         if (!singleSessionGate.tryAcquire()) return false
         var handle: RuntimeConnector.BoundRuntimeHandle? = null
@@ -462,7 +486,7 @@ class CodexEngineAdapter(
         val sessionId = "cm_${UUID.randomUUID().toString().replace("-", "").take(20)}"
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         return try {
-            val lease = when (val res = chatGptOwner.acquireScopedLease(funding.registration, funding.grantEpoch)) {
+            val lease = if (managedLoginId != null) null else when (val res = chatGptOwner.acquireScopedLease(funding.registration, funding.grantEpoch)) {
                 is RefreshResult.Success -> res.lease
                 is RefreshResult.Failed -> return false
             }
@@ -470,18 +494,18 @@ class CodexEngineAdapter(
             handle = bound
             if (!bound.hello.binaryReady || bound.hello.statusCode != "READY") return false
             if ("host_proxy_relay" in bound.hello.supportedCapabilities) {
-                relay = runCatching { proxyRelayFactory() }.getOrNull()
+                relay = if (managedLoginId == null) proxyRelayFactory() else requireNotNull(managedRelayFactory())
             }
             val opened = bound.openChannel(
                 spec = RuntimeOpenSpec(
                     sessionId = sessionId,
                     hostEpoch = bound.hello.hostEpoch,
-                    registrationPartitionId = funding.registration.value,
-                    fundingMode = "chatgpt_plan",
+                    registrationPartitionId = managedLoginId ?: funding.registration.value,
+                    fundingMode = if (managedLoginId == null) "chatgpt_plan" else "codex_managed",
                     securityLevel = "L1",
                     enableWorkspaceTools = false,
                 ),
-                accessToken = lease.accessToken,
+                accessToken = lease?.accessToken.orEmpty(),
                 proxyRelay = relay,
             )
             channel = opened
@@ -505,6 +529,7 @@ class CodexEngineAdapter(
                     timeoutMillis = 12_000L,
                 )
                 peer.notify("initialized", JSONObject())
+                if (managedLoginId != null) ManagedCodexLogin.requireAccount(peer)
                 peer.request(method = method, params = params, timeoutMillis = 15_000L)
                 true
             } finally {
@@ -552,6 +577,7 @@ internal class LiveCodexSession(
 
         val calls = ConcurrentHashMap.newKeySet<String>()
         val activePeer = CodexRpcPeer(
+            allowImageResults = plan.nativeImages,
             hostEpoch = hostEpoch,
             input = readStream,
             output = writeStream,
@@ -580,6 +606,7 @@ internal class LiveCodexSession(
                     val accepted = handler != null && args != null && !closed.get() && !terminalReached.isCompleted &&
                         p.optString("namespace") == "kiyori" && p.optString("threadId") == threadId &&
                         !currentReducer?.currentTurnId().isNullOrBlank() && p.optString("turnId") == currentReducer.currentTurnId() &&
+                        plan.allowedToolIds?.contains(name) != false &&
                         CodexDynamicTools.allowed(name, args, plan.enabledTools) &&
                         callId.matches(Regex("[a-zA-Z0-9_-]{1,128}")) && calls.size < 48 && calls.add(callId)
                     if (!accepted) {
@@ -682,6 +709,7 @@ internal class LiveCodexSession(
             timeoutMillis = 20_000L,
         )
         activePeer.notify("initialized", JSONObject())
+        if (plan.managedLoginId != null) ManagedCodexLogin.requireAccount(activePeer)
 
         val configObj = JSONObject()
             .put("web_search", plan.webSearch)
@@ -717,7 +745,7 @@ internal class LiveCodexSession(
                     appendLine("Note: kiyori_terminal_exec runs inside Kiyori's built-in Ubuntu PRoot environment (host Android UID, bind-mounting /storage/emulated/0 and Kiyori filesDir at identical paths). It CANNOT read companion-private paths under /data/data/com.kiyori.codexruntime/. Do not attempt to cat SKILL.md files there.")
                 }
                 if (plan.webSearch != "disabled") {
-                    appendLine("Codex official web_search mode requested: ${plan.webSearch}. Use it only if available in your active toolset; never claim to have searched the web unless a web search tool actually ran.")
+                    appendLine("For web queries use the native Codex web search tool directly (${plan.webSearch}). It is separate from Kiyori extensions. Never look it up via search, kiyori_list_extensions or kiyori_call_extension. Report unavailable if absent, and only cite results after a real search.")
                 } else if ("web_search" in plan.enabledTools || "web" in plan.enabledTools) {
                     appendLine("Use kiyori_web_search to perform web search via the explicitly configured Kiyori search provider.")
                 } else {
@@ -726,7 +754,9 @@ internal class LiveCodexSession(
                 if ("web_open" in plan.enabledTools || "web" in plan.enabledTools) {
                     appendLine("Use kiyori_visit_web only to read a specific URL requested by the user.")
                 }
-                when (plan.imageSourceMode) {
+                if (plan.nativeImages) {
+                    appendLine("For explicit image requests use the native image_gen tool directly. Kiyori displays the result. Never search extensions for it, expose private paths, or claim success without an image result.")
+                } else when (plan.imageSourceMode) {
                     com.kiyori.capability.engines.CodexImageSourceMode.OPENAI_API,
                     com.kiyori.capability.engines.CodexImageSourceMode.KIYORI_EXTENSION -> {
                         if ("image" in plan.enabledTools) {
@@ -738,7 +768,7 @@ internal class LiveCodexSession(
                     com.kiyori.capability.engines.CodexImageSourceMode.CODEX_OFFICIAL,
                     com.kiyori.capability.engines.CodexImageSourceMode.LOCAL_NIGHTMARE,
                     com.kiyori.capability.engines.CodexImageSourceMode.DISABLED -> {
-                        appendLine("Image generation is not configured for this ChatGPT Plan connection. If the user asks to generate an image, clearly and concisely explain that they can configure a drawing provider under 「扩展 → 引擎工具连接 → 绘图」 without listing unrelated extensions.")
+                        appendLine("This turn has no image generation tool. Do not search extension catalogs for one. Check permission mode and 「扩展 → 插件 → Codex引擎连接 → 图片生成」 for a new conversation.")
                     }
                 }
                 if ("extensions" in plan.enabledTools) {
@@ -773,7 +803,7 @@ internal class LiveCodexSession(
             if (toolHandler != null) {
                 // Only declare currently enabled Kiyori tool groups so Codex never calls a disabled
                 // tool (such as kiyori_image when Codex Official mode is selected) and hits KIYORI_TOOL_DENIED.
-                val declarations = CodexDynamicTools.declarations(plan.enabledTools)
+                val declarations = CodexDynamicTools.declarations(plan.enabledTools, plan.allowedToolIds)
                 if (declarations.length() > 0) {
                     options.put("dynamicTools", declarations)
                 }
@@ -789,7 +819,7 @@ internal class LiveCodexSession(
         val resolvedProvider = response.optString("modelProvider")
         check(requestedThread == null || resolvedThreadId == requestedThread) { "BINDING_CHANGED" }
         check(resolvedModel == plan.modelId &&
-            resolvedProvider == "openai_chatgpt_plan") { "CODEX_MODEL_CHANGED" }
+            resolvedProvider == ManagedCodexLogin.provider(plan.managedLoginId)) { "CODEX_MODEL_CHANGED" }
         threadId = resolvedThreadId
         reducer = CodexEventReducer(
             runId = run.runId,

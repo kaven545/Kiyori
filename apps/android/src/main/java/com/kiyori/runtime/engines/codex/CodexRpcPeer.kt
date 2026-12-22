@@ -34,7 +34,7 @@ class CodexRpcException(
  *
  * Guarantees:
  * - Byte-buffered newline framing so multi-byte UTF-8 sequences split across `read()` calls never corrupt.
- * - Hard [maxFrameBytes] cap (default 4 MiB); oversized frames fail the session instead of truncating JSON.
+ * - 4 MiB cap by default. Only opted-in native image completions can use the larger inbound limit.
  * - Prioritized single writer coroutine so `turn/interrupt` and approval replies overtake ordinary RPCs.
  * - Read loop runs independently of UI/approval waits so approvals and terminal events are never deadlocked.
  */
@@ -47,6 +47,7 @@ class CodexRpcPeer(
     private val onNotification: suspend (CodexInboundMessage.Notification) -> Unit,
     private val onServerRequest: suspend (CodexInboundMessage.ServerRequest) -> Unit,
     private val onDisconnected: suspend (Throwable?) -> Unit,
+    private val allowImageResults: Boolean = false,
 ) : AutoCloseable {
     private val nextId = AtomicLong(1L)
     private val closed = AtomicBoolean(false)
@@ -150,27 +151,24 @@ class CodexRpcPeer(
     }
 
     private suspend fun readLoop() {
-        val lineBuffer = ByteArrayOutputStream(4096)
+        val limit = if (allowImageResults) 16 * 1024 * 1024 else maxFrameBytes
+        var lineBuffer = ByteArrayOutputStream(4096)
         val chunk = ByteArray(8192)
         while (!closed.get()) {
             val read = input.read(chunk)
             if (read == -1) break
-            for (i in 0 until read) {
-                val b = chunk[i]
-                if (b == '\n'.code.toByte()) {
-                    val frameBytes = lineBuffer.toByteArray()
-                    lineBuffer.reset()
-                    if (frameBytes.isNotEmpty()) {
-                        dispatchFrame(frameBytes)
-                    }
-                } else {
-                    if (lineBuffer.size() >= maxFrameBytes) {
-                        throw IllegalStateException("INBOUND_FRAME_EXCEEDS_LIMIT")
-                    }
-                    if (b != '\r'.code.toByte()) {
-                        lineBuffer.write(b.toInt())
-                    }
-                }
+            var start = 0
+            // Bulk writes avoid millions of synchronized single-byte writes on a base64 frame.
+            for (i in 0..read) {
+                if (i < read && chunk[i] != '\n'.code.toByte()) continue
+                if (i - start > limit - lineBuffer.size()) error("INBOUND_FRAME_EXCEEDS_LIMIT")
+                lineBuffer.write(chunk, start, i - start)
+                if (i == read) break
+                start = i + 1
+                if (lineBuffer.size() == 0) continue
+                val frame = lineBuffer.toByteArray()
+                if (frame.size > maxFrameBytes) lineBuffer = ByteArrayOutputStream(4096) else lineBuffer.reset()
+                dispatchFrame(frame)
             }
         }
         if (lineBuffer.size() > 0 && !closed.get()) {
@@ -183,6 +181,12 @@ class CodexRpcPeer(
         if (text.isEmpty()) return
         val json = JSONObject(text)
         val hasId = json.has("id") && !json.isNull("id")
+        if (frameBytes.size > maxFrameBytes) {
+            val item = json.optJSONObject("params")?.optJSONObject("item")
+            check(allowImageResults && !hasId && json.optString("method") == "item/completed" &&
+                item?.optString("type") == "imageGeneration" && item.opt("result") is String
+            ) { "INBOUND_FRAME_EXCEEDS_LIMIT" }
+        }
         val hasMethod = json.has("method") && !json.isNull("method")
         when {
             hasId && hasMethod -> {

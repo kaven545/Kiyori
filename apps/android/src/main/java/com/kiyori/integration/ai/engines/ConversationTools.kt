@@ -79,6 +79,7 @@ class ConversationTools internal constructor(
     private val broker: EngineToolBroker,
     private val grants: WorkspaceGrantStore,
     private val patchProposals: PatchProposalRepository,
+    private val connection: () -> com.kiyori.platform.engines.DefaultEnginePreference,
     private val authorized: (FundingRef.ChatGptPlan) -> Boolean,
 ) : CodexToolHandler {
     private class Pending(val prompt: ToolConfirmation, val decision: CompletableDeferred<ToolDecisionChoice>)
@@ -122,7 +123,9 @@ class ConversationTools internal constructor(
     override suspend fun invoke(run: AdmittedRun, callId: String, name: String, args: JSONObject): JSONObject {
         val plan = run.plan
         val source = plan.funding as? FundingRef.ChatGptPlan ?: return denied()
-        if (!authorized(source) || !CodexDynamicTools.allowed(name, args, plan.enabledTools)) {
+        if (!authorized(source) || !CodexConnectionPlugin.accepts(connection(), plan, name) ||
+            isExplicitlyForbidden(name) || !CodexDynamicTools.allowed(name, args, plan.enabledTools)
+        ) {
             return denied()
         }
         // Character card or policy explicit tool denial check.
@@ -549,13 +552,12 @@ class ConversationTools internal constructor(
         val pm = runCatching { toolHandler.getOrCreatePackageManager() }.getOrNull()
         val available = runCatching { pm?.getAvailablePackages(false).orEmpty() }.getOrDefault(emptyMap())
         val drawPackages = available.entries
-            .filter { (pkgName, pkg) ->
-                pkg.tools.any { it.name == "draw_image" } || pkgName.endsWith("_draw")
+            .filter { (_, pkg) ->
+                pkg.tools.any { it.name == "draw_image" }
             }
             .sortedBy { it.key }
         drawPackages.map { (pkgName, pkg) ->
-            val toolName = pkg.tools.firstOrNull { it.name == "draw_image" }?.let { "$pkgName:${it.name}" }
-                ?: "$pkgName:draw_image"
+            val toolName = "$pkgName:draw_image"
             val title = runCatching { pkg.description.resolve(appContext).takeIf { it.isNotBlank() } }.getOrNull()
                 ?.let { "$pkgName · ${it.take(28)}" } ?: pkgName
             diagnosePackageTool(pkgName, toolName, title)
@@ -570,9 +572,13 @@ class ConversationTools internal constructor(
         ensureDefaultToolsRegistered()
         val pm = runCatching { toolHandler.getOrCreatePackageManager() }.getOrNull()
         val available = runCatching { pm?.getAvailablePackages(false).orEmpty() }.getOrDefault(emptyMap())
-        val pkg = available[packageName]
+        val runtime = pm?.resolveToolPkgSubpackageRuntimeInternal(packageName)
+        val resolvedPackage = runtime?.packageName ?: packageName
+        val container = runtime?.containerPackageName ?: packageName
+        val resolvedTool = "$resolvedPackage:${toolName.substringAfter(':')}"
+        val pkg = available[resolvedPackage]
         val packaged = pkg != null
-        val enabled = runCatching { pm?.getEnabledPackageNames().orEmpty().contains(packageName) }.getOrDefault(false)
+        val enabled = runCatching { pm?.isPackageEnabled(resolvedPackage) == true }.getOrDefault(false)
         val missingEnv = if (pkg != null) {
             pkg.env.filter { it.required }.mapNotNull { envVar ->
                 val name = envVar.name.trim()
@@ -580,7 +586,7 @@ class ConversationTools internal constructor(
                 val raw = runCatching {
                     when (envVar.scope) {
                         com.ai.assistance.operit.core.tools.EnvVarScope.GLOBAL -> envPreferences.getEnv(name)
-                        else -> toolPkgEnvRepo.getValue(containerPackageName = packageName, variableName = name)
+                        else -> toolPkgEnvRepo.getValue(containerPackageName = container, variableName = name)
                     }
                 }.getOrNull()
                 if (raw.isNullOrBlank()) name else null
@@ -589,10 +595,10 @@ class ConversationTools internal constructor(
             emptyList()
         }
         val envOk = missingEnv.isEmpty()
-        val forbidden = isExplicitlyForbidden(toolName) || isExplicitlyForbidden(packageName)
+        val forbidden = listOf(toolName, resolvedTool, packageName, resolvedPackage, container).distinct().any { isExplicitlyForbidden(it) }
         // Read-only metadata diagnosis: never activate disabled or misconfigured packages during discovery.
         val callable = packaged && enabled && envOk && !forbidden &&
-            (toolHandler.getAllToolNames().contains(toolName) || runCatching { pm != null }.getOrDefault(false))
+            pkg?.tools?.any { it.name == toolName.substringAfter(':') } == true
         val (code, message) = when {
             !packaged -> "PACKAGE_NOT_INSTALLED" to "未安装扩展包 $packageName"
             !enabled -> "PACKAGE_DISABLED" to "扩展包 $packageName 尚未启用"
@@ -603,7 +609,7 @@ class ConversationTools internal constructor(
         }
         HostProviderDiagnostic(
             providerId = packageName,
-            toolName = toolName,
+            toolName = resolvedTool,
             displayName = displayName,
             packagedInAssets = packaged,
             userEnabled = enabled,
@@ -621,7 +627,7 @@ class ConversationTools internal constructor(
         val selectedProviderId = run.plan.webSearchProviderId?.trim()?.takeIf { it.isNotEmpty() }
             ?: return CodexDynamicTools.result(
                 false,
-                "KIYORI_WEB_SEARCH_NOT_CONFIGURED: 未在「扩展 → 引擎工具连接」中指定 Kiyori 搜索提供方（本次未发起网络请求）。",
+                "KIYORI_WEB_SEARCH_NOT_CONFIGURED: 未在「扩展 → 插件 → Codex引擎连接」中指定 Kiyori 搜索提供方（本次未发起网络请求）。",
             )
         val diag = diagnoseSearchProviders().firstOrNull {
             it.providerId == selectedProviderId || it.toolName == selectedProviderId
@@ -655,7 +661,7 @@ class ConversationTools internal constructor(
                     "KIYORI_WEB_SEARCH_UNAVAILABLE [ACTIVATION_FAILED]: 无法激活 ${diag.toolName}（请检查扩展状态与环境变量）",
                 )
             }
-            val params = if (diag.toolName == "various_search:search_web") {
+            val params = if (diag.providerId == "various_search") {
                 listOf(ToolParameter("query", query), ToolParameter("includeLinks", "true"))
             } else {
                 listOf(ToolParameter("query", query))
@@ -800,12 +806,12 @@ class ConversationTools internal constructor(
             CodexImageSourceMode.CODEX_OFFICIAL ->
                 return CodexDynamicTools.result(
                     false,
-                    "CHATGPT_PLAN_NO_NATIVE_IMAGE: 当前 ChatGPT 套餐通道不含原生绘图。请前往「扩展 → 引擎工具连接 → 绘图」明确选择绘图扩展或独立 API。",
+                    "CHATGPT_PLAN_NO_NATIVE_IMAGE: 当前 ChatGPT 套餐通道不含原生绘图。请前往「扩展 → 插件 → Codex引擎连接 → 图片生成」明确选择绘图扩展或独立 API。",
                 )
             CodexImageSourceMode.LOCAL_NIGHTMARE ->
                 return CodexDynamicTools.result(
                     false,
-                    "IMAGE_PROVIDER_UNSPECIFIED: 旧绘图配置未指定具体绘图扩展，请前往「扩展 → 引擎工具连接 → 绘图」明确选择提供方。",
+                    "IMAGE_PROVIDER_UNSPECIFIED: 旧绘图配置未指定具体绘图扩展，请前往「扩展 → 插件 → Codex引擎连接 → 图片生成」明确选择提供方。",
                 )
             CodexImageSourceMode.OPENAI_API -> {
                 val configId = run.plan.imageConfigId?.takeIf { it.isNotBlank() }
@@ -873,7 +879,7 @@ class ConversationTools internal constructor(
                 val providerId = run.plan.imageProviderId?.trim()?.takeIf { it.isNotEmpty() }
                     ?: return CodexDynamicTools.result(
                         false,
-                        "IMAGE_PROVIDER_UNSPECIFIED: 请在「扩展 → 引擎工具连接 → 绘图」明确选择一个已启用的绘图扩展。",
+                        "IMAGE_PROVIDER_UNSPECIFIED: 请在「扩展 → 插件 → Codex引擎连接 → 图片生成」明确选择一个已启用的绘图扩展。",
                     )
                 val diag = diagnoseImageProviders().firstOrNull {
                     it.providerId == providerId || it.toolName == providerId
@@ -1028,7 +1034,7 @@ class ConversationTools internal constructor(
         val approved = requireApprovalIfNeeded(
             run = run,
             source = source,
-            toolName = targetTool,
+            toolName = "kiyori_call_extension",
             category = "ext:$targetTool",
             title = "调用 Kiyori 工具 · $targetTool",
             preview = paramsJson.ifBlank { "(无参数)" }.take(600),
@@ -1082,7 +1088,7 @@ class ConversationTools internal constructor(
             preset == CodexPermissionPreset.ASK && autoApproveInAsk -> false
             else -> true
         }
-        if (!needsPrompt) return authorized(source)
+        if (!needsPrompt) return authorized(source) && CodexConnectionPlugin.accepts(connection(), run.plan, toolName)
 
         val epochBefore = sessionPolicyEpoch[run.chatId] ?: 0L
         return approvalMutex.withLock {
@@ -1108,14 +1114,15 @@ class ConversationTools internal constructor(
                 pending = null
             }
             currentCoroutineContext().ensureActive()
-            if (!authorized(source)) return@withLock false
+            if (!authorized(source) || isExplicitlyForbidden(toolName) ||
+                !CodexConnectionPlugin.accepts(connection(), run.plan, toolName)
+            ) return@withLock false
             if ((sessionPolicyEpoch[run.chatId] ?: 0L) != epochBefore) return@withLock false
             when (decision) {
                 ToolDecisionChoice.ALLOW_ONCE -> true
                 ToolDecisionChoice.ALLOW_SESSION -> {
-                    if (!isBilled) {
-                        sessionApprovals.getOrPut(run.chatId) { ConcurrentHashMap.newKeySet() }.add(category)
-                    }
+                    if (isBilled) return@withLock false
+                    sessionApprovals.getOrPut(run.chatId) { ConcurrentHashMap.newKeySet() }.add(category)
                     true
                 }
                 ToolDecisionChoice.DENY -> false

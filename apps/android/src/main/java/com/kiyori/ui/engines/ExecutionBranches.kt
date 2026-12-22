@@ -40,7 +40,11 @@ internal fun branchDraft(messages: List<ChatMessage>, mode: Int): String {
 @Composable
 internal fun BranchButton(execution: ConversationExecution, next: DefaultEnginePreference, close: () -> Unit) {
     var show by remember { mutableStateOf(false) }
-    val label = stringResource(R.string.ex_branch, if (next.engineId == "codex") "Codex" else "Kiyori")
+    val label = stringResource(R.string.ex_branch, when (next.engineId) {
+        "codex" -> "Codex"
+        com.kiyori.capability.engines.EngineId.DEEPSEEK_HARNESS.value -> "DSH"
+        else -> "Kiyori"
+    })
     OutlinedButton(onClick = { show = true }, enabled = execution.editable, modifier = Modifier.fillMaxWidth()) {
         Text(label)
     }

@@ -121,7 +121,12 @@ class RuntimeConnector(
             sandboxMode: String? = null,
             webSearch: String? = null,
             codeMode: Boolean = true,
+            nativeImages: Boolean = false,
         ): RuntimeChannel {
+            if (spec.fundingMode == "codex_managed") {
+                check("codex_managed" in hello.supportedCapabilities) { "CODEX_UPDATE_REQUIRED" }
+                check(accessToken.isEmpty() && proxyRelay != null)
+            }
             val supportsEnvelope = "host_proxy_relay" in hello.supportedCapabilities ||
                 "dynamic_policy" in hello.supportedCapabilities
             val payloadBytes = if (supportsEnvelope && (proxyRelay != null || approvalPolicy != null || sandboxMode != null)) {
@@ -136,6 +141,7 @@ class RuntimeConnector(
                         .put("sandboxMode", sandboxMode ?: "read-only")
                         .put("webSearch", webSearch ?: "disabled")
                         .put("codeMode", codeMode)
+                        .put("nativeImages", nativeImages)
                     root.put("policy", policy)
                 }
                 root.toString().toByteArray(Charsets.UTF_8)

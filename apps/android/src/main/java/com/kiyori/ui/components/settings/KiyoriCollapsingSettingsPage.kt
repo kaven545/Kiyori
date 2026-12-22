@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
@@ -386,8 +386,8 @@ internal fun KiyoriCollapsingSettingsHeader(
                     Modifier
                         .align(Alignment.TopEnd)
                         .offset(x = (-KiyoriTopBarGeometry.endPadding).dp, y = statusBarHeight + KiyoriSearchGeometry.verticalPadding.dp)
-                        // 按最小槽宽约束而非硬锁死，确保多按钮或大字号胶囊动作永不被 48dp 圆形裁切。
-                        .widthIn(min = headerActionWidth)
+                        // 操作区按标题已预留的宽度测量，内部 fillMaxWidth 的按钮行不能覆盖左侧标题。
+                        .width(headerActionWidth)
                         .height(48.dp)
                         .clip(CircleShape)
                         .background(colors.cardBackground),

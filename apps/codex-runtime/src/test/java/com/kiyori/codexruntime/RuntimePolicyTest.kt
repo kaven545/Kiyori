@@ -46,6 +46,32 @@ class RuntimePolicyTest {
         assertFalse(CodexNetwork.accepts(valid.dropLast(1), "Basic test"))
     }
 
+    @Test fun managedProviderNeverInheritsPlanTokenOrCustomEndpoint() {
+        val root = java.io.File("managed")
+        val env = RuntimePolicy.buildIsolatedEnvironment(root, RuntimePolicy.MANAGED, "")
+        assertFalse("ACCESS_TOKEN" in env)
+        assertThrows(IllegalArgumentException::class.java) {
+            RuntimePolicy.buildIsolatedEnvironment(root, RuntimePolicy.MANAGED, "invalid")
+        }
+        val args = RuntimePolicy.buildLaunchArguments("codex", RuntimePolicy.MANAGED)
+        assertEquals(listOf("codex", "app-server", "--listen", "stdio://"), args)
+        val config = RuntimePolicy.renderConfigToml(SessionPolicyOverride(nativeImages = true, webSearch = "live"))
+        assertTrue("image_generation = true" in config)
+        assertTrue("image_generation = false" in RuntimePolicy.renderConfigToml(SessionPolicyOverride()))
+        assertTrue("standalone_web_search = false" in config)
+    }
+
+    @Test fun deviceLoginAndChatTunnelsAreExclusiveToManagedSessions() {
+        for (host in listOf("auth.openai.com", "chatgpt.com")) {
+            val head = "CONNECT $host:443 HTTP/1.1\r\nProxy-Authorization: Basic test\r\n\r\n"
+            assertFalse(CodexNetwork.accepts(head, "Basic test"))
+            assertEquals(host, CodexNetwork.target(head, "Basic test", true))
+            assertNull(CodexNetwork.target(head.replace(host, "$host.example"), "Basic test", true))
+            assertNull(CodexNetwork.target(head.replace("443", "80"), "Basic test", true))
+            assertNull(CodexNetwork.target(head, "other", true))
+        }
+    }
+
     @Test fun onlyTextAndIsolatedPartitionsAreAllowed() {
         RuntimePolicy.validateOpenRequest("session", "cgpt_01", "chatgpt_plan", "L1")
         for (partition in listOf("..", ".", "../escape", "/outside")) {

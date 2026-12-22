@@ -148,6 +148,7 @@ class EngineAssembly private constructor(
     val prepareTurnUseCase: PrepareTurnUseCase,
     val externalTurnRunner: ExternalEngineTurnRunner,
 ) {
+    internal val componentDiagnostics = com.kiyori.platform.engines.CodexComponentDiagnostics(runtimeConnector)
     private val db by lazy { AppDatabase.getDatabase(appContext) }
     private val projectRepository by lazy { AgentProjectRepository(db) }
 
@@ -308,6 +309,7 @@ class EngineAssembly private constructor(
                 adapter.executeThreadCompaction(
                     funding = funding,
                     threadId = threadId,
+                    managedLoginId = link.managedLoginId,
                     modelId = link.actualModelId,
                     permissionPreset = preset,
                     webSearch = webSearch,
@@ -398,6 +400,7 @@ class EngineAssembly private constructor(
         val adapter = registry.get(EngineId.CODEX) as? CodexEngineAdapter ?: return false
         val params = (extraParams ?: JSONObject()).put("threadId", threadId)
         return adapter.executeThreadMaintenance(
+            managedLoginId = link.managedLoginId,
             funding = FundingRef.ChatGptPlan(com.kiyori.capability.accounts.ConnectionId(regId), epoch, "ChatGPT"),
             method = method,
             params = params,
@@ -450,19 +453,25 @@ class EngineAssembly private constructor(
 
         val defaults = bindingRepository.codexPreset.value
         val preset = CodexPermissionPreset.parse(access?.permissionPreset ?: defaults.permissionPreset)
-        val mode = access?.webSearch ?: defaults.webSearch
+        // A resumed thread always uses its original provider. Never switch accounts on logout.
+        val managedId = if (current != null) current.localLink?.managedLoginId else access?.managedLoginId
+        if (managedId != null) {
+            check(managedId == defaults.managedLoginId && defaults.registrationId == account.connectionId.value &&
+                defaults.grantEpoch == account.grantEpoch) { "CODEX_MANAGED_SIGN_IN_REQUIRED" }
+        }
+        val mode = defaults.webSearch
         val effectiveWebSearch = if (mode != "disabled" && (model.supportsWebSearch || !model.searchDeclared) && mode in setOf("cached", "live")) {
             mode
         } else {
             "disabled"
         }
-        val imageSourceMode = CodexImageSourceMode.parse(access?.imageSourceMode ?: defaults.imageSourceMode)
-        val imageConfigId = access?.imageConfigId ?: defaults.imageConfigId
-        val imageProviderId = access?.imageProviderId ?: defaults.imageProviderId
-        val webSearchProviderId = access?.webSearchProviderId ?: defaults.webSearchProviderId
+        val imageSourceMode = CodexImageSourceMode.parse(defaults.imageSourceMode)
+        val imageConfigId = defaults.imageConfigId
+        val imageProviderId = defaults.imageProviderId
+        val webSearchProviderId = defaults.webSearchProviderId
 
         // Resolve host diagnostics & character projection BEFORE pure TurnPlan evaluation.
-        val webSearchDiag = if (effectiveWebSearch == "disabled" && !webSearchProviderId.isNullOrBlank()) {
+        val webSearchDiag = if (mode == "disabled" && !webSearchProviderId.isNullOrBlank()) {
             tools.diagnoseSearchProviders().firstOrNull {
                 it.providerId == webSearchProviderId || it.toolName == webSearchProviderId
             }
@@ -491,10 +500,10 @@ class EngineAssembly private constructor(
             }.getOrNull()
         } else null
 
-        val requestedTools = when {
-            access != null -> access.tools // Respect explicit empty set; NEVER repopulate defaults!
-            else -> defaults.tools
-        }
+        val requestedTools = CodexConnectionPlugin.groups(defaults, access, current != null)
+        val nativeImages = "image" in requestedTools && CodexConnectionPlugin.nativeImages(
+            defaults, managedId, preset, model.supportsVision || !model.visionDeclared,
+        )
         val toolCatalog = EngineToolCatalog.resolveSnapshot(
             engineId = EngineId.CODEX,
             modelSupportsTools = model.supportsTools,
@@ -553,6 +562,9 @@ class EngineAssembly private constructor(
                 webSearch = effectiveWebSearch,
                 images = images,
                 enabledTools = effectiveTools,
+                managedLoginId = managedId,
+                nativeImages = nativeImages,
+                allowedToolIds = toolCatalog.visibleToolIds,
                 hostGrantId = access?.hostGrantId,
                 imageConfigId = imageConfigId,
                 imageProviderId = imageProviderId,
@@ -593,7 +605,7 @@ class EngineAssembly private constructor(
                     val grantStore = WorkspaceGrantStore()
                     val patchRepo = PatchProposalRepository(grantStore)
                     val broker = EngineToolBroker(grantStore, patchRepo, runRepo)
-                    val tools = ConversationTools(appCtx, broker, grantStore, patchRepo) { funding ->
+                    val tools = ConversationTools(appCtx, broker, grantStore, patchRepo, { bindingRepo.codexPreset.value }) { funding ->
                         directory.chatGpt.value.registrations.any {
                             it.connectionId == funding.registration && it.grantEpoch == funding.grantEpoch && it.hasInferenceGrant
                         }
@@ -609,6 +621,11 @@ class EngineAssembly private constructor(
                                 chatGptOwner = directory.chatGptOwner,
                                 toolHandler = tools,
                                 proxyRelayFactory = { HostCodexProxyRelay(appCtx) },
+                                managedRelayFactory = {
+                                    HostCodexProxyRelay(appCtx, allowedTargets = setOf(
+                                        "auth.openai.com:443", "chatgpt.com:443", "api.openai.com:443",
+                                    ))
+                                },
                             ),
                         )
                         register(DeepSeekHarnessAdapter(sessionClient = dshClient))
@@ -628,7 +645,7 @@ class EngineAssembly private constructor(
                             linkStore.saveUsage(plan.bindingId, plan.revision, usage, time)
                             compactionCoordinator.recordPostCompactionUsage(plan.chatId, usage)
                             val ref = plan.funding as? com.kiyori.capability.engines.FundingRef.ChatGptPlan
-                            if (ref != null && usage.lastInputTokens != null && usage.lastOutputTokens != null) {
+                            if (plan.managedLoginId == null && ref != null && usage.lastInputTokens != null && usage.lastOutputTokens != null) {
                                 directory.chatGptOwner.recordLastReportedUsage(
                                     ref.registration, ref.grantEpoch,
                                     appCtx.getString(com.ai.assistance.operit.R.string.ex_account_usage,

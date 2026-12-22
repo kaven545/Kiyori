@@ -7,6 +7,32 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
 class ConversationChoiceTest {
+    @Test fun componentChecksSurviveNavigationButNeverPackageReplacementOrRejection() {
+        val ready = CompanionRuntimeProbeResult("pkg", com.kiyori.capability.engines.RuntimeInstallState.READY, installedAt = 123)
+        val installed = ready.copy(state = com.kiyori.capability.engines.RuntimeInstallState.VERIFYING)
+        assertEquals(ready, reconcileComponentProbe(ready, installed))
+        val replaced = installed.copy(installedAt = 456)
+        assertEquals(replaced, reconcileComponentProbe(ready, replaced))
+        val rejected = installed.copy(state = com.kiyori.capability.engines.RuntimeInstallState.FAULTED)
+        assertEquals(rejected, reconcileComponentProbe(ready, rejected))
+    }
+
+    @Test fun explicitWorkspacePathMustBeAbsoluteAndConfined() {
+        for (path in listOf("", "/workspace", "/root/project", "/sdcard/Download/a b")) {
+            assertTrue(path, com.kiyori.app.ai.shell.validWorkspacePreference(path))
+        }
+        for (path in listOf("relative", "/", "/dev/null", "/a/../b", "/sys", "/proc/1")) {
+            assertFalse(path, com.kiyori.app.ai.shell.validWorkspacePreference(path))
+        }
+    }
+
+    @Test fun composerUsesModelFirstAndKeepsEffort() {
+        val codex = com.kiyori.capability.engines.EngineId.CODEX
+        assertEquals("gpt-test · high", com.kiyori.ui.engines.composerModelLabel(codex, "Codex", "gpt-test", "high"))
+        assertEquals("gpt-test", com.kiyori.ui.engines.composerModelLabel(codex, "Codex", "gpt-test", null))
+        assertEquals("Codex", com.kiyori.ui.engines.composerModelLabel(codex, "Codex", null, null))
+    }
+
     @get:Rule val root = TemporaryFolder()
     private val cipher = object : RegistrationCipher {
         override fun encrypt(aad: ByteArray, plaintext: ByteArray) = aad + plaintext

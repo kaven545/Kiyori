@@ -412,6 +412,7 @@ class ExternalEngineTurnRunner(
                 repo.getResolvedBinding(plan.chatId) ?: repo.bindChat(
                     chatId = plan.chatId, engineId = plan.engine, runtimeId = plan.runtime,
                     funding = plan.funding, modelId = plan.modelId, modelLabel = plan.modelId,
+                    managedLoginId = plan.managedLoginId,
                     effortId = plan.effortId, initialId = plan.bindingId, parentChatId = plan.parentChatId,
                 )
             }
@@ -545,16 +546,18 @@ class ExternalEngineTurnRunner(
                     }
 
                     is EngineEvent.ItemUpsert -> {
-                        when (event.kind) {
+                        // Normalize once so history, the live timeline and audit agree on persisted output.
+                        val item = resolveImageResult(event, plan.chatId, saveGeneratedImage)
+                        when (item.kind) {
                             EngineItemKind.AGENT_MESSAGE -> {
-                                if (event.finalText != null) {
-                                    projector.calibrateText(event.itemId, event.finalText)
+                                if (item.finalText != null) {
+                                    projector.calibrateText(item.itemId, item.finalText)
                                     checkpointMessage(force = true)
                                 }
                             }
                             EngineItemKind.REASONING_SUMMARY -> {
-                                if (event.state == "COMPLETED") {
-                                    projector.finishReasoning(event.itemId, event.finalText)
+                                if (item.state == "COMPLETED") {
+                                    projector.finishReasoning(item.itemId, item.finalText)
                                     checkpointMessage(force = true)
                                 }
                             }
@@ -566,7 +569,7 @@ class ExternalEngineTurnRunner(
                             EngineItemKind.IMAGE_GENERATION,
                             EngineItemKind.AUTO_APPROVAL_REVIEW,
                             EngineItemKind.COLLAB_AGENT -> {
-                                val resolvedToolName = event.toolName ?: when (event.kind) {
+                                val resolvedToolName = item.toolName ?: when (item.kind) {
                                     EngineItemKind.WEB_SEARCH -> "openai_web_search"
                                     EngineItemKind.COMMAND_EXECUTION -> "codex_exec"
                                     EngineItemKind.FILE_CHANGE -> "apply_file"
@@ -575,37 +578,30 @@ class ExternalEngineTurnRunner(
                                     EngineItemKind.COLLAB_AGENT -> "codex_subagent"
                                     else -> "codex_tool"
                                 }
-                                val paramKey = when (event.kind) {
+                                val paramKey = when (item.kind) {
                                     EngineItemKind.WEB_SEARCH -> "query"
                                     EngineItemKind.COMMAND_EXECUTION -> "command"
                                     EngineItemKind.FILE_CHANGE -> "path"
                                     else -> "input"
                                 }
-                                val resolvedImagePath = when {
-                                    !event.imageBase64.isNullOrBlank() ->
-                                        runCatching { saveGeneratedImage(plan.chatId, event.imageBase64) }.getOrNull()
-                                    !event.imagePath.isNullOrBlank() && java.io.File(event.imagePath).canRead() ->
-                                        event.imagePath
-                                    else -> null
-                                }
                                 projector.upsertTool(
-                                    itemId = event.itemId,
+                                    itemId = item.itemId,
                                     toolName = resolvedToolName,
                                     paramKey = paramKey,
-                                    input = event.detailInput ?: event.safeSummary,
-                                    output = event.detailOutput,
-                                    state = event.state,
-                                    imagePath = resolvedImagePath,
+                                    input = item.detailInput ?: item.safeSummary,
+                                    output = item.detailOutput,
+                                    state = item.state,
+                                    imagePath = item.imagePath,
                                 )
                                 checkpointMessage(force = true)
-                                if (event.state == "COMPLETED" || event.state == "FAILED") {
+                                if (item.state == "COMPLETED" || item.state == "FAILED") {
                                     runCatching {
                                         onAuditEvent(
                                             plan.chatId,
                                             "TOOL",
-                                            "$resolvedToolName · ${event.safeSummary}",
-                                            event.detailOutput?.take(1500),
-                                            if (event.state == "FAILED") "FAILED" else "COMPLETED",
+                                            "$resolvedToolName · ${item.safeSummary}",
+                                            item.detailOutput?.take(1500),
+                                            item.state,
                                         )
                                     }
                                 }
@@ -617,18 +613,18 @@ class ExternalEngineTurnRunner(
                             }
                             else -> Unit
                         }
-                        runRepository?.upsertItem(runId, event.itemId, event.kind, event.state, event.safeSummary)
+                        runRepository?.upsertItem(runId, item.itemId, item.kind, item.state, item.safeSummary)
                         updateActivity(plan.chatId) { current ->
-                            val updated = current.items.filterNot { it.itemId == event.itemId } +
+                            val updated = current.items.filterNot { it.itemId == item.itemId } +
                                 EngineActivityItemSnapshot(
-                                    itemId = event.itemId,
-                                    kind = event.kind,
-                                    state = event.state,
-                                    summary = event.safeSummary,
-                                    toolName = event.toolName,
-                                    detailInput = event.detailInput,
-                                    detailOutput = event.detailOutput,
-                                    imagePath = event.imagePath,
+                                    itemId = item.itemId,
+                                    kind = item.kind,
+                                    state = item.state,
+                                    summary = item.safeSummary,
+                                    toolName = item.toolName,
+                                    detailInput = item.detailInput,
+                                    detailOutput = item.detailOutput,
+                                    imagePath = item.imagePath,
                                 )
                             current.copy(items = updated, lastEventAtMillis = eventNow)
                         }
@@ -795,7 +791,7 @@ class ExternalEngineTurnRunner(
             throw cancelled
         } catch (error: Exception) {
             val reason = error.message?.takeIf {
-                it in setOf("CODE_HOST_FAILED", "CODEX_AUTH_FAILED", "CODEX_RUNTIME_BUSY", "CODEX_BINARY_UNAVAILABLE", "BINDING_CHANGED",
+                it in setOf("CODE_HOST_FAILED", "CODEX_MANAGED_SIGN_IN_REQUIRED", "CODEX_UPDATE_REQUIRED", "CODEX_MODEL_CHANGED", "CODEX_AUTH_FAILED", "CODEX_RUNTIME_BUSY", "CODEX_BINARY_UNAVAILABLE", "BINDING_CHANGED",
                     "BIND_TIMEOUT", "HELLO_TIMEOUT", "BIND_PERMISSION_DENIED", "COMPANION_PACKAGE_NOT_FOUND")
             } ?: "CODEX_TURN_FAILED"
             updateActivity(plan.chatId) { it.copy(errorCode = reason) }
@@ -849,4 +845,30 @@ class ExternalEngineTurnRunner(
         private const val CHECKPOINT_CHAR_THRESHOLD = 8 * 1024
         private const val MAX_TERMINAL_TAIL_CHARS = 64 * 1024
     }
+}
+
+internal suspend fun resolveImageResult(
+    item: EngineEvent.ItemUpsert,
+    chatId: String,
+    save: suspend (String, String) -> String?,
+): EngineEvent.ItemUpsert {
+    if (item.kind != EngineItemKind.IMAGE_GENERATION || item.state != "COMPLETED") return item
+    if (item.toolName == "codex_image_view") return item.copy(imagePath = null, imageBase64 = null)
+    val path = when {
+        !item.imageBase64.isNullOrBlank() -> try {
+            save(chatId, item.imageBase64)?.takeIf { it.isNotBlank() }
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            null
+        }
+        item.toolName != "codex_image_gen" && !item.imagePath.isNullOrBlank() &&
+            java.io.File(item.imagePath).canRead() -> item.imagePath
+        else -> null
+    }
+    return if (path != null) item.copy(imagePath = path, imageBase64 = null)
+    else item.copy(
+        state = "FAILED", imagePath = null, imageBase64 = null,
+        safeSummary = "图片未保存", detailOutput = "未收到可保存的图片，请检查生成结果",
+    )
 }

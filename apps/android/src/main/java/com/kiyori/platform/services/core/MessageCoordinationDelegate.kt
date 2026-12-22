@@ -1215,6 +1215,7 @@ class MessageCoordinationDelegate(
                     "ACCOUNT_MISSING", "GRANT_REQUIRED", "GRANT_REVOKED" -> R.string.ex_account
                     "HOST_NOT_INSTALLED", "HOST_INCOMPATIBLE", "HOST_UNTRUSTED", "HOST_SESSION_UNSUPPORTED" -> R.string.ex_engine_hint
                     "BINDING_STALE", "BINDING_CORRUPTED" -> R.string.ex_bad_binding
+                    "CODEX_MANAGED_SIGN_IN_REQUIRED" -> R.string.codex_managed_login_required
                     "MODEL_UNAVAILABLE", "CODEX_MODEL_CHANGED" -> R.string.ex_model_missing
                     "USAGE_LIMIT" -> R.string.ex_limit
                     "WORKSPACE_EXPIRED" -> R.string.ex_expired

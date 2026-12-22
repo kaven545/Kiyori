@@ -13,10 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Hub
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Terminal
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -47,7 +44,7 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.integration.ai.accounts.DefaultConnectionDirectory
 import com.kiyori.platform.accounts.deepseek.DshSessionCapabilityProbe
-import com.kiyori.platform.engines.RuntimeConnector
+import com.kiyori.integration.ai.engines.EngineAssembly
 import com.kiyori.ui.common.copyPlainTextToClipboard
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
@@ -74,59 +71,47 @@ internal fun EngineManagementPage(
     val scope = rememberCoroutineScope()
     val colors = LocalKiyoriSettingsColors.current
 
-    val connector = remember(context) { RuntimeConnector(context) }
+    val assembly = remember(context) { EngineAssembly.getInstance(context) }
+    val connector = assembly.runtimeConnector
+    val diagnostics = assembly.componentDiagnostics
+    val inspection by diagnostics.inspection.collectAsStateWithLifecycle()
     val directory = remember(context) { DefaultConnectionDirectory.getInstance(context) }
+    val repository = assembly.bindingRepository
+    val pref by repository.codexPreset.collectAsStateWithLifecycle()
     val chatGptOverview by directory.chatGpt.collectAsStateWithLifecycle()
     val deepSeekOverview by directory.deepSeek.collectAsStateWithLifecycle()
 
-    var codexProbe by remember { mutableStateOf(connector.inspectInstalledStatic()) }
-    var probingCodex by remember { mutableStateOf(false) }
+    val codexProbe = inspection.result
+    val probingCodex = inspection.checking
     var selfCheckFailed by remember { mutableStateOf(false) }
 
     var dshProbe by remember { mutableStateOf<DshSessionCapabilityProbe?>(null) }
     var probingDsh by remember { mutableStateOf(false) }
 
-    androidx.lifecycle.compose.LifecycleResumeEffect(connector) {
-        val current = connector.inspectInstalledStatic()
-        if (current.state != RuntimeInstallState.VERIFYING || current.installedAt != codexProbe.installedAt ||
-            codexProbe.issue?.let { it.stage <= 2 } == true
-        ) {
-            codexProbe = current
-        }
-        onPauseOrDispose { }
+    androidx.lifecycle.compose.LifecycleResumeEffect(diagnostics) {
+        val job = scope.launch { diagnostics.onResume() }
+        onPauseOrDispose { job.cancel() }
     }
 
-    LaunchedEffect(deepSeekOverview.activeRegistration?.grantEpoch) {
-        dshProbe = withContext(Dispatchers.IO) {
-            directory.deepSeekBridge.probeSessionCapability()
+    var dshRefresh by remember { mutableStateOf(0) }
+    LaunchedEffect(deepSeekOverview.activeRegistration?.connectionId, deepSeekOverview.activeRegistration?.grantEpoch, dshRefresh) {
+        probingDsh = true
+        dshProbe = null
+        try {
+            dshProbe = withContext(Dispatchers.IO) { directory.deepSeekBridge.probeSessionCapability() }
+        } finally {
+            probingDsh = false
         }
     }
 
     fun probeCodex() {
         if (probingCodex) return
-        probingCodex = true
         selfCheckFailed = false
-        scope.launch {
-            try {
-                codexProbe = connector.probeLive()
-            } finally {
-                probingCodex = false
-            }
-        }
+        scope.launch { diagnostics.checkComponent() }
     }
 
     fun probeDsh() {
-        if (probingDsh) return
-        probingDsh = true
-        scope.launch {
-            try {
-                dshProbe = withContext(Dispatchers.IO) {
-                    directory.deepSeekBridge.probeSessionCapability()
-                }
-            } finally {
-                probingDsh = false
-            }
-        }
+        if (!probingDsh) dshRefresh++
     }
 
     KiyoriCollapsingSettingsPage(
@@ -149,17 +134,11 @@ internal fun EngineManagementPage(
                 name = stringResource(R.string.kiyori_engines_kiyori_name),
                 icon = Icons.Outlined.AutoAwesome,
                 tone = KiyoriSemanticTone.BLUE,
-                status = "内置 · 默认 · 始终开启",
+                status = "始终开启",
                 badgeStyle = AccountBadgeStyle.BRAND,
-                description = "普通新对话默认由 Kiyori 执行；引擎决定由谁执行，模型决定用哪个模型回答。常开不产生额外推理或隐式转发。",
+                description = "内置引擎 · 管理 Kiyori 工具权限",
+                onClick = onOpenToolPermissions,
             ) {
-                OutlinedButton(
-                    onClick = onOpenToolPermissions,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                ) {
-                    Icon(Icons.Outlined.Security, null, Modifier.size(18.dp))
-                    Text(stringResource(R.string.kiyori_engines_action_open_permissions), Modifier.padding(start = 8.dp))
-                }
             }
         }
 
@@ -175,25 +154,41 @@ internal fun EngineManagementPage(
 
         // Codex Card
         item(key = "engine_codex_card") {
-            val activeAccount = chatGptOverview.activeRegistration
-            val cachedCatalog = activeAccount?.let { directory.cachedCatalog(it.connectionId) }
+            val activeAccount = if (pref.registrationId == null) chatGptOverview.activeRegistration
+                else chatGptOverview.registrations.firstOrNull { it.connectionId.value == pref.registrationId }
+            val cachedCatalog = activeAccount?.let { acc ->
+                directory.cachedCatalog(acc.connectionId)?.takeIf {
+                    it.grantEpoch == acc.grantEpoch && !it.isExpired(System.currentTimeMillis())
+                }
+            }
             val state = when {
                 probingCodex -> RuntimeInstallState.VERIFYING
                 codexProbe.state == RuntimeInstallState.READY && activeAccount?.hasInferenceGrant != true -> RuntimeInstallState.AUTH_REQUIRED
                 else -> codexProbe.state
             }
-            val (label, badgeStyle) = if (!probingCodex && state == RuntimeInstallState.VERIFYING) {
-                stringResource(R.string.engine_installed) to AccountBadgeStyle.NEUTRAL
-            } else resolveCodexStatePill(state)
+            val incompatible = state == RuntimeInstallState.READY && pref.managedLoginId != null &&
+                "codex_managed" !in codexProbe.supportedCapabilities
+            val needsModel = cachedCatalog?.models.isNullOrEmpty() ||
+                (pref.modelId != null && cachedCatalog.models.none { it.slug == pref.modelId })
+            val (label, badgeStyle) = when {
+                incompatible -> "待更新" to AccountBadgeStyle.WARNING
+                state == RuntimeInstallState.READY && needsModel -> "待校验模型" to AccountBadgeStyle.WARNING
+                !probingCodex && state == RuntimeInstallState.VERIFYING ->
+                    stringResource(R.string.engine_installed) to AccountBadgeStyle.NEUTRAL
+                else -> resolveCodexStatePill(state)
+            }
             val issue = codexProbe.issue.takeUnless { probingCodex }
             val accountLine = activeAccount?.let { acc ->
-                val alias = acc.workspaceLabel ?: acc.maskedIdentity ?: acc.displayLabel
+                val alias = pref.managedIdentity ?: acc.workspaceLabel ?: acc.maskedIdentity ?: acc.displayLabel
                 val countPart = cachedCatalog?.models?.size?.takeIf { it > 0 }?.let { " · $it 个可选模型" }.orEmpty()
                 "$alias$countPart"
             }
             val description = when {
+                incompatible -> "此组件不支持官方登录，请更新配套组件。"
+                state == RuntimeInstallState.READY && needsModel -> "请在引擎设置中刷新目录并核对默认模型。"
                 issue != null -> stringResource(issue.explanation)
-                state == RuntimeInstallState.READY && accountLine != null -> accountLine
+                state == RuntimeInstallState.VERIFYING && !probingCodex -> "检查组件后，在引擎设置中选择模型与工具。"
+                state == RuntimeInstallState.READY && accountLine != null -> "默认模型 · ${pref.modelId ?: "首次切换时选择"}"
                 state == RuntimeInstallState.NOT_INSTALLED -> stringResource(R.string.engine_setup)
                 state == RuntimeInstallState.AUTH_REQUIRED -> stringResource(R.string.engine_account)
                 else -> stringResource(R.string.kiyori_engines_codex_desc)
@@ -236,34 +231,26 @@ internal fun EngineManagementPage(
                         }) { Text(stringResource(R.string.codex_copy)) }
                     }
                 }
-                codexProbe.cliVersion?.takeUnless { probingCodex }?.let { version ->
-                    Text("Codex CLI $version", style = MaterialTheme.typography.labelLarge, color = colors.secondaryText)
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (state == RuntimeInstallState.AUTH_REQUIRED) {
-                        Button(onClick = onOpenAccounts, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                            Text("连接账号")
-                        }
-                    } else {
-                        OutlinedButton(
-                            onClick = ::probeCodex,
-                            enabled = !probingCodex,
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                        ) {
-                            Icon(Icons.Outlined.Refresh, null, Modifier.size(18.dp))
-                            Text(if (issue == null) "检测组件" else "重新检测", Modifier.padding(start = 6.dp))
-                        }
-                    }
-                    Button(
-                        onClick = onOpenCodexSettings,
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                    ) {
-                        Text("引擎设置")
-                    }
-                }
+                val accountNeeded = activeAccount?.hasInferenceGrant != true
+                EngineConnectionRow(
+                    title = "运行组件",
+                    summary = when {
+                        probingCodex -> "正在校验签名、协议和启动状态…"
+                        issue != null -> "第 ${issue.stage} 步未通过"
+                        codexProbe.state == RuntimeInstallState.READY -> "CLI ${codexProbe.cliVersion.orEmpty()}"
+                        else -> "尚未运行启动检查"
+                    },
+                    action = if (probingCodex) "检测中" else if (issue == null && codexProbe.cliVersion == null) "检测" else "重检",
+                    enabled = !probingCodex,
+                    onClick = ::probeCodex,
+                )
+                EngineConnectionRow(
+                    title = if (pref.managedLoginId != null) "Codex 官方账号" else "ChatGPT 套餐",
+                    summary = if (accountNeeded) "请连接并授权套餐" else accountLine.orEmpty(),
+                    action = if (accountNeeded) "去连接" else "管理",
+                    enabled = !chatGptOverview.busy,
+                    onClick = if (pref.managedLoginId != null && !accountNeeded) onOpenCodexSettings else onOpenAccounts,
+                )
                 if (issue != null && codexProbe.supportsSelfCheck) {
                     OutlinedButton(
                         onClick = { selfCheckFailed = !connector.openSelfCheck() },
@@ -297,12 +284,16 @@ internal fun EngineManagementPage(
                     "协议不支持",
                     AccountBadgeStyle.WARNING,
                     "已登录，但当前本机 DSH Host 仅提供账号接口，不支持会话协议（不可发送）。",
-                    "重新探测主机",
+                    "管理配对",
+                )
+                probe.availableModels.isEmpty() -> Quad(
+                    "待获取模型", AccountBadgeStyle.WARNING,
+                    "会话协议可用，Host 尚未返回可选模型。", "管理 DeepSeek 账号",
                 )
                 else -> Quad(
                     "已就绪",
                     AccountBadgeStyle.SUCCESS,
-                    "本机 DSH Host 已配对并支持原生会话（${probe.protocolVersion ?: "v1"}），支持文本流式、恢复、停止与主机审批。",
+                    "本机 DSH Host · ${probe.availableModels.size} 个模型",
                     "管理 DeepSeek 账号",
                 )
             }
@@ -313,34 +304,39 @@ internal fun EngineManagementPage(
                 status = dshStatus,
                 badgeStyle = dshStyle,
                 description = dshDesc,
+                onClick = onOpenDeepSeekAccount,
             ) {
                 if (probingDsh) LinearProgressIndicator(Modifier.fillMaxWidth())
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OutlinedButton(
-                        enabled = !probingDsh,
-                        onClick = ::probeDsh,
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                    ) {
-                        Icon(Icons.Outlined.Refresh, null, Modifier.size(18.dp))
-                        Text("重新检测", Modifier.padding(start = 6.dp))
-                    }
-                    Button(
-                        onClick = if (probe != null && probe.hostPaired && probe.accountSignedIn && !probe.sessionProtocolSupported) {
-                            ::probeDsh
-                        } else {
-                            onOpenDeepSeekAccount
-                        },
-                        enabled = !probingDsh,
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                    ) {
-                        Text(dshActionLabel)
-                    }
-                }
+                EngineConnectionRow(
+                    title = "本机 Host",
+                    summary = if (probingDsh) "正在检测" else dshActionLabel,
+                    action = "重检",
+                    enabled = !probingDsh,
+                    onClick = ::probeDsh,
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun EngineConnectionRow(
+    title: String,
+    summary: String,
+    action: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.labelLarge)
+            Text(summary, style = MaterialTheme.typography.bodySmall, color = LocalKiyoriSettingsColors.current.secondaryText)
+        }
+        androidx.compose.material3.FilledTonalButton(
+            onClick = onClick, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp),
+        ) { Text(action) }
     }
 }
 

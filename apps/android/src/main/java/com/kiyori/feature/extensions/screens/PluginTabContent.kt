@@ -90,6 +90,7 @@ fun PluginTabContent(
 
     val lazyListState = androidx.compose.foundation.lazy.rememberLazyListState()
     val reorderableState = rememberReorderableLazyListState(lazyListState) { from, to ->
+        if (from.index !in orderedItems.indices || to.index !in orderedItems.indices) return@rememberReorderableLazyListState
         orderedItems = orderedItems.toMutableList().apply {
             add(to.index, removeAt(from.index))
         }
@@ -268,6 +269,13 @@ fun PluginTabContent(
                                             containerColor = categoryColors.container,
                                             contentColor = categoryColors.icon
                                         )
+                                        if (packageName == com.kiyori.integration.ai.engines.CodexConnectionPlugin.id) {
+                                            PluginMetaChip(
+                                                text = "内置",
+                                                containerColor = pluginColors.container,
+                                                contentColor = pluginColors.icon,
+                                            )
+                                        }
                                         if (details.subpackages.isNotEmpty()) {
                                             PluginMetaChip(
                                                 text = stringResource(R.string.plugin_subpackage_count, details.subpackages.size),

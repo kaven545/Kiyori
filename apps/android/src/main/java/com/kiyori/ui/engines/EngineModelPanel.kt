@@ -14,7 +14,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ai.assistance.operit.R
-import com.kiyori.capability.accounts.AccountModelCatalog
 import com.kiyori.capability.engines.EngineId
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.integration.ai.accounts.DefaultConnectionDirectory
@@ -31,7 +30,7 @@ import kotlinx.coroutines.withContext
  * Strictly scoped to:
  * - Engine tab selection (Kiyori / Codex / DeepSeek Harness)
  * - Under Codex: direct full model list (no click-to-expand / no 264dp nested scroll) +
- *   radio effort group restricted to the selected model's valid efforts + Apply button.
+ *   radio effort group restricted to the selected model's valid efforts. Each explicit choice is persisted immediately.
  * - Account management, web search, images, usage, guidance, and default checkboxes are removed.
  */
 @Composable
@@ -46,15 +45,31 @@ internal fun EngineTabs(
         EngineId.CODEX to "Codex",
         EngineId.DEEPSEEK_HARNESS to "DSH",
     )
+    val context = LocalContext.current
+    val repository = remember(context) { EngineAssembly.getInstance(context).bindingRepository }
+    val preset by repository.codexPreset.collectAsStateWithLifecycle()
+    var switchRequested by remember(execution.chatId) { mutableStateOf(false) }
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         tabs.forEachIndexed { i, (engineId, title) ->
             SegmentedButton(
                 selected = selectedEngine == engineId,
-                onClick = { onSelectEngine(engineId) },
+                enabled = execution.editable,
+                onClick = {
+                    switchRequested = engineId != execution.engineId
+                    onSelectEngine(engineId)
+                    if (engineId == EngineId.KIYORI && execution.external && !execution.bound) {
+                        execution.applyChoice(DefaultEnginePreference()) {}
+                    }
+                },
                 shape = SegmentedButtonDefaults.itemShape(i, tabs.size),
                 modifier = Modifier.heightIn(min = 48.dp),
             ) { Text(title, maxLines = 1) }
         }
+    }
+    if (!execution.external && !execution.locked) {
+        val source = preset.managedIdentity ?: "ChatGPT 套餐"
+        Text("选择 Codex 后，发送消息将使用 $source 的额度。", style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if (!execution.editable) {
         Text(
@@ -66,19 +81,8 @@ internal fun EngineTabs(
     RunningChats(execution, close)
 
     when {
-        execution.bound && selectedEngine != execution.engineId -> {
-            val targetPref = when (selectedEngine) {
-                EngineId.KIYORI -> DefaultEnginePreference()
-                EngineId.CODEX -> DefaultEnginePreference(engineId = EngineId.CODEX.value, fundingKind = "chatgpt_plan")
-                EngineId.DEEPSEEK_HARNESS -> DefaultEnginePreference(
-                    engineId = EngineId.DEEPSEEK_HARNESS.value,
-                    fundingKind = "host_account",
-                    tools = emptySet(),
-                    toolsExplicitlyConfigured = true,
-                )
-                else -> DefaultEnginePreference()
-            }
-            BranchButton(execution, targetPref, close)
+        execution.bound && selectedEngine == EngineId.KIYORI -> {
+            BranchButton(execution, DefaultEnginePreference(), close)
         }
         selectedEngine != EngineId.KIYORI && execution.locked -> {
             Text(
@@ -88,45 +92,20 @@ internal fun EngineTabs(
             )
         }
         selectedEngine == EngineId.CODEX -> {
-            CodexModelAndEffortPanel(execution, close)
+            CodexModelAndEffortPanel(execution, switchRequested, { switchRequested = false }, close)
         }
         selectedEngine == EngineId.DEEPSEEK_HARNESS -> {
-            DshModelPanel(execution, close)
+            DshModelPanel(execution, switchRequested, { switchRequested = false }, close)
         }
     }
-}
-
-/** Compatibility overload for existing callers passing Boolean codex tab state. */
-@Composable
-internal fun EngineTabs(
-    execution: ConversationExecution,
-    codex: Boolean,
-    onTab: (Boolean) -> Unit,
-    close: () -> Unit,
-) {
-    var selectedEngine by remember(execution.chatId, codex) {
-        mutableStateOf(
-            when {
-                codex -> if (execution.isDsh) EngineId.DEEPSEEK_HARNESS else EngineId.CODEX
-                else -> EngineId.KIYORI
-            },
-        )
-    }
-    EngineTabs(
-        execution = execution,
-        selectedEngine = selectedEngine,
-        onSelectEngine = { next ->
-            selectedEngine = next
-            onTab(next != EngineId.KIYORI)
-        },
-        close = close,
-    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CodexModelAndEffortPanel(
     execution: ConversationExecution,
+    switchRequested: Boolean,
+    consumeSwitch: () -> Unit,
     close: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -136,12 +115,12 @@ private fun CodexModelAndEffortPanel(
     val codexPreset by assembly.bindingRepository.codexPreset.collectAsStateWithLifecycle()
 
     val choice = execution.choice
-    val registration = choice.registrationId ?: codexPreset.registrationId ?: overview.activeRegistration?.connectionId?.value
+    val current = choice.takeIf { execution.isCodex }
+    val registration = current?.registrationId ?: codexPreset.registrationId ?: overview.activeRegistration?.connectionId?.value
     val account = overview.registrations.firstOrNull { it.connectionId.value == registration }
-        ?: overview.activeRegistration
 
     if (account == null || !account.hasInferenceGrant ||
-        (execution.bound && choice.grantEpoch != account.grantEpoch)
+        (current != null && current.grantEpoch != account.grantEpoch)
     ) {
         Surface(
             shape = KiyoriUiShapes.card,
@@ -166,7 +145,9 @@ private fun CodexModelAndEffortPanel(
 
     var refreshTick by remember { mutableIntStateOf(0) }
     var catalog by remember(account.connectionId, account.grantEpoch) {
-        mutableStateOf(directory.cachedCatalog(account.connectionId)?.takeIf { it.grantEpoch == account.grantEpoch })
+        mutableStateOf(directory.cachedCatalog(account.connectionId)?.takeIf {
+            it.grantEpoch == account.grantEpoch && !it.isExpired(System.currentTimeMillis())
+        })
     }
     var loading by remember(account.connectionId, account.grantEpoch) { mutableStateOf(catalog == null) }
 
@@ -183,6 +164,8 @@ private fun CodexModelAndEffortPanel(
         }
         if (fetched != null && fetched.connectionId == expectedId && fetched.grantEpoch == expectedEpoch) {
             catalog = fetched
+        } else {
+            catalog = null
         }
         loading = false
     }
@@ -195,7 +178,7 @@ private fun CodexModelAndEffortPanel(
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
         )
-        TextButton(enabled = !loading, onClick = { refreshTick++ }) {
+        TextButton(enabled = !loading && execution.editable, onClick = { refreshTick++ }) {
             Text(stringResource(R.string.ex_refresh))
         }
     }
@@ -214,24 +197,34 @@ private fun CodexModelAndEffortPanel(
     }
 
     var query by remember { mutableStateOf("") }
-    var draftSlug by remember(account.connectionId, choice.modelId, models) {
-        mutableStateOf(
-            choice.modelId?.takeIf { choice.registrationId == account.connectionId.value && models.any { m -> m.slug == it } }
-                ?: codexPreset.modelId?.takeIf { models.any { m -> m.slug == it } }
-                ?: models.first().slug,
-        )
-    }
-    val selectedModel = models.firstOrNull { it.slug == draftSlug }
-    var draftEffort by remember(account.connectionId, choice.effortId) {
-        mutableStateOf(choice.effortId ?: codexPreset.effortId)
-    }
-    // Keep draft effort only if valid for the newly selected model; otherwise reset to auto (null).
-    LaunchedEffect(selectedModel?.slug) {
-        val allowed = selectedModel?.supportedEfforts.orEmpty()
-        if (draftEffort != null && draftEffort !in allowed) {
-            draftEffort = null
+    val base = current ?: codexPreset.copy(revision = choice.revision, parentChatId = choice.parentChatId)
+    val selectedModel = models.firstOrNull { it.slug == base.modelId } ?: models.first()
+    val selectedEffort = base.effortId?.takeIf { it in selectedModel.supportedEfforts && base.modelId == selectedModel.slug }
+    val branch = !execution.isCodex && (execution.history || execution.bound)
+    val next = base.copy(
+        engineId = EngineId.CODEX.value, fundingKind = "chatgpt_plan",
+        registrationId = account.connectionId.value, grantEpoch = account.grantEpoch,
+        modelId = selectedModel.slug, effortId = selectedEffort,
+        firstChatGptPlanConfirmed = true,
+    )
+    // Only an explicit tab tap can initiate a switch. A refresh or reopening the drawer cannot.
+    LaunchedEffect(switchRequested, loading, next, execution.editable) {
+        if (switchRequested && execution.editable && !loading) {
+            consumeSwitch()
+            if (!branch && !execution.isCodex && (base.modelId == null || base.modelId == selectedModel.slug)) {
+                execution.applyChoice(next) {}
+            }
         }
     }
+    if (branch) {
+        BranchButton(execution, next, close)
+        return
+    }
+    if (base.modelId != null && base.modelId != selectedModel.slug) {
+        Text(stringResource(R.string.ex_model_missing), color = MaterialTheme.colorScheme.error)
+    }
+    Text(base.managedIdentity ?: account.workspaceLabel ?: account.maskedIdentity ?: account.displayLabel,
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
     if (models.size > 6) {
         KiyoriSearchField(
@@ -253,7 +246,7 @@ private fun CodexModelAndEffortPanel(
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         visibleModels.forEach { model ->
-            val checked = model.slug == draftSlug
+            val checked = current?.modelId == model.slug
             Surface(
                 shape = KiyoriUiShapes.control,
                 color = if (checked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
@@ -262,10 +255,13 @@ private fun CodexModelAndEffortPanel(
                     .heightIn(min = 48.dp)
                     .selectable(
                         selected = checked,
-                        enabled = !loading,
+                        enabled = !loading && execution.editable,
                         role = Role.RadioButton,
                     ) {
-                        draftSlug = model.slug
+                        if (!checked) execution.applyChoice(next.copy(
+                            modelId = model.slug,
+                            effortId = selectedEffort?.takeIf { it in model.supportedEfforts },
+                        )) {}
                     },
             ) {
                 Row(
@@ -295,11 +291,7 @@ private fun CodexModelAndEffortPanel(
         Text(stringResource(R.string.mnn_no_search_results), style = MaterialTheme.typography.bodyMedium)
     }
 
-    if (selectedModel == null) {
-        Text(stringResource(R.string.ex_model_missing), color = MaterialTheme.colorScheme.error)
-        return
-    }
-
+    if (current?.modelId != selectedModel.slug) return
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
     // Reasoning effort radio group restricted strictly to the selected model's valid levels.
@@ -321,68 +313,25 @@ private fun CodexModelAndEffortPanel(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             (listOf<String?>(null) + selectedModel.supportedEfforts).forEach { level ->
-                val isSelected = draftEffort == level
+                val isSelected = selectedEffort == level
                 FilterChip(
                     selected = isSelected,
-                    onClick = { draftEffort = level },
+                    enabled = execution.editable && !loading,
+                    onClick = { if (!isSelected) execution.applyChoice(next.copy(effortId = level)) {} },
                     label = { Text(level ?: stringResource(R.string.ex_auto)) },
-                    modifier = Modifier.heightIn(min = 40.dp),
+                    modifier = Modifier.heightIn(min = 48.dp),
                 )
             }
         }
     }
 
-    val baseChoice = if (choice.engineId == EngineId.CODEX.value) {
-        choice
-    } else {
-        codexPreset.copy(
-            revision = choice.revision,
-            parentChatId = choice.parentChatId,
-        )
-    }
-    val needsFirstPlanConfirm = !baseChoice.firstChatGptPlanConfirmed && !codexPreset.firstChatGptPlanConfirmed && !execution.bound
-    val next = baseChoice.copy(
-        engineId = EngineId.CODEX.value,
-        fundingKind = "chatgpt_plan",
-        registrationId = account.connectionId.value,
-        modelId = selectedModel.slug,
-        effortId = draftEffort?.takeIf { it in selectedModel.supportedEfforts },
-        grantEpoch = account.grantEpoch,
-        firstChatGptPlanConfirmed = true, // User explicitly clicks Apply (with plan notice shown below when first time).
-    )
-
-    if (execution.history && !execution.bound) {
-        BranchButton(execution, next, close)
-        return
-    }
-
-    if (needsFirstPlanConfirm) {
-        Text(
-            text = "点击应用即确认使用当前 ChatGPT 套餐账号运行本次 Codex 对话。",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-
-    var submitting by remember { mutableStateOf(false) }
-    Button(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        enabled = execution.editable && !loading && !submitting,
-        onClick = {
-            submitting = true
-            execution.applyChoice(next) {
-                submitting = false
-                close()
-            }
-        },
-    ) {
-        Text(stringResource(R.string.ex_apply))
-    }
 }
 
 @Composable
 private fun DshModelPanel(
     execution: ConversationExecution,
+    switchRequested: Boolean,
+    consumeSwitch: () -> Unit,
     close: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -435,20 +384,45 @@ private fun DshModelPanel(
         return
     }
 
-    val models = currentProbe.availableModels.ifEmpty { listOf("deepseek-chat") }
-    var draftModel by remember(models, execution.choice.modelId) {
-        mutableStateOf(execution.choice.modelId?.takeIf { it in models } ?: models.first())
+    val models = currentProbe.availableModels
+    if (models.isEmpty()) {
+        Text("主机未返回可用模型，请在引擎管理中检查连接。", color = MaterialTheme.colorScheme.error)
+        return
+    }
+    val draftModel = execution.choice.modelId?.takeIf { execution.isDsh && it in models } ?: models.first()
+    val next = DefaultEnginePreference(
+        engineId = EngineId.DEEPSEEK_HARNESS.value,
+        fundingKind = "host_account",
+        registrationId = activeReg.connectionId.value,
+        grantEpoch = activeReg.grantEpoch,
+        modelId = draftModel,
+        revision = execution.choice.revision,
+        parentChatId = execution.choice.parentChatId,
+        tools = emptySet(),
+        toolsExplicitlyConfigured = true,
+    )
+    if (!execution.isDsh && (execution.history || execution.bound)) {
+        BranchButton(execution, next, close)
+        return
+    }
+    LaunchedEffect(switchRequested, next, execution.editable) {
+        if (switchRequested && execution.editable) {
+            consumeSwitch()
+            if (!execution.isDsh) execution.applyChoice(next) {}
+        }
     }
     Column(modifier = Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         models.forEach { modelId ->
-            val checked = modelId == draftModel
+            val checked = execution.isDsh && execution.choice.modelId == modelId
             Surface(
                 shape = KiyoriUiShapes.control,
                 color = if (checked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
-                    .selectable(selected = checked, role = Role.RadioButton) { draftModel = modelId },
+                    .selectable(selected = checked, enabled = execution.editable, role = Role.RadioButton) {
+                        if (!checked) execution.applyChoice(next.copy(modelId = modelId)) {}
+                    },
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
@@ -461,26 +435,4 @@ private fun DshModelPanel(
         }
     }
 
-    val next = DefaultEnginePreference(
-        engineId = EngineId.DEEPSEEK_HARNESS.value,
-        fundingKind = "host_account",
-        registrationId = activeReg.connectionId.value,
-        grantEpoch = activeReg.grantEpoch,
-        modelId = draftModel,
-        revision = execution.choice.revision,
-        parentChatId = execution.choice.parentChatId,
-        tools = emptySet(),
-        toolsExplicitlyConfigured = true,
-    )
-    if (execution.history && !execution.bound) {
-        BranchButton(execution, next, close)
-        return
-    }
-    Button(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        enabled = execution.editable,
-        onClick = { execution.applyChoice(next, close) },
-    ) {
-        Text(stringResource(R.string.ex_apply))
-    }
 }

@@ -21,6 +21,57 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CodexRpcTranscriptTest {
+    @Test fun extendedInboundBudgetIsExclusiveToNativeImageCompletions() = runBlocking {
+        suspend fun readFrame(method: String, enabled: Boolean): String? {
+            val frame = JSONObject().put("method", method).put("params", JSONObject()
+                .put("item", JSONObject().put("type", "imageGeneration").put("result", "A".repeat(256))))
+            val end = CompletableDeferred<String?>()
+            val peer = CodexRpcPeer(
+                hostEpoch = 1, input = "$frame\n".byteInputStream(), output = java.io.ByteArrayOutputStream(),
+                scope = this@runBlocking, maxFrameBytes = 128, allowImageResults = enabled,
+                onNotification = { end.complete(it.method) }, onServerRequest = {},
+                onDisconnected = { end.complete(it?.message) },
+            )
+            peer.use {
+                peer.start()
+                return kotlinx.coroutines.withTimeout(5_000) { end.await() }
+            }
+        }
+        assertEquals("item/completed", readFrame("item/completed", true))
+        assertEquals("INBOUND_FRAME_EXCEEDS_LIMIT", readFrame("item/completed", false))
+        assertEquals("INBOUND_FRAME_EXCEEDS_LIMIT", readFrame("item/started", true))
+    }
+
+    @Test fun deviceAuthorizationIsBoundToOfficialOriginAndProvider() {
+        val reply = JSONObject().put("type", "chatgptDeviceCode").put("loginId", "id")
+            .put("verificationUrl", "https://auth.openai.com/codex/device").put("userCode", "TEST-1234")
+        assertEquals("TEST-1234", ManagedCodexLogin.deviceCode(reply))
+        assertTrue(runCatching {
+            ManagedCodexLogin.deviceCode(reply.put("verificationUrl", "https://auth.openai.com.example/codex/device"))
+        }.isFailure)
+        assertEquals("openai", ManagedCodexLogin.provider("partition"))
+        assertEquals("openai_chatgpt_plan", ManagedCodexLogin.provider(null))
+    }
+
+    @Test fun officialToolEventsRejectCrossTurnAndDuplicateImageCompletion() {
+        val reducer = CodexEventReducer(RunId("run"), 1L, "thr", 1L)
+        fun emit(method: String, data: JSONObject) = reducer.reduceNotification(
+            CodexInboundMessage.Notification(method, data.put("threadId", "thr")),
+        )
+        emit("turn/started", JSONObject().put("turn", JSONObject().put("id", "turn")))
+        val web = JSONObject("""{"turnId":"turn","item":{"type":"webSearch","id":"w","query":"IANA example domains","action":{"type":"search"},"results":[{"url":"https://www.iana.org/"}]}}""")
+        val search = emit("item/completed", web).single() as EngineEvent.ItemUpsert
+        assertEquals("openai_web_search", search.toolName)
+        assertTrue(search.detailOutput.orEmpty().contains("IANA example domains"))
+        val image = JSONObject("""{"turnId":"old","item":{"type":"imageGeneration","id":"i","status":"completed","savedPath":"/private/image.png"}}""")
+        assertTrue(emit("item/completed", image).isEmpty())
+        image.put("turnId", "turn")
+        val missing = emit("item/completed", image).single() as EngineEvent.ItemUpsert
+        assertEquals("FAILED", missing.state)
+        assertTrue(missing.imagePath == null)
+        assertTrue(emit("item/completed", image).isEmpty())
+    }
+
     @Test
     fun `reduces duplicate Chinese deltas, calibrates item_completed without double append, and handles approvals`() {
         val reducer = CodexEventReducer(

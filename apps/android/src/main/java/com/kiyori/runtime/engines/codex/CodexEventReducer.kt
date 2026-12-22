@@ -67,6 +67,11 @@ class CodexEventReducer(
             return emptyList()
         }
 
+        val incomingTurn = params.optString("turnId")
+        if (notification.method.startsWith("item/") && incomingTurn.isNotBlank() &&
+            activeTurnId != null && incomingTurn != activeTurnId
+        ) return emptyList()
+
         return when (notification.method) {
             "thread/started" -> emptyList()
 
@@ -152,7 +157,7 @@ class CodexEventReducer(
                 val itemId = item.optString("id").takeIf { it.isNotBlank() } ?: return emptyList()
                 val type = item.optString("type")
                 val kind = mapItemKind(type)
-                completedItems.add(itemId)
+                if (!completedItems.add(itemId)) return emptyList()
                 val finalText = extractCompletedText(type, item)
                 if (kind == EngineItemKind.AGENT_MESSAGE && finalText != null) {
                     // Calibrate buffer with authoritative final snapshot rather than appending again.
@@ -171,8 +176,9 @@ class CodexEventReducer(
                         toolName = extractItemToolName(type, item),
                         detailInput = extractItemInputPreview(type, item),
                         detailOutput = extractItemOutputPreview(type, item),
-                        imagePath = extractItemImagePath(type, item),
-                        imageBase64 = extractItemImageBase64(type, item),
+                        // A view-only item points into the companion UID, never the host gallery.
+                        imagePath = null,
+                        imageBase64 = if (completedState == "COMPLETED") extractItemImageBase64(type, item) else null,
                     ),
                 )
                 if (kind == EngineItemKind.CONTEXT_COMPACTION && completedState == "COMPLETED" && emittedCompactionItemIds.add(itemId)) {
@@ -380,7 +386,8 @@ class CodexEventReducer(
         if (type == "commandExecution" && item.has("exitCode") && !item.isNull("exitCode") && item.optInt("exitCode", 0) != 0) {
             return "FAILED"
         }
-        if (type == "imageGeneration" && !item.isNull("failure") && item.has("failure")) {
+        // savedPath is private to the other UID. Only result can be imported into this gallery.
+        if (type == "imageGeneration" && (!item.isNull("failure") || extractItemImageBase64(type, item) == null)) {
             return "FAILED"
         }
         return "COMPLETED"
@@ -452,6 +459,7 @@ class CodexEventReducer(
             "dynamicToolCall" -> item.optString("tool").ifBlank { item.optString("name") }.takeIf { it.isNotBlank() }
             "mcpToolCall" -> item.optString("tool").ifBlank { item.optString("server") }.takeIf { it.isNotBlank() }
             "imageGeneration" -> "codex_image_gen"
+            "imageView" -> "codex_image_view"
             "collabAgentToolCall", "subAgentActivity" -> "codex_subagent"
             else -> null
         }
@@ -487,6 +495,16 @@ class CodexEventReducer(
                 val lines = buildList {
                     if (query.isNotBlank()) add("Query: $query")
                     if (url.isNotBlank()) add("URL: $url")
+                    item.optJSONArray("results")?.let { results ->
+                        add("返回 ${results.length()} 条结果")
+                        for (i in 0 until minOf(results.length(), 5)) {
+                            val entry = results.optJSONObject(i) ?: continue
+                            val link = entry.optString("url")
+                            if (link.startsWith("https://") || link.startsWith("http://")) {
+                                add("${entry.optString("title").take(100)} ${link.take(320)}")
+                            }
+                        }
+                    }
                 }
                 lines.joinToString("\n").take(1200).takeIf { it.isNotBlank() }
             }
@@ -502,11 +520,6 @@ class CodexEventReducer(
             }
             else -> null
         }
-
-    private fun extractItemImagePath(type: String, item: JSONObject): String? =
-        if (type == "imageGeneration" || type == "imageView") {
-            item.optString("path").ifBlank { item.optString("savedPath") }.takeIf { it.isNotBlank() }
-        } else null
 
     private fun extractItemImageBase64(type: String, item: JSONObject): String? =
         if (type == "imageGeneration") {

@@ -99,7 +99,7 @@
     <string name="ex_title">Model dan enjin</string>
     <string name="ex_bad_binding">Tetapan sembang tidak dapat dibaca. Semak akaun atau buka sembang baharu.</string>
     <string name="ex_saved">Gunakan untuk sembang baharu</string>
-    <string name="ex_apply">Gunakan untuk sembang ini</string>
+    <string name="codex_connection_title">Sambungan enjin Codex</string>
     <string name="ex_locked">Mod atau watak ini menggunakan Kiyori.</string>
     <string name="ex_busy">Tunggu tugasan dan baris gilir selesai.</string>
     <string name="ex_account">Benarkan pelan ChatGPT dalam Akaun saya.</string>

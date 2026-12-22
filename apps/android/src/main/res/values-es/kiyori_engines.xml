@@ -99,7 +99,7 @@
     <string name="ex_title">Modelos y motores</string>
     <string name="ex_bad_binding">No se pudo leer la configuración. Revisa la cuenta o inicia otro chat.</string>
     <string name="ex_saved">Usar en chats nuevos</string>
-    <string name="ex_apply">Aplicar a este chat</string>
+    <string name="codex_connection_title">Conexión del motor Codex</string>
     <string name="ex_locked">Este modo o personaje requiere Kiyori.</string>
     <string name="ex_busy">Espera a que terminen la tarea y la cola.</string>
     <string name="ex_account">Autoriza tu plan de ChatGPT en Mis cuentas.</string>

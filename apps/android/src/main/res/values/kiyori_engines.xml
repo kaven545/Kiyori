@@ -99,7 +99,7 @@
     <string name="ex_title">模型与引擎</string>
     <string name="ex_bad_binding">对话配置无法读取，请检查账号或新建对话。</string>
     <string name="ex_saved">用于之后的新对话</string>
-    <string name="ex_apply">应用到当前对话</string>
+    <string name="codex_connection_title">Codex引擎连接</string>
     <string name="ex_locked">当前角色或对话模式固定使用 Kiyori。</string>
     <string name="ex_busy">请在当前任务和队列结束后修改</string>
     <string name="ex_account">请在「我的账号」中授权 ChatGPT 套餐</string>
@@ -183,4 +183,5 @@
     <string name="ex_queued">等待前一个 Codex 任务结束</string>
     <string name="ex_change">更换模型</string>
     <string name="ex_selected">当前选择 · %1$s</string>
+    <string name="codex_managed_login_required">请在扩展 → 插件 → Codex引擎连接检查官方登录。旧登录已退出时请新建对话。</string>
 </resources>

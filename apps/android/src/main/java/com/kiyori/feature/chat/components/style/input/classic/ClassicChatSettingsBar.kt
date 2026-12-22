@@ -569,9 +569,9 @@ fun ClassicChatSettingsBar(
                                     }
                                 }
                             ) {
-                            var external by remember(execution?.chatId) { mutableStateOf(execution?.external == true) }
-                            if (execution != null) EngineTabs(execution, external, { external = it }) { showMenu = false }
-                            if (!external && execution?.bound != true) {
+                            var tabEngine by remember(execution?.chatId) { mutableStateOf(execution?.engineId ?: com.kiyori.capability.engines.EngineId.KIYORI) }
+                            if (execution != null) EngineTabs(execution, tabEngine, { tabEngine = it }) { showMenu = false }
+                            if (tabEngine == com.kiyori.capability.engines.EngineId.KIYORI && execution?.bound != true) {
                             ModelSelectorItem(
                                 configSummaries = configSummaries,
                                 currentConfigMapping = effectiveCurrentConfigMapping,
