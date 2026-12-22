@@ -33,6 +33,8 @@ import com.kiyori.platform.accounts.chatgpt.ChatGptConnectionOwner
 import com.kiyori.platform.accounts.secure.RefreshResult
 import com.kiyori.platform.engines.RuntimeConnector
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.cancel
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -59,7 +61,7 @@ class CodexEngineAdapter(
         builtIn = false,
         productionVisible = true,
         supportsUninstall = true,
-        defaultMaxSecurityLevel = SecurityLevel.L2_SCOPED_PATCHES,
+        defaultMaxSecurityLevel = SecurityLevel.L1_TEXT_ONLY,
     )
 
     private val singleSessionGate = Semaphore(1)
@@ -88,7 +90,7 @@ class CodexEngineAdapter(
             runtimeState = probe.state,
             cliVersion = probe.cliVersion,
             protocolDigest = probe.protocolDigest,
-            maxSecurityLevel = SecurityLevel.L2_SCOPED_PATCHES,
+            maxSecurityLevel = SecurityLevel.L1_TEXT_ONLY,
             capabilityRevision = "${probe.cliVersion ?: "unknown"}:${probe.protocolDigest?.take(12) ?: "none"}",
             textInput = cap(true),
             streaming = cap(true),
@@ -98,17 +100,19 @@ class CodexEngineAdapter(
             attachments = cap(false),
             interrupt = cap(true),
             resume = cap(true),
-            workspaceRead = cap(true),
-            patchProposal = cap(true),
+            workspaceRead = cap(false),
+            patchProposal = cap(false),
             commandExecution = cap(false),
-            approvals = cap(true),
+            approvals = cap(false),
             usageReporting = cap(true),
         )
     }
 
     override suspend fun open(plan: TurnPlan, resume: ResumeRef?): EngineSession {
         check(singleSessionGate.tryAcquire()) { "CODEX_RUNTIME_BUSY" }
+        var handle: RuntimeConnector.BoundRuntimeHandle? = null
         try {
+            check(plan.workspaceGrantId == null) { "WORKSPACE_CHANNEL_UNAVAILABLE" }
             val funding = plan.funding as? FundingRef.ChatGptPlan
                 ?: throw IllegalStateException("CODEX_REQUIRES_CHATGPT_PLAN")
             val lease = when (val res = chatGptOwner.acquireScopedLease(funding.registration, funding.grantEpoch)) {
@@ -116,6 +120,8 @@ class CodexEngineAdapter(
                 is RefreshResult.Failed -> throw IllegalStateException("CODEX_AUTH_FAILED:${res.kind}")
             }
             val bound = runtimeConnector.bindAndHello().getOrThrow()
+            handle = bound
+            check(bound.hello.binaryReady) { "CODEX_BINARY_UNAVAILABLE" }
             val sessionId = "cs_${UUID.randomUUID().toString().replace("-", "").take(20)}"
             val channel = bound.openChannel(
                 spec = RuntimeOpenSpec(
@@ -139,9 +145,10 @@ class CodexEngineAdapter(
                 plan = plan,
                 resumeRef = resume,
                 clientVersion = clientVersion,
-                onReleaseGate = { singleSessionGate.release() },
+                onReleaseGate = { runtimeConnector.release(bound); singleSessionGate.release() },
             )
         } catch (error: Throwable) {
+            handle?.let(runtimeConnector::release)
             singleSessionGate.release()
             throw error
         }
@@ -157,6 +164,7 @@ internal class LiveCodexSession(
     private val clientVersion: String,
     private val onReleaseGate: () -> Unit,
 ) : EngineSession {
+    private val closed = AtomicBoolean(false)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val pendingServerRequests = ConcurrentHashMap<String, CodexInboundMessage.ServerRequest>()
     @Volatile
@@ -193,7 +201,7 @@ internal class LiveCodexSession(
             },
             onServerRequest = { req ->
                 val currentReducer = reducer
-                if (currentReducer == null) {
+                if (currentReducer == null || plan.workspaceGrantId == null) {
                     peer?.respondErrorToServerRequest(req.rawId, -32000, "SESSION_NOT_READY")
                     return@CodexRpcPeer
                 }
@@ -207,15 +215,18 @@ internal class LiveCodexSession(
             },
             onDisconnected = { error ->
                 pendingServerRequests.clear()
-                if (!terminalReached.isCompleted) {
-                    sink.onEvent(
-                        EngineEvent.Terminal(
-                            runId = run.runId,
-                            status = EngineTerminalStatus.UNCERTAIN,
-                            errorCode = error?.message ?: "CODEX_PIPE_DISCONNECTED",
-                        ),
-                    )
-                    terminalReached.complete(Unit)
+                if (!closed.get() && !terminalReached.isCompleted) {
+                    try {
+                        sink.onEvent(
+                            EngineEvent.Terminal(
+                                runId = run.runId,
+                                status = EngineTerminalStatus.UNCERTAIN,
+                                errorCode = "CODEX_PIPE_DISCONNECTED",
+                            ),
+                        )
+                    } finally {
+                        terminalReached.complete(Unit)
+                    }
                 }
             },
         )
@@ -274,18 +285,9 @@ internal class LiveCodexSession(
             .put("input", inputArray)
         plan.effortId?.takeIf { it.isNotBlank() }?.let { turnParams.put("effort", it) }
 
-        val turnStartResult = activePeer.request("turn/start", turnParams)
-        val rpcTurnId = turnStartResult.optJSONObject("turn")?.optString("id")?.takeIf { it.isNotBlank() }
-        if (rpcTurnId != null && reducer?.currentTurnId() == null) {
-            sink.onEvent(
-                EngineEvent.Started(
-                    runId = run.runId,
-                    threadId = resolvedThreadId,
-                    remoteTurnId = rpcTurnId,
-                    hostEpoch = hostEpoch,
-                ),
-            )
-        }
+        // The reply and turn/started may arrive in either order. Only the notification owns
+        // the durable transition to RUNNING and the remote turn identifier.
+        activePeer.request("turn/start", turnParams)
 
         // 4. Wait until authoritative `turn/completed` or disconnect arrives.
         terminalReached.await()
@@ -331,8 +333,10 @@ internal class LiveCodexSession(
     }
 
     override suspend fun close(reason: CloseReason) {
+        if (!closed.compareAndSet(false, true)) return
         pendingServerRequests.clear()
         runCatching { peer?.close() }
+        scope.cancel()
         runCatching {
             if (reason == CloseReason.USER_STOP || reason == CloseReason.AUTH_REVOKED) {
                 bound.binder.stop(sessionId, bound.hello.hostEpoch)
@@ -340,7 +344,10 @@ internal class LiveCodexSession(
                 bound.binder.close(sessionId, bound.hello.hostEpoch)
             }
         }
-        channel.close()
-        onReleaseGate()
+        try {
+            channel.close()
+        } finally {
+            onReleaseGate()
+        }
     }
 }

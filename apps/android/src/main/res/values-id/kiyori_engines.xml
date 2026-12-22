@@ -1,6 +1,6 @@
 <resources>
     <string name="kiyori_ai_settings_engines">Manajemen Mesin</string>
-    <string name="kiyori_ai_settings_engines_desc">Lihat mesin Kiyori bawaan dan Codex opsional, default chat baru, batas ruang kerja, dan diagnostik</string>
+    <string name="kiyori_ai_settings_engines_desc">Kelola Codex, akses ChatGPT, dan izin alat.</string>
     <string name="kiyori_engines_title">Manajemen Mesin</string>
     <string name="kiyori_engines_default_card_title">Mesin Default untuk Chat Baru</string>
     <string name="kiyori_engines_default_card_desc">Default hanya berlaku untuk percakapan baru berikutnya dan tidak mengubah chat yang sudah ada.</string>
@@ -9,9 +9,9 @@
     <string name="kiyori_engines_question_files">Akses file: %1$s</string>
     <string name="kiyori_engines_builtin_badge">Bawaan</string>
     <string name="kiyori_engines_kiyori_name">Mesin Bawaan Kiyori</string>
-    <string name="kiyori_engines_kiyori_desc">Mendukung semua API terkonfigurasi, model lokal, inferensi langsung paket ChatGPT, memori, dan izin alat.</string>
+    <string name="kiyori_engines_kiyori_desc">Gunakan API atau model lokal dengan alat yang diizinkan.</string>
     <string name="kiyori_engines_codex_name">Mesin Codex</string>
-    <string name="kiyori_engines_codex_desc">Menjalankan codex app-server asli di aplikasi pendamping UID terpisah dengan tinjauan perubahan kode.</string>
+    <string name="kiyori_engines_codex_desc">Gunakan paket ChatGPT untuk obrolan teks. Periksa komponen dan pilih model di obrolan kosong.</string>
     <string name="kiyori_engines_state_not_installed">Belum terpasang</string>
     <string name="kiyori_engines_state_verifying">Memverifikasi</string>
     <string name="kiyori_engines_state_ready">Siap</string>
@@ -31,7 +31,7 @@
     <string name="kiyori_engines_selector_engine_step">1. Mesin Eksekusi</string>
     <string name="kiyori_engines_selector_funding_step">2. Akun &amp; Sumber Biaya</string>
     <string name="kiyori_engines_selector_model_step">3. Model Tersedia</string>
-    <string name="kiyori_engines_selector_effort_step">4. Intensitas Penalaran</string>
+    <string name="kiyori_engines_selector_effort_step">Intensitas Penalaran</string>
     <string name="kiyori_engines_selector_search_hint">Cari nama atau slug model</string>
     <string name="kiyori_engines_selector_apply">Terapkan ke chat ini</string>
     <string name="kiyori_engines_selector_new_chat">Lanjutkan di chat baru</string>
@@ -54,4 +54,31 @@
     <string name="kiyori_engines_funding_chatgpt_plan">Paket ChatGPT</string>
     <string name="kiyori_engines_files_none">Hanya teks, tanpa akses file proyek</string>
     <string name="kiyori_engines_files_scoped">Hanya salinan file proyek yang dipilih</string>
+    <string name="account_google_config">Login Google memerlukan paket, tanda tangan, dan ID klien web terdaftar.</string>
+    <string name="account_no_google">Tambahkan akun Google di pengaturan sistem.</string>
+    <string name="account_clear_failed">Identitas lokal dihapus. Perintah login sistem gagal dibersihkan.</string>
+    <string name="account_login_failed">Verifikasi gagal. Periksa jaringan dan izin.</string>
+    <string name="account_await">Selesaikan di browser dalam %1$d dtk</string>
+    <string name="account_reconnect">Izinkan kembali ruang kerja ini</string>
+    <string name="account_add_workspace">Tambah akun atau ruang kerja</string>
+    <string name="account_timeout">Waktu habis. Mulai lagi.</string>
+    <string name="account_no_browser">Aktifkan browser sistem.</string>
+    <string name="account_catalog_failed">Gagal memuat model. Periksa jaringan dan izin.</string>
+    <string name="account_dsh_pair_hint">Jalankan dsh web di terminal tepercaya pada ponsel ini. Masukkan tautan awal 127.0.0.1 dan rahasiakan. Pasangkan lagi setelah terputus.</string>
+    <string name="account_dsh_url">Tautan awal DSH lokal</string>
+    <string name="account_dsh_pair">Pasangkan DSH lokal</string>
+    <string name="account_dsh_logout">Keluar dari DeepSeek di DSH ini? Klien lain juga akan keluar. Kunci API tetap tersimpan.</string>
+    <string name="account_dsh_disconnect">Putuskan tanpa keluar</string>
+    <string name="account_dsh_failed">Periksa DSH, izin, dan tugas aktif. Pasangkan lagi bila perlu.</string>
+    <string name="engine_setup">Instal APK Kiyori Codex Runtime yang sesuai di ponsel ini lalu periksa koneksi.</string>
+    <string name="engine_unavailable">Codex gagal dimulai. Periksa versi, tanda tangan, dan berkas eksekusi komponen.</string>
+    <string name="engine_ready_hint">Pilih Codex dan model di obrolan kosong. Hanya teks yang dikirim, tanpa berkas perangkat.</string>
+    <string name="engine_blocked">Pengiriman dijeda. Periksa Codex, ruang kerja, model, dan izin. Hanya teks di latar depan.</string>
+    <string name="engine_select">Gunakan Codex</string>
+    <string name="engine_failed">Codex belum selesai. Periksa koneksi dan hasil sebelum mengirim kembali.</string>
+    <string name="engine_account">Hubungkan ChatGPT dan izinkan paket di Akun saya.</string>
+    <string name="engine_checking">Memeriksa Codex dan model…</string>
+    <string name="engine_bound">Obrolan ini memakai Codex · %1$s</string>
+    <string name="engine_choice">Pilih model ruang kerja ini. Obrolan memakai paket ChatGPT dan hanya mengirim teks.</string>
+    <string name="engine_installed">Terinstal · Perlu diperiksa</string>
 </resources>

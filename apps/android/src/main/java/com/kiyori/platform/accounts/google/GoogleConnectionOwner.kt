@@ -1,6 +1,19 @@
 package com.kiyori.platform.accounts.google
 
+import android.app.Activity
 import android.content.Context
+import androidx.credentials.ClearCredentialStateRequest
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.NoCredentialException
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.kiyori.platform.accounts.secure.OidcSignatures
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.content.pm.PackageManager
 import com.kiyori.capability.accounts.AttemptState
 import com.kiyori.capability.accounts.ConnectionId
@@ -49,7 +62,7 @@ interface GoogleIdTokenVerifier {
  * after signature verification by the injected cryptographic verifier.
  */
 class StrictGoogleIdTokenValidator(
-    private val signatureVerifier: (rawIdToken: String) -> Boolean = { false },
+    private val signatureVerifier: (rawIdToken: String) -> Boolean = OidcSignatures::google,
 ) : GoogleIdTokenVerifier {
     override fun verify(
         rawIdToken: String,
@@ -84,7 +97,7 @@ class StrictGoogleIdTokenValidator(
         if (exp <= nowEpochSeconds) {
             return Result.failure(SecurityException("ID_TOKEN_EXPIRED"))
         }
-        val sub = payloadJson.optString("sub").trim()
+        val sub = (payloadJson.opt("sub") as? String).orEmpty().trim()
         if (sub.isEmpty()) {
             return Result.failure(SecurityException("MISSING_SUBJECT"))
         }
@@ -117,7 +130,6 @@ class GoogleConnectionOwner(
     private val clockMillis: () -> Long = System::currentTimeMillis,
 ) {
     private val secureRandom = SecureRandom()
-    private val consumedNonces = mutableSetOf<String>()
     @Volatile
     private var pendingNonce: String? = null
     private val _overview = MutableStateFlow(loadOverview(AttemptState.IDLE, null))
@@ -127,6 +139,41 @@ class GoogleConnectionOwner(
         get() = serverClientId.isNotBlank()
 
     fun isGmsAvailable(): Boolean = gmsAvailableProvider()
+
+    suspend fun signIn(activity: Activity) {
+        val nonce = withContext(Dispatchers.IO) { beginSignInAttempt() }.getOrNull() ?: return
+        try {
+            val option = GetSignInWithGoogleOption.Builder(serverClientId).setNonce(nonce).build()
+            val response = CredentialManager.create(activity).getCredential(
+                activity, GetCredentialRequest.Builder().addCredentialOption(option).build(),
+            )
+            val credential = response.credential as CustomCredential
+            require(credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL)
+            val token = GoogleIdTokenCredential.createFrom(credential.data).idToken
+            withContext(Dispatchers.IO) { completeSignInWithIdToken(token, nonce) }
+        } catch (e: Exception) {
+            synchronized(this) {
+                if (pendingNonce == nonce) {
+                    pendingNonce = null
+                    val cancelled = e is GetCredentialCancellationException || e is CancellationException
+                    _overview.value = overview.value.copy(
+                        attempt = if (cancelled) AttemptState.CANCELLED else AttemptState.ERROR,
+                        attemptMessageCode = if (e is NoCredentialException) "NO_CREDENTIAL" else "GOOGLE_FAILED",
+                    )
+                }
+            }
+            if (e is CancellationException) throw e
+        }
+    }
+
+    suspend fun disconnect(context: Context, id: ConnectionId) {
+        withContext(Dispatchers.IO) { signOut(id) }
+        try {
+            CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
+        } catch (_: androidx.credentials.exceptions.ClearCredentialException) {
+            _overview.value = overview.value.copy(attempt = AttemptState.ERROR, attemptMessageCode = "CLEAR_FAILED")
+        }
+    }
 
     @Synchronized
     fun beginSignInAttempt(): Result<String> {
@@ -153,12 +200,10 @@ class GoogleConnectionOwner(
     }
 
     @Synchronized
-    fun completeSignInWithIdToken(rawIdToken: String): Result<ConnectionRegistrationSummary> {
+    fun completeSignInWithIdToken(rawIdToken: String, attemptNonce: String? = pendingNonce): Result<ConnectionRegistrationSummary> {
         val expectedNonce = pendingNonce
             ?: return Result.failure(IllegalStateException("NO_ACTIVE_ATTEMPT"))
-        if (!consumedNonces.add(expectedNonce)) {
-            return Result.failure(SecurityException("NONCE_REPLAYED"))
-        }
+        if (expectedNonce != attemptNonce) return Result.failure(IllegalStateException("STALE_ATTEMPT"))
         pendingNonce = null
         _overview.value = loadOverview(AttemptState.VERIFYING, null)
 
@@ -259,7 +304,7 @@ class GoogleConnectionOwner(
     private fun loadOverview(attempt: AttemptState, messageCode: String?): ProviderConnectionOverview {
         val records = store.listByProvider(ConnectionProvider.GOOGLE)
         val summaries = records.map { it.toSummary() }
-        val active = summaries.firstOrNull { it.isActive } ?: summaries.firstOrNull()
+        val active = summaries.firstOrNull { it.isActive }
         val gmsReady = gmsAvailableProvider()
         val health = when {
             !gmsReady -> HealthState.HOST_MISSING

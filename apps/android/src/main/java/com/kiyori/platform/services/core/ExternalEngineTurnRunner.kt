@@ -1,6 +1,7 @@
 package com.kiyori.platform.services.core
 
 import com.ai.assistance.operit.data.model.InputProcessingState
+import com.ai.assistance.operit.data.model.ChatMessage
 import com.kiyori.capability.engines.AdmittedRun
 import com.kiyori.capability.engines.CloseReason
 import com.kiyori.capability.engines.EngineAdapter
@@ -80,8 +81,8 @@ class ExternalEngineTurnRunner(
         val active = activeSessions[chatId] ?: return false
         if (expectedTurnId != null && active.turnId != expectedTurnId) return false
         updateActivity(chatId) { it.copy(stopping = true, lastEventAtMillis = clockMillis()) }
-        active.session.interrupt(active.runId)
-        return true
+        return active.session.interrupt(active.runId).state ==
+            com.kiyori.capability.engines.InterruptAckState.ACCEPTED_WAITING_TERMINAL
     }
 
     suspend fun submitApprovalDecision(
@@ -139,22 +140,32 @@ class ExternalEngineTurnRunner(
         val terminalTail = StringBuilder()
         var currentPhase = EngineRunPhase.PREPARED
         var terminalStatus: EngineTerminalStatus? = null
-        var terminalErrorCode: String? = null
-        var assistantMessage = publicationPort.allocateAssistantMessage(
-            chatId = plan.chatId,
-            providerLabel = plan.engine.value,
-            modelLabel = plan.modelId,
-        )
-
+        var published: ChatMessage? = null
+        var closeReason = CloseReason.IDLE_RECLAIM
+        var finalState: InputProcessingState = InputProcessingState.Idle
         try {
+            val binding = bindingRepository?.let { repo ->
+                repo.getResolvedBinding(plan.chatId) ?: repo.bindChat(
+                    chatId = plan.chatId, engineId = plan.engine, runtimeId = plan.runtime,
+                    funding = plan.funding, modelId = plan.modelId, modelLabel = plan.modelId,
+                    effortId = plan.effortId, initialId = plan.bindingId,
+                )
+            }
+            if (binding != null) {
+                check(!binding.corrupted && binding.entity.bindingId == plan.bindingId.value &&
+                    binding.entity.revision == plan.revision) { "BINDING_CHANGED" }
+            }
+            // The same admission slot owns both messages. The assistant must follow the persisted user.
             publicationPort.persistUserMessage(plan.chatId, promptText)
+            var assistantMessage = publicationPort.allocateAssistantMessage(
+                chatId = plan.chatId, providerLabel = plan.engine.value, modelLabel = plan.modelId,
+            )
             publicationPort.updateInputProcessingState(
                 plan.chatId,
                 InputProcessingState.Processing("Running ${plan.engine.value}…"),
             )
 
-            val resolvedBinding = bindingRepository?.getResolvedBinding(plan.chatId)
-            val resumeRef = resolvedBinding?.localLink?.remoteThreadId?.let { tid ->
+            val resumeRef = binding?.localLink?.remoteThreadId?.let { tid ->
                 ResumeRef(threadId = tid, workspaceGrantId = plan.workspaceGrantId)
             }
 
@@ -204,7 +215,7 @@ class ExternalEngineTurnRunner(
                             pendingBytesSinceCheckpoint >= CHECKPOINT_CHAR_THRESHOLD
                         ) {
                             assistantMessage = assistantMessage.copy(content = combineText(textBuffers))
-                            publicationPort.updateAssistantMessage(plan.chatId, assistantMessage)
+                            publicationPort.updateAssistantMessage(plan.chatId, assistantMessage.also { published = it })
                             lastPersistMillis = eventNow
                             pendingBytesSinceCheckpoint = 0
                         }
@@ -215,7 +226,7 @@ class ExternalEngineTurnRunner(
                         if (event.kind == EngineItemKind.AGENT_MESSAGE && event.finalText != null) {
                             textBuffers[event.itemId] = StringBuilder(event.finalText)
                             assistantMessage = assistantMessage.copy(content = combineText(textBuffers))
-                            publicationPort.updateAssistantMessage(plan.chatId, assistantMessage)
+                            publicationPort.updateAssistantMessage(plan.chatId, assistantMessage.also { published = it })
                         }
                         runRepository?.upsertItem(runId, event.itemId, event.kind, event.state, event.safeSummary)
                         updateActivity(plan.chatId) { current ->
@@ -234,7 +245,7 @@ class ExternalEngineTurnRunner(
                         // Checkpoint visible text immediately before entering approval wait.
                         if (textBuffers.isNotEmpty()) {
                             assistantMessage = assistantMessage.copy(content = combineText(textBuffers))
-                            publicationPort.updateAssistantMessage(plan.chatId, assistantMessage)
+                            publicationPort.updateAssistantMessage(plan.chatId, assistantMessage.also { published = it })
                         }
                         runRepository?.transitionPhase(runId, EngineRunPhase.RUNNING, EngineRunPhase.WAITING_APPROVAL)
                         updateActivity(plan.chatId) {
@@ -279,7 +290,6 @@ class ExternalEngineTurnRunner(
 
                     is EngineEvent.Terminal -> {
                         terminalStatus = event.status
-                        terminalErrorCode = event.errorCode
                         val nextPhase = when (event.status) {
                             EngineTerminalStatus.COMPLETED -> EngineRunPhase.COMPLETED
                             EngineTerminalStatus.INTERRUPTED -> EngineRunPhase.INTERRUPTED
@@ -321,52 +331,40 @@ class ExternalEngineTurnRunner(
             val finalText = combineText(textBuffers)
             assistantMessage = assistantMessage.copy(content = finalText)
             if (finalText.isNotEmpty()) {
-                publicationPort.updateAssistantMessage(plan.chatId, assistantMessage)
+                publicationPort.updateAssistantMessage(plan.chatId, assistantMessage.also { published = it })
             }
 
-            val finalUiState = when (terminalStatus) {
+            finalState = when (terminalStatus) {
                 EngineTerminalStatus.COMPLETED -> InputProcessingState.Completed
                 EngineTerminalStatus.INTERRUPTED -> InputProcessingState.Idle
-                EngineTerminalStatus.FAILED -> InputProcessingState.Error(terminalErrorCode ?: "Engine turn failed")
-                EngineTerminalStatus.UNCERTAIN, null -> InputProcessingState.Error(terminalErrorCode ?: "Status uncertain")
+                else -> InputProcessingState.Error("CODEX_TURN_INCOMPLETE")
             }
-            publicationPort.updateInputProcessingState(plan.chatId, finalUiState)
-            publicationPort.publishFinalReceipt(
-                receipt = receipt,
-                finalState = finalUiState,
-                finalAssistantMessage = assistantMessage.takeIf { it.content.isNotEmpty() },
-            )
         } catch (cancelled: CancellationException) {
-            withContext(NonCancellable) {
-                runRepository?.expireUnclaimedActions(runId, "CANCELLED")
-                session?.close(CloseReason.USER_STOP)
-                publicationPort.updateInputProcessingState(plan.chatId, InputProcessingState.Idle)
-                publicationPort.publishFinalReceipt(receipt, InputProcessingState.Idle, assistantMessage.takeIf { it.content.isNotEmpty() })
-            }
+            closeReason = CloseReason.USER_STOP
             throw cancelled
-        } catch (error: Throwable) {
-            withContext(NonCancellable) {
-                runRepository?.expireUnclaimedActions(runId, "ERROR")
-                updateActivity(plan.chatId) {
-                    it.copy(
-                        phase = EngineRunPhase.FAILED,
-                        stopping = false,
-                        pendingApproval = null,
-                        errorCode = error.message ?: error::class.java.simpleName,
-                        lastEventAtMillis = clockMillis(),
-                    )
-                }
-                val errState = InputProcessingState.Error(error.message ?: error::class.java.simpleName)
-                publicationPort.updateInputProcessingState(plan.chatId, errState)
-                publicationPort.publishFinalReceipt(receipt, errState, assistantMessage.takeIf { it.content.isNotEmpty() })
-            }
+        } catch (_: Exception) {
+            finalState = InputProcessingState.Error("CODEX_TURN_FAILED")
         } finally {
             withContext(NonCancellable) {
-                // Only remove if this exact run still owns the active chat slot.
-                activeSessions.computeIfPresent(plan.chatId) { _, existing ->
-                    if (existing.runId == runId) null else existing
+                try {
+                    activeSessions.computeIfPresent(plan.chatId) { _, existing ->
+                        if (existing.runId == runId) null else existing
+                    }
+                    runCatching { session?.close(closeReason) }
+                    if (terminalStatus == null) {
+                        // After START_INTENT a broken pipe is not proof that the server ignored the turn.
+                        val phase = if (currentPhase == EngineRunPhase.PREPARED) EngineRunPhase.FAILED
+                            else EngineRunPhase.UNCERTAIN
+                        updateActivity(plan.chatId) { it.copy(phase = phase, stopping = false, pendingApproval = null) }
+                        runCatching {
+                            runRepository?.transitionPhase(runId, currentPhase, phase, terminalCode = "SESSION_ENDED")
+                            runRepository?.expireUnclaimedActions(runId, "SESSION_ENDED")
+                        }
+                    }
+                    publicationPort.updateInputProcessingState(plan.chatId, finalState)
+                } finally {
+                    publicationPort.publishFinalReceipt(receipt, finalState, published?.takeIf { it.content.isNotEmpty() })
                 }
-                runCatching { session?.close(CloseReason.IDLE_RECLAIM) }
             }
         }
     }

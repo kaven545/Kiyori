@@ -53,21 +53,19 @@
     "min_sdk": 26,
     "target_sdk": 36,
     "packaged_executable_name": "libcodex_cli.so",
-    "binary_status": "verification_pending_not_bundled",
-    "binary_sha256": null,
+    "binary_status": "static_musl_device_verification_pending",
+    "binary_sha256": "fc56ff3620a5b77ec2514f989311e9fcfd5ecef297d2bd8586fa88fa39ee3511",
     "license": "Apache-2.0",
-    "notes": "Protocol schema verified against codex-cli 0.178.0 on 2026-12-22. Android aarch64 Bionic binary bundling remains verification_pending until a reproducible verified ELF artifact is locked."
+    "notes": "Official CLI Android launcher selects aarch64-unknown-linux-musl. Static ELF, 64 KiB PT_LOAD alignment. Device startup, networking and service authorization require separate verification.",
+    "source": "https://registry.npmjs.org/@openai/codex/-/codex-0.178.0-linux-arm64.tgz",
+    "archive_sha512_base64": "gWK0bE5DGVbjihSwp/gC60ihEdEx+Sdyth1mR8xojzFkLIjG24qP+5wKHPCm18/yYvudQKiey0z9KxC+ZsY5kQ==",
+    "member": "package/vendor/aarch64-unknown-linux-musl/bin/codex"
   },
   "security_policy": {
-    "default_max_level": "L2",
+    "default_max_level": "L1",
     "shell_tool_enabled": false,
     "shell_snapshot_enabled": false,
     "inherit_environment": "none",
-    "allowed_mcp_tools": [
-      "kiyori_list_selection",
-      "kiyori_read_selection",
-      "kiyori_propose_patch",
-      "kiyori_get_patch_status"
-    ]
+    "allowed_mcp_tools": []
   }
 }

@@ -94,12 +94,19 @@ internal class FailedCompactionRetry {
  * CHAT-02：手动发送或队列提交前冻结的不可变草稿快照，防止历史修复或压缩挂起前后
  * 重新读取共享输入框导致旧正文配新附件或跨对话错配。
  */
+data class CodexComposerSelection(
+    val funding: com.kiyori.capability.engines.FundingRef.ChatGptPlan,
+    val modelId: String,
+    val effortId: String?,
+)
+
 data class FrozenComposerSubmission(
     val chatId: String,
     val text: String,
     val attachments: List<com.ai.assistance.operit.data.model.AttachmentInfo> = emptyList(),
     val replyToMessage: ChatMessage? = null,
     val consumeComposerDraftOnAccept: Boolean = true,
+    val codex: CodexComposerSelection? = null,
     val selectionStamp: com.kiyori.capability.engines.SelectionStamp? = null,
     val entryOrigin: com.kiyori.capability.engines.EntryOrigin =
         com.kiyori.capability.engines.EntryOrigin.LEGACY_UNSPECIFIED,
@@ -1104,6 +1111,39 @@ class MessageCoordinationDelegate(
             submissionDeferred?.complete(
                 ChatTurnSubmissionResult.Busy(chatId, messageProcessingDelegate.getActiveTurnId(chatId))
             )
+            return
+        }
+        // An existing binding also guards background, queue and legacy callers. Never charge a
+        // different provider when the local registration, runtime or foreground selection is missing.
+        val binding = com.ai.assistance.operit.data.db.AppDatabase.getDatabase(context).engineDao()
+            .getBindingByChatId(chatId)
+        if (binding != null || input.codex != null || input.selectionStamp != null) {
+            val reason = context.getString(R.string.engine_blocked)
+            val result = try {
+                check(!isBackgroundSend && !isGroupChatSession(chatId) && !isGroupOrchestrationTurn &&
+                    !isAutoContinuation && !isContinuation && turnOptions.persistTurn &&
+                    input.entryOrigin == com.kiyori.capability.engines.EntryOrigin.FOREGROUND_COMPOSER &&
+                    input.attachments.isEmpty() && input.replyToMessage == null && input.text.isNotBlank())
+                if (binding == null) {
+                    check(input.selectionStamp == null && input.codex != null &&
+                        chatHistoryDelegate.getRuntimeChatHistoryStrict(chatId).isEmpty())
+                } else {
+                    check(input.selectionStamp?.bindingId?.value == binding.bindingId &&
+                        input.selectionStamp.revision == binding.revision)
+                }
+                val assembly = com.kiyori.integration.ai.engines.EngineAssembly.getInstance(context)
+                val plan = withContext(Dispatchers.IO) { assembly.prepareCodex(input) }
+                check(chatHistoryDelegate.currentChatId.value == chatId)
+                messageProcessingDelegate.submitExternalEngineTurn(
+                    chatId, plan, input.text, assembly.externalTurnRunner, input.consumeComposerDraftOnAccept,
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                uiStateDelegate.showToast(reason)
+                ChatTurnSubmissionResult.Rejected(chatId, reason)
+            }
+            submissionDeferred?.complete(result)
             return
         }
         try {

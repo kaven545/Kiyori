@@ -33,7 +33,9 @@ class DeepSeekApiProjection(
         val result = mutableListOf<DeepSeekApiConfigSummary>()
         for (id in ids) {
             val config = runCatching { manager.getModelConfigFlow(id).first() }.getOrNull() ?: continue
-            if (isDeepSeekConfig(config)) {
+            val hasKey = if (config.useMultipleApiKeys) config.apiKeyPool.any { it.isEnabled && it.key.isNotBlank() }
+                else config.apiKey.isNotBlank()
+            if (isOfficialDeepSeekEndpoint(config.apiEndpoint) && hasKey) {
                 result += toSummary(config)
             }
         }
@@ -138,7 +140,7 @@ class DeepSeekApiProjection(
             return DeepSeekApiConfigSummary(
                 configId = config.id,
                 name = config.name.ifBlank { "DeepSeek" },
-                endpoint = config.apiEndpoint,
+                endpoint = "api.deepseek.com",
                 modelNames = config.modelName.split(',').map(String::trim).filter(String::isNotEmpty),
                 isOfficialEndpoint = isOfficialDeepSeekEndpoint(config.apiEndpoint),
                 hasMultipleKeys = config.useMultipleApiKeys && enabledKeys.size > 1,

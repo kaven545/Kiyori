@@ -5,7 +5,7 @@
 ## 最近整理
 
 2026-12-22 [统一账号与智能体引擎融合专项](unified_accounts_and_engines/index.md)：
-完成 Google、ChatGPT、DeepSeek 三项账号目录与加密凭据底座、Room 35 引擎执行四表、Rust/Kotlin ChatGPT 套餐受限 Responses 合同、独立 UID `:agent-runtime-contract` + `:codex-runtime` 模块、Codex App Server JSONL/恢复/受控四工具补丁审阅与 7 语种设置/对话 UI；真机 OAuth、GMS/DSH 现场与 Android arm64 Codex 二进制打包保持 `verification_pending`。
+已接入 Google、ChatGPT、DeepSeek 本机 DSH 登录流程及独立 UID Codex 纯文字对话入口。ARM64 配套构建已纳入二进制校验。真实账号、设备进程和端到端会话仍为 `verification_pending`，项目工具尚未开放。
 
 2026-12-11 [Scene 性能监控内置工具](scene_performance_monitor/index.md)：
 原生工作台、设备与应用采样、目标图层帧时间、后台记录和悬浮窗融合；实现与验收状态由专项维护。

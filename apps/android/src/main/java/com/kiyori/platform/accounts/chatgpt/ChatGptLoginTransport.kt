@@ -147,6 +147,7 @@ class OkHttpChatGptOAuthClient(
     companion object {
         fun defaultOAuthOkHttpClient(): OkHttpClient =
             OkHttpClient.Builder()
+                .retryOnConnectionFailure(false)
                 .followRedirects(false)
                 .followSslRedirects(false)
                 .build()

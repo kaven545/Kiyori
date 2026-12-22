@@ -55,7 +55,8 @@ class EngineBindingRepository(
         val resolved = getResolvedBinding(chatId) ?: return null
         val uncertainRuns = dao.getRunsByPhases(
             bindingId = resolved.entity.bindingId,
-            phases = listOf(EngineRunPhase.UNCERTAIN.name, EngineRunPhase.START_INTENT.name),
+            phases = listOf(EngineRunPhase.UNCERTAIN.name, EngineRunPhase.START_INTENT.name,
+                EngineRunPhase.RUNNING.name, EngineRunPhase.WAITING_APPROVAL.name),
         )
         return ExistingChatBindingSnapshot(
             bindingId = BindingId(resolved.entity.bindingId),
@@ -79,9 +80,11 @@ class EngineBindingRepository(
         effortId: String? = null,
         workspaceGrantId: String? = null,
         parentChatId: String? = null,
+        initialId: BindingId? = null,
     ): ResolvedChatBinding {
         val existing = dao.getBindingByChatId(chatId)
-        val bindingId = existing?.bindingId ?: UUID.randomUUID().toString()
+        check(initialId == null || existing == null) { "BINDING_ALREADY_EXISTS" }
+        val bindingId = existing?.bindingId ?: initialId?.value ?: UUID.randomUUID().toString()
         val nextRevision = (existing?.revision ?: 0L) + 1L
         val txnId = UUID.randomUUID().toString()
         val restoreGen = localLinkStore.currentRestoreGeneration()
@@ -108,7 +111,9 @@ class EngineBindingRepository(
             actualModelId = modelId,
             effortId = effortId,
             workspaceGrantId = workspaceGrantId ?: existingLink?.workspaceGrantId,
-            remoteThreadId = if (existingLink?.engineId == engineId.value && existingLink.fundingKind == funding.kindId) {
+            remoteThreadId = if (existingLink?.engineId == engineId.value && existingLink.fundingKind == funding.kindId &&
+                funding is FundingRef.ChatGptPlan && existingLink.registrationId == funding.registration.value &&
+                existingLink.grantEpoch == funding.grantEpoch) {
                 existingLink.remoteThreadId
             } else {
                 null

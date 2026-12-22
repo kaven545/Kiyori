@@ -1,0 +1,15 @@
+approval_policy = "on-request"
+sandbox_mode = "read-only"
+web_search = "disabled"
+
+[features]
+shell_tool = false
+shell_snapshot = false
+view_image = false
+multi_agent = false
+multi_agent_v2 = false
+goals = false
+
+[shell_environment_policy]
+inherit = "none"
+ignore_default_excludes = false

@@ -1,7 +1,5 @@
 package com.kiyori.app.ai.shell
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -13,15 +11,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.CleaningServices
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Security
-import androidx.compose.material.icons.outlined.StopCircle
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -37,20 +30,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ai.assistance.operit.R
 import com.kiyori.app.ai.components.LocalKiyoriEmbeddedSettingsNavigation
-import com.kiyori.capability.engines.EngineId
 import com.kiyori.capability.engines.RuntimeInstallState
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.integration.ai.accounts.DefaultConnectionDirectory
-import com.kiyori.platform.engines.CompanionRuntimeProbeResult
-import com.kiyori.platform.engines.LocalEngineLinkStore
 import com.kiyori.platform.engines.RuntimeConnector
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
@@ -68,29 +57,27 @@ internal fun EngineManagementPage(
     val scope = rememberCoroutineScope()
     val colors = LocalKiyoriSettingsColors.current
 
-    val linkStore = remember(context) { LocalEngineLinkStore(context) }
     val connector = remember(context) { RuntimeConnector(context) }
     val directory = remember(context) { DefaultConnectionDirectory.getInstance(context) }
     val chatGptOverview by directory.chatGpt.collectAsStateWithLifecycle()
 
-    var defaultPref by remember { mutableStateOf(linkStore.readDefaultPreference()) }
     var codexProbe by remember { mutableStateOf(connector.inspectInstalledStatic()) }
     var probing by remember { mutableStateOf(false) }
 
-    val defaultEngineLabel = if (defaultPref.engineId == EngineId.CODEX.value) {
-        stringResource(R.string.kiyori_engines_codex_name)
-    } else {
-        stringResource(R.string.kiyori_engines_kiyori_name)
+    androidx.lifecycle.compose.LifecycleResumeEffect(connector) {
+        codexProbe = connector.inspectInstalledStatic()
+        onPauseOrDispose { }
     }
-    val defaultFundingLabel = if (defaultPref.fundingKind == "chatgpt_plan") {
-        stringResource(R.string.kiyori_engines_funding_chatgpt_plan)
-    } else {
-        stringResource(R.string.kiyori_engines_funding_existing_api)
-    }
-    val defaultFilesLabel = if (defaultPref.engineId == EngineId.CODEX.value) {
-        stringResource(R.string.kiyori_engines_files_scoped)
-    } else {
-        stringResource(R.string.kiyori_engines_files_none)
+    fun probe() {
+        if (probing) return
+        probing = true
+        scope.launch {
+            try {
+                codexProbe = connector.probeLive()
+            } finally {
+                probing = false
+            }
+        }
     }
 
     KiyoriCollapsingSettingsPage(
@@ -99,304 +86,97 @@ internal fun EngineManagementPage(
         navigationIcon = navigation.icon,
         modifier = modifier,
     ) {
-        item(key = "engine_default_summary") {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                shape = KiyoriUiShapes.card,
-                color = colors.cardBackground,
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.kiyori_engines_default_card_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.primaryText,
-                    )
-                    Text(
-                        text = stringResource(R.string.kiyori_engines_default_card_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.secondaryText,
-                    )
-                    Text(
-                        text = stringResource(R.string.kiyori_engines_question_who, defaultEngineLabel),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.primaryText,
-                    )
-                    Text(
-                        text = stringResource(R.string.kiyori_engines_question_funding, defaultFundingLabel),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.primaryText,
-                    )
-                    Text(
-                        text = stringResource(R.string.kiyori_engines_question_files, defaultFilesLabel),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.primaryText,
-                    )
-                }
-            }
-        }
-
-        item(key = "engine_kiyori_card") {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                shape = KiyoriUiShapes.card,
-                color = colors.cardBackground,
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        KiyoriSemanticIconBadge(
-                            imageVector = Icons.Outlined.AutoAwesome,
-                            tone = KiyoriSemanticTone.BLUE,
-                            contentDescription = null,
-                            containerSize = 44.dp,
-                            iconSize = 24.dp,
-                            toneIsAuthoritative = true,
-                        )
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = stringResource(R.string.kiyori_engines_kiyori_name),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            AccountStatusPill(
-                                text = stringResource(R.string.kiyori_engines_builtin_badge),
-                                style = AccountBadgeStyle.SUCCESS,
-                            )
-                        }
-                    }
-                    Text(
-                        text = stringResource(R.string.kiyori_engines_kiyori_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.secondaryText,
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        if (defaultPref.engineId != EngineId.KIYORI.value) {
-                            FilledTonalButton(
-                                onClick = {
-                                    val updated = defaultPref.copy(
-                                        engineId = EngineId.KIYORI.value,
-                                        fundingKind = "existing_config",
-                                    )
-                                    linkStore.saveDefaultPreference(updated)
-                                    defaultPref = updated
-                                },
-                                modifier = Modifier.heightIn(min = 48.dp),
-                            ) {
-                                Text(stringResource(R.string.kiyori_engines_action_set_default))
-                            }
-                        }
-                        OutlinedButton(
-                            onClick = onOpenToolPermissions,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Icon(Icons.Outlined.Security, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Text(
-                                text = stringResource(R.string.kiyori_engines_action_open_permissions),
-                                modifier = Modifier.padding(start = 6.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
         item(key = "engine_codex_card") {
-            val effectiveState = when {
+            val state = when {
                 probing -> RuntimeInstallState.VERIFYING
                 codexProbe.state == RuntimeInstallState.READY &&
                     chatGptOverview.activeRegistration?.hasInferenceGrant != true -> RuntimeInstallState.AUTH_REQUIRED
                 else -> codexProbe.state
             }
-            val (stateText, stateStyle) = resolveCodexStatePill(effectiveState)
-
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                shape = KiyoriUiShapes.card,
-                color = colors.cardBackground,
+            val (label, tone) = if (!probing && state == RuntimeInstallState.VERIFYING) {
+                stringResource(R.string.engine_installed) to AccountBadgeStyle.NEUTRAL
+            } else resolveCodexStatePill(state)
+            val hint = when (state) {
+                RuntimeInstallState.NOT_INSTALLED -> R.string.engine_setup
+                RuntimeInstallState.AUTH_REQUIRED -> R.string.engine_account
+                RuntimeInstallState.READY -> R.string.engine_ready_hint
+                RuntimeInstallState.VERIFYING -> R.string.kiyori_engines_codex_desc
+                else -> R.string.engine_unavailable
+            }
+            EngineSection(
+                codex = true, status = label, tone = tone, description = stringResource(hint),
             ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        KiyoriSemanticIconBadge(
-                            imageVector = Icons.Outlined.Terminal,
-                            tone = KiyoriSemanticTone.GREEN,
-                            contentDescription = null,
-                            containerSize = 44.dp,
-                            iconSize = 24.dp,
-                            toneIsAuthoritative = true,
-                        )
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = stringResource(R.string.kiyori_engines_codex_name),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            AccountStatusPill(text = stateText, style = stateStyle)
+                if (probing) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+                codexProbe.cliVersion?.let { version ->
+                    Text("Codex CLI $version", style = MaterialTheme.typography.labelLarge, color = colors.secondaryText)
+                }
+                if (state == RuntimeInstallState.AUTH_REQUIRED) {
+                    Button(onClick = onOpenAccounts, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.kiyori_engines_action_open_accounts))
+                    }
+                } else {
+                    Button(onClick = ::probe, enabled = !probing, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Icon(Icons.Outlined.Refresh, null, Modifier.size(18.dp))
+                        Text(stringResource(R.string.kiyori_engines_action_diagnose), Modifier.padding(start = 8.dp))
+                    }
+                    if (chatGptOverview.activeRegistration?.hasInferenceGrant != true) {
+                        OutlinedButton(onClick = onOpenAccounts, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                            Text(stringResource(R.string.kiyori_engines_action_open_accounts))
                         }
                     }
-                    Text(
-                        text = stringResource(R.string.kiyori_engines_codex_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.secondaryText,
-                    )
-                    CodexDiagnosticMetadata(probe = codexProbe)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Button(
-                            onClick = {
-                                scope.launch {
-                                    probing = true
-                                    codexProbe = connector.probeLive()
-                                    probing = false
-                                }
-                            },
-                            enabled = !probing,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Text(
-                                text = stringResource(R.string.kiyori_engines_action_diagnose),
-                                modifier = Modifier.padding(start = 6.dp),
-                            )
-                        }
-                        if (effectiveState == RuntimeInstallState.READY) {
-                            FilledTonalButton(
-                                onClick = {
-                                    val updated = defaultPref.copy(
-                                        engineId = EngineId.CODEX.value,
-                                        fundingKind = "chatgpt_plan",
-                                        registrationId = chatGptOverview.activeRegistration?.connectionId?.value,
-                                    )
-                                    linkStore.saveDefaultPreference(updated)
-                                    defaultPref = updated
-                                },
-                                modifier = Modifier.heightIn(min = 48.dp),
-                            ) {
-                                Text(stringResource(R.string.kiyori_engines_action_set_default))
-                            }
-                        }
-                        if (effectiveState == RuntimeInstallState.AUTH_REQUIRED) {
-                            FilledTonalButton(
-                                onClick = onOpenAccounts,
-                                modifier = Modifier.heightIn(min = 48.dp),
-                            ) {
-                                Text(stringResource(R.string.kiyori_engines_action_open_accounts))
-                            }
-                        }
-                    }
-                    // Three independent lifecycle controls: Stop / Clear workspace snapshots / Uninstall companion.
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        OutlinedButton(
-                            onClick = { connector.unbindActive() },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Icon(Icons.Outlined.StopCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Text(stringResource(R.string.kiyori_engines_action_stop), modifier = Modifier.padding(start = 6.dp))
-                        }
-                        OutlinedButton(
-                            onClick = { linkStore.rotateRestoreGeneration() },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Icon(Icons.Outlined.CleaningServices, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Text(stringResource(R.string.kiyori_engines_action_clear_snapshots), modifier = Modifier.padding(start = 6.dp))
-                        }
-                        if (codexProbe.state != RuntimeInstallState.NOT_INSTALLED) {
-                            OutlinedButton(
-                                onClick = {
-                                    val intent = Intent(
-                                        Intent.ACTION_DELETE,
-                                        Uri.parse("package:${codexProbe.packageName}"),
-                                    ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
-                                    runCatching { context.startActivity(intent) }
-                                },
-                                modifier = Modifier.heightIn(min = 48.dp),
-                            ) {
-                                Icon(Icons.Outlined.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Text(stringResource(R.string.kiyori_engines_action_uninstall), modifier = Modifier.padding(start = 6.dp))
-                            }
-                        }
-                    }
+                }
+            }
+        }
+        item(key = "engine_kiyori_card") {
+            EngineSection(
+                codex = false, status = stringResource(R.string.kiyori_engines_builtin_badge),
+                tone = AccountBadgeStyle.BRAND, description = stringResource(R.string.kiyori_engines_kiyori_desc),
+            ) {
+                OutlinedButton(onClick = onOpenToolPermissions, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Icon(Icons.Outlined.Security, null, Modifier.size(18.dp))
+                    Text(stringResource(R.string.kiyori_engines_action_open_permissions), Modifier.padding(start = 8.dp))
                 }
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CodexDiagnosticMetadata(probe: CompanionRuntimeProbeResult) {
+private fun EngineSection(
+    codex: Boolean,
+    status: String,
+    tone: AccountBadgeStyle,
+    description: String,
+    actions: @Composable () -> Unit,
+) {
     val colors = LocalKiyoriSettingsColors.current
     Surface(
-        shape = KiyoriUiShapes.small,
-        color = colors.pageBackground,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        shape = KiyoriUiShapes.card,
+        color = colors.cardBackground,
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(Icons.Outlined.Memory, contentDescription = null, tint = colors.secondaryText, modifier = Modifier.size(15.dp))
-                Text(
-                    text = probe.packageName,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontFamily = FontFamily.Monospace,
-                    color = colors.primaryText,
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                KiyoriSemanticIconBadge(
+                    imageVector = if (codex) Icons.Outlined.Terminal else Icons.Outlined.AutoAwesome,
+                    tone = if (codex) KiyoriSemanticTone.GREEN else KiyoriSemanticTone.BLUE,
+                    contentDescription = null, containerSize = 44.dp, iconSize = 24.dp, toneIsAuthoritative = true,
                 )
+                FlowRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        stringResource(if (codex) R.string.kiyori_engines_codex_name else R.string.kiyori_engines_kiyori_name),
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                    )
+                    AccountStatusPill(text = status, style = tone)
+                }
             }
-            probe.companionVersion?.let { ver ->
-                Text(
-                    text = "Companion: v$ver" + (probe.cliVersion?.let { " · CLI $it" } ?: ""),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.secondaryText,
-                )
-            }
-            probe.protocolDigest?.takeIf { it.isNotBlank() }?.let { digest ->
-                Text(
-                    text = "Schema SHA-256: ${digest.take(16)}…",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = colors.secondaryText,
-                )
-            }
-            probe.diagnosticCode?.let { code ->
-                Text(
-                    text = "Status: $code",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = colors.secondaryText,
-                )
-            }
+            Text(description, style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText)
+            actions()
         }
     }
 }

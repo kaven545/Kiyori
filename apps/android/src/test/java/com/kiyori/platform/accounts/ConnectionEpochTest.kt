@@ -47,6 +47,47 @@ class ConnectionEpochTest {
     }
 
     @Test
+    fun cancelledRefreshCannotStrandWaitersOrReuseARotatedToken() = runBlocking {
+        val (dir, store) = newStore()
+        try {
+            var now = 100_000L
+            val coordinator = GrantCoordinator(store) { now }
+            val connId = ConnectionId("cgpt_concurrent")
+            store.writeAtomic(
+                ConnectionProvider.CHATGPT,
+                StoredRegistrationRecord(
+                    connectionId = connId.value,
+                    providerId = ConnectionProvider.CHATGPT.stableId,
+                    subject = "sub_1",
+                    displayLabel = "User",
+                    issuedClientId = "cid_1",
+                    identityState = IdentityState.VERIFIED.name,
+                    grantState = GrantState.GRANTED.name,
+                    grantEpoch = 1L,
+                    tokenVersion = 1L,
+                    accessToken = "old_access",
+                    refreshToken = "old_refresh",
+                    expiresAtMillis = now + 30_000L, // Inside 90s refresh window
+                ),
+            )
+            val leader = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                coordinator.acquireAccessToken(ConnectionProvider.CHATGPT, connId, 1L) {
+                    kotlinx.coroutines.awaitCancellation()
+                }
+            }
+            val follower = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                coordinator.acquireAccessToken(ConnectionProvider.CHATGPT, connId, 1L) { error("duplicate refresh") }
+            }
+            leader.cancel()
+            val result = kotlinx.coroutines.withTimeout(2_000) { follower.await() }
+            assertTrue(result is RefreshResult.Failed && result.kind == RefreshFailureKind.PERSISTENCE_FAILED)
+            assertTrue(store.read(ConnectionProvider.CHATGPT, connId)?.rotationPending == true)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `coalesces 20 concurrent refreshes into a single network call and bumps tokenVersion once`() = runBlocking {
         val (dir, store) = newStore()
         try {

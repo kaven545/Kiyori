@@ -1,6 +1,6 @@
 <resources>
     <string name="kiyori_ai_settings_engines">Gerenciamento de motores</string>
-    <string name="kiyori_ai_settings_engines_desc">Veja o Kiyori integrado e o Codex opcional, padrões de novas conversas, limites de arquivos e diagnósticos</string>
+    <string name="kiyori_ai_settings_engines_desc">Gerencie o Codex, o ChatGPT e as permissões de ferramentas.</string>
     <string name="kiyori_engines_title">Gerenciamento de motores</string>
     <string name="kiyori_engines_default_card_title">Motor padrão para novas conversas</string>
     <string name="kiyori_engines_default_card_desc">Os padrões aplicam-se apenas a futuras conversas e não alteram chats existentes nem fontes de cobrança.</string>
@@ -9,9 +9,9 @@
     <string name="kiyori_engines_question_files">Acesso a arquivos: %1$s</string>
     <string name="kiyori_engines_builtin_badge">Integrado</string>
     <string name="kiyori_engines_kiyori_name">Motor nativo Kiyori</string>
-    <string name="kiyori_engines_kiyori_desc">Suporta todas as APIs configuradas, modelos locais, plano ChatGPT direto, memória e permissões de ferramentas.</string>
+    <string name="kiyori_engines_kiyori_desc">Usa a API ou o modelo local com as ferramentas permitidas.</string>
     <string name="kiyori_engines_codex_name">Motor Codex</string>
-    <string name="kiyori_engines_codex_desc">Executa o codex app-server real em um app complementar com UID isolado e revisão controlada de patches.</string>
+    <string name="kiyori_engines_codex_desc">Use seu plano do ChatGPT para texto. Verifique o componente e escolha um modelo em uma conversa vazia.</string>
     <string name="kiyori_engines_state_not_installed">Não instalado</string>
     <string name="kiyori_engines_state_verifying">Verificando</string>
     <string name="kiyori_engines_state_ready">Pronto</string>
@@ -31,7 +31,7 @@
     <string name="kiyori_engines_selector_engine_step">1. Motor de execução</string>
     <string name="kiyori_engines_selector_funding_step">2. Conta e cobrança</string>
     <string name="kiyori_engines_selector_model_step">3. Modelos disponíveis</string>
-    <string name="kiyori_engines_selector_effort_step">4. Nível de raciocínio</string>
+    <string name="kiyori_engines_selector_effort_step">Nível de raciocínio</string>
     <string name="kiyori_engines_selector_search_hint">Buscar nome ou identificador do modelo</string>
     <string name="kiyori_engines_selector_apply">Aplicar a esta conversa</string>
     <string name="kiyori_engines_selector_new_chat">Continuar em nova conversa</string>

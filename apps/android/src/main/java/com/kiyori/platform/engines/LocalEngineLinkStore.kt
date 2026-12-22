@@ -190,8 +190,8 @@ class LocalEngineLinkStore(
             fos.write(encrypted)
             fos.fd.sync()
         }
-        target.delete()
-        check(tmp.renameTo(target)) { "Failed to atomically commit ${target.name}" }
+        java.nio.file.Files.move(tmp.toPath(), target.toPath(),
+            java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
     }
 
     private fun aad(kind: String, id: String): ByteArray =

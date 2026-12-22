@@ -238,6 +238,7 @@ internal fun KiyoriAccountNavigationCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun KiyoriConnectedAccountSummaryCard(
     title: String,
@@ -260,7 +261,7 @@ internal fun KiyoriConnectedAccountSummaryCard(
         contentColor = colors.primaryText,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -268,19 +269,22 @@ internal fun KiyoriConnectedAccountSummaryCard(
                 imageVector = icon,
                 tone = iconTone,
                 contentDescription = null,
-                containerSize = 44.dp,
-                iconSize = 24.dp,
+                containerSize = 40.dp,
+                iconSize = 22.dp,
                 toneIsAuthoritative = true,
             )
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                AccountStatusPill(text = statusText, style = statusStyle)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    AccountStatusPill(text = statusText, style = statusStyle)
+                }
                 if (subtitle.isNotBlank()) {
                     Text(
                         text = subtitle,

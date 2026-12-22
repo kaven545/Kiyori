@@ -394,6 +394,7 @@ class MessageProcessingDelegate(
     // 当前活跃的AI响应流
     private data class ChatRuntime(
         var sendJob: Job? = null,
+        @Volatile var externalRunner: ExternalEngineTurnRunner? = null,
         var responseStream: SharedStream<String>? = null,
         // 取消收尾必须持有运行态对象；Room 不保存 contentStream，重载后无法识别当前流消息。
         var activeStreamingTurn: ActiveStreamingTurn? = null,
@@ -842,6 +843,13 @@ class MessageProcessingDelegate(
                         )
                     } finally {
                         val sendJob = chatRuntime.sendJob
+                        // Give app-server a bounded opportunity to confirm interruption. Losing
+                        // the transport alone cannot establish whether a turn finished remotely.
+                        chatRuntime.externalRunner?.let { runner ->
+                            withTimeoutOrNull(4000L) {
+                                if (runner.interrupt(chatId, receipt.turnId)) sendJob?.join()
+                            }
+                        }
                         sendJob?.cancel()
                         chatRuntime.stateCollectionJob?.cancel()
                         chatRuntime.streamCollectionJob?.cancel()
@@ -1199,6 +1207,7 @@ class MessageProcessingDelegate(
         runner: ExternalEngineTurnRunner,
         consumeComposerDraft: Boolean = true,
     ): ChatTurnSubmissionResult {
+        require(plan.chatId == chatId && plan.isExternalEngine && plan.origin.allowsNewEngineRoutes)
         val trimmed = promptText.trim()
         if (trimmed.isEmpty()) {
             return ChatTurnSubmissionResult.Rejected(chatId, "Message is empty")
@@ -1237,7 +1246,6 @@ class MessageProcessingDelegate(
                         provider = providerLabel,
                         modelName = modelLabel,
                     )
-                    addMessageToChat(chatId, aiMsg)
                     return aiMsg
                 }
 
@@ -1246,7 +1254,11 @@ class MessageProcessingDelegate(
                 }
 
                 override fun updateInputProcessingState(chatId: String, state: EnhancedInputProcessingState) {
-                    setChatInputProcessingState(chatId, state)
+                    setChatInputProcessingState(chatId, when (state) {
+                        is EnhancedInputProcessingState.Error -> EnhancedInputProcessingState.Error(context.getString(R.string.engine_failed))
+                        is EnhancedInputProcessingState.Processing -> processing
+                        else -> state
+                    })
                 }
 
                 override fun publishFinalReceipt(
@@ -1255,11 +1267,16 @@ class MessageProcessingDelegate(
                     finalAssistantMessage: ChatMessage?,
                 ) {
                     receipt.publishFinalAssistantMessage(finalAssistantMessage)
-                    cleanupRuntimeAfterSend(chatId, chatRuntime, receipt.turnId, finalState)
+                    val displayState = if (finalState is EnhancedInputProcessingState.Error) {
+                        EnhancedInputProcessingState.Error(context.getString(R.string.engine_failed))
+                    } else finalState
+                    cleanupRuntimeAfterSend(chatId, chatRuntime, receipt.turnId, displayState)
                 }
             }
 
             val sendJob = coroutineScope.launch(Dispatchers.IO) {
+                com.kiyori.runtime.extensions.plugins.subagent.SubagentPermissionBridge
+                    .onChatTurnAdmitted?.invoke(chatId, receipt)
                 runner.execute(
                     receipt = receipt,
                     plan = plan,
@@ -1268,7 +1285,9 @@ class MessageProcessingDelegate(
                 )
             }
             chatRuntime.sendJob = sendJob
+            chatRuntime.externalRunner = runner
             sendJob.invokeOnCompletion { failure ->
+                if (chatRuntime.sendJob === sendJob) chatRuntime.externalRunner = null
                 if (failure != null) {
                     cleanupRuntimeAfterSend(chatId, chatRuntime, receipt.turnId, EnhancedInputProcessingState.Idle)
                 }
@@ -2902,6 +2921,8 @@ class MessageProcessingDelegate(
         onVariantReady: suspend (ChatMessage) -> Unit,
     ) {
         val chatRuntime = runtimeFor(chatId)
+        check(com.ai.assistance.operit.data.db.AppDatabase.getDatabase(context).engineDao()
+            .getBindingByChatId(chatId) == null) { context.getString(R.string.engine_blocked) }
         val currentJob = coroutineContext[Job] ?: throw IllegalStateException("Missing coroutine job")
         val processing = EnhancedInputProcessingState.Processing(context.getString(R.string.message_processing))
         // 重新生成与普通发送必须原子地争用同一槽位，单独读取 isLoading 无法阻止并发受理。

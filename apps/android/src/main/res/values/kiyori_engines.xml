@@ -1,6 +1,6 @@
 <resources>
     <string name="kiyori_ai_settings_engines">引擎管理</string>
-    <string name="kiyori_ai_settings_engines_desc">查看内置 Kiyori 与可选 Codex 引擎状态、新对话默认值、工作区边界与诊断</string>
+    <string name="kiyori_ai_settings_engines_desc">管理 Codex 组件、ChatGPT 授权与原生工具权限</string>
     <string name="kiyori_engines_title">引擎管理</string>
     <string name="kiyori_engines_default_card_title">新对话默认引擎</string>
     <string name="kiyori_engines_default_card_desc">默认值仅影响之后创建的新对话，不会改动已有会话的引擎、费用来源或角色绑定。</string>
@@ -9,9 +9,9 @@
     <string name="kiyori_engines_question_files">文件访问范围：%1$s</string>
     <string name="kiyori_engines_builtin_badge">内置</string>
     <string name="kiyori_engines_kiyori_name">Kiyori 原生引擎</string>
-    <string name="kiyori_engines_kiyori_desc">支持所有已配置 API、本地模型、ChatGPT 套餐直连、记忆库、工作流与完整工具权限体系。</string>
+    <string name="kiyori_engines_kiyori_desc">默认使用现有 API 或本地模型，可用工具由权限设置决定。</string>
     <string name="kiyori_engines_codex_name">Codex 引擎</string>
-    <string name="kiyori_engines_codex_desc">在独立 UID 配套应用中运行真实 codex app-server，支持多轮线程恢复与受控代码变更审阅。</string>
+    <string name="kiyori_engines_codex_desc">使用 ChatGPT 套餐进行多轮文字对话。检查组件后，在空白对话中选择模型。</string>
     <string name="kiyori_engines_state_not_installed">未安装</string>
     <string name="kiyori_engines_state_verifying">验证中</string>
     <string name="kiyori_engines_state_ready">就绪</string>
@@ -31,7 +31,7 @@
     <string name="kiyori_engines_selector_engine_step">1. 执行引擎</string>
     <string name="kiyori_engines_selector_funding_step">2. 账号与费用来源</string>
     <string name="kiyori_engines_selector_model_step">3. 可用模型</string>
-    <string name="kiyori_engines_selector_effort_step">4. 推理强度</string>
+    <string name="kiyori_engines_selector_effort_step">推理强度</string>
     <string name="kiyori_engines_selector_search_hint">搜索模型名称或标识</string>
     <string name="kiyori_engines_selector_apply">应用到本会话</string>
     <string name="kiyori_engines_selector_new_chat">在新对话继续</string>
@@ -54,4 +54,31 @@
     <string name="kiyori_engines_funding_chatgpt_plan">ChatGPT 套餐</string>
     <string name="kiyori_engines_files_none">仅纯文本对话，不读取项目文件</string>
     <string name="kiyori_engines_files_scoped">仅限显式选中的项目文件快照</string>
+    <string name="account_google_config">此版本未配置 Google 登录。请使用已登记包名、签名和 Web 客户端 ID 的构建。</string>
+    <string name="account_no_google">请先在系统设置中添加 Google 账号。</string>
+    <string name="account_clear_failed">已移除本机身份，系统登录提示未能清除。</string>
+    <string name="account_login_failed">未能完成验证。请检查网络与账号授权后重试。</string>
+    <string name="account_await">请在系统浏览器中完成授权，剩余 %1$d 秒</string>
+    <string name="account_reconnect">重新授权当前工作区</string>
+    <string name="account_add_workspace">添加账号或工作区</string>
+    <string name="account_timeout">授权已超时，请重新开始。</string>
+    <string name="account_no_browser">请先启用系统浏览器。</string>
+    <string name="account_catalog_failed">无法读取模型列表，请检查网络或重新授权。</string>
+    <string name="account_dsh_pair_hint">在本机受信任的终端启动 dsh web，输入它显示的 127.0.0.1 启动链接。链接可控制该服务，请勿分享。断开后需重新配对。</string>
+    <string name="account_dsh_url">本机 DSH 启动链接</string>
+    <string name="account_dsh_pair">配对本机 DSH</string>
+    <string name="account_dsh_logout">退出本机 DSH 的 DeepSeek 账号？其他使用该服务的客户端也会退出，API 密钥不受影响。</string>
+    <string name="account_dsh_disconnect">断开配对并保留登录</string>
+    <string name="account_dsh_failed">操作未完成。请检查本机 DSH、授权状态和运行中任务，必要时重新配对。</string>
+    <string name="engine_setup">请在同一手机安装配套的 Kiyori Codex Runtime APK，返回后检查连接。</string>
+    <string name="engine_unavailable">无法启动 Codex。请检查配套应用版本、签名及可执行文件。</string>
+    <string name="engine_ready_hint">在空白对话中选择 Codex 和模型。仅发送输入的文字，不读取设备文件。</string>
+    <string name="engine_blocked">已暂停发送。请核对 Codex 组件、当前工作区、模型和授权。仅支持在前台发送纯文本。</string>
+    <string name="engine_select">使用 Codex</string>
+    <string name="engine_failed">Codex 未能完成本轮，请检查连接。结果不明时请先核对，避免重复发送。</string>
+    <string name="engine_account">请先在“我的账号”连接 ChatGPT 并授权套餐。</string>
+    <string name="engine_checking">正在检查 Codex 和可用模型…</string>
+    <string name="engine_bound">本对话使用 Codex · %1$s</string>
+    <string name="engine_choice">选择当前工作区的可用模型。此对话将使用 ChatGPT 套餐，只发送输入的文字。</string>
+    <string name="engine_installed">已安装 · 待检查</string>
 </resources>

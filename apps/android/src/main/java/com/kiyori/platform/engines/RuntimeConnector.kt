@@ -43,15 +43,12 @@ class RuntimeConnector(
     private val clientVersion: String = "0.1.0",
 ) {
     private val appContext = context.applicationContext
-    @Volatile
-    private var activeConnection: BoundRuntimeHandle? = null
 
     data class BoundRuntimeHandle(
         val packageName: String,
         val hello: RuntimeHello,
         val binder: IAgentRuntime,
         val serviceConnection: ServiceConnection,
-        val onDeath: () -> Unit,
     ) {
         fun openChannel(spec: RuntimeOpenSpec, accessToken: String): RuntimeChannel {
             val pipe = ParcelFileDescriptor.createReliablePipe()
@@ -130,13 +127,32 @@ class RuntimeConnector(
     suspend fun bindAndHello(
         timeoutMillis: Long = 20_000L,
         onDisconnected: () -> Unit = {},
-    ): Result<BoundRuntimeHandle> = withContext(Dispatchers.IO) {
+    ): Result<BoundRuntimeHandle> {
+        // A diagnostic probe and a live session may overlap. Each caller owns exactly one bind,
+        // including cancellation while returning from the IO dispatcher.
+        var pending: ServiceConnection? = null
+        try {
+            val result = withContext(Dispatchers.IO) {
+                connect(timeoutMillis, onDisconnected) { pending = it }
+            }
+            if (result.isSuccess) pending = null
+            return result
+        } finally {
+            pending?.let { runCatching { appContext.unbindService(it) } }
+        }
+    }
+
+    private suspend fun connect(
+        timeoutMillis: Long,
+        onDisconnected: () -> Unit,
+        onBound: (ServiceConnection) -> Unit,
+    ): Result<BoundRuntimeHandle> {
         val staticProbe = inspectInstalledStatic()
         if (staticProbe.state == RuntimeInstallState.NOT_INSTALLED) {
-            return@withContext Result.failure(IllegalStateException("COMPANION_NOT_INSTALLED"))
+            return Result.failure(IllegalStateException("COMPANION_NOT_INSTALLED"))
         }
         if (staticProbe.state == RuntimeInstallState.FAULTED) {
-            return@withContext Result.failure(SecurityException(staticProbe.diagnosticCode ?: "UNTRUSTED_COMPANION"))
+            return Result.failure(SecurityException(staticProbe.diagnosticCode ?: "UNTRUSTED_COMPANION"))
         }
 
         val targetPkg = staticProbe.packageName
@@ -155,12 +171,12 @@ class RuntimeConnector(
             }
 
             override fun onServiceDisconnected(name: ComponentName?) {
-                activeConnection = null
+                boundDeferred.completeExceptionally(IllegalStateException("RUNTIME_DISCONNECTED"))
                 onDisconnected()
             }
 
             override fun onBindingDied(name: ComponentName?) {
-                activeConnection = null
+                boundDeferred.completeExceptionally(IllegalStateException("RUNTIME_DISCONNECTED"))
                 onDisconnected()
             }
         }
@@ -169,15 +185,15 @@ class RuntimeConnector(
             appContext.bindService(intent, connection, Context.BIND_AUTO_CREATE)
         }.getOrDefault(false)
         if (!bindAccepted) {
-            return@withContext Result.failure(IllegalStateException("BIND_SERVICE_FAILED"))
+            return Result.failure(IllegalStateException("BIND_SERVICE_FAILED"))
         }
 
+        onBound(connection)
         val binder = withTimeoutOrNull(timeoutMillis) {
             runCatching { boundDeferred.await() }.getOrNull()
         }
         if (binder == null) {
-            runCatching { appContext.unbindService(connection) }
-            return@withContext Result.failure(IllegalStateException("HANDSHAKE_TIMEOUT"))
+            return Result.failure(IllegalStateException("HANDSHAKE_TIMEOUT"))
         }
 
         val hello = runCatching {
@@ -191,13 +207,14 @@ class RuntimeConnector(
                 ),
             )
         }.getOrElse { error ->
-            runCatching { appContext.unbindService(connection) }
-            return@withContext Result.failure(error)
+            return Result.failure(error)
         }
 
-        if (hello.contractMajor != AgentRuntimeContractVersion.MAJOR) {
-            runCatching { appContext.unbindService(connection) }
-            return@withContext Result.failure(IllegalStateException("INCOMPATIBLE_CONTRACT_MAJOR"))
+        if (hello.contractMajor != AgentRuntimeContractVersion.MAJOR ||
+            hello.runtimeId != "codex-app-server" || hello.cliVersion != "0.178.0" ||
+            hello.protocolSchemaDigest != "7ff933f0b2690465848c50d69e18ee2a3064a62491793be3c38dd19f9c2d1224"
+        ) {
+            return Result.failure(IllegalStateException("INCOMPATIBLE_CONTRACT_MAJOR"))
         }
 
         val handle = BoundRuntimeHandle(
@@ -205,19 +222,8 @@ class RuntimeConnector(
             hello = hello,
             binder = binder,
             serviceConnection = connection,
-            onDeath = onDisconnected,
         )
-        runCatching {
-            binder.asBinder().linkToDeath(
-                {
-                    activeConnection = null
-                    onDisconnected()
-                },
-                0,
-            )
-        }
-        activeConnection = handle
-        Result.success(handle)
+        return Result.success(handle)
     }
 
     suspend fun probeLive(timeoutMillis: Long = 20_000L): CompanionRuntimeProbeResult {
@@ -236,10 +242,11 @@ class RuntimeConnector(
         val hello = bound.hello
         val resolvedState = when {
             hello.contractMajor != AgentRuntimeContractVersion.MAJOR -> RuntimeInstallState.INCOMPATIBLE_VERSION
+            hello.statusCode == "BINARY_START_FAILED" -> RuntimeInstallState.FAULTED
             !hello.binaryReady -> RuntimeInstallState.BINARY_NOT_BUNDLED
             else -> RuntimeInstallState.READY
         }
-        unbindActive()
+        release(bound)
         return CompanionRuntimeProbeResult(
             packageName = bound.packageName,
             state = resolvedState,
@@ -252,10 +259,8 @@ class RuntimeConnector(
         )
     }
 
-    fun unbindActive() {
-        val current = activeConnection ?: return
-        activeConnection = null
-        runCatching { appContext.unbindService(current.serviceConnection) }
+    fun release(handle: BoundRuntimeHandle) {
+        runCatching { appContext.unbindService(handle.serviceConnection) }
     }
 
     private fun signingDigestsFor(pkg: String): Set<String> {

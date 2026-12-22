@@ -1498,6 +1498,10 @@ dependencies {
     implementation(files("libs/mpv-player-arm64.aar"))
     implementation(files("libs/ffmpeg-kit-player-arm64.aar"))
     implementation(libs.androidx.activity.ktx)
+    implementation(libs.credentials.core)
+    implementation(libs.credentials.play)
+    implementation(libs.googleid)
+    implementation(libs.nimbus)
 
     // Desugaring support for modern Java APIs on older Android
     coreLibraryDesugaring(libs.desugar.jdk)

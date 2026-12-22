@@ -6,7 +6,10 @@ import com.kiyori.capability.accounts.GrantState
 import com.kiyori.capability.accounts.HealthState
 import com.kiyori.capability.accounts.IdentityState
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -124,9 +127,9 @@ class GrantCoordinator(
                 }
 
                 val deferred = CompletableDeferred<RefreshResult>()
-                inflightRefreshes[k] = InflightRefresh(current.grantEpoch, current.tokenVersion, deferred)
                 // Mark rotation pending before releasing mutex so a crash mid-rotation blocks blind reuse.
                 store.writeAtomic(provider, current.copy(rotationPending = true))
+                inflightRefreshes[k] = InflightRefresh(current.grantEpoch, current.tokenVersion, deferred)
                 joinExisting = null
                 recordToRefresh = current
                 createdDeferred = deferred
@@ -139,29 +142,35 @@ class GrantCoordinator(
 
         val snapshot = requireNotNull(recordToRefresh)
         val deferred = requireNotNull(createdDeferred)
-        val outcomeResult: RefreshResult = try {
-            val refreshed = performNetworkRefresh(snapshot)
-            commitRefresh(provider, connectionId, snapshot.grantEpoch, snapshot.tokenVersion, refreshed)
-        } catch (error: RefreshException) {
-            handleRefreshFailure(provider, connectionId, snapshot.grantEpoch, snapshot.tokenVersion, error.kind, error.message.orEmpty())
-        } catch (error: Throwable) {
-            handleRefreshFailure(
-                provider,
-                connectionId,
-                snapshot.grantEpoch,
-                snapshot.tokenVersion,
-                RefreshFailureKind.TRANSIENT_NETWORK,
-                error.message ?: error::class.java.simpleName,
-            )
+        // Once a refresh is in flight its token may already have rotated. Keep the on-disk
+        // sentinel on cancellation and finish all other waiters, even if persistence throws.
+        var outcome: RefreshResult = RefreshResult.Failed(
+            RefreshFailureKind.PERSISTENCE_FAILED, "Rotation outcome unknown",
+        )
+        try {
+            outcome = try {
+                val refreshed = performNetworkRefresh(snapshot)
+                withContext(NonCancellable) {
+                    commitRefresh(provider, connectionId, snapshot.grantEpoch, snapshot.tokenVersion, refreshed)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: RefreshException) {
+                handleRefreshFailure(provider, connectionId, snapshot.grantEpoch, snapshot.tokenVersion,
+                    error.kind, error.message.orEmpty())
+            } catch (error: Exception) {
+                handleRefreshFailure(provider, connectionId, snapshot.grantEpoch, snapshot.tokenVersion,
+                    RefreshFailureKind.TRANSIENT_NETWORK, error::class.java.simpleName)
+            }
         } finally {
-            mutex.withLock {
-                if (inflightRefreshes[k]?.deferred === deferred) {
-                    inflightRefreshes.remove(k)
+            withContext(NonCancellable) {
+                mutex.withLock {
+                    if (inflightRefreshes[k]?.deferred === deferred) inflightRefreshes.remove(k)
+                    deferred.complete(outcome)
                 }
             }
         }
-        deferred.complete(outcomeResult)
-        return outcomeResult
+        return deferred.await()
     }
 
     private suspend fun commitRefresh(

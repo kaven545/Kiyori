@@ -9,6 +9,7 @@ import com.kiyori.capability.accounts.GrantState
 import com.kiyori.capability.accounts.HealthState
 import com.kiyori.capability.accounts.IdentityState
 import com.kiyori.capability.accounts.ProviderConnectionOverview
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -45,6 +46,10 @@ data class DshAccountHostSnapshot(
  * receives redacted account state, profiles, and balances.
  */
 interface DshAccountRemoteClient {
+    val origin: String
+    suspend fun checkPairing(): Result<Unit> = getState().map { Unit }
+    suspend fun pair(launch: String): Result<DshAccountHostSnapshot>
+    suspend fun unpair(): Result<Unit>
     val isHostAvailable: Boolean
     suspend fun getState(): Result<DshAccountHostSnapshot>
     suspend fun startSignIn(callbackOrigin: String, clientVersion: String, localeTag: String): Result<DshAccountHostSnapshot>
@@ -55,6 +60,9 @@ interface DshAccountRemoteClient {
 }
 
 object UnavailableDshHostClient : DshAccountRemoteClient {
+    override val origin: String = ""
+    override suspend fun pair(launch: String) = getState()
+    override suspend fun unpair() = Result.success(Unit)
     override val isHostAvailable: Boolean = false
     override suspend fun getState(): Result<DshAccountHostSnapshot> = Result.failure(IllegalStateException("DSH_HOST_UNAVAILABLE"))
     override suspend fun startSignIn(callbackOrigin: String, clientVersion: String, localeTag: String): Result<DshAccountHostSnapshot> =
@@ -85,9 +93,26 @@ class DeepSeekAccountBridge(
     private var latestAttemptId: String? = null
     private var apiConfigCount: Int = 0
 
+    suspend fun pair(launch: String): Result<Unit> =
+        remoteClient.pair(launch).map { applySnapshot(it) }.onFailure { _overview.value = buildUnavailableOverview() }
+
+    suspend fun disconnectHost() {
+        remoteClient.unpair()
+        latestAttemptId = null
+        _lastHostBalance.value = null
+        _overview.value = buildUnavailableOverview()
+    }
+
+    suspend fun startLocalSignIn(version: String, locale: String) =
+        startSignIn(remoteClient.origin, version, locale)
+
     fun updateApiConfigCount(count: Int) {
         apiConfigCount = count.coerceAtLeast(0)
         _overview.value = _overview.value.copy(apiConfigCount = apiConfigCount)
+    }
+
+    suspend fun checkPairing(): Result<Unit> = remoteClient.checkPairing().onFailure {
+        if (!remoteClient.isHostAvailable) _overview.value = buildUnavailableOverview()
     }
 
     suspend fun syncSnapshot(): Result<DshAccountHostSnapshot> {
@@ -97,6 +122,8 @@ class DeepSeekAccountBridge(
         }
         return remoteClient.getState().onSuccess { snapshot ->
             applySnapshot(snapshot)
+        }.onFailure {
+            if (!remoteClient.isHostAvailable) _overview.value = buildUnavailableOverview()
         }
     }
 
@@ -109,13 +136,20 @@ class DeepSeekAccountBridge(
             _overview.value = buildUnavailableOverview()
             return Result.failure(IllegalStateException("DSH_HOST_UNAVAILABLE"))
         }
-        require(callbackOrigin.startsWith("http://127.0.0.1:")) {
-            "DSH login requires a local phone loopback callbackOrigin"
+        if (!callbackOrigin.startsWith("http://127.0.0.1:") || callbackOrigin != remoteClient.origin) {
+            return Result.failure(IllegalStateException("DSH_HOST_CHANGED"))
         }
-        val snapshot = remoteClient.startSignIn(callbackOrigin, clientVersion, localeTag).getOrElse {
+        var snapshot = remoteClient.startSignIn(callbackOrigin, clientVersion, localeTag).getOrElse {
             return Result.failure(it)
         }
         applySnapshot(snapshot)
+        val id = snapshot.attemptId ?: return Result.failure(IllegalStateException("DSH_MISSING_ATTEMPT"))
+        val start = System.nanoTime()
+        while (snapshot.phase == DshSignInPhase.INITIALIZING && System.nanoTime() - start < 20_000_000_000L) {
+            delay(400)
+            snapshot = syncSnapshot().getOrElse { return Result.failure(it) }
+        }
+        if (snapshot.attemptId != id || latestAttemptId != id) return Result.failure(IllegalStateException("DSH_STALE"))
         val url = snapshot.authorizeUrl
         if (snapshot.phase != DshSignInPhase.WAITING_BROWSER || url.isNullOrBlank() || !isAllowedAuthorizeUrl(url)) {
             return Result.failure(SecurityException("UNTRUSTED_OR_MISSING_AUTHORIZE_URL"))
@@ -166,6 +200,8 @@ class DeepSeekAccountBridge(
     suspend fun signOut(): Result<Unit> {
         if (!remoteClient.isHostAvailable) return Result.success(Unit)
         val res = remoteClient.signOut()
+        if (res.isFailure) return res
+        latestHostEpoch++
         _lastHostBalance.value = null
         latestAttemptId = null
         _overview.value = _overview.value.copy(
@@ -255,9 +291,8 @@ class DeepSeekAccountBridge(
             return runCatching {
                 val uri = java.net.URI(url)
                 uri.scheme.equals("https", ignoreCase = true) &&
-                    (uri.host.equals("platform.deepseek.com", ignoreCase = true) ||
-                        uri.host?.endsWith(".deepseek.com", ignoreCase = true) == true) &&
-                    uri.userInfo == null
+                    uri.host.equals("platform.deepseek.com", ignoreCase = true) &&
+                    uri.rawPath == "/dsh/authorize" && uri.port in setOf(-1, 443) && uri.userInfo == null && uri.fragment == null
             }.getOrDefault(false)
         }
     }

@@ -8,6 +8,11 @@
         android:name="com.kiyori.permission.BIND_CODEX_RUNTIME"
         android:protectionLevel="signature" />
 
+    <queries>
+        <package android:name="com.kiyori" />
+        <package android:name="com.kiyori.clone" />
+    </queries>
+
     <application
         android:allowBackup="false"
         android:fullBackupContent="false"

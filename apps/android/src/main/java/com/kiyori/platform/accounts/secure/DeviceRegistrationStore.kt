@@ -180,10 +180,9 @@ class DeviceRegistrationStore(
             fos.write(encrypted)
             fos.fd.sync()
         }
-        if (target.exists() && !target.delete()) {
-            // Best effort on Windows/Android rename semantics
-        }
-        check(temp.renameTo(target)) { "Atomic rename failed for registration ${record.connectionId}" }
+        // Preserve the previous credential if replacement fails (including storage exhaustion).
+        java.nio.file.Files.move(temp.toPath(), target.toPath(),
+            java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
         // Re-open and verify ciphertext decrypts cleanly before returning.
         val verified = readInternal(provider, record.connectionId, target)
         check(verified != null && verified.connectionId == record.connectionId && verified.tokenVersion == record.tokenVersion) {

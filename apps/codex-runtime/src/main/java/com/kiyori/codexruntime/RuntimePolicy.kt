@@ -6,13 +6,11 @@ import java.io.File
 internal object RuntimePolicy {
     const val EXECUTABLE_NAME = "libcodex_cli.so"
     const val FUNDING_CHATGPT_PLAN = "chatgpt_plan"
-    const val FUNDING_OPENAI_API = "openai_api"
     const val SECURITY_L1 = "L1"
-    const val SECURITY_L2 = "L2"
 
-    private val allowedFundingModes = setOf(FUNDING_CHATGPT_PLAN, FUNDING_OPENAI_API)
-    private val allowedSecurityLevels = setOf(SECURITY_L1, SECURITY_L2)
-    private val safeIdRegex = Regex("^[A-Za-z0-9._-]{1,96}$")
+    private val allowedFundingModes = setOf(FUNDING_CHATGPT_PLAN)
+    private val allowedSecurityLevels = setOf(SECURITY_L1)
+    private val safeIdRegex = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$")
 
     fun resolvePackagedExecutable(context: Context): File? {
         val nativeLibDir = context.applicationInfo.nativeLibraryDir ?: return null
@@ -44,18 +42,7 @@ internal object RuntimePolicy {
         File(root, "work").mkdirs()
 
         val configToml = File(codexHome, "config.toml")
-        val policyText = buildString {
-            appendLine("""approval_policy = "on-request"""")
-            appendLine("""sandbox_mode = "read-only"""")
-            appendLine()
-            appendLine("[features]")
-            appendLine("shell_tool = false")
-            appendLine("shell_snapshot = false")
-            appendLine()
-            appendLine("[shell_environment_policy]")
-            appendLine("""inherit = "none"""")
-            appendLine("ignore_default_excludes = false")
-        }
+        val policyText = context.assets.open("codex/policy.toml").bufferedReader().use { it.readText() }
         configToml.setWritable(true, true)
         configToml.writeText(policyText, Charsets.UTF_8)
         configToml.setWritable(false, false)
@@ -77,6 +64,8 @@ internal object RuntimePolicy {
                     "-c", """model_providers.openai_chatgpt_plan.wire_api="responses"""",
                     "-c", "model_providers.openai_chatgpt_plan.requires_openai_auth=false",
                     "-c", "model_providers.openai_chatgpt_plan.supports_websockets=false",
+                    "-c", "model_providers.openai_chatgpt_plan.request_max_retries=0",
+                    "-c", "model_providers.openai_chatgpt_plan.stream_max_retries=0",
                 ),
             )
         }
@@ -93,11 +82,8 @@ internal object RuntimePolicy {
         env["TMPDIR"] = File(partitionRoot, "tmp").absolutePath
         env["CODEX_HOME"] = File(partitionRoot, "codex_home").absolutePath
         env["LANG"] = "C.UTF-8"
-        if (fundingMode == FUNDING_CHATGPT_PLAN) {
-            env["ACCESS_TOKEN"] = accessToken
-        } else {
-            env["OPENAI_API_KEY"] = accessToken
-        }
+        require(fundingMode == FUNDING_CHATGPT_PLAN && accessToken.isNotBlank())
+        env["ACCESS_TOKEN"] = accessToken
         return env
     }
 }

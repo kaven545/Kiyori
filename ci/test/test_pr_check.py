@@ -65,6 +65,13 @@ class ScopeClassificationTest(unittest.TestCase):
         self.assertTrue(plan.android_full)
         self.assertFalse(plan.android_jvm)
 
+    def test_companion_inputs_use_full_android_lane(self) -> None:
+        for path in ("apps/codex-runtime/build.gradle.kts", "config/agent-runtimes/codex.lock.json",
+                     "libraries/agent-runtime-contract/src/main/AndroidManifest.xml",
+                     "tools/android/prepare_codex_runtime.py"):
+            with self.subTest(path=path):
+                self.assertTrue(classify_paths([path]).android_full)
+
     def test_translation_only_uses_resource_lane(self) -> None:
         plan = classify_paths(
             [

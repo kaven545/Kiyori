@@ -58,9 +58,9 @@ class CodexRuntimeService : Service() {
                 protocolSchemaDigest = BuildConfig.CODEX_LOCK_PROTOCOL_DIGEST,
                 hostEpoch = hostEpoch,
                 binaryReady = binaryReady,
-                statusCode = if (binaryReady) "READY" else "BINARY_NOT_BUNDLED",
+                statusCode = if (binaryReady) "READY" else "BINARY_START_FAILED",
                 supportedCapabilities = if (binaryReady) {
-                    listOf("text", "streaming", "interrupt", "resume", "mcp_workspace_tools")
+                    listOf("text", "streaming", "interrupt", "resume")
                 } else {
                     emptyList()
                 },

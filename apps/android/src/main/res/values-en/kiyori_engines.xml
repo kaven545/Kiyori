@@ -1,6 +1,6 @@
 <resources>
     <string name="kiyori_ai_settings_engines">Engine Management</string>
-    <string name="kiyori_ai_settings_engines_desc">Manage built-in Kiyori and optional Codex engines, new-chat defaults, workspace bounds, and diagnostics</string>
+    <string name="kiyori_ai_settings_engines_desc">Manage Codex, ChatGPT access and tool permissions</string>
     <string name="kiyori_engines_title">Engine Management</string>
     <string name="kiyori_engines_default_card_title">Default Engine for New Chats</string>
     <string name="kiyori_engines_default_card_desc">Defaults apply only to future new conversations and never alter existing chats, funding sources, or role bindings.</string>
@@ -9,9 +9,9 @@
     <string name="kiyori_engines_question_files">File access: %1$s</string>
     <string name="kiyori_engines_builtin_badge">Built-in</string>
     <string name="kiyori_engines_kiyori_name">Kiyori Native Engine</string>
-    <string name="kiyori_engines_kiyori_desc">Supports all configured APIs, local models, ChatGPT Plan direct inference, memory library, workflows, and tool permissions.</string>
+    <string name="kiyori_engines_kiyori_desc">Uses your API or local model by default. Permissions control tool access.</string>
     <string name="kiyori_engines_codex_name">Codex Engine</string>
-    <string name="kiyori_engines_codex_desc">Runs real codex app-server inside an isolated-UID companion app with multi-turn thread resume and reviewed code patches.</string>
+    <string name="kiyori_engines_codex_desc">Use your ChatGPT plan for text conversations. Check the companion, then choose a model in an empty chat.</string>
     <string name="kiyori_engines_state_not_installed">Not installed</string>
     <string name="kiyori_engines_state_verifying">Verifying</string>
     <string name="kiyori_engines_state_ready">Ready</string>
@@ -31,7 +31,7 @@
     <string name="kiyori_engines_selector_engine_step">1. Execution Engine</string>
     <string name="kiyori_engines_selector_funding_step">2. Account &amp; Billing Source</string>
     <string name="kiyori_engines_selector_model_step">3. Available Models</string>
-    <string name="kiyori_engines_selector_effort_step">4. Reasoning Effort</string>
+    <string name="kiyori_engines_selector_effort_step">Reasoning Effort</string>
     <string name="kiyori_engines_selector_search_hint">Search model name or slug</string>
     <string name="kiyori_engines_selector_apply">Apply to this chat</string>
     <string name="kiyori_engines_selector_new_chat">Continue in new chat</string>
@@ -54,4 +54,31 @@
     <string name="kiyori_engines_funding_chatgpt_plan">ChatGPT Plan</string>
     <string name="kiyori_engines_files_none">Text-only chat, no project files accessed</string>
     <string name="kiyori_engines_files_scoped">Explicitly selected project file snapshots only</string>
+    <string name="account_google_config">Google sign-in requires a build with a registered package, signing certificate and web client ID.</string>
+    <string name="account_no_google">Add a Google account in system settings first.</string>
+    <string name="account_clear_failed">Local identity removed. System sign-in prompts could not be cleared.</string>
+    <string name="account_login_failed">Verification failed. Check your connection and authorization, then retry.</string>
+    <string name="account_await">Finish in your browser within %1$d seconds</string>
+    <string name="account_reconnect">Reauthorize this workspace</string>
+    <string name="account_add_workspace">Add account or workspace</string>
+    <string name="account_timeout">Authorization timed out. Start again.</string>
+    <string name="account_no_browser">Enable a system browser first.</string>
+    <string name="account_catalog_failed">Cannot load models. Check your connection or reauthorize.</string>
+    <string name="account_dsh_pair_hint">Start dsh web in a trusted terminal on this phone. Enter its 127.0.0.1 launch link. Keep it private as it controls the service. Pair again after disconnecting.</string>
+    <string name="account_dsh_url">Local DSH launch link</string>
+    <string name="account_dsh_pair">Pair local DSH</string>
+    <string name="account_dsh_logout">Sign out of DeepSeek on this DSH host? Other clients using this host will also sign out. API keys are unaffected.</string>
+    <string name="account_dsh_disconnect">Disconnect and keep signed in</string>
+    <string name="account_dsh_failed">Check local DSH, authorization and running tasks. Pair again if needed.</string>
+    <string name="engine_setup">Install the matching Kiyori Codex Runtime APK on this phone, then check the connection.</string>
+    <string name="engine_unavailable">Cannot start Codex. Check the companion version, signature and executable.</string>
+    <string name="engine_ready_hint">Choose Codex and a model in an empty chat. Only typed text is sent. Device files are excluded.</string>
+    <string name="engine_blocked">Send paused. Check the Codex runtime, workspace, model and grant. Use plain text in the foreground.</string>
+    <string name="engine_select">Use Codex</string>
+    <string name="engine_failed">Codex could not finish. Check the connection and verify the outcome before sending again.</string>
+    <string name="engine_account">Connect ChatGPT and authorize plan usage in My accounts first.</string>
+    <string name="engine_checking">Checking Codex and available models…</string>
+    <string name="engine_bound">This chat uses Codex · %1$s</string>
+    <string name="engine_choice">Select a model in this workspace. This chat uses your ChatGPT plan and sends only typed text.</string>
+    <string name="engine_installed">Installed · Check required</string>
 </resources>

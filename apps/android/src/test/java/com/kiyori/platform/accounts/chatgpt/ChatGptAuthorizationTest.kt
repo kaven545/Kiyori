@@ -72,6 +72,7 @@ class ChatGptAuthorizationTest {
                 eligibilityMode = ChatGptEligibilityMode.LOCAL_PERSONAL_OR_OSS,
                 approvedPrivateClientId = null,
                 oauthClient = fakeHttp,
+                idTokenValidator = DefaultChatGptIdTokenValidator(signatureVerifier = { true }),
             )
 
             // 1. Missing issued client_id on initial dynamic registration must fail.

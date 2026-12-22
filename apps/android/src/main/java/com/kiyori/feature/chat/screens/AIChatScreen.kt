@@ -2383,7 +2383,22 @@ private fun ChatInputBottomBar(
         }
     }
 
+    val engineBinding by key(currentChatId) {
+        remember(currentChatId) {
+            com.ai.assistance.operit.data.db.AppDatabase.getDatabase(context).engineDao()
+                .observeBindingByChatId(currentChatId.orEmpty())
+        }.collectAsState(initial = null)
+    }
+    var codexSelection by remember(currentChatId) {
+        mutableStateOf<com.kiyori.platform.services.core.CodexComposerSelection?>(null)
+    }
+    val externalChat = engineBinding != null || codexSelection != null
+
     fun enqueueDraftToPendingQueue() {
+        if (externalChat) {
+            actualViewModel.showToast(observableResources.getString(R.string.engine_blocked))
+            return
+        }
         val chatId = currentChatId ?: return
         val rawText = actualViewModel.userMessage.value.text
         val draftText = rawText.trim()
@@ -2415,10 +2430,14 @@ private fun ChatInputBottomBar(
         actualViewModel.showToast(observableResources.getString(R.string.chat_queue_added))
     }
 
+    val chatMessages by actualViewModel.chatHistory.collectAsState()
     val sendMessage: () -> Unit = send@{
         // 插件可以挂起提交。期间的重复点击不能再次调用插件，旧结果也不能修改新草稿。
         if (submitHookJob?.isActive == true) return@send
         val submittedChatId = actualViewModel.currentChatId.value
+        if (submittedChatId != currentChatId) return@send
+        val submittedBinding = engineBinding
+        val submittedSelection = codexSelection
         val submittedDraft = actualViewModel.userMessage.value.text
         val submittedAttachments = actualViewModel.attachments.value.toList()
         val submittedReply = actualViewModel.replyToMessage.value
@@ -2431,7 +2450,8 @@ private fun ChatInputBottomBar(
                 return@launch
             }
 
-            fun stillCurrent() = actualViewModel.matchesComposerSnapshot(
+            fun stillCurrent() = engineBinding == submittedBinding && codexSelection == submittedSelection &&
+                actualViewModel.matchesComposerSnapshot(
                 submittedChatId, submittedDraft, submittedAttachments, submittedReply,
             )
             if (!stillCurrent()) {
@@ -2487,7 +2507,7 @@ private fun ChatInputBottomBar(
                 )
             }
             val shouldUseWaifuMergeSend =
-                isWaifuModeEnabled &&
+                !externalChat && isWaifuModeEnabled &&
                     isWaifuMergeSendEnabled &&
                     submittedAttachments.isEmpty() &&
                     submittedReply == null &&
@@ -2516,6 +2536,14 @@ private fun ChatInputBottomBar(
                 attachments = submittedAttachments,
                 replyToMessage = submittedReply,
                 consumeComposerDraftOnAccept = true,
+                codex = if (submittedBinding == null) submittedSelection else null,
+                entryOrigin = com.kiyori.capability.engines.EntryOrigin.FOREGROUND_COMPOSER,
+                selectionStamp = submittedBinding?.let {
+                    com.kiyori.capability.engines.SelectionStamp(
+                        com.kiyori.capability.engines.BindingId(it.bindingId), it.revision,
+                        com.kiyori.capability.engines.EngineId(it.engineId), it.fundingKind, it.modelLabel,
+                    )
+                },
             )
             val result = actualViewModel.submitComposerMessage(frozenSubmission)
             if (result is com.kiyori.platform.services.core.ChatTurnSubmissionResult.Accepted) {
@@ -2537,6 +2565,19 @@ private fun ChatInputBottomBar(
         }
     }
 
+    Column {
+        if (!currentChatId.isNullOrBlank() &&
+            (externalChat || (chatMessages.isEmpty() && !isWaifuModeEnabled && characterCardBoundChatModelConfigId == null))
+        ) {
+            key(currentChatId) {
+                CodexComposerControl(
+                    binding = engineBinding,
+                    selection = codexSelection,
+                    enabled = !isLoading && submitHookJob?.isActive != true && pendingQueueMessages.isEmpty(),
+                    onSelection = { codexSelection = it },
+                )
+            }
+        }
     if (inputStyle == UserPreferencesManager.INPUT_STYLE_AGENT) {
         AgentChatInputSection(
                 actualViewModel = actualViewModel,
@@ -2712,6 +2753,7 @@ private fun ChatInputBottomBar(
                     }
                 },
         )
+    }
     }
 }
 

@@ -89,9 +89,11 @@ android {
         buildConfig = true
     }
 
+    sourceSets.getByName("main").jniLibs.setSrcDirs(listOf(rootProject.file("build/agent-runtimes/codex")))
     packaging {
         jniLibs {
             useLegacyPackaging = true
+            keepDebugSymbols.add("**/libcodex_cli.so")
         }
     }
 }
@@ -104,8 +106,8 @@ kotlin {
 
 val verifyCodexRuntimeInputs = tasks.register<VerifyCodexRuntimeInputsTask>("verifyCodexRuntimeInputs") {
     lockFile.set(rootProject.layout.projectDirectory.file("config/agent-runtimes/codex.lock.json"))
-    requireBundledBinary.set(false)
-    bundledBinaryFiles.from(fileTree("src/main/jniLibs/arm64-v8a") { include("libcodex_cli.so") })
+    requireBundledBinary.set(true)
+    bundledBinaryFiles.from(fileTree(rootProject.file("build/agent-runtimes/codex/arm64-v8a")) { include("**/*.so") })
     verificationStamp.set(layout.buildDirectory.file("codex-runtime/verified-lock.txt"))
 }
 

@@ -25,10 +25,25 @@ internal class ProcessSupervisor(
         val callingUid: Int,
         val process: Process,
         val pump: StdioPump,
-        val toolServer: ToolChannelServer,
+        val network: CodexNetwork,
     )
 
-    fun isBinaryReady(): Boolean = RuntimePolicy.resolvePackagedExecutable(context) != null
+    private val versionVerified by lazy {
+        val executable = RuntimePolicy.resolvePackagedExecutable(context) ?: return@lazy false
+        runCatching {
+            val builder = ProcessBuilder(executable.absolutePath, "--version")
+            builder.environment().clear()
+            val process = builder.start()
+            try {
+                process.waitFor(5, TimeUnit.SECONDS) && process.exitValue() == 0 &&
+                    process.inputStream.bufferedReader().use { it.readLine() } == "codex-cli ${BuildConfig.CODEX_LOCK_CLI_VERSION}"
+            } finally {
+                process.destroyForcibly()
+            }
+        }.getOrDefault(false)
+    }
+
+    fun isBinaryReady(): Boolean = versionVerified
 
     fun openSession(
         callingUid: Int,
@@ -44,6 +59,9 @@ internal class ProcessSupervisor(
             fundingMode = spec.fundingMode,
             securityLevel = spec.securityLevel,
         )
+        if (spec.enableWorkspaceTools || !isBinaryReady()) {
+            return rejectedChannel(spec.sessionId, hostEpoch, "RUNTIME_NOT_READY")
+        }
         val executable = RuntimePolicy.resolvePackagedExecutable(context)
             ?: return rejectedChannel(spec.sessionId, hostEpoch, "BINARY_NOT_BUNDLED")
 
@@ -62,17 +80,17 @@ internal class ProcessSupervisor(
 
             val hostToRuntime = ParcelFileDescriptor.createReliablePipe()
             val runtimeToHost = ParcelFileDescriptor.createReliablePipe()
-            val hostToTool = ParcelFileDescriptor.createReliablePipe()
-            val toolToHost = ParcelFileDescriptor.createReliablePipe()
+            val network = CodexNetwork()
 
             val process = try {
+                processBuilder.environment().putAll(network.environment(partitionRoot))
                 processBuilder.start()
             } catch (_: Throwable) {
-                closeAll(hostToRuntime, runtimeToHost, hostToTool, toolToHost)
+                network.close()
+                closeAll(hostToRuntime, runtimeToHost)
                 return rejectedChannel(spec.sessionId, hostEpoch, "PROCESS_LAUNCH_FAILED")
             }
 
-            val toolServer = ToolChannelServer(hostToTool[0], toolToHost[1])
             val pump = StdioPump(
                 scope = scope,
                 process = process,
@@ -86,7 +104,7 @@ internal class ProcessSupervisor(
                 callingUid = callingUid,
                 process = process,
                 pump = pump,
-                toolServer = toolServer,
+                network = network,
             )
             pump.start()
 
@@ -97,8 +115,8 @@ internal class ProcessSupervisor(
                 errorCode = null,
                 protocolReadFd = runtimeToHost[0],
                 protocolWriteFd = hostToRuntime[1],
-                toolReadFd = toolToHost[0],
-                toolWriteFd = hostToTool[1],
+                toolReadFd = null,
+                toolWriteFd = null,
             )
         }
     }
@@ -128,13 +146,14 @@ internal class ProcessSupervisor(
     private fun clearIfMatches(sessionId: String, hostEpoch: Long) {
         synchronized(lock) {
             if (activeSession?.sessionId == sessionId && activeSession?.hostEpoch == hostEpoch) {
+                activeSession?.network?.close()
                 activeSession = null
             }
         }
     }
 
     private fun terminate(session: ActiveSession, force: Boolean) {
-        session.toolServer.close()
+        session.network.close()
         session.pump.close()
         runCatching {
             if (force) {

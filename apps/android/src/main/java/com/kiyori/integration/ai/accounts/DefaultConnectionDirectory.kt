@@ -11,6 +11,7 @@ import com.kiyori.capability.accounts.ProviderConnectionOverview
 import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.platform.accounts.chatgpt.ChatGptConnectionOwner
 import com.kiyori.platform.accounts.deepseek.DeepSeekAccountBridge
+import com.kiyori.platform.accounts.deepseek.LocalDshClient
 import com.kiyori.platform.accounts.google.GoogleConnectionOwner
 import com.kiyori.platform.accounts.secure.DeviceRegistrationStore
 import com.kiyori.platform.accounts.secure.GrantCoordinator
@@ -80,7 +81,7 @@ class DefaultConnectionDirectory private constructor(
                         eligibilityMode = ChatGptEligibilityMode.parse(BuildConfig.CHATGPT_ELIGIBILITY_MODE),
                         approvedPrivateClientId = BuildConfig.CHATGPT_PRIVATE_CLIENT_ID.takeIf { it.isNotBlank() },
                     )
-                    val deepSeekBridge = DeepSeekAccountBridge()
+                    val deepSeekBridge = DeepSeekAccountBridge(LocalDshClient(BuildConfig.VERSION_NAME))
                     val deepSeekApiProjection = DeepSeekApiProjection(ModelConfigManager(appCtx))
                     DefaultConnectionDirectory(
                         googleOwner = googleOwner,

@@ -1,6 +1,6 @@
 <resources>
     <string name="kiyori_ai_settings_engines">Gestión de motores</string>
-    <string name="kiyori_ai_settings_engines_desc">Consulta Kiyori integrado y Codex opcional, valores predeterminados, límites de archivos y diagnóstico</string>
+    <string name="kiyori_ai_settings_engines_desc">Gestiona Codex, ChatGPT y los permisos de herramientas.</string>
     <string name="kiyori_engines_title">Gestión de motores</string>
     <string name="kiyori_engines_default_card_title">Motor predeterminado para nuevos chats</string>
     <string name="kiyori_engines_default_card_desc">Solo afecta a nuevas conversaciones y no modifica chats existentes ni fuentes de cobro.</string>
@@ -9,9 +9,9 @@
     <string name="kiyori_engines_question_files">Acceso a archivos: %1$s</string>
     <string name="kiyori_engines_builtin_badge">Integrado</string>
     <string name="kiyori_engines_kiyori_name">Motor nativo Kiyori</string>
-    <string name="kiyori_engines_kiyori_desc">Compatible con APIs configuradas, modelos locales, plan ChatGPT directo, memoria y permisos de herramientas.</string>
+    <string name="kiyori_engines_kiyori_desc">Usa tu API o modelo local con las herramientas permitidas.</string>
     <string name="kiyori_engines_codex_name">Motor Codex</string>
-    <string name="kiyori_engines_codex_desc">Ejecuta codex app-server real en una app complementaria con UID aislado y revisión de parches.</string>
+    <string name="kiyori_engines_codex_desc">Usa tu plan de ChatGPT en chats de texto. Comprueba el componente y elige un modelo en un chat vacío.</string>
     <string name="kiyori_engines_state_not_installed">No instalado</string>
     <string name="kiyori_engines_state_verifying">Verificando</string>
     <string name="kiyori_engines_state_ready">Listo</string>
@@ -31,7 +31,7 @@
     <string name="kiyori_engines_selector_engine_step">1. Motor de ejecución</string>
     <string name="kiyori_engines_selector_funding_step">2. Cuenta y facturación</string>
     <string name="kiyori_engines_selector_model_step">3. Modelos disponibles</string>
-    <string name="kiyori_engines_selector_effort_step">4. Esfuerzo de razonamiento</string>
+    <string name="kiyori_engines_selector_effort_step">Esfuerzo de razonamiento</string>
     <string name="kiyori_engines_selector_search_hint">Buscar nombre o identificador de modelo</string>
     <string name="kiyori_engines_selector_apply">Aplicar a este chat</string>
     <string name="kiyori_engines_selector_new_chat">Continuar en un chat nuevo</string>
@@ -54,4 +54,31 @@
     <string name="kiyori_engines_funding_chatgpt_plan">Plan de ChatGPT</string>
     <string name="kiyori_engines_files_none">Solo texto, sin acceso a archivos del proyecto</string>
     <string name="kiyori_engines_files_scoped">Solo instantáneas de archivos seleccionados</string>
+    <string name="account_google_config">Este paquete necesita un registro de Google con firma e ID de cliente web.</string>
+    <string name="account_no_google">Añade una cuenta de Google en los ajustes del sistema.</string>
+    <string name="account_clear_failed">Se eliminó la identidad local. No se pudieron borrar los avisos del sistema.</string>
+    <string name="account_login_failed">Error de verificación. Revisa la red y los permisos.</string>
+    <string name="account_await">Finaliza en el navegador en %1$d s</string>
+    <string name="account_reconnect">Volver a autorizar este espacio</string>
+    <string name="account_add_workspace">Añadir cuenta o espacio</string>
+    <string name="account_timeout">La autorización caducó. Vuelve a empezar.</string>
+    <string name="account_no_browser">Activa un navegador del sistema.</string>
+    <string name="account_catalog_failed">No se pudieron cargar los modelos. Revisa la red y los permisos.</string>
+    <string name="account_dsh_pair_hint">Ejecuta dsh web en un terminal local de confianza. Introduce su enlace de inicio 127.0.0.1. No lo compartas. Vuelve a vincular tras desconectar.</string>
+    <string name="account_dsh_url">Enlace de inicio de DSH local</string>
+    <string name="account_dsh_pair">Vincular DSH local</string>
+    <string name="account_dsh_logout">¿Cerrar sesión de DeepSeek en este DSH? Afecta a otros clientes de este servicio. Las claves API se conservan.</string>
+    <string name="account_dsh_disconnect">Desconectar sin cerrar sesión</string>
+    <string name="account_dsh_failed">Revisa DSH, la autorización y las tareas activas. Vuelve a vincular si hace falta.</string>
+    <string name="engine_setup">Instala el APK de Kiyori Codex Runtime correspondiente en este teléfono y comprueba la conexión.</string>
+    <string name="engine_unavailable">No se pudo iniciar Codex. Revisa la versión, firma y ejecutable del componente.</string>
+    <string name="engine_ready_hint">Elige Codex y un modelo en un chat vacío. Solo se envía texto, sin archivos del dispositivo.</string>
+    <string name="engine_blocked">Envío en pausa. Revisa Codex, espacio, modelo y autorización. Solo texto en primer plano.</string>
+    <string name="engine_select">Usar Codex</string>
+    <string name="engine_failed">Codex no terminó. Comprueba la conexión y el resultado antes de reenviar.</string>
+    <string name="engine_account">Conecta ChatGPT y autoriza el plan en Mis cuentas.</string>
+    <string name="engine_checking">Comprobando Codex y los modelos…</string>
+    <string name="engine_bound">Este chat usa Codex · %1$s</string>
+    <string name="engine_choice">Elige un modelo del espacio actual. El chat usa tu plan de ChatGPT y solo envía texto.</string>
+    <string name="engine_installed">Instalado · Sin comprobar</string>
 </resources>

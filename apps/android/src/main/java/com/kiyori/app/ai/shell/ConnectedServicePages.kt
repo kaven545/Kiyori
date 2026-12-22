@@ -5,7 +5,6 @@ import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -20,7 +19,7 @@ import androidx.compose.material.icons.outlined.CloudQueue
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Key
-import androidx.compose.material.icons.outlined.Logout
+import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.Button
@@ -61,7 +60,16 @@ import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.integration.ai.accounts.DefaultConnectionDirectory
-import com.kiyori.platform.accounts.chatgpt.LoopbackCallbackReceiver
+import androidx.activity.compose.LocalActivity
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import kotlinx.coroutines.launch
@@ -192,7 +200,7 @@ internal fun GoogleAccountDetailPage(
             message = stringResource(R.string.kiyori_account_detail_remove_confirm),
             onConfirm = {
                 confirmSignOut = false
-                scope.launch { directory.signOut(ConnectionProvider.GOOGLE, active.connectionId) }
+                scope.launch { directory.googleOwner.disconnect(context, active.connectionId) }
             },
             onDismiss = { confirmSignOut = false },
         )
@@ -217,44 +225,6 @@ internal fun GoogleAccountDetailPage(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
             )
         }
-        item(key = "google_capabilities") {
-            KiyoriSettingsGroupSection(
-                title = stringResource(R.string.kiyori_account_detail_capabilities_title),
-                description = "",
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        AccountStatusPill(
-                            text = if (active != null) {
-                                stringResource(R.string.kiyori_account_connection_status_connected)
-                            } else {
-                                stringResource(R.string.kiyori_account_connection_status_disconnected)
-                            },
-                            style = if (active != null) AccountBadgeStyle.SUCCESS else AccountBadgeStyle.NEUTRAL,
-                        )
-                        AccountStatusPill(
-                            text = if (overview.driveGranted) {
-                                "Google Drive (appData)"
-                            } else {
-                                stringResource(R.string.kiyori_account_status_drive_not_granted)
-                            },
-                            style = if (overview.driveGranted) AccountBadgeStyle.BRAND else AccountBadgeStyle.NEUTRAL,
-                        )
-                    }
-                    Text(
-                        text = stringResource(R.string.kiyori_account_provider_google_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = LocalKiyoriSettingsColors.current.secondaryText,
-                    )
-                }
-            }
-        }
         item(key = "google_actions") {
             KiyoriSettingsGroupSection(
                 title = stringResource(R.string.kiyori_account_detail_actions_title),
@@ -264,13 +234,20 @@ internal fun GoogleAccountDetailPage(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    val activity = LocalActivity.current
                     Button(
-                        onClick = { directory.googleOwner.beginSignInAttempt() },
-                        enabled = overview.hostAvailable && directory.googleOwner.isConfigured,
+                        onClick = { activity?.let { scope.launch { directory.googleOwner.signIn(it) } } },
+                        enabled = activity != null && overview.hostAvailable && directory.googleOwner.isConfigured && !overview.busy,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     ) {
                         Text(stringResource(R.string.kiyori_account_provider_google_sign_in))
                     }
+                    if (!directory.googleOwner.isConfigured) LoginNotice(R.string.account_google_config)
+                    if (overview.attempt == AttemptState.ERROR) LoginNotice(when (overview.attemptMessageCode) {
+                        "NO_CREDENTIAL" -> R.string.account_no_google
+                        "CLEAR_FAILED" -> R.string.account_clear_failed
+                        else -> R.string.account_login_failed
+                    })
                     if (!overview.hostAvailable) {
                         Text(
                             text = stringResource(R.string.kiyori_account_gms_unavailable),
@@ -283,7 +260,7 @@ internal fun GoogleAccountDetailPage(
                             onClick = { confirmSignOut = true },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         ) {
-                            Icon(Icons.Outlined.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
                             Text(
                                 text = stringResource(R.string.kiyori_account_logout),
                                 modifier = Modifier.padding(start = 8.dp),
@@ -314,7 +291,14 @@ internal fun ChatGptAccountDetailPage(
     var catalogCount by remember(active?.connectionId, active?.grantEpoch) {
         mutableStateOf(active?.let { directory.cachedCatalog(it.connectionId)?.models?.size })
     }
-    var statusNotice by remember { mutableStateOf<String?>(null) }
+    var catalogError by remember(active?.connectionId) { mutableStateOf(false) }
+    var loadingCatalog by remember { mutableStateOf(false) }
+    fun connect(id: ConnectionId?) {
+        directory.chatGptOwner.connect(id) { url ->
+            context.applicationContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                .addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
     var confirmRemoveId by remember { mutableStateOf<ConnectionId?>(null) }
 
     confirmRemoveId?.let { targetId ->
@@ -323,7 +307,7 @@ internal fun ChatGptAccountDetailPage(
             message = stringResource(R.string.kiyori_account_detail_remove_confirm),
             onConfirm = {
                 confirmRemoveId = null
-                scope.launch { directory.removeFromDevice(ConnectionProvider.CHATGPT, targetId) }
+                scope.launch(Dispatchers.IO) { directory.removeFromDevice(ConnectionProvider.CHATGPT, targetId) }
             },
             onDismiss = { confirmRemoveId = null },
         )
@@ -382,7 +366,7 @@ internal fun ChatGptAccountDetailPage(
                                 stringResource(R.string.kiyori_account_status_identity_only)
                             },
                             onClick = {
-                                scope.launch {
+                                if (!overview.busy && !loadingCatalog) scope.launch(Dispatchers.IO) {
                                     directory.selectActiveRegistration(ConnectionProvider.CHATGPT, reg.connectionId)
                                 }
                             },
@@ -401,62 +385,56 @@ internal fun ChatGptAccountDetailPage(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    val canAuthorize = overview.eligibilityMode != ChatGptEligibilityMode.DISABLED
-                    Button(
-                        onClick = {
-                            scope.launch {
-                                val receiver = LoopbackCallbackReceiver(expectedState = "")
-                                receiver.close()
-                                val request = directory.chatGptOwner.createLoginAttempt(
-                                    redirectUri = "http://127.0.0.1:0/auth/callback",
-                                    reloginConnectionId = active?.connectionId,
-                                    requestPlanScope = true,
-                                )
-                                request.onSuccess { auth ->
-                                    val liveReceiver = LoopbackCallbackReceiver(expectedState = auth.state)
-                                    val liveAuth = directory.chatGptOwner.createLoginAttempt(
-                                        redirectUri = liveReceiver.redirectUri,
-                                        reloginConnectionId = active?.connectionId,
-                                        requestPlanScope = true,
-                                    ).getOrNull()
-                                    if (liveAuth != null) {
-                                        val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(liveAuth.authorizeUrl)).apply {
-                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        }
-                                        runCatching { context.startActivity(browserIntent) }
-                                        val callback = liveReceiver.awaitCallback()
-                                        callback.onSuccess { payload ->
-                                            directory.chatGptOwner.completeCallback(payload, active?.connectionId)
-                                        }.onFailure { err ->
-                                            statusNotice = err.message
-                                            directory.chatGptOwner.cancelActiveAttempt()
-                                        }
-                                    } else {
-                                        liveReceiver.close()
-                                    }
-                                }.onFailure { err ->
-                                    statusNotice = err.message
+                    val canAuthorize = overview.eligibilityMode == ChatGptEligibilityMode.LOCAL_PERSONAL_OR_OSS
+                    if (!canAuthorize) LoginNotice(R.string.kiyori_account_status_unsupported_build)
+                    if (overview.busy) {
+                        if (overview.attempt == AttemptState.WAITING_BROWSER) {
+                            var seconds by remember { mutableStateOf(180L) }
+                            LaunchedEffect(directory) {
+                                while (seconds > 0) {
+                                    seconds = ((directory.chatGptOwner.deadlineMillis - System.currentTimeMillis()) / 1000).coerceAtLeast(0)
+                                    delay(1000)
                                 }
                             }
-                        },
-                        enabled = canAuthorize && overview.attempt != AttemptState.EXCHANGING,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    ) {
-                        Text(
-                            text = if (active != null && active.grant == GrantState.IDENTITY_ONLY) {
-                                stringResource(R.string.kiyori_account_provider_chatgpt_authorize_plan)
-                            } else {
-                                stringResource(R.string.kiyori_account_provider_chatgpt_sign_in)
-                            },
-                        )
+                            Text(stringResource(R.string.account_await, seconds))
+                        }
+                        OutlinedButton(onClick = directory.chatGptOwner::cancelActiveAttempt, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.cancel))
+                        }
+                    } else if (canAuthorize) {
+                        Button(
+                            onClick = { connect(active?.connectionId) },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        ) {
+                            Text(stringResource(if (active == null) R.string.kiyori_account_provider_chatgpt_sign_in
+                                else R.string.account_reconnect))
+                        }
+                        if (active != null) {
+                            OutlinedButton(onClick = { connect(null) }, modifier = Modifier.fillMaxWidth()) {
+                                Text(stringResource(R.string.account_add_workspace))
+                            }
+                        }
                     }
-                    if (active != null && active.hasInferenceGrant) {
+                    if (overview.attempt == AttemptState.ERROR) LoginNotice(when (overview.attemptMessageCode) {
+                        "TIMEOUT" -> R.string.account_timeout
+                        "BROWSER_MISSING" -> R.string.account_no_browser
+                        else -> R.string.account_login_failed
+                    })
+                    if (!overview.busy && active != null && active.hasInferenceGrant) {
                         FilledTonalButton(
+                            enabled = !loadingCatalog,
                             onClick = {
                                 scope.launch {
-                                    directory.chatGptOwner.refreshCatalog(active.connectionId)
-                                        .onSuccess { catalog -> catalogCount = catalog.models.size }
-                                        .onFailure { err -> statusNotice = err.message }
+                                    loadingCatalog = true
+                                    try {
+                                        val result = withContext(Dispatchers.IO) {
+                                            directory.chatGptOwner.refreshCatalog(active.connectionId)
+                                        }
+                                        catalogCount = result.getOrNull()?.models?.size
+                                        catalogError = result.isFailure
+                                    } finally {
+                                        loadingCatalog = false
+                                    }
                                 }
                             },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -483,38 +461,32 @@ internal fun ChatGptAccountDetailPage(
                             modifier = Modifier.padding(start = 8.dp),
                         )
                     }
-                    if (active != null) {
-                        Row(
+                    if (!overview.busy && active != null) {
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             OutlinedButton(
                                 onClick = {
-                                    scope.launch {
+                                    scope.launch(Dispatchers.IO) {
                                         directory.signOut(ConnectionProvider.CHATGPT, active.connectionId)
                                     }
                                 },
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                             ) {
-                                Icon(Icons.Outlined.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Text(stringResource(R.string.kiyori_account_logout), modifier = Modifier.padding(start = 6.dp))
                             }
                             OutlinedButton(
                                 onClick = { confirmRemoveId = active.connectionId },
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                             ) {
                                 Icon(Icons.Outlined.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Text(stringResource(R.string.kiyori_account_detail_remove_device), modifier = Modifier.padding(start = 6.dp))
                             }
                         }
                     }
-                    statusNotice?.let { notice ->
-                        Text(
-                            text = notice,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
+                    if (catalogError) LoginNotice(R.string.account_catalog_failed)
                 }
             }
         }
@@ -536,7 +508,50 @@ internal fun DeepSeekAccountDetailPage(
     val overview by directory.deepSeek.collectAsStateWithLifecycle()
     val (statusText, statusStyle) = resolveDeepSeekStatus(overview)
     var apiConfigs by remember { mutableStateOf<List<DeepSeekApiConfigSummary>>(emptyList()) }
-    var feedback by remember { mutableStateOf<String?>(null) }
+    val host = directory.deepSeekBridge
+    var launchUrl by remember { mutableStateOf("") }
+    var pending by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    var confirmLogout by remember { mutableStateOf(false) }
+
+    fun perform(action: suspend () -> Unit) {
+        if (pending) return
+        pending = true
+        failed = false
+        scope.launch {
+            try {
+                action()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                failed = true
+                host.syncSnapshot()
+            } finally {
+                pending = false
+            }
+        }
+    }
+
+    LaunchedEffect(overview.hostAvailable, overview.busy, pending) {
+        if (pending || !overview.hostAvailable) return@LaunchedEffect
+        while (host.overview.value.hostAvailable) {
+            val authorizing = host.overview.value.busy
+            delay(if (authorizing) 1200 else 2500)
+            if ((if (authorizing) host.syncSnapshot() else host.checkPairing()).isFailure) {
+                failed = true
+                break
+            }
+        }
+    }
+    if (confirmLogout) KiyoriConfirmDialog(
+        title = stringResource(R.string.kiyori_account_logout),
+        message = stringResource(R.string.account_dsh_logout),
+        onConfirm = {
+            confirmLogout = false
+            perform { host.signOut().getOrThrow() }
+        },
+        onDismiss = { confirmLogout = false },
+    )
 
     LaunchedEffect(directory) {
         apiConfigs = runCatching { directory.deepSeekApiProjection.listConfigs() }.getOrDefault(emptyList())
@@ -570,27 +585,67 @@ internal fun DeepSeekAccountDetailPage(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     if (!overview.hostAvailable) {
-                        AccountStatusPill(
-                            text = stringResource(R.string.kiyori_account_status_component_required),
-                            style = AccountBadgeStyle.WARNING,
+                        Text(stringResource(R.string.account_dsh_pair_hint), style = MaterialTheme.typography.bodyMedium)
+                        OutlinedTextField(
+                            value = launchUrl,
+                            onValueChange = { launchUrl = it.take(640) },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text(stringResource(R.string.account_dsh_url)) },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         )
-                        Text(
-                            text = stringResource(R.string.kiyori_account_detail_deepseek_host_missing),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = LocalKiyoriSettingsColors.current.secondaryText,
-                        )
-                    } else {
                         Button(
+                            enabled = !pending && launchUrl.isNotBlank(),
                             onClick = {
-                                scope.launch {
-                                    directory.deepSeekBridge.syncSnapshot().onFailure { feedback = it.message }
-                                }
+                                val url = launchUrl
+                                launchUrl = ""
+                                perform { host.pair(url).getOrThrow() }
                             },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        ) {
-                            Text(stringResource(R.string.kiyori_account_provider_deepseek_sign_in))
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(stringResource(R.string.account_dsh_pair)) }
+                    } else {
+                        overview.activeRegistration?.maskedIdentity?.let { Text(it) }
+                        if (overview.busy) {
+                            OutlinedButton(enabled = !pending, onClick = { perform { host.cancelSignIn().getOrThrow() } }) {
+                                Text(stringResource(R.string.cancel))
+                            }
+                        } else if (overview.activeRegistration?.hasInferenceGrant != true) {
+                            Button(
+                                enabled = !pending,
+                                onClick = {
+                                    perform {
+                                        val url = host.startLocalSignIn(
+                                            com.ai.assistance.operit.BuildConfig.VERSION_NAME,
+                                            java.util.Locale.getDefault().toLanguageTag(),
+                                        ).getOrThrow()
+                                        try {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE))
+                                        } catch (e: Exception) {
+                                            host.cancelSignIn()
+                                            throw e
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text(stringResource(R.string.kiyori_account_provider_deepseek_sign_in)) }
+                        }
+                        if (!overview.busy) {
+                            OutlinedButton(enabled = !pending, onClick = { perform { host.syncSnapshot().getOrThrow() } }) {
+                                Text(stringResource(R.string.refresh))
+                            }
+                            if (overview.activeRegistration != null) {
+                                OutlinedButton(enabled = !pending, onClick = { confirmLogout = true }) {
+                                    Text(stringResource(R.string.kiyori_account_logout))
+                                }
+                            }
+                            OutlinedButton(enabled = !pending, onClick = { perform { host.disconnectHost() } }) {
+                                Text(stringResource(R.string.account_dsh_disconnect))
+                            }
                         }
                     }
+                    if (pending) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (failed || overview.attempt == AttemptState.ERROR) LoginNotice(R.string.account_dsh_failed)
                 }
             }
         }
@@ -634,18 +689,7 @@ internal fun DeepSeekAccountDetailPage(
                         if (idx != apiConfigs.lastIndex) KiyoriSettingsDivider()
                     }
                 }
-                feedback?.let { msg ->
-                    Text(
-                        text = msg,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    )
-                }
             }
-        }
-        item(key = "deepseek_about") {
-            KiyoriAccountLocalNoteCard()
         }
     }
 }
@@ -685,6 +729,9 @@ private fun resolveGoogleStatus(overview: ProviderConnectionOverview): Pair<Stri
     if (!overview.hostAvailable) {
         return stringResource(R.string.kiyori_account_status_component_required) to AccountBadgeStyle.WARNING
     }
+    if (overview.health == HealthState.UNKNOWN && overview.activeRegistration == null) {
+        return stringResource(R.string.kiyori_account_status_unsupported_build) to AccountBadgeStyle.WARNING
+    }
     if (overview.attempt == AttemptState.WAITING_BROWSER || overview.attempt == AttemptState.VERIFYING) {
         return stringResource(R.string.kiyori_account_connection_status_verifying) to AccountBadgeStyle.BRAND
     }
@@ -695,16 +742,13 @@ private fun resolveGoogleStatus(overview: ProviderConnectionOverview): Pair<Stri
             stringResource(R.string.kiyori_account_connection_status_reauth) to AccountBadgeStyle.WARNING
         active.health == HealthState.OFFLINE ->
             stringResource(R.string.kiyori_account_status_offline_cached) to AccountBadgeStyle.WARNING
-        overview.driveGranted ->
-            stringResource(R.string.kiyori_account_connection_status_connected) to AccountBadgeStyle.SUCCESS
-        else ->
-            stringResource(R.string.kiyori_account_status_drive_not_granted) to AccountBadgeStyle.SUCCESS
+        else -> stringResource(R.string.kiyori_account_connection_status_connected) to AccountBadgeStyle.SUCCESS
     }
 }
 
 @Composable
 private fun resolveChatGptStatus(overview: ProviderConnectionOverview): Pair<String, AccountBadgeStyle> {
-    if (overview.eligibilityMode == ChatGptEligibilityMode.DISABLED) {
+    if (overview.eligibilityMode != ChatGptEligibilityMode.LOCAL_PERSONAL_OR_OSS) {
         return stringResource(R.string.kiyori_account_status_unsupported_build) to AccountBadgeStyle.NEUTRAL
     }
     if (overview.attempt == AttemptState.WAITING_BROWSER) {
@@ -735,6 +779,7 @@ private fun resolveChatGptStatus(overview: ProviderConnectionOverview): Pair<Str
 private fun resolveDeepSeekStatus(overview: ProviderConnectionOverview): Pair<String, AccountBadgeStyle> {
     val active = overview.activeRegistration
     return when {
+        overview.busy -> stringResource(R.string.kiyori_account_connection_status_verifying) to AccountBadgeStyle.BRAND
         active != null && active.hasInferenceGrant ->
             stringResource(R.string.kiyori_account_connection_status_connected) to AccountBadgeStyle.SUCCESS
         active != null && active.identity == IdentityState.REAUTH_REQUIRED ->
@@ -742,8 +787,20 @@ private fun resolveDeepSeekStatus(overview: ProviderConnectionOverview): Pair<St
         overview.apiConfigCount > 0 ->
             stringResource(R.string.kiyori_account_status_api_only) to AccountBadgeStyle.BRAND
         !overview.hostAvailable ->
-            stringResource(R.string.kiyori_account_status_component_required) to AccountBadgeStyle.NEUTRAL
+            stringResource(R.string.account_dsh_pair) to AccountBadgeStyle.NEUTRAL
         else ->
             stringResource(R.string.kiyori_account_connection_status_disconnected) to AccountBadgeStyle.NEUTRAL
     }
+}
+
+private val ProviderConnectionOverview.busy: Boolean
+    get() = attempt == AttemptState.WAITING_BROWSER || attempt == AttemptState.EXCHANGING || attempt == AttemptState.VERIFYING
+
+@Composable
+private fun LoginNotice(message: Int) {
+    Text(
+        stringResource(message), style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.error,
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    )
 }

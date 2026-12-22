@@ -519,6 +519,8 @@ jobs:
       - name: Run full Android checks
         if: steps.plan.outputs.android_full == 'true'
         env:
+          BASE_SHA: ${{ steps.plan.outputs.base_sha }}
+          CANDIDATE_SHA: ${{ steps.plan.outputs.candidate_sha }}
           INSTRUMENTATION_REQUIRED: ${{ steps.plan.outputs.android_instrumentation }}
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -530,6 +532,11 @@ jobs:
           .venv/bin/python -B tools/local_image_generation/native/verify_tiles.py --output build/reports/anima-native-tiles
           # 先构建独立引擎，完整检查复用其已验证输出。
           tasks=(":app:assembleDebug" ":nightmare:testDebugUnitTest" ":webtoapp:testDebugUnitTest" ":app:testDebugUnitTest" ":app:lintDebug" ":buildSrc:test")
+          if ! git diff --quiet "$BASE_SHA" "$CANDIDATE_SHA" -- apps/codex-runtime/ libraries/agent-runtime-contract/ \
+              config/agent-runtimes/ tools/android/prepare_codex_runtime.py 'buildSrc/**/VerifyCodexRuntimeInputsTask*.kt'; then
+            .venv/bin/python -B tools/android/prepare_codex_runtime.py
+            tasks+=(":codex-runtime:testDebugUnitTest" ":codex-runtime:assembleDebug")
+          fi
           .venv/bin/python -B tools/nightmare_mobile/integration.py prepare
           .venv/bin/python -B -m unittest discover -s tools/nightmare_mobile -p 'test_*.py'
           .venv/bin/python -B tools/webtoapp/test_integration.py

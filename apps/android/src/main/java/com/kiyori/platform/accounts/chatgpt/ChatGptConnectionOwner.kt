@@ -18,7 +18,15 @@ import com.kiyori.platform.accounts.secure.RefreshFailureKind
 import com.kiyori.platform.accounts.secure.RefreshResult
 import com.kiyori.platform.accounts.secure.StoredRegistrationRecord
 import com.kiyori.platform.accounts.secure.TokenRefreshOutcome
+import com.kiyori.platform.accounts.secure.OidcSignatures
 import java.nio.charset.StandardCharsets
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Base64
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,7 +46,7 @@ fun interface ChatGptIdTokenValidator {
 }
 
 class DefaultChatGptIdTokenValidator(
-    private val signatureVerifier: (String) -> Boolean = { true },
+    private val signatureVerifier: (String) -> Boolean = OidcSignatures::openAi,
     private val clockSeconds: () -> Long = { System.currentTimeMillis() / 1000L },
 ) : ChatGptIdTokenValidator {
     override fun verify(idToken: String, expectedAudience: String, expectedNonce: String): Result<VerifiedChatGptIdentity> {
@@ -49,21 +57,23 @@ class DefaultChatGptIdTokenValidator(
             JSONObject(String(Base64.getUrlDecoder().decode(parts[1]), StandardCharsets.UTF_8))
         }.getOrElse { return Result.failure(it) }
         val iss = payload.optString("iss").trim()
-        if (!iss.startsWith("https://auth.openai.com")) {
+        if (iss != "https://auth.openai.com") {
             return Result.failure(SecurityException("UNEXPECTED_ISSUER"))
         }
         val audValid = when (val rawAud = payload.opt("aud")) {
             is String -> rawAud == expectedAudience
-            is org.json.JSONArray -> (0 until rawAud.length()).any { rawAud.optString(it) == expectedAudience }
+            is org.json.JSONArray -> (0 until rawAud.length()).any { rawAud.optString(it) == expectedAudience } &&
+                (rawAud.length() == 1 || payload.optString("azp") == expectedAudience)
             else -> false
         }
-        if (!audValid) return Result.failure(SecurityException("AUDIENCE_MISMATCH"))
+        if (!audValid || expectedAudience.isBlank() || expectedNonce.isBlank() ||
+            (payload.has("azp") && payload.optString("azp") != expectedAudience)) return Result.failure(SecurityException("AUDIENCE_MISMATCH"))
         if (payload.optString("nonce") != expectedNonce) {
             return Result.failure(SecurityException("NONCE_MISMATCH"))
         }
         val exp = payload.optLong("exp", 0L)
         if (exp <= clockSeconds()) return Result.failure(SecurityException("ID_TOKEN_EXPIRED"))
-        val sub = payload.optString("sub").trim()
+        val sub = (payload.opt("sub") as? String).orEmpty().trim()
         if (sub.isEmpty()) return Result.failure(SecurityException("MISSING_SUBJECT"))
         val email = payload.optString("email").takeIf { it.isNotBlank() }
         val workspace = payload.optString("workspace_name").takeIf { it.isNotBlank() }
@@ -93,6 +103,47 @@ class ChatGptConnectionOwner(
     @Volatile
     private var activeAttempt: ChatGptAuthRequestParams? = null
 
+    private val loginScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var login: Job? = null
+    @Volatile private var listener: LoopbackCallbackReceiver? = null
+    @Volatile var deadlineMillis: Long = 0L
+        private set
+
+    // The process owns this transaction. Activity recreation must not rotate PKCE or close the port.
+    @Synchronized
+    fun connect(id: ConnectionId?, openBrowser: (String) -> Unit) {
+        if (login?.isCompleted == false || eligibilityMode != ChatGptEligibilityMode.LOCAL_PERSONAL_OR_OSS) return
+        login = loginScope.launch {
+            try {
+                LoopbackCallbackReceiver().use { receiver ->
+                    listener = receiver
+                    ensureActive()
+                    deadlineMillis = clockMillis() + 180_000
+                    val request = createLoginAttempt(receiver.redirectUri, id).getOrThrow()
+                    withContext(Dispatchers.Main) { openBrowser(request.authorizeUrl) }
+                    val payload = receiver.awaitCallback(request.state).getOrThrow()
+                    ensureActive()
+                    completeCallback(payload, id).getOrThrow()
+                }
+            } catch (e: Exception) {
+                activeAttempt = null
+                val cancelled = !coroutineContext[Job]!!.isActive || overview.value.attempt == AttemptState.CANCELLED
+                _overview.value = overview.value.copy(
+                    attempt = if (cancelled) AttemptState.CANCELLED else AttemptState.ERROR,
+                    attemptMessageCode = when {
+                        cancelled -> "USER_CANCELLED"
+                        e.message == "CALLBACK_TIMEOUT_OR_CANCELLED" -> "TIMEOUT"
+                        e is android.content.ActivityNotFoundException -> "BROWSER_MISSING"
+                        else -> "AUTH_FAILED"
+                    },
+                )
+            } finally {
+                listener = null
+                deadlineMillis = 0
+            }
+        }
+    }
+
     fun createLoginAttempt(
         redirectUri: String,
         reloginConnectionId: ConnectionId? = null,
@@ -100,6 +151,9 @@ class ChatGptConnectionOwner(
     ): Result<ChatGptAuthRequestParams> {
         val existingClientId = reloginConnectionId?.let {
             store.read(ConnectionProvider.CHATGPT, it)?.issuedClientId
+        }
+        if (reloginConnectionId != null && existingClientId.isNullOrBlank()) {
+            return Result.failure(IllegalStateException("REGISTRATION_NOT_FOUND"))
         }
         val hostId = store.getOrCreateInstallHostId()
         val request = ChatGptLoginTransport.buildAuthorizationRequest(
@@ -119,9 +173,12 @@ class ChatGptConnectionOwner(
         return request
     }
 
+    @Synchronized
     fun cancelActiveAttempt() {
+        login?.cancel()
+        listener?.close()
         activeAttempt = null
-        _overview.value = loadOverview(AttemptState.CANCELLED, "USER_CANCELLED")
+        _overview.value = overview.value.copy(attempt = AttemptState.CANCELLED, attemptMessageCode = "USER_CANCELLED")
     }
 
     suspend fun completeCallback(
@@ -173,12 +230,29 @@ class ChatGptConnectionOwner(
                 return Result.failure(error)
             }
 
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        return synchronized(this) {
+            if (overview.value.attempt != AttemptState.VERIFYING) {
+                return Result.failure(IllegalStateException("STALE_ATTEMPT"))
+            }
+            commitIdentity(reloginConnectionId, validatedClientId, verifiedIdentity, exchanged, workspaceAliasHint)
+        }
+    }
+
+    private fun commitIdentity(
+        reloginConnectionId: ConnectionId?,
+        validatedClientId: String,
+        verifiedIdentity: VerifiedChatGptIdentity,
+        exchanged: ChatGptTokenExchangeResponse,
+        workspaceAliasHint: String?,
+    ): Result<ConnectionRegistrationSummary> {
         val existing = store.listByProvider(ConnectionProvider.CHATGPT)
         // Uniqueness key: (provider, issuedClientId, verified sub) — same email in different workspaces stays distinct!
         val matched = reloginConnectionId?.let { id -> existing.firstOrNull { it.connectionId == id.value } }
             ?: existing.firstOrNull { it.issuedClientId == validatedClientId && it.subject == verifiedIdentity.subject }
 
-        if (reloginConnectionId != null && matched != null && matched.subject != verifiedIdentity.subject) {
+        if (reloginConnectionId != null && (matched?.subject != verifiedIdentity.subject ||
+                matched.issuedClientId != validatedClientId || matched.connectionId != reloginConnectionId.value)) {
             _overview.value = loadOverview(AttemptState.ERROR, "RELOGIN_SUBJECT_MISMATCH")
             return Result.failure(SecurityException("RELOGIN_SUBJECT_MISMATCH"))
         }
@@ -227,6 +301,10 @@ class ChatGptConnectionOwner(
         expectedGrantEpoch: Long,
         forceRefreshTokenVersion: Long? = null,
     ): RefreshResult {
+        val grant = store.read(ConnectionProvider.CHATGPT, connectionId)
+        if (grant?.grantState != GrantState.GRANTED.name || grant.grantEpoch != expectedGrantEpoch ||
+            ChatGptLoginTransport.SCOPE_DIRECT_TOKENS !in grant.grantedScopes
+        ) return RefreshResult.Failed(RefreshFailureKind.INVALID_GRANT, "PLAN_SCOPE_NOT_GRANTED")
         return grantCoordinator.acquireAccessToken(
             provider = ConnectionProvider.CHATGPT,
             connectionId = connectionId,
@@ -250,6 +328,9 @@ class ChatGptConnectionOwner(
                 }
                 throw RefreshException(kind, error.message ?: "Refresh failed")
             }
+            if (response.grantedScopes.isNotEmpty() && ChatGptLoginTransport.SCOPE_DIRECT_TOKENS !in response.grantedScopes) {
+                throw RefreshException(RefreshFailureKind.INVALID_GRANT, "PLAN_SCOPE_REVOKED")
+            }
             val now = clockMillis()
             TokenRefreshOutcome(
                 accessToken = response.accessToken,
@@ -258,7 +339,7 @@ class ChatGptConnectionOwner(
                 grantedScopes = response.grantedScopes.takeIf { it.isNotEmpty() }?.sorted(),
             )
         }.also {
-            _overview.value = loadOverview(AttemptState.IDLE, null)
+            _overview.value = loadOverview(overview.value.attempt, overview.value.attemptMessageCode)
         }
     }
 
@@ -346,7 +427,7 @@ class ChatGptConnectionOwner(
     private fun loadOverview(attempt: AttemptState, messageCode: String?): ProviderConnectionOverview {
         val records = store.listByProvider(ConnectionProvider.CHATGPT)
         val summaries = records.map { it.toSummary() }
-        val active = summaries.firstOrNull { it.isActive } ?: summaries.firstOrNull()
+        val active = summaries.firstOrNull { it.isActive }
         val health = when {
             eligibilityMode == ChatGptEligibilityMode.DISABLED -> HealthState.LIMITED
             active != null -> active.health

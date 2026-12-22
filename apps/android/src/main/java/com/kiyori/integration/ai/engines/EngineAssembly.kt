@@ -119,6 +119,41 @@ class EngineAssembly private constructor(
     val prepareTurnUseCase: PrepareTurnUseCase,
     val externalTurnRunner: ExternalEngineTurnRunner,
 ) {
+    suspend fun prepareCodex(input: com.kiyori.platform.services.core.FrozenComposerSubmission): TurnPlan {
+        val current = bindingRepository.getResolvedBinding(input.chatId)
+        val account = requireNotNull(connectionDirectory.chatGpt.value.activeRegistration)
+        val selected = if (current == null) {
+            check(input.selectionStamp == null)
+            requireNotNull(input.codex)
+        } else {
+            val link = requireNotNull(current.localLink)
+            check(!current.corrupted && current.entity.engineId == EngineId.CODEX.value &&
+                link.fundingKind == "chatgpt_plan" && link.workspaceGrantId == null &&
+                input.selectionStamp?.bindingId?.value == link.bindingId)
+            com.kiyori.platform.services.core.CodexComposerSelection(
+                com.kiyori.capability.engines.FundingRef.ChatGptPlan(
+                    com.kiyori.capability.accounts.ConnectionId(requireNotNull(link.registrationId)),
+                    requireNotNull(link.grantEpoch), account.workspaceLabel.orEmpty(),
+                ),
+                link.actualModelId, link.effortId,
+            )
+        }
+        check(account.hasInferenceGrant && account.connectionId == selected.funding.registration &&
+            account.grantEpoch == selected.funding.grantEpoch)
+        val cached = connectionDirectory.cachedCatalog(account.connectionId)
+        val catalog = if (cached == null || cached.isExpired(System.currentTimeMillis())) {
+            connectionDirectory.chatGptOwner.refreshCatalog(account.connectionId).getOrThrow()
+        } else cached
+        val model = catalog.models.single { it.slug == selected.modelId }
+        check(selected.effortId == null || selected.effortId in model.supportedEfforts)
+        val decision = prepareTurnUseCase.prepare(com.kiyori.platform.services.core.PrepareTurnRequest(
+            chatId = input.chatId, origin = input.entryOrigin, requestedEngine = EngineId.CODEX,
+            requestedFunding = selected.funding, requestedModelId = model.slug, requestedEffortId = selected.effortId,
+            hasHistory = current != null, expectedSelectionStamp = input.selectionStamp,
+        ))
+        return (decision as com.kiyori.capability.engines.PlanDecision.Ready).plan
+    }
+
     companion object {
         @Volatile
         private var instance: EngineAssembly? = null
