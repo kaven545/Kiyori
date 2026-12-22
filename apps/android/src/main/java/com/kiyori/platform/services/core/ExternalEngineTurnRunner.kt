@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 data class EngineActivityItemSnapshot(
@@ -86,11 +87,13 @@ internal class CodexMessageProjector {
 
     private val segments = LinkedHashMap<String, Segment>()
 
+    @Synchronized
     fun appendReasoning(itemId: String, delta: String) {
         val seg = segments.getOrPut("think:$itemId") { Segment.Think("think:$itemId") } as Segment.Think
         seg.text.append(delta)
     }
 
+    @Synchronized
     fun finishReasoning(itemId: String, finalText: String?) {
         val seg = segments.getOrPut("think:$itemId") { Segment.Think("think:$itemId") } as Segment.Think
         if (!finalText.isNullOrBlank()) {
@@ -100,6 +103,7 @@ internal class CodexMessageProjector {
         seg.closed = true
     }
 
+    @Synchronized
     fun upsertTool(
         itemId: String,
         toolName: String,
@@ -123,6 +127,7 @@ internal class CodexMessageProjector {
         if (!imagePath.isNullOrBlank()) seg.imagePath = imagePath
     }
 
+    @Synchronized
     fun appendToolOutput(itemId: String, delta: String) {
         val key = "tool:$itemId"
         val seg = segments[key] as? Segment.Tool ?: return
@@ -131,21 +136,25 @@ internal class CodexMessageProjector {
         }
     }
 
+    @Synchronized
     fun appendText(itemId: String, delta: String) {
         val seg = segments.getOrPut("text:$itemId") { Segment.Text("text:$itemId") } as Segment.Text
         seg.text.append(delta)
     }
 
+    @Synchronized
     fun calibrateText(itemId: String, finalText: String) {
         val seg = segments.getOrPut("text:$itemId") { Segment.Text("text:$itemId") } as Segment.Text
         seg.text.clear()
         seg.text.append(finalText)
     }
 
+    @Synchronized
     fun appendNote(id: String, text: String) {
         segments["note:$id"] = Segment.Note("note:$id", text)
     }
 
+    @Synchronized
     fun render(finalize: Boolean): String = buildString {
         segments.values.forEach { seg ->
             when (seg) {
@@ -249,6 +258,13 @@ class ExternalEngineTurnRunner(
         val plan: TurnPlan,
     )
 
+    fun dismissTerminalActivity(chatId: String) {
+        _activityByChat.update { map ->
+            val current = map[chatId] ?: return@update map
+            if (current.phase.isTerminal) map - chatId else map
+        }
+    }
+
     fun hasActiveRun(chatId: String): Boolean = activeSessions.containsKey(chatId) || waiting.containsKey(chatId)
 
     fun isRunningLive(chatId: String): Boolean = activeSessions.containsKey(chatId)
@@ -342,6 +358,9 @@ class ExternalEngineTurnRunner(
         val slot = Waiting(runId, receipt.turnId, requireNotNull(kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]))
         var session: EngineSession? = null
         val projector = CodexMessageProjector()
+        // Serialize all sink mutations and checkpoints across Codex reader & async dynamic-tool
+        // coroutines so projector/StringBuilder/message updates never race or throw CME.
+        val sinkMutex = kotlinx.coroutines.sync.Mutex()
         val terminalTail = StringBuilder()
         val reasoningTail = StringBuilder()
         var currentPhase = EngineRunPhase.PREPARED
@@ -431,6 +450,7 @@ class ExternalEngineTurnRunner(
             }
 
             val sink = EngineEventSink { event ->
+                sinkMutex.withLock {
                 val eventNow = clockMillis()
                 when (event) {
                     is EngineEvent.Started -> {
@@ -669,6 +689,7 @@ class ExternalEngineTurnRunner(
                         }
                     }
                 }
+                }
             }
 
             session.start(
@@ -692,10 +713,12 @@ class ExternalEngineTurnRunner(
                     updateActivity(plan.chatId) { it.copy(errorCode = it.errorCode ?: "USAGE_STORAGE_FAILED") }
                 }
             }
-            val finalText = projector.render(finalize = true)
-            assistantMessage = assistantMessage.copy(content = finalText)
-            if (finalText.isNotEmpty()) {
-                publicationPort.updateAssistantMessage(plan.chatId, assistantMessage.also { published = it })
+            sinkMutex.withLock {
+                val finalText = projector.render(finalize = true)
+                assistantMessage = assistantMessage.copy(content = finalText)
+                if (finalText.isNotEmpty()) {
+                    publicationPort.updateAssistantMessage(plan.chatId, assistantMessage.also { published = it })
+                }
             }
 
             finalState = when (terminalStatus) {

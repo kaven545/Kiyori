@@ -185,11 +185,11 @@ internal fun CodexControlCenterDrawer(
             // 分区 0：运行环境与 Android/Ubuntu 路径映射概览
             CodexDrawerSection(title = "运行环境与工作区路径", icon = Icons.Outlined.Terminal) {
                 val primary = workspaceBindings.firstOrNull()
-                val envLabel = when (primary?.environment) {
-                    "linux" -> "Ubuntu Linux 工作区"
-                    "android" -> "绑定 Android 目录"
-                    "sandbox" -> "对话专属沙箱工作区"
-                    else -> "未挂载工作区"
+                val envLabel = when {
+                    primary == null -> "尚未获取可写工作区"
+                    primary.isDefaultPolicy -> "跟随 Kiyori 默认工作区"
+                    primary.environment == "linux" -> "已绑定 Ubuntu Linux 工作区"
+                    else -> "已绑定 Android 项目目录"
                 }
                 Surface(
                     shape = KiyoriUiShapes.small,
@@ -211,23 +211,32 @@ internal fun CodexControlCenterDrawer(
                                 fontWeight = FontWeight.SemiBold,
                             )
                         }
-                        if (primary != null) {
+                        if (workspaceBindings.isNotEmpty()) {
+                            workspaceBindings.take(3).forEach { ws ->
+                                val tag = if (ws.environment == "linux") "Ubuntu" else "Android"
+                                Text(
+                                    text = "[$tag] ${ws.displayPath}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                             Text(
-                                text = primary.displayPath,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontFamily = FontFamily.Monospace,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = if (primary.environment == "sandbox") {
-                                    "文件工具与 Ubuntu 终端共用此隔离路径；可在「项目」或「工作台」绑定自定义 Android / Linux 目录。"
+                                text = if (primary?.isDefaultPolicy == true) {
+                                    "与 Kiyori 文件管理及内置 Ubuntu 终端共用同一默认工作区；可在「项目」或「工作台」单独绑定文件夹。"
                                 } else {
-                                    "Kiyori 文件工具与内置 Ubuntu 终端自动共用此工作区，修改生成可撤销 Diff。"
+                                    "Kiyori 文件工具与内置 Ubuntu 终端自动共用此绑定目录，修改生成可撤销 Diff。"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            Text(
+                                text = "请先在系统设置授予存储权限，或在「项目 / 工作台」绑定文件夹。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
                             )
                         }
                         Text(
@@ -393,7 +402,11 @@ internal fun CodexControlCenterDrawer(
             // 分区 3：Kiyori 宿主能力桥接（工具组 + 生图后端）
             CodexDrawerSection(title = "Kiyori 宿主能力桥接", icon = Icons.Outlined.Build) {
                 Text(
-                    text = "按需开放给 Codex 调用的 Kiyori 能力（未勾选的工具不会暴露给模型）",
+                    text = if (execution.bound) {
+                        "按需开放给 Codex 调用的 Kiyori 能力（已开线程新增工具需新建对话或创建分支后生效）"
+                    } else {
+                        "按需开放给 Codex 调用的 Kiyori 能力（未勾选的工具不会暴露给模型）"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

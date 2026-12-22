@@ -41,6 +41,7 @@ import com.kiyori.integration.ai.accounts.DefaultConnectionDirectory
 import com.kiyori.platform.engines.HostCodexProxyRelay
 import com.kiyori.platform.engines.LocalEngineLinkStore
 import com.kiyori.platform.engines.RuntimeConnector
+import com.kiyori.platform.storage.KiyoriArtifactStoragePolicy
 import com.kiyori.platform.services.core.ExternalEngineTurnRunner
 import com.kiyori.platform.services.core.PrepareTurnUseCase
 import com.kiyori.runtime.engines.codex.CodexEngineAdapter
@@ -143,15 +144,11 @@ class EngineAssembly private constructor(
     private val db by lazy { AppDatabase.getDatabase(appContext) }
     private val projectRepository by lazy { AgentProjectRepository(db) }
 
-    fun defaultChatWorkspaceDir(chatId: String): java.io.File {
-        val safeId = java.util.UUID.nameUUIDFromBytes(chatId.toByteArray(Charsets.UTF_8)).toString()
-        return java.io.File(appContext.filesDir, "codex_workspaces/$safeId").apply { mkdirs() }
-    }
-
     private fun resolveSingleWorkspaceBinding(
         rawPath: String,
         explicitEnv: String?,
         allowCreate: Boolean = false,
+        isDefaultPolicy: Boolean = false,
     ): CodexWorkspaceRoot? {
         val trimmed = rawPath.trim().replace('\\', '/')
         if (trimmed.isEmpty() || !trimmed.startsWith("/")) return null
@@ -171,7 +168,7 @@ class EngineAssembly private constructor(
         val wantsLinux = explicitEnv?.equals("linux", ignoreCase = true) == true
         val androidDir = java.io.File(androidAliasNormalized)
 
-        // 1. Explicit Linux workspace or Ubuntu rootfs path (e.g. /root/myproject, /home/...)
+        // 1. Explicit Linux workspace or Ubuntu rootfs path (e.g. /workspace, /root/myproject)
         val tryLinux = wantsLinux || (!androidDir.isDirectory && ubuntuRoot.isDirectory && !androidAliasNormalized.startsWith(emulatedRoot) && !androidAliasNormalized.startsWith("/data/"))
         if (tryLinux && ubuntuRoot.isDirectory) {
             if (normalized != "/" && listOf("/proc", "/sys", "/dev").none { normalized == it || normalized.startsWith("$it/") }) {
@@ -194,6 +191,7 @@ class EngineAssembly private constructor(
                             hostPath = runCatching { mappedFile.canonicalPath }.getOrDefault(mappedFile.absolutePath),
                             terminalPath = normalized,
                             environment = "linux",
+                            isDefaultPolicy = isDefaultPolicy,
                         )
                     }
                 }
@@ -209,6 +207,7 @@ class EngineAssembly private constructor(
                 hostPath = canonical,
                 terminalPath = androidAliasNormalized,
                 environment = "android",
+                isDefaultPolicy = isDefaultPolicy,
             )
         }
         return null
@@ -236,30 +235,36 @@ class EngineAssembly private constructor(
                 bindings.putIfAbsent(it.hostPath, it)
             }
         }
-        // Provision an isolated per-chat sandbox workspace inside Kiyori's filesDir when nothing is
-        // bound. PRoot bind-mounts $filesDir at the identical absolute path inside Ubuntu terminal.
-        if (bindings.isEmpty() && chatId.isNotBlank()) {
-            runCatching { defaultChatWorkspaceDir(chatId) }
-                .getOrNull()
-                ?.takeIf { it.isDirectory }
-                ?.let { dir ->
-                    val canonical = runCatching { dir.canonicalPath }.getOrDefault(dir.absolutePath)
-                    bindings.putIfAbsent(
-                        canonical,
-                        CodexWorkspaceRoot(
-                            displayPath = dir.absolutePath,
-                            hostPath = canonical,
-                            terminalPath = dir.absolutePath,
-                            environment = "sandbox",
-                        ),
-                    )
+        // Default: follow Kiyori's sole authoritative AI workspace policy (`KiyoriArtifactStoragePolicy`),
+        // mounting Android unified workspace (e.g. /storage/emulated/0/Download/Kiyori/workspace) and
+        // Ubuntu unified workspace (e.g. /workspace) when available so files appear directly in Kiyori's
+        // File Manager and share exact paths with Kiyori's built-in Ubuntu terminal.
+        if (bindings.isEmpty()) {
+            val unifiedRoots = runCatching { KiyoriArtifactStoragePolicy.roots(appContext) }.getOrNull()
+            if (unifiedRoots != null) {
+                resolveSingleWorkspaceBinding(
+                    rawPath = unifiedRoots.android,
+                    explicitEnv = "android",
+                    allowCreate = true,
+                    isDefaultPolicy = true,
+                )?.takeIf { java.io.File(it.hostPath).canWrite() }?.let {
+                    bindings.putIfAbsent(it.hostPath, it)
                 }
+                resolveSingleWorkspaceBinding(
+                    rawPath = unifiedRoots.linux,
+                    explicitEnv = "linux",
+                    allowCreate = true,
+                    isDefaultPolicy = true,
+                )?.let {
+                    bindings.putIfAbsent(it.hostPath, it)
+                }
+            }
         }
         return bindings.values.toList()
     }
 
     suspend fun hasExplicitWorkspaceRoots(chatId: String, defaultWorkspaceDir: String = ""): Boolean =
-        resolveWorkspaceBindings(chatId, defaultWorkspaceDir).any { it.environment != "sandbox" }
+        resolveWorkspaceBindings(chatId, defaultWorkspaceDir).any { !it.isDefaultPolicy }
 
     suspend fun resolveWorkspaceRoots(chatId: String, defaultWorkspaceDir: String = ""): List<String> =
         resolveWorkspaceBindings(chatId, defaultWorkspaceDir).map { it.hostPath }

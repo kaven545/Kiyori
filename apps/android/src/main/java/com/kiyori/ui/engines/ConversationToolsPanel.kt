@@ -10,6 +10,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.GppMaybe
 import androidx.compose.material.icons.outlined.HourglassTop
@@ -93,6 +94,8 @@ internal fun ConversationActivity(execution: ConversationExecution?) {
         run?.errorCode == "CODE_HOST_FAILED" -> stringResource(R.string.ex_host_update)
         run?.errorCode == "CODEX_AUTH_FAILED" -> stringResource(R.string.ex_account)
         run?.errorCode == "USAGE_STORAGE_FAILED" -> stringResource(R.string.ex_unavailable)
+        run?.errorCode == "CODEX_PIPE_DISCONNECTED" -> "Codex 运行连接已断开，请重试"
+        run?.errorCode == "CODEX_RUNTIME_BUSY" -> "另一场 Codex 任务正在运行，请稍候"
         run?.errorCode != null -> "${stringResource(R.string.engine_failed)} (${run.errorCode})"
         pendingPatchCount > 0 -> stringResource(R.string.ex_pending, pendingPatchCount)
         else -> null
@@ -156,6 +159,18 @@ internal fun ConversationActivity(execution: ConversationExecution?) {
                         ) {
                             Icon(Icons.Outlined.Stop, null, Modifier.size(14.dp))
                             Text("取消", Modifier.padding(start = 2.dp), style = MaterialTheme.typography.labelSmall)
+                        }
+                    } else if (isError) {
+                        IconButton(
+                            onClick = { engine.externalTurnRunner.dismissTerminalActivity(execution.chatId) },
+                            modifier = Modifier.size(28.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = "关闭提示",
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(16.dp),
+                            )
                         }
                     }
                 }
@@ -239,23 +254,26 @@ internal fun ConversationActivity(execution: ConversationExecution?) {
                     ) {
                         OutlinedButton(
                             onClick = { engine.tools.decideChoice(item.id, ToolDecisionChoice.DENY) },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                             modifier = Modifier.weight(1f),
                         ) {
-                            Text("拒绝")
+                            Text("拒绝", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         if (item.allowSessionApprove) {
                             FilledTonalButton(
                                 onClick = { engine.tools.decideChoice(item.id, ToolDecisionChoice.ALLOW_SESSION) },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                                 modifier = Modifier.weight(1f),
                             ) {
-                                Text("本会话允许", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("会话允许", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         Button(
                             onClick = { engine.tools.decideChoice(item.id, ToolDecisionChoice.ALLOW_ONCE) },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                             modifier = Modifier.weight(1f),
                         ) {
-                            Text(if (item.billing != null) "确认扣费" else "允许")
+                            Text(if (item.billing != null) "确认扣费" else "允许", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }

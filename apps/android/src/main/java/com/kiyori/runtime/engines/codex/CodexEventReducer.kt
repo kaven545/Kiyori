@@ -24,18 +24,23 @@ class CodexEventReducer(
 ) {
     private val itemBuffers = LinkedHashMap<String, StringBuilder>()
     private val completedItems = HashSet<String>()
+    @Volatile
     private var activeTurnId: String? = null
+    @Volatile
     private var unknownNotificationCount: Int = 0
 
     fun currentTurnId(): String? = activeTurnId
 
     fun unknownNotificationsObserved(): Int = unknownNotificationCount
 
+    @Synchronized
     fun assembledTextForItem(itemId: String): String = itemBuffers[itemId]?.toString().orEmpty()
 
+    @Synchronized
     fun assembledFinalMessage(): String =
         itemBuffers.values.joinToString("\n") { it.toString() }.trim()
 
+    @Synchronized
     fun reduceNotification(notification: CodexInboundMessage.Notification): List<EngineEvent> {
         val params = notification.params
         val msgThreadId = params.optString("threadId").ifBlank {

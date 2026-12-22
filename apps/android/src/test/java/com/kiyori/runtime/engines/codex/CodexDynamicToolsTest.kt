@@ -164,4 +164,31 @@ class CodexDynamicToolsTest {
         assertTrue("""status="error"""" in rendered)
         assertFalse("""status="success"""" in rendered)
     }
+
+    @Test fun messageProjectorIsThreadSafeUnderConcurrentWritesAndRenders() {
+        val projector = CodexMessageProjector()
+        val errors = java.util.concurrent.CopyOnWriteArrayList<Throwable>()
+        val threads = (0 until 6).map { worker ->
+            Thread {
+                try {
+                    for (i in 0 until 200) {
+                        projector.appendReasoning("r_${worker}_$i", "step $i ")
+                        projector.upsertTool("t_${worker}_${i % 15}", "kiyori_fs_read", "input", "p=$i", "out=$i", "IN_PROGRESS")
+                        projector.appendToolOutput("t_${worker}_${i % 15}", "+delta")
+                        projector.appendText("m_$worker", "x")
+                        projector.render(finalize = false)
+                        projector.upsertTool("t_${worker}_${i % 15}", "kiyori_fs_read", "input", "p=$i", "done=$i", "COMPLETED")
+                    }
+                } catch (t: Throwable) {
+                    errors.add(t)
+                }
+            }
+        }
+        threads.forEach { it.start() }
+        threads.forEach { it.join() }
+        assertTrue("Unexpected concurrency errors: $errors", errors.isEmpty())
+        val finalRender = projector.render(finalize = true)
+        assertTrue(finalRender.contains("<think>"))
+        assertTrue(finalRender.contains("""<tool name="kiyori_fs_read""""))
+    }
 }

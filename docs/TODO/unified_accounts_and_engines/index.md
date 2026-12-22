@@ -8,6 +8,24 @@ last_updated: 2026-12-22
 
 本专项实施 Kiyori 的统一账号目录（仅新增 Google、ChatGPT、DeepSeek 三项连接，保留既有五账号与原数据）与双执行引擎架构（内置 Kiyori 引擎 + 独立 UID 配套应用内运行真实 `codex app-server` 的 Codex 引擎）。长期契约见 [统一账号与智能体引擎契约](../../doc-src/contracts/unified_accounts_and_engines.md)。
 
+## 2026-12-22 并发崩溃修复、统一默认工作区对齐与稳定性加固
+
+起点 `2637bf57c`。针对真机 `ConcurrentModificationException` 崩溃报告（ID `9070a53c-d379-4a0f-a594-b2efde515c12`）与默认工作区归属反馈，完成全栈并发加固与路径政策对齐（仅修改 `:app`，`:codex-runtime` 无需重装）：
+
+1. **彻底根除 `ConcurrentModificationException` 崩溃**：`ExternalEngineTurnRunner` 使用协程 `Mutex` 严格串行化所有 `sink.onEvent` 与收尾 `render(finalize = true)`，防止 Codex 读取协程与异步动态工具协程并发修改 `LinkedHashMap`/`StringBuilder` 与消息检查点；`CodexMessageProjector` 全方法增加 `@Synchronized` 纵深防御，`CodexEventReducer` 增加 `@Volatile`/`@Synchronized`，`CodexEngineAdapter.calls` 改为并发集合。
+2. **默认跟随 Kiyori 统一工作区（`KiyoriArtifactStoragePolicy`）**：移除私有的 `$filesDir/codex_workspaces` 回退，未绑定项目/自定义目录时自动跟随 `KiyoriArtifactStoragePolicy.roots(context)`（默认 Android `/storage/emulated/0/Download/Kiyori/workspace` 与 Ubuntu `/workspace`），产出文件直接可见于 Kiyori 文件管理且与内置 Ubuntu 终端共用绝对路径。
+3. **写回校验与交互打磨**：`ConversationTools.commitWorkspaceFileWrite` 严格校验 `PatchProposalRepository.approveAndApply` 返回的 `WritebackResult.Applied` 并在失败时安全清理占位文件或回退原子写入；`ConversationToolsPanel` 支持关闭终态错误提示、本地化断连/忙碌错误并优化三按钮窄屏排版；`HostCodexProxyRelay` 监听队列扩容至 16。
+
+### 本轮验证与候选包
+
+- 定向单元测试：`./gradlew.bat :app:testDebugUnitTest --tests "com.kiyori.runtime.engines.*" --tests "com.kiyori.platform.engines.*" --tests "com.kiyori.platform.accounts.*" --tests "com.kiyori.ui.engines.*" --no-daemon --console=plain` 通过（20 类 60 例，0 失败、0 错误、0 跳过，含 `CodexMessageProjector` 6 线程并发压力测试）。
+- 文档与正式准备检查：`check_documentation.py`（801 文件、0 问题）与 `check_formal_readiness.py --repository . --require-main` 均通过。
+- 主应用构建：`./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 通过；真机覆盖安装后验证并发工具调用无崩溃、默认工作区读写及文件管理可见性仍保留 `verification_pending`。
+
+| 2026-12-22 崩溃修复与工作区对齐 Debug 包 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| app-debug.apk | 563707695 | `c3b12d9f7c3a1b0076f4487b1ecad90d043187ade1a49e95da9e2199f922a59a` |
+
 ## 2026-12-22 真机实测根因修复与四层路径/控制中心重构
 
 起点 `1a4697ac`。针对真机首次测试暴露的 5 类问题与输入栏拥挤反馈，完成前后端根因修复与架构统一（本次仅变更 `:app`，`:codex-runtime` 无改动，无需重装配套包）：

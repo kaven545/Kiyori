@@ -499,7 +499,7 @@ internal fun CodexSettingsPage(
                 tone = KiyoriSemanticTone.CYAN,
             ) {
                 val groups = listOf(
-                    Triple("files", "工作区文件读写与搜索", "同时支持 Android 目录与 Ubuntu Linux 路径（/root/...）；未绑定项目时自动挂载独立对话沙箱，修改自动生成可撤销 Diff"),
+                    Triple("files", "工作区文件读写与搜索", "优先使用对话/项目绑定目录；未绑定时自动跟随 Kiyori 统一工作区（Android 与 Ubuntu），修改自动生成可撤销 Diff"),
                     Triple("terminal", "Ubuntu 终端执行", "接入 Kiyori 内置 Ubuntu PRoot 终端，自动定位到当前工作区目录，解锁 Python、Node.js、git 与编译工具"),
                     Triple("web", "Kiyori 联网搜索与浏览器补位（可选）", "默认优先使用上方 Codex 官方联网搜索；按需开启此项以接入 Kiyori 多引擎搜索与共享浏览器"),
                     Triple("memory", "记忆库语义检索与保存", "读写当前激活记忆空间中允许 AI 访问的笔记"),
@@ -583,12 +583,31 @@ internal fun CodexSettingsPage(
                 icon = Icons.Outlined.Folder,
                 tone = KiyoriSemanticTone.ORANGE,
             ) {
+                val kiyoriUnifiedRoots = remember(context) {
+                    runCatching { com.kiyori.platform.storage.KiyoriArtifactStoragePolicy.roots(context) }.getOrNull()
+                }
+                if (kiyoriUnifiedRoots != null) {
+                    Surface(
+                        shape = KiyoriUiShapes.small,
+                        color = MaterialTheme.colorScheme.surface,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text("Kiyori 当前统一默认工作区（未绑定项目时自动跟随）", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            Text("Android: ${kiyoriUnifiedRoots.android}", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = colors.secondaryText)
+                            Text("Ubuntu:  ${kiyoriUnifiedRoots.linux}", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = colors.secondaryText)
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = workspaceDraft,
                     onValueChange = { if (it.length <= 512) workspaceDraft = it },
-                    label = { Text("项目外默认工作区路径（支持 Android 或 Ubuntu Linux 路径）") },
-                    placeholder = { Text("/storage/emulated/0/Documents/codex 或 /root/workspace") },
-                    supportingText = { Text("留空时自动为每个未绑定项目的 Codex 对话分配独立沙箱工作区，文件与终端共用同一绝对路径。") },
+                    label = { Text("自定义覆盖工作区路径（留空则自动跟随 Kiyori 工作区）") },
+                    placeholder = { Text(kiyoriUnifiedRoots?.android ?: "/storage/emulated/0/Download/Kiyori/workspace") },
+                    supportingText = { Text("支持 Android 或 Ubuntu Linux 绝对路径；文件工具与内置 Ubuntu 终端自动共用。") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )

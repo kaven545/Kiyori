@@ -155,11 +155,11 @@ internal fun CodexWorkbenchRuntimeCard(
                 WorkbenchTagPill("官方联网: ${info.webSearch}")
                 val primaryWs = info.workspaceBindings.firstOrNull()
                 WorkbenchTagPill(
-                    when (primaryWs?.environment) {
-                        "linux" -> "工作区: Ubuntu Linux"
-                        "android" -> "绑定目录: ${info.workspaceBindings.size} 个"
-                        "sandbox" -> "工作区: 对话沙箱"
-                        else -> "工作区: 未挂载"
+                    when {
+                        primaryWs == null -> "工作区: 未挂载"
+                        primaryWs.isDefaultPolicy -> "工作区: Kiyori 默认"
+                        primaryWs.environment == "linux" -> "工作区: Ubuntu Linux"
+                        else -> "绑定目录: ${info.workspaceBindings.size} 个"
                     },
                 )
                 if (liveRun != null && !liveRun.phase.isTerminal) {

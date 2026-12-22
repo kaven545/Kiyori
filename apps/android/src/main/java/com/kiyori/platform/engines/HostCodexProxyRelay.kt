@@ -38,7 +38,7 @@ class HostCodexProxyRelay(
 ) : Closeable {
     private val appContext = context.applicationContext
     private val proxyManager = KiyoriNetworkProxyManager.getInstance(appContext)
-    private val listener = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
+    private val listener = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val sockets = ConcurrentHashMap.newKeySet<Socket>()
     private val permits = Semaphore(12)

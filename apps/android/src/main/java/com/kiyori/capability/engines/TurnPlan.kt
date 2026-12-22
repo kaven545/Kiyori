@@ -139,7 +139,8 @@ data class CodexWorkspaceRoot(
     val displayPath: String,
     val hostPath: String,
     val terminalPath: String,
-    val environment: String, // "android" | "linux" | "sandbox"
+    val environment: String, // "android" | "linux"
+    val isDefaultPolicy: Boolean = false,
 )
 
 data class TurnPlan(

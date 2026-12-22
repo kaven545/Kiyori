@@ -17,6 +17,7 @@ import com.kiyori.data.agent.ConversationWorkspaceRepository
 import com.kiyori.data.agent.PlanAuthor
 import com.kiyori.data.engines.PatchProposalRepository
 import com.kiyori.data.engines.WorkspaceGrantStore
+import com.kiyori.data.engines.WritebackResult
 import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.data.preferences.preferencesManager
 import com.kiyori.data.repository.MemoryRepository
@@ -333,8 +334,9 @@ class ConversationTools internal constructor(
                     target.canonicalFile.path.startsWith(root.hostDir.path + File.separator)
             }?.hostDir ?: roots.first().hostDir
             val relativeForGrant = target.canonicalFile.relativeTo(canonicalRoot).path.replace('\\', '/')
+            var createdPlaceholder = false
             if (isCreate && !target.exists()) {
-                target.writeText("", Charsets.UTF_8)
+                createdPlaceholder = runCatching { target.writeText("", Charsets.UTF_8); true }.getOrDefault(false)
             }
             val grant = runCatching {
                 grants.createGrant(
@@ -358,34 +360,50 @@ class ConversationTools internal constructor(
                     explanation = explanation,
                 ).getOrNull()
                 if (proposal != null) {
-                    patchProposals.approveAndApply(
+                    val writeback = patchProposals.approveAndApply(
                         proposalId = proposal.proposalId,
                         expectedBaseDigest = proposal.baseDigest,
                         expectedTargetDigest = proposal.targetDigest,
                         expectedGrantEpoch = source.grantEpoch,
                     )
-                    return@withContext CodexDynamicTools.result(
-                        true,
-                        JSONObject()
-                            .put("written", true)
-                            .put("path", relPath)
-                            .put("proposalId", proposal.proposalId)
-                            .put("addedLines", proposal.addedLines)
-                            .put("removedLines", proposal.removedLines)
-                            .put("undoAvailable", true)
-                            .toString(),
-                    )
+                    if (writeback is WritebackResult.Applied) {
+                        return@withContext CodexDynamicTools.result(
+                            true,
+                            JSONObject()
+                                .put("written", true)
+                                .put("path", relPath)
+                                .put("absolutePath", target.canonicalPath)
+                                .put("proposalId", proposal.proposalId)
+                                .put("addedLines", proposal.addedLines)
+                                .put("removedLines", proposal.removedLines)
+                                .put("undoAvailable", true)
+                                .toString(),
+                        )
+                    }
                 }
             }
-            // Fallback atomic write in same directory.
+            // Direct atomic write in the same directory when PatchProposal writeback cannot apply
+            // (for example on storage mounts where rename/grant verification rejects empty placeholder).
             val tmp = File(target.parentFile, ".kiyori_codex_${UUID.randomUUID()}.tmp")
             try {
                 tmp.writeText(updated, Charsets.UTF_8)
-                check(tmp.renameTo(target))
+                if (!tmp.renameTo(target)) {
+                    target.writeText(updated, Charsets.UTF_8)
+                }
+                CodexDynamicTools.result(
+                    true,
+                    JSONObject()
+                        .put("written", true)
+                        .put("path", relPath)
+                        .put("absolutePath", target.canonicalPath)
+                        .toString(),
+                )
+            } catch (error: Exception) {
+                if (createdPlaceholder) runCatching { target.delete() }
+                CodexDynamicTools.result(false, "FILE_WRITE_FAILED: ${error.message ?: error.javaClass.simpleName}")
             } finally {
                 tmp.delete()
             }
-            CodexDynamicTools.result(true, JSONObject().put("written", true).put("path", relPath).toString())
         }
     }
 

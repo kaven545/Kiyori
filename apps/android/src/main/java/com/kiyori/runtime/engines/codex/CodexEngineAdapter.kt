@@ -282,7 +282,7 @@ internal class LiveCodexSession(
         val writeStream = ParcelFileDescriptor.AutoCloseOutputStream(requireNotNull(channel.protocolWriteFd))
         val hostEpoch = bound.hello.hostEpoch
 
-        val calls = mutableSetOf<String>()
+        val calls = ConcurrentHashMap.newKeySet<String>()
         val activePeer = CodexRpcPeer(
             hostEpoch = hostEpoch,
             input = readStream,
@@ -431,11 +431,17 @@ internal class LiveCodexSession(
                 )
                 val bindings = plan.workspaceBindings
                 if (bindings.isNotEmpty()) {
-                    appendLine("Active Kiyori workspaces (kiyori_fs_* relative paths and kiyori_terminal_exec cwd share the primary workspace):")
+                    val usingDefaultPolicy = bindings.all { it.isDefaultPolicy }
+                    if (usingDefaultPolicy) {
+                        appendLine("Active Kiyori unified default workspaces (following KiyoriArtifactStoragePolicy; kiyori_fs_* relative paths and kiyori_terminal_exec cwd share the primary workspace):")
+                    } else {
+                        appendLine("Active bound Kiyori project/chat workspaces (kiyori_fs_* relative paths and kiyori_terminal_exec cwd share the primary workspace):")
+                    }
                     bindings.forEachIndexed { idx, b ->
                         val roleTag = if (idx == 0) "primary" else "extra"
                         appendLine("  - [$roleTag | ${b.environment}] path=${b.displayPath} (Ubuntu terminal cwd=${b.terminalPath})")
                     }
+                    appendLine("Always place generated files/projects inside these workspace roots (never /root, /, or app-private files directories) and report the final absolute path after writing.")
                 } else if (plan.workspaceRoots.isNotEmpty()) {
                     appendLine("Active Kiyori workspace roots accessible via kiyori_fs_* tools (and kiyori_terminal_exec): " + plan.workspaceRoots.joinToString("; "))
                 }
