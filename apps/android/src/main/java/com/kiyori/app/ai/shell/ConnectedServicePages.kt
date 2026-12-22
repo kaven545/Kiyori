@@ -737,14 +737,31 @@ internal fun ChatGptAccountDetailPage(
                         val limits = managedOverview.rateLimits
                         if (limits != null) {
                             val quotaLine = when (limits.ordinaryUsageAllowed) {
-                                true -> "常规额度状态：正常可用"
-                                false -> "常规额度状态：已达限额"
-                                null -> "常规额度状态：待刷新"
+                                true -> "常规额度：正常"
+                                false -> "常规额度：已达限额"
+                                null -> "常规额度：待刷新"
                             }
-                            val usagePct = limits.primary?.usedPercent?.let { "主窗口已用 ${it.toInt()}%" }
-                            val credits = limits.creditsBalance?.takeIf { it.isNotBlank() }?.let { "余额：$it" }
+                            val primaryPct = limits.primary?.let { w ->
+                                val title = com.kiyori.feature.chat.components.ChatStatisticsFormatter.formatQuotaWindowTitle(w.windowDurationMins, isPrimary = true)
+                                val rem = com.kiyori.feature.chat.components.ChatStatisticsFormatter.formatQuotaPercent(
+                                    com.kiyori.feature.chat.components.ChatStatisticsFormatter.remainingPercent(w.usedPercent),
+                                )
+                                rem?.let { "$title 剩 $it" }
+                            }
+                            val secondaryPct = limits.secondary?.let { w ->
+                                val title = com.kiyori.feature.chat.components.ChatStatisticsFormatter.formatQuotaWindowTitle(w.windowDurationMins, isPrimary = false)
+                                val rem = com.kiyori.feature.chat.components.ChatStatisticsFormatter.formatQuotaPercent(
+                                    com.kiyori.feature.chat.components.ChatStatisticsFormatter.remainingPercent(w.usedPercent),
+                                )
+                                rem?.let { "$title 剩 $it" }
+                            }
+                            val credits = when {
+                                limits.creditsUnlimited || limits.creditsBalance.equals("unlimited", ignoreCase = true) -> "额外额度：无限"
+                                !limits.creditsBalance.isNullOrBlank() -> "余额：${limits.creditsBalance}"
+                                else -> null
+                            }
                             Text(
-                                text = listOfNotNull(quotaLine, usagePct, credits).joinToString(" · "),
+                                text = listOfNotNull(quotaLine, primaryPct, secondaryPct, credits).joinToString(" · "),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (limits.ordinaryUsageAllowed == false) MaterialTheme.colorScheme.error
                                 else LocalKiyoriSettingsColors.current.secondaryText,

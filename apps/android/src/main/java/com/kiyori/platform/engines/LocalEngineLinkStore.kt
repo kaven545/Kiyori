@@ -438,6 +438,32 @@ class LocalEngineLinkStore(
     @Synchronized
     fun clearManagedCodexConnection() {
         java.nio.file.Files.deleteIfExists(File(rootDir, "managed_codex.enc").toPath())
+        clearCodexRateLimits()
+    }
+
+    @Synchronized
+    fun readCodexRateLimits(): com.kiyori.runtime.engines.codex.CodexRateLimitSnapshot? {
+        val file = File(rootDir, "codex_rate_limits.enc")
+        if (!file.isFile) return null
+        return runCatching {
+            val raw = cipher.decrypt(aad("codex_rate_limits", "primary"), file.readBytes())
+            json.decodeFromString<com.kiyori.runtime.engines.codex.CodexRateLimitSnapshot>(String(raw, Charsets.UTF_8))
+        }.getOrNull()
+    }
+
+    @Synchronized
+    fun saveCodexRateLimits(snapshot: com.kiyori.runtime.engines.codex.CodexRateLimitSnapshot) {
+        rootDir.mkdirs()
+        writeEncryptedAtomic(
+            File(rootDir, "codex_rate_limits.enc"),
+            aad("codex_rate_limits", "primary"),
+            json.encodeToString(snapshot).toByteArray(Charsets.UTF_8),
+        )
+    }
+
+    @Synchronized
+    fun clearCodexRateLimits() {
+        java.nio.file.Files.deleteIfExists(File(rootDir, "codex_rate_limits.enc").toPath())
     }
 
     @Synchronized

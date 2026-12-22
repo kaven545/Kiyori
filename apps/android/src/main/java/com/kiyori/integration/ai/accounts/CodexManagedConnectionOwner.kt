@@ -88,9 +88,33 @@ class CodexManagedConnectionOwner(
     private var currentAttemptId: String? = null
 
     private val _overview = MutableStateFlow(
-        ManagedCodexOverview(active = linkStore.readManagedCodexConnection()),
+        run {
+            val activeRec = linkStore.readManagedCodexConnection()
+            ManagedCodexOverview(
+                active = activeRec,
+                rateLimits = if (activeRec != null && activeRec.active && !activeRec.logoutPendingRemoteConfirm) {
+                    linkStore.readCodexRateLimits()
+                } else {
+                    null
+                },
+            )
+        },
     )
     val overview: StateFlow<ManagedCodexOverview> = _overview.asStateFlow()
+
+    /**
+     * Records a live `account/rateLimits/updated` snapshot observed during an active Codex turn
+     * and persists it so 5-hour & weekly quota displays stay fresh across app restarts.
+     */
+    fun recordObservedRateLimits(snapshot: CodexRateLimitSnapshot) {
+        runCatching { linkStore.saveCodexRateLimits(snapshot) }
+        synchronized(lock) {
+            _overview.value = _overview.value.copy(
+                rateLimits = snapshot,
+                rateLimitsErrorCode = null,
+            )
+        }
+    }
 
     fun isPartitionAuthorized(partitionId: String, expectedEpoch: Long): Boolean {
         val rec = _overview.value.active ?: linkStore.readManagedCodexConnection() ?: return false
@@ -269,7 +293,9 @@ class CodexManagedConnectionOwner(
                     fetchedAtMillis = now,
                 )
             } ?: _overview.value.catalog?.copy(errorCode = "CATALOG_REFRESH_FAILED")
-            val nextLimits = limitsResult.getOrNull() ?: _overview.value.rateLimits
+            val nextLimits = limitsResult.getOrNull()?.also { fresh ->
+                runCatching { linkStore.saveCodexRateLimits(fresh) }
+            } ?: _overview.value.rateLimits
             val limitsErr = if (limitsResult.isFailure) "RATE_LIMITS_UNAVAILABLE" else null
             _overview.value = _overview.value.copy(
                 catalog = nextCatalog,

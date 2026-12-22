@@ -36,6 +36,7 @@ import com.kiyori.data.repository.MemoryRepository
 import com.kiyori.feature.permissions.PermissionLevel
 import com.kiyori.feature.permissions.ToolPermissionSystem
 import com.kiyori.platform.engines.CodexImageGeneration
+import com.kiyori.runtime.config.SystemToolPrompts
 import com.kiyori.runtime.engines.codex.CodexDynamicTools
 import com.kiyori.runtime.engines.codex.CodexToolHandler
 import com.kiyori.runtime.engines.tools.EngineToolBroker
@@ -1429,12 +1430,46 @@ class ConversationTools internal constructor(
 
     suspend fun diagnoseSearchProviders(): List<HostProviderDiagnostic> = withContext(Dispatchers.IO) {
         ensureDefaultToolsRegistered()
-        val candidates = listOf(
-            Triple("openai_web_search", "openai_web_search:openai_search", "OpenAI 搜索扩展"),
-            Triple("deepseek_web_search", "deepseek_web_search:deepseek_search", "DeepSeek 搜索扩展"),
-            Triple("various_search", "various_search:search_web", "多引擎聚合搜索（various_search）"),
+        val pm = runCatching { toolHandler.getOrCreatePackageManager() }.getOrNull()
+        val available = runCatching { pm?.getAvailablePackages(false).orEmpty() }.getOrDefault(emptyMap())
+        val fallbackKnown = linkedMapOf(
+            "tavily_search" to ("tavily_search:search" to "Tavily 研究搜索"),
+            "zhipu_search" to ("zhipu_search:search" to "智谱联网搜索"),
+            "serpapi_search" to ("serpapi_search:search" to "SerpApi 聚合搜索"),
+            "brave_search" to ("brave_search:web_search" to "Brave 搜索"),
+            "duckduckgo_search" to ("duckduckgo_search:search" to "DuckDuckGo 搜索"),
+            "various_search" to ("various_search:search_web" to "多引擎聚合搜索（various_search）"),
+            "openai_web_search" to ("openai_web_search:openai_search" to "OpenAI 搜索扩展"),
+            "deepseek_web_search" to ("deepseek_web_search:deepseek_search" to "DeepSeek 搜索扩展"),
         )
-        candidates.map { (pkg, tool, title) -> diagnosePackageTool(pkg, tool, title) }
+        val discovered = linkedMapOf<String, Pair<String, String>>()
+        for ((pkgName, pkg) in available.entries.sortedBy { it.key.lowercase() }) {
+            if (pm?.isToolPkgContainer(pkgName) == true) continue
+            val isSearchPkg = pkg.category.equals("Search", ignoreCase = true) ||
+                pkgName.endsWith("_search", ignoreCase = true) ||
+                pkgName.equals("deepsearching", ignoreCase = true) ||
+                pkgName in fallbackKnown
+            if (!isSearchPkg || pkg.tools.isEmpty()) continue
+            val primaryTool = pkg.tools.firstOrNull { it.name in setOf("search", "search_web", "openai_search", "deepseek_search", "web_search") }
+                ?: pkg.tools.firstOrNull { it.name.contains("search", ignoreCase = true) }
+                ?: pkg.tools.first()
+            val display = runCatching { pkg.displayName.resolve(appContext).trim() }.getOrNull()
+                ?.takeIf { it.isNotEmpty() }
+                ?: fallbackKnown[pkgName]?.second
+                ?: pkgName
+            discovered[pkgName] = "$pkgName:${primaryTool.name}" to display
+        }
+        // Keep well-known defaults visible for diagnostics even if not yet scanned.
+        for ((pkgName, pair) in fallbackKnown) {
+            discovered.putIfAbsent(pkgName, pair)
+        }
+        discovered.entries
+            .map { (pkg, pair) -> diagnosePackageTool(pkg, pair.first, pair.second) }
+            .sortedWith(
+                compareByDescending<HostProviderDiagnostic> { it.callable }
+                    .thenByDescending { it.userEnabled }
+                    .thenBy { it.providerId.lowercase() },
+            )
     }
 
     suspend fun diagnoseImageProviders(): List<HostProviderDiagnostic> = withContext(Dispatchers.IO) {
@@ -1551,10 +1586,15 @@ class ConversationTools internal constructor(
                     "KIYORI_WEB_SEARCH_UNAVAILABLE [ACTIVATION_FAILED]: 无法激活 ${diag.toolName}（请检查扩展状态与环境变量）",
                 )
             }
-            val params = if (diag.providerId == "various_search") {
-                listOf(ToolParameter("query", query), ToolParameter("includeLinks", "true"))
-            } else {
-                listOf(ToolParameter("query", query))
+            val params = when (diag.providerId.lowercase()) {
+                "various_search" -> listOf(ToolParameter("query", query), ToolParameter("includeLinks", "true"))
+                "zhipu_search" -> listOf(ToolParameter("search_query", query))
+                "brave_search" -> listOf(ToolParameter("q", query))
+                "serpapi_search" -> listOf(
+                    ToolParameter("engine", "google"),
+                    ToolParameter("params", JSONObject().put("q", query).toString()),
+                )
+                else -> listOf(ToolParameter("query", query))
             }
             val res = toolHandler.executeTool(AITool(name = diag.toolName, parameters = params))
             val text = if (res.success) res.result.toString() else (res.error ?: res.result.toString())
@@ -1978,27 +2018,291 @@ class ConversationTools internal constructor(
         }
     }
 
-    private suspend fun handleListExtensions(run: AdmittedRun, args: JSONObject): JSONObject = withContext(Dispatchers.IO) {
+    private val builtinToolPromptIndex: Map<String, com.ai.assistance.operit.data.model.ToolPrompt> by lazy {
+        val map = LinkedHashMap<String, com.ai.assistance.operit.data.model.ToolPrompt>()
+        runCatching {
+            SystemToolPrompts.getAllCategoriesCn().forEach { cat ->
+                cat.tools.forEach { t -> map.putIfAbsent(t.name, t) }
+            }
+            SystemToolPrompts.getAllCategoriesEn().forEach { cat ->
+                cat.tools.forEach { t -> map.putIfAbsent(t.name, t) }
+            }
+        }
+        map
+    }
+
+    private data class ExtensionCatalogEntry(
+        val id: String,
+        val category: String,
+        val source: String,
+        val displayName: String,
+        val packageCategory: String,
+        val summary: String,
+        val callable: Boolean,
+        val notCallableReason: String? = null,
+        val missingEnvVars: List<String> = emptyList(),
+        val packageTool: com.ai.assistance.operit.core.tools.PackageTool? = null,
+        val builtinPrompt: com.ai.assistance.operit.data.model.ToolPrompt? = null,
+    )
+
+    private fun sanitizeRuntimeToolDescription(raw: String?, fallbackName: String): String {
+        val trimmed = raw?.trim().orEmpty()
+        if (trimmed.isEmpty()) return fallbackName
+        val cleaned = trimmed
+            .replace(Regex("\\s*\\(missing [^)]*\\)", RegexOption.IGNORE_CASE), "")
+            .replace("「」", "")
+            .replace(Regex("[:：]\\s*(->\\s*)?$"), "")
+            .replace(Regex("\\s{2,}"), " ")
+            .trim()
+        return cleaned.ifEmpty { fallbackName }
+    }
+
+    private suspend fun missingRequiredEnvVars(
+        pm: com.kiyori.runtime.extensions.toolpkg.PackageManager?,
+        packageName: String,
+        pkg: com.ai.assistance.operit.core.tools.ToolPackage,
+    ): List<String> {
+        if (pkg.env.isEmpty()) return emptyList()
+        val runtime = pm?.resolveToolPkgSubpackageRuntimeInternal(packageName)
+        val container = runtime?.containerPackageName ?: packageName
+        return pkg.env.filter { it.required }.mapNotNull { envVar ->
+            val envName = envVar.name.trim()
+            if (envName.isEmpty()) return@mapNotNull null
+            val raw = runCatching {
+                when (envVar.scope) {
+                    com.ai.assistance.operit.core.tools.EnvVarScope.GLOBAL -> envPreferences.getEnv(envName)
+                    else -> toolPkgEnvRepo.getValue(containerPackageName = container, variableName = envName)
+                }
+            }.getOrNull()
+            if (raw.isNullOrBlank()) envName else null
+        }
+    }
+
+    private suspend fun collectExecutableExtensions(
+        run: AdmittedRun,
+    ): List<ExtensionCatalogEntry> {
         ensureDefaultToolsRegistered()
+        val pm = runCatching { toolHandler.getOrCreatePackageManager() }.getOrNull()
+        val isReadOnly = run.plan.permissionPreset == CodexPermissionPreset.READ_ONLY
+
+        // 1. Collect candidate tool descriptors across builtin, enabled scripts, enabled toolpkg, and MCP servers.
+        data class RawCandidate(
+            val id: String,
+            val category: String,
+            val source: String,
+            val displayName: String,
+            val packageCategory: String,
+            val summary: String,
+            val missingEnvVars: List<String>,
+            val packageTool: com.ai.assistance.operit.core.tools.PackageTool?,
+            val builtinPrompt: com.ai.assistance.operit.data.model.ToolPrompt?,
+        )
+
+        val candidatesById = LinkedHashMap<String, RawCandidate>()
+
+        // 1a. Enabled JS script packages & enabled ToolPkg subpackages (read-only metadata; never auto-activates!)
+        if (pm != null) {
+            val enabledPkgs = runCatching { pm.getEnabledPackageNames() }.getOrDefault(emptyList())
+            for (pkgName in enabledPkgs.sorted()) {
+                if (runCatching { pm.isToolPkgContainer(pkgName) }.getOrDefault(false)) continue
+                val pkg = runCatching { pm.getEffectivePackageTools(pkgName) ?: pm.getPackageTools(pkgName) }.getOrNull()
+                    ?: continue
+                val isToolPkg = runCatching { pm.resolveToolPkgSubpackageRuntimeInternal(pkgName) != null }.getOrDefault(false)
+                val cat = if (isToolPkg) "toolpkg" else "scripts"
+                val displayName = runCatching { pkg.displayName.resolve(appContext).trim() }.getOrNull()
+                    ?.takeIf { it.isNotEmpty() } ?: pkgName
+                val missingEnv = missingRequiredEnvVars(pm, pkgName, pkg)
+                for (tool in pkg.tools) {
+                    val fullId = "$pkgName:${tool.name}"
+                    val desc = runCatching { tool.description.resolve(appContext).trim() }.getOrNull()
+                        ?.takeIf { it.isNotEmpty() } ?: fullId
+                    candidatesById[fullId] = RawCandidate(
+                        id = fullId,
+                        category = cat,
+                        source = pkgName,
+                        displayName = displayName,
+                        packageCategory = pkg.category,
+                        summary = desc.take(180),
+                        missingEnvVars = missingEnv,
+                        packageTool = tool,
+                        builtinPrompt = null,
+                    )
+                }
+            }
+
+            // 1b. Configured MCP server packages
+            val mcpServers = runCatching { pm.getAvailableServerPackages() }.getOrDefault(emptyMap())
+            for ((serverName, serverCfg) in mcpServers.entries.sortedBy { it.key.lowercase() }) {
+                val pkg = runCatching { pm.getPackageTools(serverName) }.getOrNull() ?: continue
+                for (tool in pkg.tools) {
+                    val fullId = "$serverName:${tool.name}"
+                    val desc = runCatching { tool.description.resolve(appContext).trim() }.getOrNull()
+                        ?.takeIf { it.isNotEmpty() }
+                        ?: serverCfg.description.takeIf { it.isNotBlank() }
+                        ?: fullId
+                    candidatesById[fullId] = RawCandidate(
+                        id = fullId,
+                        category = "mcp",
+                        source = serverName,
+                        displayName = serverName,
+                        packageCategory = "MCP",
+                        summary = desc.take(180),
+                        missingEnvVars = emptyList(),
+                        packageTool = tool,
+                        builtinPrompt = null,
+                    )
+                }
+            }
+        }
+
+        // 1c. Registered built-in & already-activated tools
+        val registeredNames = toolHandler.getAllToolNames()
+        for (name in registeredNames) {
+            if (name in candidatesById) continue
+            val hasPrefix = ':' in name
+            val prefix = if (hasPrefix) name.substringBefore(':') else "kiyori_builtin"
+            val cat = when {
+                prefix.startsWith("mcp") || name.startsWith("mcp_") -> "mcp"
+                hasPrefix && pm?.resolveToolPkgSubpackageRuntimeInternal(prefix) != null -> "toolpkg"
+                hasPrefix -> "scripts"
+                else -> "builtin"
+            }
+            val prompt = if (!hasPrefix) builtinToolPromptIndex[name] else null
+            val summary = prompt?.description?.trim()?.takeIf { it.isNotEmpty() }
+                ?: sanitizeRuntimeToolDescription(runCatching { toolHandler.getToolDescription(name) }.getOrNull(), name)
+            candidatesById[name] = RawCandidate(
+                id = name,
+                category = cat,
+                source = prefix,
+                displayName = prefix,
+                packageCategory = cat,
+                summary = summary.take(180),
+                missingEnvVars = emptyList(),
+                packageTool = null,
+                builtinPrompt = prompt,
+            )
+        }
+
+        // 2. Apply single authoritative EngineToolCatalog visibility & policy filter
+        val allCandidateNames = candidatesById.keys.toList()
+        val forbidden = allCandidateNames.filter { id ->
+            isExplicitlyForbidden(id) || (':' in id && isExplicitlyForbidden(id.substringBefore(':')))
+        }.toSet() + run.plan.characterForbiddenTools
+        val visibleIds = EngineToolCatalog.filterVisibleExtensionNames(
+            allToolNames = allCandidateNames,
+            permissionPreset = run.plan.permissionPreset,
+            forbiddenTools = forbidden,
+            enabledGroups = run.plan.enabledTools,
+        )
+
+        return visibleIds.mapNotNull { id ->
+            val raw = candidatesById[id] ?: return@mapNotNull null
+            val callableNow = !isReadOnly && raw.missingEnvVars.isEmpty()
+            val reason = when {
+                isReadOnly -> "READ_ONLY_MODE"
+                raw.missingEnvVars.isNotEmpty() -> "MISSING_REQUIRED_ENV:${raw.missingEnvVars.joinToString(",")}"
+                else -> null
+            }
+            ExtensionCatalogEntry(
+                id = raw.id,
+                category = raw.category,
+                source = raw.source,
+                displayName = raw.displayName,
+                packageCategory = raw.packageCategory,
+                summary = raw.summary,
+                callable = callableNow,
+                notCallableReason = reason,
+                missingEnvVars = raw.missingEnvVars,
+                packageTool = raw.packageTool,
+                builtinPrompt = raw.builtinPrompt,
+            )
+        }
+    }
+
+    private fun buildSchemaResponse(
+        entry: ExtensionCatalogEntry,
+        isReadOnly: Boolean,
+    ): JSONObject {
+        val props = JSONObject()
+        val required = JSONArray()
+        var description = entry.summary
+        var hint: String? = null
+
+        val pkgTool = entry.packageTool
+        val prompt = entry.builtinPrompt
+        when {
+            pkgTool != null -> {
+                description = runCatching { pkgTool.description.resolve(appContext).trim() }.getOrNull()
+                    ?.takeIf { it.isNotEmpty() } ?: entry.summary
+                for (param in pkgTool.parameters) {
+                    val pObj = JSONObject()
+                        .put("type", param.type.ifBlank { "string" })
+                        .put("required", param.required)
+                    val pDesc = runCatching { param.description.resolve(appContext).trim() }.getOrNull()
+                    if (!pDesc.isNullOrEmpty()) pObj.put("description", pDesc.take(400))
+                    props.put(param.name, pObj)
+                    if (param.required) required.put(param.name)
+                }
+            }
+            prompt != null -> {
+                description = prompt.description.trim().ifEmpty { entry.summary }
+                for (param in prompt.parametersStructured.orEmpty()) {
+                    val pObj = JSONObject()
+                        .put("type", param.type.ifBlank { "string" })
+                        .put("required", param.required)
+                    if (param.description.isNotBlank()) pObj.put("description", param.description.trim().take(400))
+                    props.put(param.name, pObj)
+                    if (param.required) required.put(param.name)
+                }
+            }
+        }
+
+        if (entry.id == "browser_tabs") {
+            if (required.length() == 0) required.put("action")
+            props.put("action", JSONObject().put("type", "string").put("enum", JSONArray().put("list").put("create").put("select").put("close")))
+            props.put("profile", JSONObject().put("type", "string").put("enum", JSONArray().put("normal").put("incognito")))
+            props.put("index", JSONObject().put("type", "integer").put("minimum", 0))
+            hint = "create 仅新建标签。打开网址请使用 browser_navigate。"
+        }
+
+        return JSONObject()
+            .put("toolId", entry.id)
+            .put("category", entry.category)
+            .put("source", entry.source)
+            .put("displayName", entry.displayName)
+            .put("detail", "schema")
+            .put("callable", entry.callable)
+            .put("description", description.take(2_000))
+            .put("usage", description.take(2_000))
+            .put("required", required)
+            .put("properties", props)
+            .apply {
+                if (isReadOnly) {
+                    put("notCallableReason", "READ_ONLY_MODE_FORBIDS_EXTENSION_EXECUTION")
+                } else if (entry.missingEnvVars.isNotEmpty()) {
+                    put("notCallableReason", "MISSING_REQUIRED_ENV")
+                    put("missingEnvVars", JSONArray(entry.missingEnvVars))
+                    put("hint", "该扩展已启用但缺少必填环境变量：${entry.missingEnvVars.joinToString(", ")}，请在 Kiyori 扩展设置中配置后重试。")
+                }
+                hint?.let { put("hint", it) }
+            }
+    }
+
+    private suspend fun handleListExtensions(run: AdmittedRun, args: JSONObject): JSONObject = withContext(Dispatchers.IO) {
         val filter = args.optString("filter").trim().lowercase()
         val category = args.optString("category").trim().lowercase().ifBlank { "all" }
         val requestedToolId = args.optString("toolId").trim().takeIf { it.isNotEmpty() }
         val detail = args.optString("detail").trim().lowercase().ifBlank { "summary" }
         val cursor = args.optInt("cursor", 0).coerceAtLeast(0)
         val limit = args.optInt("limit", 25).coerceIn(1, 50)
-        val allNames = toolHandler.getAllToolNames()
-        val forbidden = allNames.filter { isExplicitlyForbidden(it) }.toSet() + run.plan.characterForbiddenTools
-        val visibleTools = EngineToolCatalog.filterVisibleExtensionNames(
-            allToolNames = allNames,
-            permissionPreset = run.plan.permissionPreset,
-            forbiddenTools = forbidden,
-            enabledGroups = run.plan.enabledTools,
-        )
         val isReadOnly = run.plan.permissionPreset == CodexPermissionPreset.READ_ONLY
 
-        // Section 6.2 #4: Schema lookup for a single explicitly visible tool.
+        val executableCatalog = collectExecutableExtensions(run)
+
+        // Section 6.2 #4: Schema lookup for a single explicitly visible tool (builtin, scripts, toolpkg, or mcp).
         if (requestedToolId != null && detail == "schema") {
-            if (requestedToolId !in visibleTools) {
+            val matched = executableCatalog.firstOrNull { it.id == requestedToolId }
+            if (matched == null) {
                 return@withContext CodexDynamicTools.result(
                     false,
                     JSONObject()
@@ -2008,86 +2312,36 @@ class ConversationTools internal constructor(
                         .toString(),
                 )
             }
-            val desc = runCatching { toolHandler.getToolDescription(requestedToolId) }.getOrNull()
-            if (desc.isNullOrBlank()) {
-                return@withContext CodexDynamicTools.result(
-                    false,
-                    JSONObject()
-                        .put("code", "SCHEMA_UNAVAILABLE")
-                        .put("toolId", requestedToolId)
-                        .put("retryable", false)
-                        .toString(),
-                )
-            }
-            val schemaObj = JSONObject()
-                .put("toolId", requestedToolId)
-                .put("detail", "schema")
-                .put("callable", !isReadOnly)
-                .put("usage", desc.take(2_000))
-                .apply {
-                    if (isReadOnly) put("notCallableReason", "READ_ONLY_MODE_FORBIDS_EXTENSION_EXECUTION")
-                    if (requestedToolId == "browser_tabs") {
-                        put("required", JSONArray().put("action"))
-                        put(
-                            "properties",
-                            JSONObject()
-                                .put("action", JSONObject().put("type", "string").put("enum", JSONArray().put("list").put("create").put("select").put("close")))
-                                .put("profile", JSONObject().put("type", "string").put("enum", JSONArray().put("normal").put("incognito")))
-                                .put("index", JSONObject().put("type", "integer").put("minimum", 0)),
-                        )
-                        put("hint", "create 仅新建标签。打开网址请使用 browser_navigate。")
-                    }
-                }
-            return@withContext CodexDynamicTools.result(true, schemaObj.toString())
+            return@withContext CodexDynamicTools.result(true, buildSchemaResponse(matched, isReadOnly).toString())
         }
 
-        val pm = runCatching { toolHandler.getOrCreatePackageManager() }.getOrNull()
-        val toolPkgContainers = runCatching { pm?.getAvailablePackages(false).orEmpty() }.getOrDefault(emptyMap())
-
-        data class CatalogEntry(
-            val id: String,
-            val category: String,
-            val source: String,
-            val summary: String,
-            val callable: Boolean,
-            val notCallableReason: String? = null,
-        )
-
-        val entries = mutableListOf<CatalogEntry>()
+        val entries = mutableListOf<ExtensionCatalogEntry>()
         if (category in setOf("all", "builtin", "scripts", "toolpkg", "mcp")) {
-            for (name in visibleTools) {
-                val hasPackagePrefix = ':' in name
-                val prefix = if (hasPackagePrefix) name.substringBefore(':') else "kiyori_builtin"
-                val entryCategory = when {
-                    prefix.startsWith("mcp") || name.startsWith("mcp_") -> "mcp"
-                    hasPackagePrefix && pm?.resolveToolPkgSubpackageRuntimeInternal(prefix) != null -> "toolpkg"
-                    hasPackagePrefix && prefix in toolPkgContainers -> "scripts"
-                    hasPackagePrefix -> "scripts"
-                    else -> "builtin"
+            for (entry in executableCatalog) {
+                if (category != "all" && entry.category != category) continue
+                if (requestedToolId != null && entry.id != requestedToolId) continue
+                if (filter.isNotEmpty()) {
+                    val hit = entry.id.lowercase().contains(filter) ||
+                        entry.source.lowercase().contains(filter) ||
+                        entry.displayName.lowercase().contains(filter) ||
+                        entry.packageCategory.lowercase().contains(filter) ||
+                        entry.summary.lowercase().contains(filter)
+                    if (!hit) continue
                 }
-                if (category != "all" && entryCategory != category) continue
-                if (requestedToolId != null && name != requestedToolId) continue
-                if (filter.isNotEmpty() && !name.lowercase().contains(filter) && !prefix.lowercase().contains(filter)) continue
-                val callableNow = !isReadOnly
-                entries += CatalogEntry(
-                    id = name,
-                    category = entryCategory,
-                    source = prefix,
-                    summary = runCatching { toolHandler.getToolDescription(name) }.getOrDefault(name).take(140),
-                    callable = callableNow,
-                    notCallableReason = if (callableNow) null else "READ_ONLY_MODE",
-                )
+                entries += entry
             }
         }
         if (category in setOf("all", "skills") && requestedToolId == null) {
             val skills = runCatching { skillRepository.getAiVisibleSkillPackages() }.getOrDefault(emptyMap())
             for ((skillId, skill) in skills.entries.sortedBy { it.key.lowercase() }) {
-                val desc = skill.description.take(140)
+                val desc = skill.description.take(180)
                 if (filter.isNotEmpty() && !skillId.lowercase().contains(filter) && !desc.lowercase().contains(filter)) continue
-                entries += CatalogEntry(
+                entries += ExtensionCatalogEntry(
                     id = "skill:$skillId",
                     category = "skills",
                     source = "kiyori_skill",
+                    displayName = skillId,
+                    packageCategory = "skills",
                     summary = desc.ifBlank { skillId },
                     callable = false,
                     notCallableReason = "READ_ONLY_SKILL_USE_KIYORI_READ_SKILL",
@@ -2104,6 +2358,14 @@ class ConversationTools internal constructor(
                 .put("toolId", entry.id)
                 .put("category", entry.category)
                 .put("source", entry.source)
+                .apply {
+                    if (entry.displayName.isNotBlank() && entry.displayName != entry.source) {
+                        put("displayName", entry.displayName)
+                    }
+                    if (entry.missingEnvVars.isNotEmpty()) {
+                        put("missingEnvVars", JSONArray(entry.missingEnvVars))
+                    }
+                }
                 .put("summary", entry.summary)
                 .put("callable", entry.callable)
                 .apply { entry.notCallableReason?.let { put("notCallableReason", it) } }
@@ -2115,6 +2377,48 @@ class ConversationTools internal constructor(
         }
         val nextCursor = cursor + included
         val hasMore = nextCursor < entries.size
+
+        // When filtering for a specific extension and no enabled tool matched (or few matched),
+        // surface installed-but-disabled Kiyori packages as read-only diagnostic hints so the
+        // assistant can tell the user accurately which package needs to be enabled in Extensions.
+        val disabledMatches = JSONArray()
+        if (filter.isNotEmpty() && cursor == 0 && category in setOf("all", "scripts", "toolpkg")) {
+            val pm = runCatching { toolHandler.getOrCreatePackageManager() }.getOrNull()
+            if (pm != null) {
+                val available = runCatching { pm.getAvailablePackages(false) }.getOrDefault(emptyMap())
+                for ((pkgName, pkg) in available.entries.sortedBy { it.key.lowercase() }) {
+                    if (disabledMatches.length() >= 8) break
+                    if (runCatching { pm.isToolPkgContainer(pkgName) }.getOrDefault(false)) continue
+                    if (runCatching { pm.isPackageEnabled(pkgName) }.getOrDefault(false)) continue
+                    val isToolPkg = runCatching { pm.resolveToolPkgSubpackageRuntimeInternal(pkgName) != null }.getOrDefault(false)
+                    val pkgCat = if (isToolPkg) "toolpkg" else "scripts"
+                    if (category != "all" && pkgCat != category) continue
+                    val display = runCatching { pkg.displayName.resolve(appContext).trim() }.getOrNull().orEmpty()
+                    val desc = runCatching { pkg.description.resolve(appContext).trim() }.getOrNull().orEmpty()
+                    val matched = pkgName.lowercase().contains(filter) ||
+                        display.lowercase().contains(filter) ||
+                        desc.lowercase().contains(filter) ||
+                        pkg.category.lowercase().contains(filter) ||
+                        pkg.tools.any { it.name.lowercase().contains(filter) }
+                    if (!matched) continue
+                    val missingEnv = missingRequiredEnvVars(pm, pkgName, pkg)
+                    disabledMatches.put(
+                        JSONObject()
+                            .put("packageName", pkgName)
+                            .put("displayName", display.ifBlank { pkgName })
+                            .put("category", pkgCat)
+                            .put("enabled", false)
+                            .put("callable", false)
+                            .put("notCallableReason", "PACKAGE_DISABLED_IN_KIYORI_EXTENSIONS")
+                            .put("tools", JSONArray(pkg.tools.take(6).map { "$pkgName:${it.name}" }))
+                            .apply {
+                                if (missingEnv.isNotEmpty()) put("missingEnvVars", JSONArray(missingEnv))
+                            },
+                    )
+                }
+            }
+        }
+
         CodexDynamicTools.result(
             true,
             JSONObject()
@@ -2123,7 +2427,13 @@ class ConversationTools internal constructor(
                 .put("returned", included)
                 .put("totalVisible", entries.size)
                 .put("hasMore", hasMore)
-                .apply { if (hasMore) put("nextCursor", nextCursor) }
+                .apply {
+                    if (hasMore) put("nextCursor", nextCursor)
+                    if (disabledMatches.length() > 0) {
+                        put("disabledMatches", disabledMatches)
+                        put("disabledHint", "以上扩展已安装在 Kiyori 中但当前未启用，需用户在「扩展」中开启（并按需配置环境变量）后方可调用。")
+                    }
+                }
                 .toString(),
         )
     }
@@ -2169,25 +2479,31 @@ class ConversationTools internal constructor(
     private suspend fun handleCallExtension(run: AdmittedRun, source: HostAuthContext, args: JSONObject): JSONObject {
         val targetTool = args.optString("toolName").trim()
         if (targetTool.isEmpty()) return CodexDynamicTools.result(false, "MISSING_TOOL_NAME")
-        if (isExplicitlyForbidden(targetTool) || targetTool.lowercase() in run.plan.characterForbiddenTools) {
+        if (isExplicitlyForbidden(targetTool) ||
+            (':' in targetTool && isExplicitlyForbidden(targetTool.substringBefore(':'))) ||
+            targetTool.lowercase() in run.plan.characterForbiddenTools
+        ) {
             return CodexDynamicTools.result(false, "TOOL_FORBIDDEN_BY_POLICY")
         }
-        // Listing and execution share the exact same catalog visibility rule: never bypass disabled groups.
-        val visibleNow = withContext(Dispatchers.IO) {
-            ensureDefaultToolsRegistered()
-            val allNames = toolHandler.getAllToolNames()
-            val forbidden = allNames.filter { isExplicitlyForbidden(it) }.toSet() + run.plan.characterForbiddenTools
-            EngineToolCatalog.filterVisibleExtensionNames(
-                allToolNames = allNames,
-                permissionPreset = run.plan.permissionPreset,
-                forbiddenTools = forbidden,
-                enabledGroups = run.plan.enabledTools,
-            )
+        // Listing and execution share the exact same catalog visibility rule across builtin, scripts, toolpkg, and mcp.
+        val entry = withContext(Dispatchers.IO) {
+            collectExecutableExtensions(run).firstOrNull { it.id == targetTool }
         }
-        if (targetTool !in visibleNow) {
+        if (entry == null) {
             return CodexDynamicTools.result(
                 false,
-                "EXTENSION_NOT_IN_VISIBLE_CATALOG: 工具 $targetTool 未在当前会话可见目录中，不能经通用入口绕过权限调用。",
+                "EXTENSION_NOT_IN_VISIBLE_CATALOG: 工具 $targetTool 未在当前会话可见目录中（请确认扩展已在 Kiyori 中启用且未被权限策略禁用）。",
+            )
+        }
+        if (entry.missingEnvVars.isNotEmpty()) {
+            return CodexDynamicTools.result(
+                false,
+                JSONObject()
+                    .put("code", "MISSING_REQUIRED_ENV")
+                    .put("toolName", targetTool)
+                    .put("missingEnvVars", JSONArray(entry.missingEnvVars))
+                    .put("hint", "扩展 ${entry.displayName} 缺少必填环境变量：${entry.missingEnvVars.joinToString(", ")}，请先在 Kiyori 扩展设置中配置。")
+                    .toString(),
             )
         }
         val paramsJson = args.optString("paramsJson").trim()
@@ -2214,7 +2530,7 @@ class ConversationTools internal constructor(
             source = source,
             toolName = "kiyori_call_extension",
             category = "ext:$targetTool",
-            title = "调用 Kiyori 工具 · $targetTool",
+            title = "调用 Kiyori 工具 · ${entry.displayName.takeIf { it != entry.source }?.let { "$it ($targetTool)" } ?: targetTool}",
             preview = paramsJson.ifBlank { "(无参数)" }.take(600),
             autoApproveInAutoReview = targetTool in AUTO_REVIEW_SAFE_EXTENSIONS,
         )
@@ -2222,8 +2538,20 @@ class ConversationTools internal constructor(
 
         return withContext(Dispatchers.IO) {
             ensureDefaultToolsRegistered()
-            if (isExplicitlyForbidden(targetTool)) {
+            if (isExplicitlyForbidden(targetTool) ||
+                (':' in targetTool && isExplicitlyForbidden(targetTool.substringBefore(':')))
+            ) {
                 return@withContext CodexDynamicTools.result(false, "TOOL_FORBIDDEN_BY_POLICY")
+            }
+            if (':' in targetTool && toolHandler.getToolExecutorOrActivate(targetTool) == null) {
+                return@withContext CodexDynamicTools.result(
+                    false,
+                    JSONObject()
+                        .put("code", "EXTENSION_ACTIVATION_FAILED")
+                        .put("toolName", targetTool)
+                        .put("hint", "无法激活扩展工具 $targetTool，请确认扩展包已启用且环境变量配置有效。")
+                        .toString(),
+                )
             }
             val res = toolHandler.executeTool(AITool(name = targetTool, parameters = params))
             val text = if (res.success) res.result.toString() else (res.error ?: res.result.toString())

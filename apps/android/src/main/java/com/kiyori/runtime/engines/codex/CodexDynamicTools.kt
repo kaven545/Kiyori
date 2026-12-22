@@ -345,10 +345,10 @@ object CodexDynamicTools {
             name = "kiyori_list_extensions",
             group = "extensions",
             displayTitle = "查询可用扩展",
-            help = "List enabled and permitted Kiyori Scripts, ToolPkg plugins, AI-visible Skills, and MCP tools with pagination (limit 1..50, cursor 0..10000), or inspect one tool's schema via toolId + detail='schema'.",
+            help = "List enabled and permitted Kiyori builtin tools, Scripts (e.g. tavily_search, zhipu_search, serpapi_search, brave_search), ToolPkg plugins, AI-visible Skills, and MCP tools with pagination (limit 1..50, cursor 0..10000), or inspect one tool's full parameter schema via toolId + detail='schema'.",
             isMutating = false,
             fields = listOf(
-                FieldSpec("filter", maxLen = 128, required = true, allowEmpty = true),
+                FieldSpec("filter", maxLen = 128, required = false, allowEmpty = true, description = "Optional keyword matching tool ID, package name, display name, category, or description."),
                 FieldSpec(
                     name = "category",
                     maxLen = 32,

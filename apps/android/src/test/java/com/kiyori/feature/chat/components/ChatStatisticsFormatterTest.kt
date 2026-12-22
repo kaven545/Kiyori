@@ -3,9 +3,19 @@ package com.kiyori.feature.chat.components
 import com.ai.assistance.operit.data.model.ChatMessage
 import com.ai.assistance.operit.data.model.GenerationSpeed
 import com.ai.assistance.operit.data.model.ProviderUsageAggregate
+import com.kiyori.capability.engines.EngineEvent
+import com.kiyori.capability.engines.RunId
 import com.kiyori.feature.chat.details.resolveConversationTotalTokens
+import com.kiyori.runtime.engines.codex.CodexEventReducer
+import com.kiyori.runtime.engines.codex.CodexInboundMessage
+import com.kiyori.runtime.engines.codex.ManagedCodexLogin
+import java.util.Locale
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChatStatisticsFormatterTest {
@@ -150,5 +160,153 @@ class ChatStatisticsFormatterTest {
             ),
         )
         assertEquals(1_630L, resolveConversationTotalTokens(messages))
+    }
+
+    @Test
+    fun codexModeAlwaysRendersCircularRingWithPercentageEvenAtZeroOrMissingWindow() {
+        val freshZero = ChatStatisticsFormatter.resolveHeaderContextRing(
+            currentTokens = 0L,
+            maxTokens = 0L,
+            externalEngineId = "codex",
+            isPreCompaction = false,
+        )
+        assertTrue(freshZero.showRing)
+        assertEquals("0%", freshZero.percentageLabel)
+        assertEquals(0f, freshZero.progress, 0.0001f)
+        assertTrue(freshZero.isApproximate)
+
+        val knownWindow = ChatStatisticsFormatter.resolveHeaderContextRing(
+            currentTokens = 68_000L,
+            maxTokens = 272_000L,
+            externalEngineId = "codex",
+            isPreCompaction = false,
+        )
+        assertTrue(knownWindow.showRing)
+        assertEquals("25%", knownWindow.percentageLabel)
+        assertEquals(0.25f, knownWindow.progress, 0.001f)
+        assertFalse(knownWindow.isApproximate)
+
+        val preCompaction = ChatStatisticsFormatter.resolveHeaderContextRing(
+            currentTokens = 136_000L,
+            maxTokens = 272_000L,
+            externalEngineId = "codex",
+            isPreCompaction = true,
+        )
+        assertTrue(preCompaction.showRing)
+        assertEquals("50%", preCompaction.percentageLabel)
+        assertTrue(preCompaction.isApproximate)
+
+        // Native Kiyori keeps bar-chart fallback when maxTokens is unconfigured.
+        val kiyoriNoWindow = ChatStatisticsFormatter.resolveHeaderContextRing(
+            currentTokens = 0L,
+            maxTokens = 0L,
+            externalEngineId = null,
+        )
+        assertFalse(kiyoriNoWindow.showRing)
+        assertNull(kiyoriNoWindow.percentageLabel)
+    }
+
+    @Test
+    fun codexFallbackContextWindowPrefersCatalogValueAndMapsKnownModels() {
+        assertEquals(400_000L, ChatStatisticsFormatter.inferCodexFallbackContextWindow("gpt-5.3-codex", 400_000L))
+        assertEquals(272_000L, ChatStatisticsFormatter.inferCodexFallbackContextWindow("gpt-5.3-codex", null))
+        assertEquals(200_000L, ChatStatisticsFormatter.inferCodexFallbackContextWindow("o3", null))
+        assertNull(ChatStatisticsFormatter.inferCodexFallbackContextWindow("unknown-custom-model", null))
+    }
+
+    @Test
+    fun fiveHourAndWeeklyQuotaFormattingHandlesRemainingPercentCountdownAndLabels() {
+        assertEquals("5 小时额度", ChatStatisticsFormatter.formatQuotaWindowTitle(300L, isPrimary = true))
+        assertEquals("每周额度", ChatStatisticsFormatter.formatQuotaWindowTitle(10_080L, isPrimary = false))
+        assertEquals("每日额度", ChatStatisticsFormatter.formatQuotaWindowTitle(1_440L, isPrimary = false))
+        assertEquals("5 小时额度", ChatStatisticsFormatter.formatQuotaWindowTitle(null, isPrimary = true))
+        assertEquals("每周额度", ChatStatisticsFormatter.formatQuotaWindowTitle(null, isPrimary = false))
+
+        assertEquals(72.0, ChatStatisticsFormatter.remainingPercent(28.0)!!, 0.001)
+        assertEquals("72%", ChatStatisticsFormatter.formatQuotaPercent(72.0))
+        assertEquals("3.5%", ChatStatisticsFormatter.formatQuotaPercent(3.5))
+        assertEquals("Plus", ChatStatisticsFormatter.formatPlanTypeLabel("plus"))
+
+        val nowMillis = 1_798_000_000_000L
+        val resetTwoHours = (nowMillis / 1000L) + 2L * 3600L + 15L * 60L
+        val resetText = ChatStatisticsFormatter.formatQuotaResetTime(resetTwoHours, nowMillis, Locale.CHINA)
+        assertNotNull(resetText)
+        assertTrue(resetText!!.startsWith("2 小时 15 分后重置 · "))
+
+        val resetThreeDays = (nowMillis / 1000L) + 3L * 86_400L + 4L * 3600L
+        val weeklyText = ChatStatisticsFormatter.formatQuotaResetTime(resetThreeDays, nowMillis, Locale.CHINA)
+        assertNotNull(weeklyText)
+        assertTrue(weeklyText!!.startsWith("3 天 4 小时后重置 · "))
+
+        assertEquals("刚刚更新", ChatStatisticsFormatter.formatObservedAge(nowMillis - 15_000L, nowMillis, Locale.CHINA))
+        assertEquals("5 分钟前更新", ChatStatisticsFormatter.formatObservedAge(nowMillis - 5L * 60_000L, nowMillis, Locale.CHINA))
+    }
+
+    @Test
+    fun parseRateLimitsSupportsCamelCaseAndSnakeCaseFiveHourAndWeeklyPayloads() {
+        val snakePayload = JSONObject(
+            """
+            {
+              "rate_limits": {
+                "limit_id": "codex",
+                "plan_type": "pro",
+                "allowed": true,
+                "primary": { "used_percent": 18.5, "window_minutes": 300, "resets_at": 1798010000 },
+                "secondary": { "used_percent": 42.0, "window_minutes": 10080, "resets_at": 1798500000 },
+                "credits": { "unlimited": false, "balance": "${'$'}12.50" }
+              },
+              "rate_limits_by_limit_id": {
+                "codex_spark": {
+                  "limit_id": "codex_spark",
+                  "primary": { "used_percent": 5.0, "window_minutes": 300, "resets_at": 1798010000 }
+                }
+              }
+            }
+            """.trimIndent(),
+        )
+        val parsed = ManagedCodexLogin.parseRateLimits(snakePayload, nowMillis = 1_798_000_000_000L)
+        assertEquals("codex", parsed.limitId)
+        assertEquals("pro", parsed.planType)
+        assertEquals(true, parsed.ordinaryUsageAllowed)
+        val primary = requireNotNull(parsed.primary)
+        val secondary = requireNotNull(parsed.secondary)
+        assertEquals(18.5, primary.usedPercent!!, 0.001)
+        assertEquals(300L, primary.windowDurationMins)
+        assertEquals(42.0, secondary.usedPercent!!, 0.001)
+        assertEquals(10_080L, secondary.windowDurationMins)
+        assertEquals("\$12.50", parsed.creditsBalance)
+        assertTrue("codex_spark" in parsed.bucketsByLimitId)
+    }
+
+    @Test
+    fun codexEventReducerParsesSnakeCaseAndCamelCaseTokenUsageNotifications() {
+        val reducer = CodexEventReducer(
+            runId = RunId("run_usage_1"),
+            hostEpoch = 1L,
+            expectedThreadId = "thr_1",
+            policyRevision = 1L,
+        )
+        val events = reducer.reduceNotification(
+            CodexInboundMessage.Notification(
+                method = "thread/tokenUsage/updated",
+                params = JSONObject(
+                    """
+                    {
+                      "threadId": "thr_1",
+                      "token_usage": {
+                        "model_context_window": 272000,
+                        "last": { "input_tokens": 12000, "cached_input_tokens": 9000, "output_tokens": 800, "total_tokens": 12800 },
+                        "total": { "input_tokens": 24000, "output_tokens": 1600, "total_tokens": 25600 }
+                      }
+                    }
+                    """.trimIndent(),
+                ),
+            ),
+        )
+        val usageEvent = events.single() as EngineEvent.UsageObserved
+        assertEquals(272_000L, usageEvent.usage.modelContextWindow)
+        assertEquals(12_800L, usageEvent.usage.effectiveLastContextTokens)
+        assertEquals(9_000L, usageEvent.usage.lastCachedInputTokens)
+        assertEquals(25_600L, usageEvent.usage.totalTokens)
     }
 }

@@ -276,25 +276,30 @@ class CodexEventReducer(
             }
 
             "thread/tokenUsage/updated" -> {
-                val usageObj = params.optJSONObject("tokenUsage") ?: params
+                val usageObj = params.optJSONObject("tokenUsage")
+                    ?: params.optJSONObject("token_usage")
+                    ?: params
                 val total = usageObj.optJSONObject("total")
                 val last = usageObj.optJSONObject("last")
-                val window = usageObj.optNullableLong("modelContextWindow")
+                val window = (usageObj.optNullableLong("modelContextWindow")
+                    ?: usageObj.optNullableLong("model_context_window")
+                    ?: params.optNullableLong("modelContextWindow")
+                    ?: params.optNullableLong("model_context_window"))
                     ?.takeIf { it > 0L }
                 listOf(
                     EngineEvent.UsageObserved(
                         runId = runId,
                         usage = EngineUsageReport(
-                            totalInputTokens = total?.optNullableLong("inputTokens"),
-                            totalOutputTokens = total?.optNullableLong("outputTokens"),
-                            totalCachedInputTokens = total?.optNullableLong("cachedInputTokens"),
-                            totalReasoningOutputTokens = total?.optNullableLong("reasoningOutputTokens"),
-                            totalTokens = total?.optNullableLong("totalTokens"),
-                            lastInputTokens = last?.optNullableLong("inputTokens"),
-                            lastOutputTokens = last?.optNullableLong("outputTokens"),
-                            lastCachedInputTokens = last?.optNullableLong("cachedInputTokens"),
-                            lastReasoningOutputTokens = last?.optNullableLong("reasoningOutputTokens"),
-                            lastTokens = last?.optNullableLong("totalTokens"),
+                            totalInputTokens = total?.optNullableLong("inputTokens") ?: total?.optNullableLong("input_tokens"),
+                            totalOutputTokens = total?.optNullableLong("outputTokens") ?: total?.optNullableLong("output_tokens"),
+                            totalCachedInputTokens = total?.optNullableLong("cachedInputTokens") ?: total?.optNullableLong("cached_input_tokens"),
+                            totalReasoningOutputTokens = total?.optNullableLong("reasoningOutputTokens") ?: total?.optNullableLong("reasoning_output_tokens"),
+                            totalTokens = total?.optNullableLong("totalTokens") ?: total?.optNullableLong("total_tokens"),
+                            lastInputTokens = last?.optNullableLong("inputTokens") ?: last?.optNullableLong("input_tokens"),
+                            lastOutputTokens = last?.optNullableLong("outputTokens") ?: last?.optNullableLong("output_tokens"),
+                            lastCachedInputTokens = last?.optNullableLong("cachedInputTokens") ?: last?.optNullableLong("cached_input_tokens"),
+                            lastReasoningOutputTokens = last?.optNullableLong("reasoningOutputTokens") ?: last?.optNullableLong("reasoning_output_tokens"),
+                            lastTokens = last?.optNullableLong("totalTokens") ?: last?.optNullableLong("total_tokens"),
                             modelContextWindow = window,
                             isPreCompaction = false,
                         ),

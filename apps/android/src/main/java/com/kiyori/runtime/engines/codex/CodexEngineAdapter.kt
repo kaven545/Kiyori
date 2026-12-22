@@ -58,6 +58,7 @@ data class CodexRuntimeModelMetadata(
     val inputModalities: Set<String>,
     val serviceTiers: List<String> = emptyList(),
     val defaultServiceTier: String? = null,
+    val contextWindow: Long? = null,
 ) {
     val supportedEfforts: List<String> get() = supportedReasoningEfforts
     val supportsVision: Boolean get() = inputModalities.isEmpty() || "image" in inputModalities
@@ -94,6 +95,7 @@ class CodexEngineAdapter(
     private val toolHandler: CodexToolHandler? = null,
     private val managedRelayFactory: () -> HostCodexProxyRelay? = { null },
     private val proxyRelayFactory: () -> HostCodexProxyRelay? = { null },
+    private val onRateLimitsObserved: ((CodexRateLimitSnapshot) -> Unit)? = null,
     private val clockMillis: () -> Long = System::currentTimeMillis,
 ) : EngineAdapter {
     override val descriptor: EngineDescriptor = EngineDescriptor(
@@ -223,6 +225,8 @@ class CodexEngineAdapter(
                 resumeRef = resume,
                 clientVersion = clientVersion,
                 toolHandler = toolHandler,
+                onRateLimitsObserved = onRateLimitsObserved,
+                clockMillis = clockMillis,
                 onReleaseGate = {
                     runCatching { activeRelay?.close() }
                     runtimeConnector.release(bound)
@@ -521,6 +525,92 @@ class CodexEngineAdapter(
         }
     }
 
+    suspend fun readRateLimits(
+        funding: FundingRef,
+        managedLoginId: String? = null,
+    ): Result<CodexRateLimitSnapshot> {
+        val resolvedManaged = when {
+            !managedLoginId.isNullOrBlank() -> managedLoginId
+            funding is FundingRef.CodexManaged -> funding.partitionId
+            else -> null
+        }
+        if (resolvedManaged != null) {
+            return readManagedRateLimits(resolvedManaged)
+        }
+        val planFunding = funding as? FundingRef.ChatGptPlan
+            ?: return Result.failure(IllegalArgumentException("UNSUPPORTED_FUNDING_FOR_RATE_LIMITS"))
+        if (!singleSessionGate.tryAcquire()) {
+            return Result.failure(IllegalStateException("CODEX_RUNTIME_BUSY"))
+        }
+        var handle: RuntimeConnector.BoundRuntimeHandle? = null
+        var relay: HostCodexProxyRelay? = null
+        var channel: RuntimeChannel? = null
+        val sessionId = "rl_${UUID.randomUUID().toString().replace("-", "").take(20)}"
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        return try {
+            val lease = when (val res = chatGptOwner.acquireScopedLease(planFunding.registration, planFunding.grantEpoch)) {
+                is RefreshResult.Success -> res.lease
+                is RefreshResult.Failed -> return Result.failure(IllegalStateException("CODEX_AUTH_FAILED"))
+            }
+            val bound = runtimeConnector.bindAndHello(timeoutMillis = 10_000L).getOrThrow()
+            handle = bound
+            check(bound.hello.binaryReady && bound.hello.statusCode == "READY") { "CODEX_BINARY_UNAVAILABLE" }
+            if ("host_proxy_relay" in bound.hello.supportedCapabilities) {
+                relay = proxyRelayFactory()
+            }
+            val opened = bound.openChannel(
+                spec = RuntimeOpenSpec(
+                    sessionId = sessionId,
+                    hostEpoch = bound.hello.hostEpoch,
+                    registrationPartitionId = planFunding.registration.value,
+                    fundingMode = "chatgpt_plan",
+                    securityLevel = "L1",
+                    enableWorkspaceTools = false,
+                ),
+                accessToken = lease.accessToken,
+                proxyRelay = relay,
+            )
+            channel = opened
+            check(opened.accepted && opened.protocolReadFd != null && opened.protocolWriteFd != null) { "CODEX_OPEN_REJECTED" }
+            val peer = CodexRpcPeer(
+                hostEpoch = bound.hello.hostEpoch,
+                input = ParcelFileDescriptor.AutoCloseInputStream(opened.protocolReadFd),
+                output = ParcelFileDescriptor.AutoCloseOutputStream(opened.protocolWriteFd),
+                scope = scope,
+                onNotification = {},
+                onServerRequest = {},
+                onDisconnected = {},
+            )
+            peer.start()
+            try {
+                peer.request(
+                    method = "initialize",
+                    params = JSONObject()
+                        .put("clientInfo", JSONObject().put("name", "Kiyori").put("title", "Kiyori").put("version", clientVersion))
+                        .put("capabilities", JSONObject().put("experimentalApi", true)),
+                    timeoutMillis = 12_000L,
+                )
+                peer.notify("initialized", JSONObject())
+                val snap = ManagedCodexLogin.readRateLimits(peer)
+                runCatching { onRateLimitsObserved?.invoke(snap) }
+                Result.success(snap)
+            } finally {
+                runCatching { peer.close() }
+            }
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (error: Throwable) {
+            Result.failure(error)
+        } finally {
+            scope.cancel()
+            runCatching { handle?.binder?.close(sessionId, handle.hello.hostEpoch) }
+            runCatching { channel?.close() }
+            runCatching { relay?.close() }
+            handle?.let(runtimeConnector::release)
+            singleSessionGate.release()
+        }
+    }
+
     suspend fun readManagedRateLimits(partition: String): Result<CodexRateLimitSnapshot> {
         if (!singleSessionGate.tryAcquire()) {
             return Result.failure(IllegalStateException("CODEX_RUNTIME_BUSY"))
@@ -571,7 +661,9 @@ class CodexEngineAdapter(
                 )
                 peer.notify("initialized", JSONObject())
                 ManagedCodexLogin.requireAccount(peer)
-                Result.success(ManagedCodexLogin.readRateLimits(peer))
+                val snap = ManagedCodexLogin.readRateLimits(peer)
+                runCatching { onRateLimitsObserved?.invoke(snap) }
+                Result.success(snap)
             } finally {
                 runCatching { peer.close() }
             }
@@ -647,6 +739,12 @@ class CodexEngineAdapter(
                 }
             }.distinct()
             val defaultTier = item.optString("defaultServiceTier").trim().takeIf { it.isNotEmpty() && it != "null" }
+            val contextWindow = sequenceOf("contextWindow", "context_window", "maxContextTokens", "max_context_tokens")
+                .mapNotNull { k ->
+                    if (!item.has(k) || item.isNull(k)) null
+                    else item.optLong(k, -1L).takeIf { it > 0L }
+                }
+                .firstOrNull()
             return CodexRuntimeModelMetadata(
                 id = id,
                 model = model,
@@ -657,6 +755,7 @@ class CodexEngineAdapter(
                 inputModalities = modalities,
                 serviceTiers = tiers,
                 defaultServiceTier = defaultTier,
+                contextWindow = contextWindow,
             )
         }
     }
@@ -901,6 +1000,8 @@ internal class LiveCodexSession(
     private val resumeRef: ResumeRef?,
     private val clientVersion: String,
     private val toolHandler: CodexToolHandler?,
+    private val onRateLimitsObserved: ((CodexRateLimitSnapshot) -> Unit)? = null,
+    private val clockMillis: () -> Long = System::currentTimeMillis,
     private val onReleaseGate: () -> Unit,
 ) : EngineSession {
     private val closed = AtomicBoolean(false)
@@ -969,6 +1070,24 @@ internal class LiveCodexSession(
             output = writeStream,
             scope = scope,
             onNotification = { notification ->
+                // Capture live 5-hour / weekly rate-limit updates immediately during active turns.
+                if (notification.method == "account/rateLimits/updated" ||
+                    notification.method == "codex/event/token_count"
+                ) {
+                    val hasRateLimits = notification.method == "account/rateLimits/updated" ||
+                        notification.params.has("rateLimits") ||
+                        notification.params.has("rate_limits") ||
+                        notification.params.optJSONObject("msg")?.let { it.has("rate_limits") || it.has("rateLimits") } == true
+                    if (hasRateLimits) {
+                        val payload = notification.params.optJSONObject("msg") ?: notification.params
+                        runCatching {
+                            val parsed = ManagedCodexLogin.parseRateLimits(payload, clockMillis())
+                            if (parsed.primary != null || parsed.secondary != null || parsed.bucketsByLimitId.isNotEmpty() || parsed.creditsBalance != null) {
+                                onRateLimitsObserved?.invoke(parsed)
+                            }
+                        }
+                    }
+                }
                 val currentReducer = reducer ?: return@CodexRpcPeer
                 val events = currentReducer.reduceNotification(notification)
                 for (event in events) {
@@ -1324,7 +1443,7 @@ internal class LiveCodexSession(
                     appendLine("Note: kiyori_terminal_exec runs inside Kiyori's built-in Ubuntu PRoot environment (host Android UID, bind-mounting /storage/emulated/0 and Kiyori filesDir at identical paths). It CANNOT read companion-private paths under /data/data/com.kiyori.codexruntime/. Do not attempt to cat SKILL.md files there.")
                 }
                 if (plan.webSearch != "disabled") {
-                    appendLine("For web queries use the native Codex web search tool directly (${plan.webSearch}). It is separate from Kiyori extensions. Never look it up via search, kiyori_list_extensions or kiyori_call_extension. Report unavailable if absent, and only cite results after a real search.")
+                    appendLine("For general web queries, prefer the native Codex web search tool (${plan.webSearch}). It is separate from Kiyori extensions. However, if the user explicitly asks to use or test specific Kiyori search extensions (such as Tavily, Zhipu, SerpAPI, Brave, DuckDuckGo, etc.) and 'extensions' is enabled, inspect them with kiyori_list_extensions (category='scripts'/'toolpkg'/'mcp') and invoke permitted ones with kiyori_call_extension. Always cite results only after a real search.")
                 } else if ("web_search" in plan.enabledTools || "web" in plan.enabledTools) {
                     appendLine("Use kiyori_web_search to perform web search via the explicitly configured Kiyori search provider.")
                 } else {

@@ -481,6 +481,9 @@ class ExternalEngineTurnRunner(
 
         val now = clockMillis()
         val startElapsed = elapsedClockMillis()
+        // Carry forward the last known usage for this chat so Turn #2+ never flashes 0%/empty
+        // in the header context ring while waiting for the next thread/tokenUsage/updated event.
+        val priorUsage = _activityByChat.value[plan.chatId]?.usage
         publishActivity(
             EngineActivitySnapshot(
                 chatId = plan.chatId,
@@ -491,6 +494,7 @@ class ExternalEngineTurnRunner(
                 lastEventAtMillis = now,
                 lastMeaningfulProgressAtMillis = now,
                 lastMeaningfulProgressElapsedMs = startElapsed,
+                usage = priorUsage,
             ),
         )
 
@@ -520,6 +524,12 @@ class ExternalEngineTurnRunner(
             if (binding != null) {
                 check(!binding.corrupted && binding.entity.bindingId == plan.bindingId.value &&
                     binding.entity.revision == plan.revision) { "BINDING_CHANGED" }
+                // Seed persisted usage if in-memory activity had none (e.g. cold restart before first turn event).
+                binding.localLink?.usage?.let { persistedUsage ->
+                    updateActivity(plan.chatId) { current ->
+                        if (current.usage == null) current.copy(usage = persistedUsage) else current
+                    }
+                }
             }
             // The same admission slot owns both messages. The assistant must follow the persisted user.
             publicationPort.persistUserMessage(plan.chatId, promptText)
@@ -908,7 +918,17 @@ class ExternalEngineTurnRunner(
                     }
 
                     is EngineEvent.UsageObserved -> {
-                        updateActivity(plan.chatId) { it.copy(usage = event.usage, lastEventAtMillis = eventNow) }
+                        updateActivity(plan.chatId) { current ->
+                            val prev = current.usage
+                            val incoming = event.usage
+                            // Preserve previously observed modelContextWindow when a partial delta omits it.
+                            val merged = incoming.copy(
+                                modelContextWindow = incoming.modelContextWindow?.takeIf { it > 0L }
+                                    ?: prev?.modelContextWindow?.takeIf { it > 0L },
+                                isPreCompaction = false,
+                            )
+                            current.copy(usage = merged, lastEventAtMillis = eventNow)
+                        }
                     }
 
                     is EngineEvent.BudgetUpdated -> {

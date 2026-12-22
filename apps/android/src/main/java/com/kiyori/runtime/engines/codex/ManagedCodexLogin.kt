@@ -20,12 +20,14 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
+@kotlinx.serialization.Serializable
 data class CodexRateLimitWindow(
     val usedPercent: Double?,
     val windowDurationMins: Long?,
     val resetsAtEpochSeconds: Long?,
 )
 
+@kotlinx.serialization.Serializable
 data class CodexRateLimitBucket(
     val limitId: String,
     val primary: CodexRateLimitWindow?,
@@ -33,6 +35,7 @@ data class CodexRateLimitBucket(
     val ordinaryUsageAllowed: Boolean? = null,
 )
 
+@kotlinx.serialization.Serializable
 data class CodexRateLimitSnapshot(
     val limitId: String?,
     val primary: CodexRateLimitWindow?,
@@ -41,6 +44,8 @@ data class CodexRateLimitSnapshot(
     val observedAtMillis: Long,
     val ordinaryUsageAllowed: Boolean? = null,
     val bucketsByLimitId: Map<String, CodexRateLimitBucket> = emptyMap(),
+    val planType: String? = null,
+    val creditsUnlimited: Boolean = false,
 )
 
 data class CodexManagedAccountInfo(
@@ -108,48 +113,70 @@ internal object ManagedCodexLogin {
      * `rateLimitsByLimitId`, and primary/secondary windows without inventing 0% for missing fields.
      */
     fun parseRateLimits(response: JSONObject, nowMillis: Long = System.currentTimeMillis()): CodexRateLimitSnapshot {
+        fun optDoubleAny(obj: JSONObject, vararg keys: String): Double? {
+            for (k in keys) {
+                if (obj.has(k) && !obj.isNull(k)) {
+                    val v = obj.optDouble(k)
+                    if (!v.isNaN()) return v
+                }
+            }
+            return null
+        }
+
+        fun optLongAny(obj: JSONObject, vararg keys: String): Long? {
+            for (k in keys) {
+                if (obj.has(k) && !obj.isNull(k)) {
+                    val v = obj.optLong(k, Long.MIN_VALUE)
+                    if (v != Long.MIN_VALUE && v > 0L) return v
+                }
+            }
+            return null
+        }
+
+        fun optStringAny(obj: JSONObject, vararg keys: String): String? {
+            for (k in keys) {
+                if (obj.has(k) && !obj.isNull(k)) {
+                    val s = obj.optString(k).trim()
+                    if (s.isNotEmpty() && !s.equals("null", ignoreCase = true)) return s
+                }
+            }
+            return null
+        }
+
         fun parseWindow(obj: JSONObject?): CodexRateLimitWindow? {
             if (obj == null) return null
-            val used = if (obj.has("usedPercent") && !obj.isNull("usedPercent")) {
-                obj.optDouble("usedPercent").takeIf { !it.isNaN() }
-            } else {
-                null
-            }
-            val mins = if (obj.has("windowDurationMins") && !obj.isNull("windowDurationMins")) {
-                obj.optLong("windowDurationMins").takeIf { it > 0L }
-            } else {
-                null
-            }
-            val resets = if (obj.has("resetsAt") && !obj.isNull("resetsAt")) {
-                obj.optLong("resetsAt").takeIf { it > 0L }
-            } else {
-                null
-            }
+            val used = optDoubleAny(obj, "usedPercent", "used_percent")
+            val mins = optLongAny(obj, "windowDurationMins", "window_duration_mins", "windowMinutes", "window_minutes")
+            val resets = optLongAny(obj, "resetsAt", "resets_at")
             if (used == null && mins == null && resets == null) return null
             return CodexRateLimitWindow(used, mins, resets)
         }
 
         fun parseAllowed(obj: JSONObject?): Boolean? {
             if (obj == null) return null
-            if (obj.has("ordinaryUsageAllowed") && !obj.isNull("ordinaryUsageAllowed")) {
-                return obj.optBoolean("ordinaryUsageAllowed")
-            }
-            if (obj.has("allowed") && !obj.isNull("allowed")) {
-                return obj.optBoolean("allowed")
+            for (k in listOf("ordinaryUsageAllowed", "ordinary_usage_allowed", "allowed")) {
+                if (obj.has(k) && !obj.isNull(k)) {
+                    return obj.optBoolean(k)
+                }
             }
             return null
         }
 
-        val root = response.optJSONObject("rateLimits") ?: response
+        val root = response.optJSONObject("rateLimits")
+            ?: response.optJSONObject("rate_limits")
+            ?: response
         val buckets = LinkedHashMap<String, CodexRateLimitBucket>()
-        val byId = response.optJSONObject("rateLimitsByLimitId") ?: root.optJSONObject("rateLimitsByLimitId")
+        val byId = response.optJSONObject("rateLimitsByLimitId")
+            ?: response.optJSONObject("rate_limits_by_limit_id")
+            ?: root.optJSONObject("rateLimitsByLimitId")
+            ?: root.optJSONObject("rate_limits_by_limit_id")
         if (byId != null) {
             val keys = byId.keys()
             while (keys.hasNext()) {
                 val key = keys.next()
                 val bucketObj = byId.optJSONObject(key) ?: continue
                 buckets[key] = CodexRateLimitBucket(
-                    limitId = bucketObj.optString("limitId").ifBlank { key },
+                    limitId = optStringAny(bucketObj, "limitId", "limit_id") ?: key,
                     primary = parseWindow(bucketObj.optJSONObject("primary")),
                     secondary = parseWindow(bucketObj.optJSONObject("secondary")),
                     ordinaryUsageAllowed = parseAllowed(bucketObj),
@@ -157,18 +184,23 @@ internal object ManagedCodexLogin {
             }
         }
 
-        val creditsObj = root.optJSONObject("credits")
-        val creditsText = creditsObj?.optString("balance")?.takeIf { it.isNotBlank() && it != "null" }
-            ?: if (creditsObj?.optBoolean("unlimited", false) == true) "unlimited" else null
+        val creditsObj = root.optJSONObject("credits") ?: response.optJSONObject("credits")
+        val creditsUnlimited = creditsObj?.optBoolean("unlimited", false) == true
+        val creditsText = creditsObj?.let { optStringAny(it, "balance") }
+            ?: if (creditsUnlimited) "unlimited" else null
         val allowed = parseAllowed(response) ?: parseAllowed(root)
+        val planType = optStringAny(root, "planType", "plan_type")
+            ?: optStringAny(response, "planType", "plan_type")
         return CodexRateLimitSnapshot(
-            limitId = root.optString("limitId").takeIf { it.isNotBlank() && it != "null" },
+            limitId = optStringAny(root, "limitId", "limit_id"),
             primary = parseWindow(root.optJSONObject("primary")),
             secondary = parseWindow(root.optJSONObject("secondary")),
             creditsBalance = creditsText,
             observedAtMillis = nowMillis,
             ordinaryUsageAllowed = allowed,
             bucketsByLimitId = buckets,
+            planType = planType,
+            creditsUnlimited = creditsUnlimited,
         )
     }
 

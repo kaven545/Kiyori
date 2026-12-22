@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.UnfoldLess
 import androidx.compose.material.icons.outlined.UnfoldMore
 import androidx.compose.material3.*
@@ -51,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.config.SystemPromptConfig
 import com.ai.assistance.operit.data.db.AppDatabase
@@ -94,6 +96,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal enum class ContextBreakdownCategory(
@@ -680,6 +683,8 @@ internal fun ChatStatisticsButton(
     canCompress: Boolean = false,
     externalEngineId: String? = null,
     externalUsage: com.kiyori.capability.engines.EngineUsageReport? = null,
+    externalModelId: String? = null,
+    externalFallbackContextWindow: Long? = null,
     compactionRecord: com.kiyori.runtime.engines.codex.CompactionRecord? = null,
     onToggleSummary: (() -> Unit)? = null,
     onUpdateSummaryThreshold: ((Float) -> Unit)? = null,
@@ -687,25 +692,31 @@ internal fun ChatStatisticsButton(
 ) {
     // 会话变化时关闭旧面板，避免把前一个会话的可见状态带到新会话。
     var expanded by rememberSaveable(chatId) { mutableStateOf(false) }
-    val hasTrustedRatio = maxTokens > 0L && (externalEngineId == null || (currentTokens > 0L && externalUsage?.isPreCompaction != true))
-    val ratio = if (hasTrustedRatio) ChatStatisticsFormatter.contextUsageRatio(currentTokens, maxTokens) else null
-    val compactPercentage = if (hasTrustedRatio) ChatStatisticsFormatter.formatContextUsageCompact(currentTokens, maxTokens) else null
+    val ringState = remember(currentTokens, maxTokens, externalEngineId, externalUsage?.isPreCompaction) {
+        ChatStatisticsFormatter.resolveHeaderContextRing(
+            currentTokens = currentTokens,
+            maxTokens = maxTokens,
+            externalEngineId = externalEngineId,
+            isPreCompaction = externalUsage?.isPreCompaction == true,
+        )
+    }
     val description = stringResource(
         R.string.chat_stats_open,
-        if (hasTrustedRatio) {
+        if (ringState.ratio != null && maxTokens > 0L) {
             ChatStatisticsFormatter.formatContextUsage(currentTokens, maxTokens)
+                ?: ringState.percentageLabel
                 ?: stringResource(R.string.chat_stats_unavailable)
         } else {
-            stringResource(R.string.chat_stats_unavailable)
+            ringState.percentageLabel ?: stringResource(R.string.chat_stats_unavailable)
         }
     )
     val reducedMotion = rememberKiyoriReducedMotion()
     val progress by animateFloatAsState(
-        targetValue = (ratio ?: 0.0).toFloat().coerceIn(0f, 1f),
+        targetValue = ringState.progress,
         animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion),
         label = "ChatContextUsage",
     )
-    val tone = contextUsageColor(ratio)
+    val tone = contextUsageColor(ringState.ratio)
     IconButton(
         onClick = { expanded = true },
         // 统计入口与顶栏其他控件保持紧凑高度，避免默认 48dp 槽位撑高整行。
@@ -714,7 +725,7 @@ internal fun ChatStatisticsButton(
         },
     ) {
         Box(modifier = Modifier.size(28.dp), contentAlignment = Alignment.Center) {
-            if (ratio != null) {
+            if (ringState.showRing) {
                 CircularProgressIndicator(
                     progress = { progress },
                     modifier = Modifier.fillMaxSize(),
@@ -723,13 +734,22 @@ internal fun ChatStatisticsButton(
                     trackColor = MaterialTheme.colorScheme.surfaceVariant,
                 )
             }
+            val compactPercentage = ringState.percentageLabel
             if (compactPercentage != null) {
+                val fittedFontSize = when {
+                    compactPercentage.length >= 4 -> 8.sp
+                    compactPercentage.length == 3 -> 9.sp
+                    else -> 10.sp
+                }
                 Text(
                     text = compactPercentage,
                     color = tone,
                     maxLines = 1,
                     softWrap = false,
                     style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = fittedFontSize,
+                        lineHeight = fittedFontSize,
+                        letterSpacing = (-0.3).sp,
                         fontWeight = FontWeight.SemiBold,
                         platformStyle = PlatformTextStyle(includeFontPadding = false),
                     ),
@@ -750,6 +770,8 @@ internal fun ChatStatisticsButton(
             ExternalEngineStatisticsSheet(
                 engineId = externalEngineId,
                 usage = externalUsage,
+                modelId = externalModelId,
+                fallbackContextWindow = externalFallbackContextWindow,
                 compactionRecord = compactionRecord,
                 canCompress = canCompress,
                 onCompressConversation = onCompressConversation,
@@ -780,16 +802,19 @@ internal fun ChatStatisticsButton(
 }
 
 /**
- * Dedicated 4-block Context & Statistics sheet for external engines (Codex / DeepSeek Harness):
- * 1. 最近一次上下文估算（last.totalTokens / modelContextWindow；分母缺失不画环，压缩后标「压缩前」）
- * 2. 最近一次请求（输入 / 缓存子集 / 输出 / 推理子集）
- * 3. 线程累计（直接取服务快照，不对事件重复累加）
- * 4. 压缩记录、引擎自动压缩说明、官方用量链接与唯一「立即压缩」按钮（保持状态原地可见）
+ * Dedicated Context, Quota & Statistics bottom drawer for external engines (Codex / DeepSeek Harness):
+ * 1. 最近一次上下文估算（last.totalTokens / modelContextWindow；支持已知模型窗口估算与压缩前标识）
+ * 2. Codex 套餐与用量额度（5 小时额度、每周额度、重置倒计时、附加专项额度桶、额外余额与一键刷新）
+ * 3. 最近一次请求（输入 / 缓存命中与命中率 / 输出 / 推理）
+ * 4. 线程累计（服务端快照与累计缓存命中率）
+ * 5. 压缩记录、官方用量入口与「立即压缩」按钮
  */
 @Composable
 private fun ExternalEngineStatisticsSheet(
     engineId: String,
     usage: com.kiyori.capability.engines.EngineUsageReport?,
+    modelId: String?,
+    fallbackContextWindow: Long?,
     compactionRecord: com.kiyori.runtime.engines.codex.CompactionRecord?,
     canCompress: Boolean,
     onCompressConversation: (() -> Unit)?,
@@ -801,13 +826,80 @@ private fun ExternalEngineStatisticsSheet(
     val openInAppBrowser = com.kiyori.app.ai.navigation.LocalOpenUrlInBrowser.current
     val isCodex = engineId == com.kiyori.capability.engines.EngineId.CODEX.value
     val engineTitle = if (isCodex) "Codex" else "DeepSeek Harness"
+    val sheetScope = rememberCoroutineScope()
+    val assembly = remember(context) { com.kiyori.integration.ai.engines.EngineAssembly.getInstance(context) }
+    val codexRateLimits by assembly.codexRateLimits.collectAsState()
+    val managedOverview by assembly.managedCodexOwner.overview.collectAsState()
+    val rateLimitsRefreshing by assembly.codexRateLimitsRefreshing.collectAsState()
+    val rateLimitsError by assembly.codexRateLimitsError.collectAsState()
+    val effectiveRateLimits = codexRateLimits ?: managedOverview.rateLimits
+
+    LaunchedEffect(isCodex) {
+        if (isCodex) {
+            assembly.refreshCodexRateLimits(force = false)
+        }
+    }
+
     fun fmt(v: Long?): String = v?.let(numberFormat::format) ?: "暂无数据"
+    fun formatHitRate(cached: Long?, input: Long?): String? {
+        if (cached == null || input == null || input <= 0L) return null
+        return ChatStatisticsFormatter.formatCacheHitRate(cached.toDouble() / input.toDouble())
+    }
 
     val lastTotal = usage?.effectiveLastContextTokens
-    val contextWindow = usage?.modelContextWindow?.takeIf { it > 0L }
-    val hasEstimate = lastTotal != null && contextWindow != null && contextWindow > 0L
-    val estimateRatio = if (hasEstimate) (lastTotal!!.toDouble() / contextWindow!!.toDouble()).coerceIn(0.0, 1.0) else null
-    val preTag = if (usage?.isPreCompaction == true) "（压缩前，等待下一次统计）" else ""
+    val serverContextWindow = usage?.modelContextWindow?.takeIf { it > 0L }
+    val effectiveContextWindow = serverContextWindow ?: fallbackContextWindow?.takeIf { it > 0L }
+    val usingEstimatedWindow = serverContextWindow == null && effectiveContextWindow != null
+    val hasEstimate = effectiveContextWindow != null && effectiveContextWindow > 0L
+    val estimateRatio = if (hasEstimate) {
+        ((lastTotal ?: 0L).toDouble() / effectiveContextWindow!!.toDouble()).coerceIn(0.0, 1.0)
+    } else null
+    val lastHitRate = formatHitRate(usage?.lastCachedInputTokens, usage?.lastInputTokens)
+    val totalHitRate = formatHitRate(usage?.totalCachedInputTokens, usage?.totalInputTokens)
+    val nowMillis = System.currentTimeMillis()
+
+    val report = {
+        buildString {
+            appendLine("$engineTitle 上下文与统计")
+            modelId?.takeIf { it.isNotBlank() }?.let { appendLine("模型：$it") }
+            if (hasEstimate && effectiveContextWindow != null) {
+                val pct = formatPercent1Decimal((estimateRatio ?: 0.0) * 100.0)
+                appendLine("上下文：$pct (${formatContextCountZh(lastTotal ?: 0L)} / ${formatContextCountZh(effectiveContextWindow)})")
+            }
+            if (isCodex && effectiveRateLimits != null) {
+                appendLine("--- 套餐与用量额度 ---")
+                effectiveRateLimits.primary?.let { w ->
+                    val title = ChatStatisticsFormatter.formatQuotaWindowTitle(w.windowDurationMins, isPrimary = true)
+                    val rem = ChatStatisticsFormatter.formatQuotaPercent(ChatStatisticsFormatter.remainingPercent(w.usedPercent)) ?: "—"
+                    val used = ChatStatisticsFormatter.formatQuotaPercent(w.usedPercent) ?: "—"
+                    val reset = ChatStatisticsFormatter.formatQuotaResetTime(w.resetsAtEpochSeconds, nowMillis, locale)?.let { " · $it" }.orEmpty()
+                    appendLine("$title：剩余 $rem（已用 $used）$reset")
+                }
+                effectiveRateLimits.secondary?.let { w ->
+                    val title = ChatStatisticsFormatter.formatQuotaWindowTitle(w.windowDurationMins, isPrimary = false)
+                    val rem = ChatStatisticsFormatter.formatQuotaPercent(ChatStatisticsFormatter.remainingPercent(w.usedPercent)) ?: "—"
+                    val used = ChatStatisticsFormatter.formatQuotaPercent(w.usedPercent) ?: "—"
+                    val reset = ChatStatisticsFormatter.formatQuotaResetTime(w.resetsAtEpochSeconds, nowMillis, locale)?.let { " · $it" }.orEmpty()
+                    appendLine("$title：剩余 $rem（已用 $used）$reset")
+                }
+                effectiveRateLimits.creditsBalance?.let { appendLine("额外额度：$it") }
+            }
+            appendLine("--- 最近一次请求 ---")
+            appendLine("输入：${fmt(usage?.lastInputTokens)} · 缓存命中：${fmt(usage?.lastCachedInputTokens)}${lastHitRate?.let { " ($it)" }.orEmpty()}")
+            appendLine("输出：${fmt(usage?.lastOutputTokens)} · 推理：${fmt(usage?.lastReasoningOutputTokens)}")
+            appendLine("--- 线程累计 ---")
+            appendLine("总计：${fmt(usage?.totalTokens)} · 输入：${fmt(usage?.totalInputTokens)} · 缓存：${fmt(usage?.totalCachedInputTokens)}${totalHitRate?.let { " ($it)" }.orEmpty()} · 输出：${fmt(usage?.totalOutputTokens)}")
+        }
+    }
+
+    var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(2000)
+            copied = false
+        }
+    }
+    val listState = rememberLazyListState()
 
     KiyoriModalBottomDrawer(
         onDismissRequest = onDismiss,
@@ -816,7 +908,24 @@ private fun ExternalEngineStatisticsSheet(
         KiyoriDrawerScaffold(
             title = "上下文与统计",
             onClose = dismissDrawer,
+            scrollableContent = false,
             compact = true,
+            headerAction = {
+                IconButton(
+                    onClick = {
+                        context.copyPlainTextToClipboard("上下文与统计", report())
+                        copied = true
+                    },
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Icon(
+                        imageVector = if (copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy,
+                        contentDescription = stringResource(if (copied) R.string.copied_to_clipboard else R.string.chat_stats_copy),
+                        tint = if (copied) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
+            },
             footer = {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
@@ -824,7 +933,7 @@ private fun ExternalEngineStatisticsSheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (isCodex) {
-                        androidx.compose.material3.OutlinedButton(
+                        OutlinedButton(
                             onClick = {
                                 val url = "https://chatgpt.com/settings/usage"
                                 if (openInAppBrowser != null && com.kiyori.platform.engines.HostCodexProxyRelay.isEmbeddedProxyPreferredForBrowser(context)) {
@@ -837,7 +946,7 @@ private fun ExternalEngineStatisticsSheet(
                             },
                             modifier = Modifier.heightIn(min = 44.dp),
                         ) {
-                            Text("查看套餐用量")
+                            Text("查看官方用量")
                         }
                     }
                     if (onCompressConversation != null) {
@@ -856,81 +965,456 @@ private fun ExternalEngineStatisticsSheet(
                 }
             },
         ) {
-            // 1. 最近一次上下文估算
-            StatisticsSectionCard {
-                Text("最近一次上下文估算$preTag", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                if (hasEstimate) {
-                    val ratioVal = estimateRatio ?: 0.0
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(formatPercent1Decimal(ratioVal * 100.0), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Text("${formatContextCountZh(lastTotal!!)} / ${formatContextCountZh(contextWindow!!)}", style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace)
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    // 1. 最近一次上下文估算
+                    item(key = "ext_context") {
+                        StatisticsSectionCard {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "上下文窗口",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    if (usage?.isPreCompaction == true) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = KiyoriSemanticTone.ORANGE.resolveColors().container,
+                                        ) {
+                                            Text(
+                                                text = "压缩前快照",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = KiyoriSemanticTone.ORANGE.resolveColors().content,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                            )
+                                        }
+                                    }
+                                    modelId?.takeIf { it.isNotBlank() }?.let { model ->
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                        ) {
+                                            Text(
+                                                text = model,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontFamily = FontFamily.Monospace,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            if (hasEstimate && effectiveContextWindow != null) {
+                                val ratioVal = estimateRatio ?: 0.0
+                                val barColor = contextUsageColor(ratioVal)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.Bottom,
+                                ) {
+                                    Text(
+                                        text = "已使用 ${formatPercent1Decimal(ratioVal * 100.0)}",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = barColor,
+                                    )
+                                    Text(
+                                        text = "${formatContextCountZh(lastTotal ?: 0L)} / ${formatContextCountZh(effectiveContextWindow)}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                LinearProgressIndicator(
+                                    progress = { ratioVal.toFloat() },
+                                    modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape),
+                                    color = barColor,
+                                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                )
+                            } else {
+                                Text(
+                                    text = if (lastTotal != null) "最近占用约 ${formatContextCountZh(lastTotal)}（窗口上限暂无数据）" else "尚未产生本会话上下文占用",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Text(
+                                text = when {
+                                    !isCodex -> "由本机 $engineTitle 主机上报。"
+                                    usage?.isPreCompaction == true -> "上下文已压缩，等待下一次引擎上报刷新实际占用。"
+                                    usingEstimatedWindow -> "尚未收到本会话首轮上报，暂按模型默认窗口估算；自动压缩由 Codex 引擎管理。"
+                                    else -> "反映最近一次 Codex 引擎上报的上下文占用；自动压缩由 Codex 引擎管理。"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
-                    LinearProgressIndicator(
-                        progress = { ratioVal.toFloat() },
-                        modifier = Modifier.fillMaxWidth(),
+
+                    // 2. Codex 5 小时额度与每周额度
+                    if (isCodex) {
+                        item(key = "codex_rate_limits") {
+                            CodexQuotaSectionCard(
+                                snapshot = effectiveRateLimits,
+                                fallbackPlanLabel = managedOverview.active?.displayLabel,
+                                refreshing = rateLimitsRefreshing,
+                                errorCode = rateLimitsError ?: managedOverview.rateLimitsErrorCode,
+                                locale = locale,
+                                onRefresh = {
+                                    sheetScope.launch { assembly.refreshCodexRateLimits(force = true) }
+                                },
+                            )
+                        }
+                    }
+
+                    // 3. 最近一次请求
+                    item(key = "ext_last_request") {
+                        StatisticsSectionCard {
+                            Text("最近一次请求", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            ExternalStatRow("输入", fmt(usage?.lastInputTokens))
+                            ExternalStatRow(
+                                label = "缓存命中（输入子集）",
+                                value = if (lastHitRate != null) "${fmt(usage?.lastCachedInputTokens)} · $lastHitRate" else fmt(usage?.lastCachedInputTokens),
+                            )
+                            ExternalStatRow("输出", fmt(usage?.lastOutputTokens))
+                            ExternalStatRow("推理（输出子集）", fmt(usage?.lastReasoningOutputTokens))
+                        }
+                    }
+
+                    // 4. 线程累计
+                    item(key = "ext_thread_total") {
+                        StatisticsSectionCard {
+                            Text("线程累计（服务端快照）", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            ExternalStatRow("总计", fmt(usage?.totalTokens))
+                            ExternalStatRow("输入", fmt(usage?.totalInputTokens))
+                            ExternalStatRow(
+                                label = "缓存命中（输入子集）",
+                                value = if (totalHitRate != null) "${fmt(usage?.totalCachedInputTokens)} · $totalHitRate" else fmt(usage?.totalCachedInputTokens),
+                            )
+                            ExternalStatRow("输出", fmt(usage?.totalOutputTokens))
+                            ExternalStatRow("推理（输出子集）", fmt(usage?.totalReasoningOutputTokens))
+                        }
+                    }
+
+                    // 5. 压缩记录
+                    if (isCodex) {
+                        item(key = "ext_compaction") {
+                            StatisticsSectionCard {
+                                Text("压缩记录", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                if (compactionRecord == null) {
+                                    Text("本会话尚未记录压缩操作。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                } else {
+                                    val originLabel = when (compactionRecord.origin) {
+                                        com.kiyori.capability.engines.EngineCompactionOrigin.MANUAL -> "手动触发"
+                                        com.kiyori.capability.engines.EngineCompactionOrigin.AUTO -> "引擎自动"
+                                        com.kiyori.capability.engines.EngineCompactionOrigin.UNKNOWN -> "上下文压缩"
+                                    }
+                                    val phaseLabel = when (compactionRecord.phase) {
+                                        com.kiyori.runtime.engines.codex.CompactionPhase.PREPARING -> "准备连接"
+                                        com.kiyori.runtime.engines.codex.CompactionPhase.REQUESTING -> "请求中"
+                                        com.kiyori.runtime.engines.codex.CompactionPhase.COMPACTING -> "压缩中"
+                                        com.kiyori.runtime.engines.codex.CompactionPhase.COMPLETED -> "已完成"
+                                        com.kiyori.runtime.engines.codex.CompactionPhase.REJECTED -> "已拒绝"
+                                        com.kiyori.runtime.engines.codex.CompactionPhase.FAILED -> "失败"
+                                        com.kiyori.runtime.engines.codex.CompactionPhase.UNVERIFIED -> "状态待核对"
+                                        com.kiyori.runtime.engines.codex.CompactionPhase.IDLE -> "空闲"
+                                    }
+                                    ExternalStatRow("来源 · 状态", "$originLabel · $phaseLabel")
+                                    compactionRecord.detail?.takeIf { it.isNotBlank() }?.let { detail ->
+                                        Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                KiyoriLazyListScrollHandle(
+                    listState = listState,
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CodexQuotaSectionCard(
+    snapshot: com.kiyori.runtime.engines.codex.CodexRateLimitSnapshot?,
+    fallbackPlanLabel: String?,
+    refreshing: Boolean,
+    errorCode: String?,
+    locale: Locale,
+    onRefresh: () -> Unit,
+) {
+    val nowMillis = System.currentTimeMillis()
+    val planBadge = ChatStatisticsFormatter.formatPlanTypeLabel(snapshot?.planType)
+        ?: fallbackPlanLabel?.substringAfter("·", "")?.trim()?.takeIf { it.isNotEmpty() }
+
+    StatisticsSectionCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(
+                    text = "套餐与用量额度",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                planBadge?.let { plan ->
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                    ) {
+                        Text(
+                            text = plan,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+                snapshot?.ordinaryUsageAllowed?.let { allowed ->
+                    val statusTone = if (allowed) KiyoriSemanticTone.GREEN else KiyoriSemanticTone.RED
+                    val statusColors = statusTone.resolveColors()
+                    Surface(
+                        shape = CircleShape,
+                        color = statusColors.container,
+                    ) {
+                        Text(
+                            text = if (allowed) "正常" else "已达限额",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = statusColors.content,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+            }
+            IconButton(
+                onClick = onRefresh,
+                enabled = !refreshing,
+                modifier = Modifier.size(32.dp),
+            ) {
+                if (refreshing) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
                     )
                 } else {
-                    Text(
-                        text = if (lastTotal != null) "最近占用约 ${formatContextCountZh(lastTotal)}（窗口上限暂无数据）" else "暂无数据",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Icon(
+                        imageVector = Icons.Outlined.Refresh,
+                        contentDescription = "刷新额度",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
+            }
+        }
+
+        if (snapshot != null && (snapshot.primary != null || snapshot.secondary != null || snapshot.bucketsByLimitId.isNotEmpty() || snapshot.creditsBalance != null || snapshot.creditsUnlimited)) {
+            snapshot.primary?.let { primary ->
+                CodexQuotaWindowBlock(
+                    title = ChatStatisticsFormatter.formatQuotaWindowTitle(primary.windowDurationMins, isPrimary = true),
+                    window = primary,
+                    nowMillis = nowMillis,
+                    locale = locale,
+                )
+            }
+            snapshot.secondary?.let { secondary ->
+                if (snapshot.primary != null) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                }
+                CodexQuotaWindowBlock(
+                    title = ChatStatisticsFormatter.formatQuotaWindowTitle(secondary.windowDurationMins, isPrimary = false),
+                    window = secondary,
+                    nowMillis = nowMillis,
+                    locale = locale,
+                )
+            }
+            if (snapshot.creditsUnlimited || !snapshot.creditsBalance.isNullOrBlank()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                ExternalStatRow(
+                    label = "额外积分余额",
+                    value = if (snapshot.creditsUnlimited || snapshot.creditsBalance.equals("unlimited", ignoreCase = true)) {
+                        "无限"
+                    } else {
+                        snapshot.creditsBalance.orEmpty()
+                    },
+                )
+            }
+            // Extra per-model / specialized buckets distinct from the primary limitId
+            val extraBuckets = snapshot.bucketsByLimitId.values.filter { b ->
+                val isDuplicateRoot = snapshot.limitId != null &&
+                    b.limitId.equals(snapshot.limitId, ignoreCase = true) &&
+                    b.primary == snapshot.primary &&
+                    b.secondary == snapshot.secondary
+                !isDuplicateRoot && (b.primary != null || b.secondary != null)
+            }
+            if (extraBuckets.isNotEmpty()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
                 Text(
-                    text = if (isCodex) "仅反映最近一次引擎上报的上下文估算；自动压缩由 Codex 引擎管理，不使用 Kiyori 本地摘要阈值。" else "由本机 $engineTitle 主机上报。",
-                    style = MaterialTheme.typography.labelSmall,
+                    text = "专项额度窗口",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                extraBuckets.forEach { bucket ->
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = ChatStatisticsFormatter.formatLimitBucketTitle(bucket.limitId),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        bucket.primary?.let { w ->
+                            CodexQuotaWindowBlock(
+                                title = ChatStatisticsFormatter.formatQuotaWindowTitle(w.windowDurationMins, isPrimary = true),
+                                window = w,
+                                nowMillis = nowMillis,
+                                locale = locale,
+                                compact = true,
+                            )
+                        }
+                        bucket.secondary?.let { w ->
+                            CodexQuotaWindowBlock(
+                                title = ChatStatisticsFormatter.formatQuotaWindowTitle(w.windowDurationMins, isPrimary = false),
+                                window = w,
+                                nowMillis = nowMillis,
+                                locale = locale,
+                                compact = true,
+                            )
+                        }
+                    }
+                }
+            }
+            val updatedText = ChatStatisticsFormatter.formatObservedAge(snapshot.observedAtMillis, nowMillis, locale)
+            Text(
+                text = listOfNotNull(
+                    updatedText,
+                    if (errorCode == "CODEX_RUNTIME_BUSY") "回合运行中，稍后自动同步" else null,
+                ).joinToString(" · ").ifBlank { "数据来自 Codex 官方额度接口" },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else if (refreshing) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                Text(
+                    text = "正在读取 5 小时与每周额度…",
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-
-            // 2. 最近一次请求
-            StatisticsSectionCard {
-                Text("最近一次请求", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                ExternalStatRow("输入", fmt(usage?.lastInputTokens))
-                ExternalStatRow("缓存命中（输入子集）", fmt(usage?.lastCachedInputTokens))
-                ExternalStatRow("输出", fmt(usage?.lastOutputTokens))
-                ExternalStatRow("推理（输出子集）", fmt(usage?.lastReasoningOutputTokens))
+        } else {
+            val hint = when (errorCode) {
+                "CODEX_RUNTIME_BUSY" -> "当前回合运行中，收到服务端实时推送或本轮结束后将自动显示 5 小时与每周额度。"
+                "NO_ACTIVE_CODEX_ACCOUNT" -> "尚未检测到已登录的 Codex / ChatGPT 账号，请先在「我的账号」完成登录。"
+                "CODEX_BINARY_UNAVAILABLE", "CODEX_OPEN_REJECTED" -> "配套组件暂不可用，请检查 Codex 配套组件状态后重试。"
+                else -> "暂未获取到 5 小时与每周额度快照，可点击右上角刷新或下方「查看官方用量」。"
             }
+            Text(
+                text = hint,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
 
-            // 3. 线程累计
-            StatisticsSectionCard {
-                Text("线程累计（服务端快照）", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                ExternalStatRow("总计", fmt(usage?.totalTokens))
-                ExternalStatRow("输入", fmt(usage?.totalInputTokens))
-                ExternalStatRow("缓存命中（输入子集）", fmt(usage?.totalCachedInputTokens))
-                ExternalStatRow("输出", fmt(usage?.totalOutputTokens))
-                ExternalStatRow("推理（输出子集）", fmt(usage?.totalReasoningOutputTokens))
-            }
+@Composable
+private fun CodexQuotaWindowBlock(
+    title: String,
+    window: com.kiyori.runtime.engines.codex.CodexRateLimitWindow,
+    nowMillis: Long,
+    locale: Locale,
+    compact: Boolean = false,
+) {
+    val usedPct = window.usedPercent?.coerceIn(0.0, 100.0)
+    val remainingPct = ChatStatisticsFormatter.remainingPercent(usedPct)
+    val usedRatio = usedPct?.div(100.0)
+    val toneColor = contextUsageColor(usedRatio)
+    val remainingText = ChatStatisticsFormatter.formatQuotaPercent(remainingPct)
+    val usedText = ChatStatisticsFormatter.formatQuotaPercent(usedPct)
+    val resetText = ChatStatisticsFormatter.formatQuotaResetTime(window.resetsAtEpochSeconds, nowMillis, locale)
 
-            // 4. 压缩记录
-            if (isCodex) {
-                StatisticsSectionCard {
-                    Text("压缩记录", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    if (compactionRecord == null) {
-                        Text("本会话尚未记录压缩操作。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    } else {
-                        val originLabel = when (compactionRecord.origin) {
-                            com.kiyori.capability.engines.EngineCompactionOrigin.MANUAL -> "手动触发"
-                            com.kiyori.capability.engines.EngineCompactionOrigin.AUTO -> "引擎自动"
-                            com.kiyori.capability.engines.EngineCompactionOrigin.UNKNOWN -> "上下文压缩"
-                        }
-                        val phaseLabel = when (compactionRecord.phase) {
-                            com.kiyori.runtime.engines.codex.CompactionPhase.PREPARING -> "准备连接"
-                            com.kiyori.runtime.engines.codex.CompactionPhase.REQUESTING -> "请求中"
-                            com.kiyori.runtime.engines.codex.CompactionPhase.COMPACTING -> "压缩中"
-                            com.kiyori.runtime.engines.codex.CompactionPhase.COMPLETED -> "已完成"
-                            com.kiyori.runtime.engines.codex.CompactionPhase.REJECTED -> "已拒绝"
-                            com.kiyori.runtime.engines.codex.CompactionPhase.FAILED -> "失败"
-                            com.kiyori.runtime.engines.codex.CompactionPhase.UNVERIFIED -> "状态待核对"
-                            com.kiyori.runtime.engines.codex.CompactionPhase.IDLE -> "空闲"
-                        }
-                        ExternalStatRow("来源 · 状态", "$originLabel · $phaseLabel")
-                        compactionRecord.detail?.takeIf { it.isNotBlank() }?.let { detail ->
-                            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (remainingText != null) {
+                    Text(
+                        text = "剩余 $remainingText",
+                        style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace,
+                        color = toneColor,
+                    )
+                }
+                if (usedText != null) {
+                    Text(
+                        text = "已用 $usedText",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
+        }
+        if (usedRatio != null) {
+            LinearProgressIndicator(
+                progress = { usedRatio.toFloat().coerceIn(0f, 1f) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(if (compact) 5.dp else 6.dp)
+                    .clip(CircleShape),
+                color = toneColor,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+            )
+        }
+        if (resetText != null) {
+            Text(
+                text = resetText,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

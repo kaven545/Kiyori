@@ -53,6 +53,7 @@ import com.kiyori.runtime.engines.codex.CompactionTransportOutcome
 import com.kiyori.runtime.engines.dsh.DeepSeekHarnessAdapter
 import com.kiyori.runtime.engines.tools.EngineToolBroker
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
 
 /**
@@ -175,6 +176,99 @@ class EngineAssembly private constructor(
     internal val routeResolver = ConversationRouteResolver(this)
     private val db by lazy { AppDatabase.getDatabase(appContext) }
     private val projectRepository by lazy { AgentProjectRepository(db) }
+    private val _codexRateLimits = kotlinx.coroutines.flow.MutableStateFlow<com.kiyori.runtime.engines.codex.CodexRateLimitSnapshot?>(
+        localLinkStore.readCodexRateLimits(),
+    )
+    val codexRateLimits: kotlinx.coroutines.flow.StateFlow<com.kiyori.runtime.engines.codex.CodexRateLimitSnapshot?> =
+        _codexRateLimits.asStateFlow()
+    private val _codexRateLimitsRefreshing = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val codexRateLimitsRefreshing: kotlinx.coroutines.flow.StateFlow<Boolean> =
+        _codexRateLimitsRefreshing.asStateFlow()
+    private val _codexRateLimitsError = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    val codexRateLimitsError: kotlinx.coroutines.flow.StateFlow<String?> =
+        _codexRateLimitsError.asStateFlow()
+
+    internal fun recordObservedCodexRateLimits(snapshot: com.kiyori.runtime.engines.codex.CodexRateLimitSnapshot) {
+        runCatching { localLinkStore.saveCodexRateLimits(snapshot) }
+        _codexRateLimits.value = snapshot
+        _codexRateLimitsError.value = null
+        if (managedCodexOwner.overview.value.isConnected) {
+            managedCodexOwner.recordObservedRateLimits(snapshot)
+        }
+    }
+
+    /**
+     * Refreshes Codex 5-hour / weekly rate limits for the active Codex funding source
+     * (Codex Official Login or ChatGPT Plan). Returns the cached snapshot without erroring
+     * when a turn is actively running (live `account/rateLimits/updated` updates it automatically).
+     */
+    suspend fun refreshCodexRateLimits(force: Boolean = false): com.kiyori.runtime.engines.codex.CodexRateLimitSnapshot? =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val cached = _codexRateLimits.value ?: managedCodexOwner.overview.value.rateLimits
+            val now = System.currentTimeMillis()
+            if (!force && cached != null && now - cached.observedAtMillis < 120_000L) {
+                if (_codexRateLimits.value == null) _codexRateLimits.value = cached
+                return@withContext cached
+            }
+            val anyCodexRunning = externalTurnRunner.activityByChat.value.values.any {
+                it.engineId == EngineId.CODEX.value && !it.phase.isTerminal
+            }
+            if (anyCodexRunning) {
+                _codexRateLimitsError.value = if (cached == null) "CODEX_RUNTIME_BUSY" else null
+                return@withContext cached
+            }
+            if (!_codexRateLimitsRefreshing.compareAndSet(false, true)) {
+                return@withContext cached
+            }
+            try {
+                _codexRateLimitsError.value = null
+                val adapter = registry.get(EngineId.CODEX) as? CodexEngineAdapter
+                    ?: return@withContext cached
+                val managed = managedCodexOwner.overview.value
+                val pref = bindingRepository.codexPreset.value
+                val preferManaged = managed.isConnected && managed.active != null &&
+                    (pref.fundingKind == "codex_managed" || connectionDirectory.chatGpt.value.activeRegistration?.hasInferenceGrant != true)
+                val result = if (preferManaged) {
+                    val part = managed.active!!.partitionId
+                    adapter.readManagedRateLimits(part)
+                } else {
+                    val planReg = if (pref.registrationId != null) {
+                        connectionDirectory.chatGpt.value.registrations.firstOrNull {
+                            it.connectionId.value == pref.registrationId && it.hasInferenceGrant
+                        }
+                    } else {
+                        connectionDirectory.chatGpt.value.activeRegistration?.takeIf { it.hasInferenceGrant }
+                    }
+                    if (planReg != null) {
+                        adapter.readRateLimits(
+                            FundingRef.ChatGptPlan(
+                                registration = planReg.connectionId,
+                                grantEpoch = planReg.grantEpoch,
+                                workspaceAlias = planReg.displayLabel,
+                            ),
+                        )
+                    } else if (managed.isConnected && managed.active != null) {
+                        adapter.readManagedRateLimits(managed.active.partitionId)
+                    } else {
+                        Result.failure(IllegalStateException("NO_ACTIVE_CODEX_ACCOUNT"))
+                    }
+                }
+                result.fold(
+                    onSuccess = { snap ->
+                        recordObservedCodexRateLimits(snap)
+                        snap
+                    },
+                    onFailure = { err ->
+                        val code = err.message?.takeIf { it.matches(Regex("[A-Z0-9_]{3,64}")) }
+                            ?: "RATE_LIMITS_UNAVAILABLE"
+                        _codexRateLimitsError.value = code
+                        cached
+                    },
+                )
+            } finally {
+                _codexRateLimitsRefreshing.value = false
+            }
+        }
 
     private fun resolveSingleWorkspaceBinding(
         rawPath: String,
@@ -847,6 +941,7 @@ class EngineAssembly private constructor(
                     }
                     lateinit var codexAdapter: CodexEngineAdapter
                     lateinit var managedOwner: com.kiyori.integration.ai.accounts.CodexManagedConnectionOwner
+                    var assemblyRef: EngineAssembly? = null
                     val tools = ConversationTools(appCtx, broker, grantStore, patchRepo, { bindingRepo.codexPreset.value }) { funding ->
                         when (funding) {
                             is FundingRef.ChatGptPlan -> directory.chatGpt.value.registrations.any {
@@ -863,6 +958,17 @@ class EngineAssembly private constructor(
                         toolHandler = tools,
                         proxyRelayFactory = { HostCodexProxyRelay(appCtx) },
                         managedRelayFactory = managedRelayFactory,
+                        onRateLimitsObserved = { snapshot ->
+                            val liveAssembly = assemblyRef
+                            if (liveAssembly != null) {
+                                liveAssembly.recordObservedCodexRateLimits(snapshot)
+                            } else {
+                                runCatching { linkStore.saveCodexRateLimits(snapshot) }
+                                if (managedOwner.overview.value.isConnected) {
+                                    managedOwner.recordObservedRateLimits(snapshot)
+                                }
+                            }
+                        },
                     )
                     managedOwner = com.kiyori.integration.ai.accounts.CodexManagedConnectionOwner(
                         linkStore = linkStore,
@@ -1004,7 +1110,10 @@ class EngineAssembly private constructor(
                         compactionCoordinator = compactionCoordinator,
                         prepareTurnUseCase = prepareUseCase,
                         externalTurnRunner = runner,
-                    ).also { instance = it }
+                    ).also {
+                        assemblyRef = it
+                        instance = it
+                    }
                 }
             }
         }

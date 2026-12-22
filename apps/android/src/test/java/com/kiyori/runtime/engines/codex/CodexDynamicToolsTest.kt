@@ -229,6 +229,21 @@ class CodexDynamicToolsTest {
     }
 
     @Test fun validateReturnsStructuredInvalidArgumentForAuthorizedCallerAndSanitizesPreviews() {
+        // Optional filter omitted on kiyori_list_extensions must still validate cleanly.
+        val noFilterOk = CodexDynamicTools.validate(
+            name = "kiyori_list_extensions",
+            args = JSONObject().put("category", "scripts").put("limit", 25),
+            groups = setOf("extensions"),
+        )
+        assertTrue(noFilterOk is CodexDynamicTools.ValidationResult.Valid)
+
+        val schemaLookupOk = CodexDynamicTools.validate(
+            name = "kiyori_list_extensions",
+            args = JSONObject().put("toolId", "agent_status").put("detail", "schema"),
+            groups = setOf("extensions"),
+        )
+        assertTrue(schemaLookupOk is CodexDynamicTools.ValidationResult.Valid)
+
         // Authorized caller with limit=100 receives retryable INVALID_ARGUMENT with exact min/max.
         val res = CodexDynamicTools.validate(
             name = "kiyori_list_extensions",

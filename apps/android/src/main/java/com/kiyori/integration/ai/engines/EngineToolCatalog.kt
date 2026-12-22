@@ -315,11 +315,15 @@ object EngineToolCatalog {
                 ) {
                     return@filter false
                 }
-                // Block tools whose dedicated capability group was explicitly turned off.
-                // Dedicated calls own provider selection and billing. Generic dispatch must never
-                // bypass them, even when the corresponding group is currently enabled.
+                // Block tools whose dedicated capability group owns provider selection and billing.
+                // Explicit user-enabled third-party search scripts (e.g. tavily_search, zhipu_search,
+                // serpapi_search, brave_search:web_search, duckduckgo_search) remain discoverable
+                // when the user enables both the script package and the `extensions` group.
+                val pkgPrefix = name.substringBefore(':', missingDelimiterValue = "").lowercase()
                 if (lower.contains("draw_image") || lower.contains("image_gen") ||
-                    lower.contains("web_search") || lower.contains("search_web")
+                    lower == "web_search" || lower == "search_web" ||
+                    pkgPrefix == "openai_web_search" || pkgPrefix == "deepseek_web_search" ||
+                    (pkgPrefix == "various_search" && lower.endsWith(":search_web"))
                 ) return@filter false
                 if (GROUP_WEB_OPEN !in enabledGroups && lower == "visit_web") {
                     return@filter false

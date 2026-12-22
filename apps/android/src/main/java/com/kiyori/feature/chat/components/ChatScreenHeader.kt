@@ -176,16 +176,49 @@ fun ChatScreenHeader(
     val combinedRunningCount = remember(activeStreamingChatIds, activeExternalChatIds) {
         (activeStreamingChatIds + activeExternalChatIds).size
     }
-    val externalStoredUsage by produceState<com.kiyori.capability.engines.EngineUsageReport?>(null, currentChatId, isExternalSession, observedHeaderBinding?.revision) {
+    val currentExternalActivity = currentChatId?.let { codexActivities[it] }
+    val managedCodexOverview by engineAssembly.managedCodexOwner.overview.collectAsState()
+    val codexPreset by engineAssembly.bindingRepository.codexPreset.collectAsState()
+    val externalStoredUsage by produceState<com.kiyori.capability.engines.EngineUsageReport?>(
+        null,
+        currentChatId,
+        isExternalSession,
+        observedHeaderBinding?.revision,
+        currentExternalActivity?.phase,
+    ) {
         value = if (isExternalSession && !currentChatId.isNullOrBlank()) {
             withContext(Dispatchers.IO) {
                 engineAssembly.bindingRepository.getResolvedBinding(currentChatId!!)?.localLink?.usage
             }
         } else null
     }
-    val effectiveExternalUsage = currentChatId?.let { codexActivities[it]?.usage } ?: externalStoredUsage
+    val effectiveExternalUsage = currentExternalActivity?.usage ?: externalStoredUsage
     val currentCompactionRecord = currentChatId?.let { codexCompactions[it] }
-    val currentExternalActivity = currentChatId?.let { codexActivities[it] }
+    val activeCodexModelId = when {
+        !observedHeaderBinding?.modelLabel.isNullOrBlank() -> observedHeaderBinding?.modelLabel
+        !observedHeaderChoice?.modelId.isNullOrBlank() -> observedHeaderChoice?.modelId
+        !codexPreset.modelId.isNullOrBlank() -> codexPreset.modelId
+        else -> null
+    }
+    val catalogContextWindow = remember(activeCodexModelId, managedCodexOverview.catalog) {
+        if (activeCodexModelId.isNullOrBlank()) null
+        else managedCodexOverview.catalog?.models?.firstOrNull {
+            it.model == activeCodexModelId || it.id == activeCodexModelId
+        }?.contextWindow
+    }
+    val resolvedExternalMaxTokens = if (isExternalSession) {
+        effectiveExternalUsage?.modelContextWindow?.takeIf { it > 0L }
+            ?: if (isCodexSession) {
+                ChatStatisticsFormatter.inferCodexFallbackContextWindow(
+                    modelId = activeCodexModelId,
+                    catalogContextWindow = catalogContextWindow,
+                ) ?: 0L
+            } else {
+                0L
+            }
+    } else {
+        0L
+    }
     val canCompactCodex = isCodexSession && !currentChatId.isNullOrBlank() &&
         engineAssembly.compactionCoordinator.canCompact(
             chatId = currentChatId!!,
@@ -244,7 +277,7 @@ fun ChatScreenHeader(
             currentWindowSize
         }
         val effectiveMaxTokens: Long = if (isExternalSession) {
-            effectiveExternalUsage?.modelContextWindow ?: 0L
+            resolvedExternalMaxTokens
         } else {
             maxWindowSizeInK.toLong().coerceAtLeast(0L) * 1024L
         }
@@ -259,6 +292,8 @@ fun ChatScreenHeader(
             canCompress = if (isCodexSession) canCompactCodex else if (isExternalSession) false else !isGenerating && lastCompressibleMessage != null,
             externalEngineId = externalEngineId,
             externalUsage = effectiveExternalUsage,
+            externalModelId = if (isCodexSession) activeCodexModelId else null,
+            externalFallbackContextWindow = if (isCodexSession) resolvedExternalMaxTokens.takeIf { it > 0L && effectiveExternalUsage?.modelContextWindow == null } else null,
             compactionRecord = currentCompactionRecord,
             onToggleSummary = if (isExternalSession) null else actualViewModel::toggleEnableSummary,
             onUpdateSummaryThreshold = if (isExternalSession) null else actualViewModel::updateSummaryTokenThreshold,

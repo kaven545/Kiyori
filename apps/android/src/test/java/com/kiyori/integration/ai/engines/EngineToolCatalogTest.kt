@@ -255,4 +255,34 @@ class EngineToolCatalogTest {
         assertFalse("kiyori_list_selection" in withoutSelection.visibleToolIds)
         assertFalse("kiyori_get_patch_status" in withoutSelection.visibleToolIds)
     }
+
+    @Test
+    fun `user-enabled third-party search scripts remain visible while dedicated providers stay gated`() {
+        val visible = EngineToolCatalog.filterVisibleExtensionNames(
+            allToolNames = listOf(
+                "tavily_search:search",
+                "zhipu_search:search",
+                "serpapi_search:search",
+                "brave_search:web_search",
+                "duckduckgo_search:search",
+                "openai_web_search:openai_search",
+                "deepseek_web_search:deepseek_search",
+                "various_search:search_web",
+                "openai_draw:draw_image",
+            ),
+            permissionPreset = CodexPermissionPreset.FULL_ACCESS,
+            forbiddenTools = emptySet(),
+            enabledGroups = setOf("extensions"),
+        )
+        assertEquals(
+            listOf(
+                "brave_search:web_search",
+                "duckduckgo_search:search",
+                "serpapi_search:search",
+                "tavily_search:search",
+                "zhipu_search:search",
+            ),
+            visible,
+        )
+    }
 }
