@@ -826,6 +826,27 @@ class ChatViewModel(
         launchDraftChat(trimmedDraft, request)
     }
 
+    internal fun createExecutionBranch(
+        sourceId: String, choice: com.kiyori.platform.engines.DefaultEnginePreference, draft: String,
+    ) {
+        viewModelScope.launch {
+            if (currentChatId.value != sourceId || draft.length > 12000) return@launch
+            try {
+                val id = chatHistoryDelegate.createNewChatAndReturnId(
+                    branchChoice = choice.copy(parentChatId = sourceId, revision = 0,
+                        hostGrantId = null, imageConfigId = null, tools = emptySet()),
+                )
+                if (draft.isNotBlank()) {
+                    messageProcessingDelegate.setDraftForChat(id, TextFieldValue(draft, TextRange(draft.length)))
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                uiStateDelegate.showToast(context.getString(R.string.chat_cannot_create_new))
+            }
+        }
+    }
+
     private fun launchDraftChat(trimmedDraft: String, request: com.kiyori.app.ai.PendingChatDraftRequest?) {
         viewModelScope.launch {
             val pending = com.kiyori.app.ai.PendingChatDraftHandler

@@ -1,0 +1,83 @@
+package com.kiyori.ui.engines
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ai.assistance.operit.R
+import com.ai.assistance.operit.data.model.ChatMessage
+import com.kiyori.integration.ai.engines.EngineAssembly
+import com.kiyori.platform.engines.DefaultEnginePreference
+import kotlinx.coroutines.launch
+
+internal fun branchDraft(messages: List<ChatMessage>, mode: Int): String {
+    if (mode == 0) return ""
+    val candidates = messages.filter { it.sender == "user" || it.sender == "ai" }
+    val selected = if (mode == 1) candidates.takeLast(10) else candidates.filter { it.sender == "user" }.takeLast(5)
+    return selected.joinToString("\n\n") {
+        val text = if (mode == 1) it.content.take(1800) else it.content.lineSequence().firstOrNull().orEmpty().take(240)
+        "${it.sender} · $text"
+    }.takeLast(12000)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun BranchButton(execution: ConversationExecution, next: DefaultEnginePreference, close: () -> Unit) {
+    var show by remember { mutableStateOf(false) }
+    val label = stringResource(R.string.ex_branch, if (next.engineId == "codex") "Codex" else "Kiyori")
+    OutlinedButton(onClick = { show = true }, enabled = execution.editable, modifier = Modifier.fillMaxWidth()) {
+        Text(label)
+    }
+    if (!show) return
+    var mode by remember { mutableIntStateOf(0) }
+    var draft by remember { mutableStateOf("") }
+    AlertDialog(onDismissRequest = { show = false }, title = { Text(label) }, text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.ex_branch_notice), style = MaterialTheme.typography.bodySmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(R.string.ex_empty, R.string.ex_recent, R.string.ex_excerpt).forEachIndexed { idx, id ->
+                    FilterChip(selected = idx == mode, onClick = {
+                        mode = idx
+                        draft = branchDraft(execution.messages, idx)
+                    }, label = { Text(stringResource(id)) })
+                }
+            }
+            OutlinedTextField(draft, { if (it.length <= 12000) draft = it },
+                label = { Text(stringResource(R.string.ex_preview)) }, maxLines = 6)
+        }
+    }, confirmButton = {
+        Button(enabled = execution.editable, onClick = {
+            show = false
+            execution.branch?.invoke(next, draft)
+            close()
+        }) { Text(stringResource(R.string.ex_create)) }
+    }, dismissButton = {
+        TextButton(onClick = { show = false }) { Text(stringResource(android.R.string.cancel)) }
+    })
+}
+
+@Composable
+internal fun RunningChats(execution: ConversationExecution, close: () -> Unit) {
+    val context = LocalContext.current
+    val runner = remember(context) { EngineAssembly.getInstance(context).externalTurnRunner }
+    val activity by runner.activityByChat.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    activity.values.filter { !it.phase.isTerminal }.sortedBy { it.startedAtMillis }.forEach { run ->
+        Row(Modifier.fillMaxWidth()) {
+            TextButton(modifier = Modifier.weight(1f), onClick = {
+                execution.navigate?.invoke(run.chatId)
+                close()
+            }) {
+                Text(stringResource(if (run.queued) R.string.ex_wait else R.string.ex_running,
+                    execution.titles[run.chatId].orEmpty().ifBlank { "Codex" }), maxLines = 2)
+            }
+            TextButton(enabled = !run.stopping, onClick = {
+                scope.launch { runner.interrupt(run.chatId, expectedRun = run.runId) }
+            }) { Text(stringResource(R.string.ex_stop)) }
+        }
+    }
+}

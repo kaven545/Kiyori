@@ -32,8 +32,8 @@ import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import com.kiyori.feature.chat.components.style.input.common.LocalConversationExecution
-import com.kiyori.feature.chat.components.style.input.common.rememberConversationExecution
+import com.kiyori.ui.engines.LocalConversationExecution
+import com.kiyori.ui.engines.rememberConversationExecution
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -2398,6 +2398,9 @@ private fun ChatInputBottomBar(
         isWaifuModeEnabled || characterCardBoundChatModelConfigId != null ||
             historiesForEngine.any { it.id == currentChatId && !it.characterGroupId.isNullOrBlank() },
         !isLoading && submitHookJob?.isActive != true && pendingQueueMessages.isEmpty(),
+        historiesForEngine.firstOrNull { it.id == currentChatId }?.workspace,
+        chatMessages, { choice, draft -> currentChatId?.let { actualViewModel.createExecutionBranch(it, choice, draft) } },
+        actualViewModel::switchChat, remember(historiesForEngine) { historiesForEngine.associate { it.id to it.title } },
     )
     val externalChat = execution?.external == true || engineBinding != null
     val executionNow by rememberUpdatedState(execution)
@@ -2579,6 +2582,8 @@ private fun ChatInputBottomBar(
     }
 
     CompositionLocalProvider(LocalConversationExecution provides execution) {
+    androidx.compose.foundation.layout.Column {
+    com.kiyori.ui.engines.ConversationActivity(execution)
     if (inputStyle == UserPreferencesManager.INPUT_STYLE_AGENT) {
         AgentChatInputSection(
                 actualViewModel = actualViewModel,
@@ -2754,6 +2759,7 @@ private fun ChatInputBottomBar(
                     }
                 },
         )
+    }
     }
     }
 }

@@ -35,6 +35,7 @@ import com.kiyori.capability.engines.TurnPlan
 import com.kiyori.capability.engines.UserDecision
 import com.kiyori.feature.chat.viewmodel.PendingMessageQueueStore
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -108,6 +109,15 @@ class ExternalEngineTurnRunnerTest {
             policyRevision = 1L,
             origin = EntryOrigin.FOREGROUND_COMPOSER,
         )
+        val port = recordingPort()
+        runner.execute(receipt, plan, "Ping", port)
+
+        assertEquals(InputProcessingState.Completed, receipt.terminalStateDeferred.await())
+        assertEquals("Hello from fake-dsh", receipt.finalAssistantMessageDeferred.await()?.content)
+        assertEquals(EngineRunPhase.COMPLETED, runner.activityByChat.value["chat_1"]?.phase)
+    }
+
+    private fun recordingPort(): TurnPublicationPort {
         val messages = mutableListOf<ChatMessage>()
         val port = object : TurnPublicationPort {
             override suspend fun persistUserMessage(chatId: String, text: String): ChatMessage =
@@ -132,11 +142,43 @@ class ExternalEngineTurnRunnerTest {
             }
         }
 
-        runner.execute(receipt, plan, "Ping", port)
+        return port
+    }
 
-        assertEquals(InputProcessingState.Completed, receipt.terminalStateDeferred.await())
-        assertEquals("Hello from fake-dsh", receipt.finalAssistantMessageDeferred.await()?.content)
-        assertEquals(EngineRunPhase.COMPLETED, runner.activityByChat.value["chat_1"]?.phase)
+    @Test fun queuedCancellationDoesNotOpenCompanionOrInterruptActiveTurn() = runBlocking {
+        val hold = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val opened = mutableListOf<String>()
+        val fake = FakeDshAdapter()
+        val adapter = object : EngineAdapter by fake {
+            override suspend fun open(plan: TurnPlan, resume: ResumeRef?): EngineSession {
+                opened += plan.chatId
+                val session = fake.open(plan, resume)
+                return object : EngineSession by session {
+                    override suspend fun start(run: AdmittedRun, sink: EngineEventSink) {
+                        hold.await()
+                        session.start(run, sink)
+                    }
+                }
+            }
+        }
+        val runner = ExternalEngineTurnRunner({ adapter }, null, null)
+        fun submit(id: String) = launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            val plan = TurnPlan(chatId = id, bindingId = BindingId("bind_$id"), revision = 1L,
+                engine = EngineId.CODEX, runtime = RuntimeId.COMPANION_CODEX,
+                funding = FundingRef.ExistingConfig("cfg", "1", "Test"), modelId = "local",
+                effortId = null, capabilityRevision = "1", workspaceGrantId = null, policyRevision = 1L,
+                origin = EntryOrigin.FOREGROUND_COMPOSER)
+            runner.execute(ChatTurnSubmissionReceipt("sub_$id", id, 1L), plan, "Ping", recordingPort())
+        }
+        val jobs = listOf(submit("a"), submit("b"), submit("c"))
+        assertEquals(true, runner.activityByChat.value["b"]?.queued)
+        assertEquals(false, runner.interrupt("b", expectedRun = RunId("old")))
+        assertEquals(true, runner.interrupt("b", expectedTurnId = 1L))
+        hold.complete(Unit)
+        jobs.forEach { it.join() }
+        assertEquals(listOf("a", "c"), opened)
+        assertEquals(EngineRunPhase.INTERRUPTED, runner.activityByChat.value["b"]?.phase)
+        assertEquals(EngineRunPhase.COMPLETED, runner.activityByChat.value["c"]?.phase)
     }
 
     @Test

@@ -1,6 +1,8 @@
-package com.kiyori.feature.chat.components.style.input.common
+package com.kiyori.ui.engines
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
@@ -38,8 +40,9 @@ internal fun EngineTabs(
         }
     }
     if (!execution.editable) Text(stringResource(R.string.ex_busy), style = MaterialTheme.typography.bodySmall)
-    if (execution.bound && !codex || codex && execution.history && !execution.bound) {
-        Text(stringResource(R.string.ex_bound))
+    RunningChats(execution, close)
+    if (execution.bound && !codex) {
+        BranchButton(execution, DefaultEnginePreference(), close)
     } else if (codex && execution.locked) {
         Text(stringResource(R.string.ex_locked))
     } else if (codex) {
@@ -58,14 +61,15 @@ private fun CodexOptions(execution: ConversationExecution, close: () -> Unit, de
     val directory = remember(context) { DefaultConnectionDirectory.getInstance(context) }
     val overview by directory.chatGpt.collectAsStateWithLifecycle()
     val choice = execution.choice
-    var registration by remember(choice) { mutableStateOf(choice.registrationId ?: overview.activeRegistration?.connectionId?.value) }
+    var chosen by remember(choice) { mutableStateOf(choice.registrationId) }
+    val registration = chosen ?: overview.activeRegistration?.connectionId?.value
     val account = overview.registrations.firstOrNull { it.connectionId.value == registration }
     Text(stringResource(R.string.ex_plan), style = MaterialTheme.typography.titleSmall)
-    if (!execution.bound && overview.registrations.size > 1) {
+    if (!execution.bound && (overview.registrations.size > 1 || account == null)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             overview.registrations.forEach { item ->
                 FilterChip(selected = registration == item.connectionId.value,
-                    onClick = { registration = item.connectionId.value },
+                    onClick = { chosen = item.connectionId.value },
                     label = { Text(item.workspaceLabel ?: item.maskedIdentity ?: item.displayLabel) })
             }
         }
@@ -111,15 +115,30 @@ private fun CodexOptions(execution: ConversationExecution, close: () -> Unit, de
         var slug by remember(models) { mutableStateOf(
             choice.modelId?.takeIf { choice.registrationId == registration } ?: models.first().slug) }
         val visible = models.filter { it.displayName.contains(query.trim(), true) || it.slug.contains(query.trim(), true) }
-        val selected = visible.singleOrNull { it.slug == slug }
+        val selected = models.singleOrNull { it.slug == slug }
         var effort by remember(slug) { mutableStateOf(choice.effortId?.takeIf { choice.modelId == slug }) }
+        var choosing by remember(models) { mutableStateOf(selected == null || choice.modelId == null) }
+        if (!choosing && selected != null) {
+            Surface(onClick = { choosing = true }, modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer) {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(selected.displayName, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.ex_change), style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        } else {
         if (models.size > 5) KiyoriSearchField(value = query, onValueChange = { query = it },
             placeholder = stringResource(R.string.kiyori_engines_selector_search_hint))
-        Column(Modifier.fillMaxWidth().selectableGroup()) {
+        Column(Modifier.fillMaxWidth().heightIn(max = 264.dp)
+            .verticalScroll(rememberScrollState()).selectableGroup()) {
             visible.forEach { model ->
                 val checked = model == selected
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .selectable(checked, role = Role.RadioButton) { slug = model.slug }.padding(vertical = 6.dp),
+                    .selectable(checked, role = Role.RadioButton) {
+                        slug = model.slug
+                        choosing = false
+                        query = ""
+                    }.padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(selected = checked, onClick = null)
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
@@ -131,6 +150,10 @@ private fun CodexOptions(execution: ConversationExecution, close: () -> Unit, de
             }
         }
         if (visible.isEmpty()) Text(stringResource(R.string.mnn_no_search_results))
+        if (selected == null) Text(stringResource(R.string.ex_model_missing), color = MaterialTheme.colorScheme.error)
+        if (selected != null) Text(stringResource(R.string.ex_selected, selected.displayName),
+            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        }
         if (selected == null) return@key
         if (selected.supportedEfforts.isNotEmpty()) {
             Text(stringResource(R.string.kiyori_engines_selector_effort_step), style = MaterialTheme.typography.titleSmall)
@@ -157,10 +180,26 @@ private fun CodexOptions(execution: ConversationExecution, close: () -> Unit, de
             Text(stringResource(R.string.ex_unknown), style = MaterialTheme.typography.bodySmall)
         Text(stringResource(if (selected.supportsVision || !selected.visionDeclared) R.string.ex_vision else R.string.ex_text),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        var guidance by remember { mutableStateOf(choice.guidance) }
+        var access by remember(choice, registration) { mutableStateOf(
+            if (registration == choice.registrationId && account.grantEpoch == choice.grantEpoch)
+                ToolAccess(choice.tools, choice.hostGrantId, choice.imageConfigId) else ToolAccess()
+        ) }
+        if (!defaults && selected.supportsTools && (execution.bound || !execution.history)) {
+            ToolAccessPanel(execution, account.grantEpoch, access) { access = it }
+        }
+        var guidance by remember(choice) { mutableStateOf(choice.guidance) }
         OutlinedTextField(guidance, { if (it.length <= 2000) guidance = it }, Modifier.fillMaxWidth(),
             label = { Text(stringResource(R.string.ex_guide)) },
             placeholder = { Text(stringResource(R.string.ex_guide_hint)) }, maxLines = 5)
+        val next = DefaultEnginePreference("codex", "chatgpt_plan", account.connectionId.value,
+            modelId = selected.slug, effortId = effort?.takeIf { it in selected.supportedEfforts },
+            grantEpoch = account.grantEpoch, firstChatGptPlanConfirmed = true, guidance = guidance.trim(),
+            webSearch = search, tools = if (selected.supportsTools && !defaults) access.groups else emptySet(),
+            imageConfigId = access.config, hostGrantId = access.grant)
+        if (!defaults && execution.history && !execution.bound) {
+            BranchButton(execution, next, close)
+            return@key
+        }
         var default by remember { mutableStateOf(defaults) }
         if (!defaults) Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = default, onCheckedChange = { default = it })
@@ -168,10 +207,9 @@ private fun CodexOptions(execution: ConversationExecution, close: () -> Unit, de
         }
         Button(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             enabled = execution.editable, onClick = {
-                execution.apply(DefaultEnginePreference("codex", "chatgpt_plan", account.connectionId.value,
-                    modelId = selected.slug, effortId = effort?.takeIf { it in selected.supportedEfforts },
-                    grantEpoch = account.grantEpoch, firstChatGptPlanConfirmed = true, guidance = guidance.trim(), webSearch = search), default, close)
+                execution.apply(next, default, close)
             }) { Text(stringResource(if (defaults) R.string.ex_default else R.string.ex_apply)) }
+        if (!defaults && execution.bound) BranchButton(execution, next, close)
     }
 }
 

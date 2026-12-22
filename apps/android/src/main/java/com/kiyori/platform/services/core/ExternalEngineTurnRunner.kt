@@ -23,6 +23,7 @@ import com.kiyori.data.engines.EngineRunRepository
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -43,6 +44,7 @@ data class EngineActivitySnapshot(
     val engineId: String,
     val phase: EngineRunPhase,
     val stopping: Boolean = false,
+    val queued: Boolean = false,
     val items: List<EngineActivityItemSnapshot> = emptyList(),
     val planSteps: List<EnginePlanStep> = emptyList(),
     val pendingApproval: PendingRequestRef? = null,
@@ -66,6 +68,11 @@ class ExternalEngineTurnRunner(
     private val clockMillis: () -> Long = System::currentTimeMillis,
     private val saveUsage: suspend (TurnPlan, EngineUsageReport, Long) -> Unit = { _, _, _ -> },
 ) {
+    // A single companion owns a partition at a time. Wait before acquiring a lease or sending
+    // any RPC, and keep the queue cancellable using the original per-chat admission job.
+    private val gate = kotlinx.coroutines.sync.Mutex()
+    private data class Waiting(val runId: RunId, val turnId: Long, val job: kotlinx.coroutines.Job)
+    private val waiting = ConcurrentHashMap<String, Waiting>()
     private val activeSessions = ConcurrentHashMap<String, ActiveExternalRun>()
     private val _activityByChat = MutableStateFlow<Map<String, EngineActivitySnapshot>>(emptyMap())
     val activityByChat: StateFlow<Map<String, EngineActivitySnapshot>> = _activityByChat.asStateFlow()
@@ -77,10 +84,18 @@ class ExternalEngineTurnRunner(
         val plan: TurnPlan,
     )
 
-    fun hasActiveRun(chatId: String): Boolean = activeSessions.containsKey(chatId)
+    fun hasActiveRun(chatId: String): Boolean = activeSessions.containsKey(chatId) || waiting.containsKey(chatId)
 
-    suspend fun interrupt(chatId: String, expectedTurnId: Long? = null): Boolean {
+    suspend fun interrupt(chatId: String, expectedTurnId: Long? = null, expectedRun: RunId? = null): Boolean {
+        waiting[chatId]?.let { item ->
+            if ((expectedRun == null || item.runId == expectedRun) &&
+                (expectedTurnId == null || item.turnId == expectedTurnId) && waiting.remove(chatId, item)) {
+                item.job.cancel()
+                return true
+            }
+        }
         val active = activeSessions[chatId] ?: return false
+        if (expectedRun != null && active.runId != expectedRun) return false
         if (expectedTurnId != null && active.turnId != expectedTurnId) return false
         updateActivity(chatId) { it.copy(stopping = true, lastEventAtMillis = clockMillis()) }
         return active.session.interrupt(active.runId).state ==
@@ -137,6 +152,8 @@ class ExternalEngineTurnRunner(
             ),
         )
 
+        var ownsGate = false
+        val slot = Waiting(runId, receipt.turnId, requireNotNull(kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]))
         var session: EngineSession? = null
         val textBuffers = LinkedHashMap<String, StringBuilder>()
         val terminalTail = StringBuilder()
@@ -150,7 +167,7 @@ class ExternalEngineTurnRunner(
                 repo.getResolvedBinding(plan.chatId) ?: repo.bindChat(
                     chatId = plan.chatId, engineId = plan.engine, runtimeId = plan.runtime,
                     funding = plan.funding, modelId = plan.modelId, modelLabel = plan.modelId,
-                    effortId = plan.effortId, initialId = plan.bindingId,
+                    effortId = plan.effortId, initialId = plan.bindingId, parentChatId = plan.parentChatId,
                 )
             }
             if (binding != null) {
@@ -178,6 +195,14 @@ class ExternalEngineTurnRunner(
                 messageTimestamp = assistantMessage.timestamp,
             )
 
+            if (plan.engine == com.kiyori.capability.engines.EngineId.CODEX) {
+                check(waiting.putIfAbsent(plan.chatId, slot) == null)
+                if (gate.isLocked) updateActivity(plan.chatId) { it.copy(queued = true) }
+                gate.lock(slot)
+                ownsGate = true
+                updateActivity(plan.chatId) { it.copy(queued = false) }
+                slot.job.ensureActive()
+            }
             session = adapter.open(plan, resumeRef)
             activeSessions[plan.chatId] = ActiveExternalRun(
                 runId = runId,
@@ -186,6 +211,8 @@ class ExternalEngineTurnRunner(
                 plan = plan,
             )
 
+            waiting.remove(plan.chatId, slot)
+            slot.job.ensureActive()
             val inputDigest = sha256Hex("${plan.chatId}|${plan.modelId}|$promptText")
             runRepository?.markStartIntent(
                 runId = runId,
@@ -349,14 +376,14 @@ class ExternalEngineTurnRunner(
             finalState = when (terminalStatus) {
                 EngineTerminalStatus.COMPLETED -> InputProcessingState.Completed
                 EngineTerminalStatus.INTERRUPTED -> InputProcessingState.Idle
-                else -> InputProcessingState.Error("CODEX_TURN_INCOMPLETE")
+                else -> InputProcessingState.Error(_activityByChat.value[plan.chatId]?.errorCode ?: "CODEX_TURN_INCOMPLETE")
             }
         } catch (cancelled: CancellationException) {
             closeReason = CloseReason.USER_STOP
             throw cancelled
         } catch (error: Exception) {
             val reason = error.message?.takeIf {
-                it in setOf("CODEX_RUNTIME_BUSY", "CODEX_BINARY_UNAVAILABLE", "BINDING_CHANGED",
+                it in setOf("CODE_HOST_FAILED", "CODEX_AUTH_FAILED", "CODEX_RUNTIME_BUSY", "CODEX_BINARY_UNAVAILABLE", "BINDING_CHANGED",
                     "BIND_TIMEOUT", "HELLO_TIMEOUT", "BIND_PERMISSION_DENIED", "COMPANION_PACKAGE_NOT_FOUND")
             } ?: "CODEX_TURN_FAILED"
             updateActivity(plan.chatId) { it.copy(errorCode = reason) }
@@ -367,12 +394,15 @@ class ExternalEngineTurnRunner(
                     activeSessions.computeIfPresent(plan.chatId) { _, existing ->
                         if (existing.runId == runId) null else existing
                     }
+                    waiting.remove(plan.chatId, slot)
                     runCatching { session?.close(closeReason) }
+                    if (ownsGate) gate.unlock(slot)
                     if (terminalStatus == null) {
                         // After START_INTENT a broken pipe is not proof that the server ignored the turn.
-                        val phase = if (currentPhase == EngineRunPhase.PREPARED) EngineRunPhase.FAILED
+                        val phase = if (currentPhase == EngineRunPhase.PREPARED && closeReason == CloseReason.USER_STOP)
+                            EngineRunPhase.INTERRUPTED else if (currentPhase == EngineRunPhase.PREPARED) EngineRunPhase.FAILED
                             else EngineRunPhase.UNCERTAIN
-                        updateActivity(plan.chatId) { it.copy(phase = phase, stopping = false, pendingApproval = null) }
+                        updateActivity(plan.chatId) { it.copy(phase = phase, stopping = false, queued = false, pendingApproval = null) }
                         runCatching {
                             runRepository?.transitionPhase(runId, currentPhase, phase, terminalCode = "SESSION_ENDED")
                             runRepository?.expireUnclaimedActions(runId, "SESSION_ENDED")

@@ -66,7 +66,7 @@ internal fun EngineManagementPage(
     var codexProbe by remember { mutableStateOf(connector.inspectInstalledStatic()) }
     var probing by remember { mutableStateOf(false) }
     var showDefaults by remember { mutableStateOf(false) }
-    if (showDefaults) com.kiyori.feature.chat.components.style.input.common.CodexDefaultsDrawer { showDefaults = false }
+    if (showDefaults) com.kiyori.ui.engines.CodexDefaultsDrawer { showDefaults = false }
     var selfCheckFailed by remember { mutableStateOf(false) }
 
     androidx.lifecycle.compose.LifecycleResumeEffect(connector) {
@@ -145,6 +145,11 @@ internal fun EngineManagementPage(
                 }
                 codexProbe.cliVersion?.takeUnless { probing }?.let { version ->
                     Text("Codex CLI $version", style = MaterialTheme.typography.labelLarge, color = colors.secondaryText)
+                    if (codexProbe.state == RuntimeInstallState.READY) {
+                        Text(stringResource(if ("code_mode_host" in codexProbe.supportedCapabilities)
+                            R.string.ex_host_ok else R.string.ex_host_update),
+                            style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
+                    }
                 }
                 if (state == RuntimeInstallState.AUTH_REQUIRED) {
                     Button(onClick = onOpenAccounts, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {

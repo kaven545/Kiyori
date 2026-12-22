@@ -3,8 +3,8 @@ package com.kiyori.feature.chat.components.style.input.agent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import com.kiyori.feature.chat.components.style.input.common.EngineTabs
-import com.kiyori.feature.chat.components.style.input.common.LocalConversationExecution
+import com.kiyori.ui.engines.EngineTabs
+import com.kiyori.ui.engines.LocalConversationExecution
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState

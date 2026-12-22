@@ -1,4 +1,4 @@
-package com.kiyori.feature.chat.components.style.input.common
+package com.kiyori.ui.engines
 
 import android.widget.Toast
 import androidx.compose.runtime.*
@@ -26,6 +26,11 @@ internal class ConversationExecution(
     val locked: Boolean,
     val editable: Boolean,
     val ready: Boolean,
+    val workspace: String? = null,
+    val messages: List<com.ai.assistance.operit.data.model.ChatMessage> = emptyList(),
+    val branch: ((DefaultEnginePreference, String) -> Unit)? = null,
+    val navigate: ((String) -> Unit)? = null,
+    val titles: Map<String, String> = emptyMap(),
     val apply: (DefaultEnginePreference, Boolean, () -> Unit) -> Unit,
 ) {
     val external get() = bound || choice.engineId == "codex"
@@ -44,7 +49,9 @@ internal class ConversationExecution(
 
 @Composable
 internal fun rememberConversationExecution(
-    chatId: String?, binding: EngineBindingEntity?, history: Boolean, locked: Boolean, editable: Boolean,
+    chatId: String?, binding: EngineBindingEntity?, history: Boolean, locked: Boolean, editable: Boolean, workspace: String?,
+    messages: List<com.ai.assistance.operit.data.model.ChatMessage>,
+    branch: (DefaultEnginePreference, String) -> Unit, navigate: (String) -> Unit, titles: Map<String, String>,
 ): ConversationExecution? = key(chatId, binding?.revision) {
     val id = chatId?.takeIf(String::isNotBlank) ?: return@key null
     val context = LocalContext.current
@@ -80,7 +87,7 @@ internal fun rememberConversationExecution(
     }
     val value = choice ?: DefaultEnginePreference()
     ConversationExecution(id, value, binding != null, history, locked,
-        editable && !saving && choice != null, !saving && !failed && choice != null) { next, makeDefault, done ->
+        editable && !saving && choice != null, !saving && !failed && choice != null, workspace, messages, branch, navigate, titles) { next, makeDefault, done ->
         if (currentEditable && !saving && choice != null && !failed) {
             saving = true
             scope.launch {
@@ -92,8 +99,11 @@ internal fun rememberConversationExecution(
                         if (active != null) check(next.engineId == "codex" && next.registrationId == value.registrationId)
                         if (next.engineId == "codex") check(!locked && (!history || active != null))
                         val stored = assembly.localLinkStore.select(id, value.revision, next.copy(parentChatId = value.parentChatId))
+                        if (value.hostGrantId != null && value.hostGrantId != next.hostGrantId) {
+                            assembly.workspaceGrantStore.revokeGrant(value.hostGrantId)
+                        }
                         if (makeDefault) assembly.bindingRepository.updateDefaultPreference {
-                            next.copy(revision = 0, parentChatId = null, tools = emptySet())
+                            next.copy(revision = 0, parentChatId = null, tools = emptySet(), hostGrantId = null, imageConfigId = null)
                         }
                         stored
                     }

@@ -1,7 +1,7 @@
 package com.kiyori.feature.chat.components.style.input.classic
 
-import com.kiyori.feature.chat.components.style.input.common.EngineTabs
-import com.kiyori.feature.chat.components.style.input.common.LocalConversationExecution
+import com.kiyori.ui.engines.EngineTabs
+import com.kiyori.ui.engines.LocalConversationExecution
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background

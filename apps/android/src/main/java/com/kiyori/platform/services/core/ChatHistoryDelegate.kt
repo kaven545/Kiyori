@@ -1016,6 +1016,7 @@ class ChatHistoryDelegate(
         setAsCurrentChat: Boolean = true,
         characterCardId: String? = null,
         projectId: String? = null,
+        branchChoice: com.kiyori.platform.engines.DefaultEnginePreference? = null,
     ): String {
         val (inputTokens, outputTokens, windowSize) = getChatStatistics()
         saveCurrentChat(
@@ -1063,6 +1064,11 @@ class ChatHistoryDelegate(
                 null
             }
 
+        if (branchChoice != null) {
+            check(branchChoice.parentChatId == _currentChatId.value && characterGroupId.isNullOrBlank())
+            check(branchChoice.engineId != "codex" || resolvedCard?.chatModelConfigId.isNullOrBlank())
+        }
+
         // CHAT-10：创建只落库并返回稳定 ID，不在开场白和等待之前提前改写全局选择；
         // 统一由下方单一提交点在 selectionMutex + CAS 下提交选择，保证用户后续切换优先。
         val newChat = chatHistoryManager.createNewChat(
@@ -1074,7 +1080,12 @@ class ChatHistoryDelegate(
             projectId = projectId,
         )
 
-        if (setAsCurrentChat && characterGroupId.isNullOrBlank() && resolvedCard?.chatModelConfigId.isNullOrBlank() &&
+        if (branchChoice != null) {
+            withContext(Dispatchers.IO) {
+                com.kiyori.integration.ai.engines.EngineAssembly.getInstance(context)
+                    .localLinkStore.select(newChat.id, 0, branchChoice)
+            }
+        } else if (setAsCurrentChat && characterGroupId.isNullOrBlank() && resolvedCard?.chatModelConfigId.isNullOrBlank() &&
             resolvedCard?.openingStatement.isNullOrBlank() && characterCardName == null) {
             withContext(Dispatchers.IO) {
                 val engine = com.kiyori.integration.ai.engines.EngineAssembly.getInstance(context)
@@ -1084,7 +1095,7 @@ class ChatHistoryDelegate(
         }
 
         // --- 新增：检查并添加开场白（群组模式跳过） ---
-        if (characterGroupId.isNullOrBlank() && characterCardName == null && resolvedCard != null && resolvedCard.openingStatement.isNotBlank()) {
+        if (branchChoice == null && characterGroupId.isNullOrBlank() && characterCardName == null && resolvedCard != null && resolvedCard.openingStatement.isNotBlank()) {
             val openingMessage = ChatMessage(
                 sender = "ai",
                 content = resolvedCard.openingStatement,
@@ -1418,6 +1429,17 @@ class ChatHistoryDelegate(
     }
 
     /** 持久化由服务持有；UI离开只取消等待，不把已开始的删除中断在清理之前。 */
+    private suspend fun releaseDeletedSession(chatId: String) {
+        onChatSessionReleased(chatId)
+        withContext(Dispatchers.IO) {
+            val engine = com.kiyori.integration.ai.engines.EngineAssembly.getInstance(context)
+            engine.workspaceGrantStore.revokeAllForChat(chatId)
+            engine.patchProposalRepository.expireForChat(chatId)
+            engine.tools.images.gallery(chatId).forEach { it.delete() }
+            engine.bindingRepository.onChatDeleted(chatId)
+        }
+    }
+
     suspend fun deleteChatHistoryAwait(chatId: String): Boolean = coroutineScope.async {
         if (!chatHistoryManager.canDeleteChatHistory(chatId)) return@async false
         prepareChatForDestructiveMutation(chatId)
@@ -1433,7 +1455,7 @@ class ChatHistoryDelegate(
                 chatHistoryManager.deleteChatHistory(chatId)
             }
         if (deleted) {
-            onChatSessionReleased(chatId)
+            releaseDeletedSession(chatId)
         }
         deleted
     }.await()
@@ -1625,7 +1647,7 @@ class ChatHistoryDelegate(
                     chatHistoryManager.deleteChatHistory(chatId)
                 }
             if (deleted) {
-                onChatSessionReleased(chatId)
+                releaseDeletedSession(chatId)
             }
             onResult(deleted)
         }
@@ -1974,7 +1996,7 @@ class ChatHistoryDelegate(
             }
         }
         val deletedIds = chatHistoryManager.deleteChatGroup(target, members, deleteChats)
-        deletedIds.forEach { chatId -> onChatSessionReleased(chatId) }
+        deletedIds.forEach { chatId -> releaseDeletedSession(chatId) }
         deletedIds
     }.await()
 
