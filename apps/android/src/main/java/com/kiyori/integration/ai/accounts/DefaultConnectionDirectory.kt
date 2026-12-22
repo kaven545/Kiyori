@@ -9,12 +9,15 @@ import com.kiyori.capability.accounts.ConnectionId
 import com.kiyori.capability.accounts.ConnectionProvider
 import com.kiyori.capability.accounts.ProviderConnectionOverview
 import com.kiyori.data.preferences.ModelConfigManager
+import com.kiyori.platform.accounts.chatgpt.ChatGptCatalogClient
 import com.kiyori.platform.accounts.chatgpt.ChatGptConnectionOwner
+import com.kiyori.platform.accounts.chatgpt.OkHttpChatGptOAuthClient
 import com.kiyori.platform.accounts.deepseek.DeepSeekAccountBridge
 import com.kiyori.platform.accounts.deepseek.LocalDshClient
 import com.kiyori.platform.accounts.google.GoogleConnectionOwner
 import com.kiyori.platform.accounts.secure.DeviceRegistrationStore
 import com.kiyori.platform.accounts.secure.GrantCoordinator
+import com.kiyori.platform.accounts.secure.OidcSignatures
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -67,6 +70,7 @@ class DefaultConnectionDirectory private constructor(
             val appCtx = context.applicationContext
             return instance ?: synchronized(this) {
                 instance ?: run {
+                    OidcSignatures.configureContext(appCtx)
                     val store = DeviceRegistrationStore(appCtx)
                     val grantCoordinator = GrantCoordinator(store)
                     val googleOwner = GoogleConnectionOwner(
@@ -80,6 +84,8 @@ class DefaultConnectionDirectory private constructor(
                         grantCoordinator = grantCoordinator,
                         eligibilityMode = ChatGptEligibilityMode.parse(BuildConfig.CHATGPT_ELIGIBILITY_MODE),
                         approvedPrivateClientId = BuildConfig.CHATGPT_PRIVATE_CLIENT_ID.takeIf { it.isNotBlank() },
+                        oauthClient = OkHttpChatGptOAuthClient.createWithProxy(appCtx),
+                        catalogClient = ChatGptCatalogClient.createWithProxy(appCtx),
                     )
                     val deepSeekBridge = DeepSeekAccountBridge(LocalDshClient(BuildConfig.VERSION_NAME))
                     val deepSeekApiProjection = DeepSeekApiProjection(ModelConfigManager(appCtx))

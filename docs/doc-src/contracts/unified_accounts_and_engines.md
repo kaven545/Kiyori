@@ -32,7 +32,9 @@
 - 受理前检查加密选择修订、账号授权代次、会话绑定、模型目录和安装签名。运行时再执行真实握手。首次发送建立绑定，续聊使用同一注册和原线程。运行时一次执行一个会话，其他任务按顺序排队，可从抽屉切换和停止。排队期间不取得临时令牌。无法确认是否受理的请求不会自动重发。
 - 旧对话切换引擎时创建独立分支。可从空白、最近可见消息、用户提问摘录开始。预览可编辑，最多 12000 字符，保留为草稿等待用户发送。文件选择、工具开关和远端线程不会继承。
 - 账号显示实际归属，最近一轮和累计用量来自线程 Token 事件。套餐剩余额度和重置时间以[官方用量页](https://chatgpt.com/settings/usage)为准。当前凭据方式无法可靠读取额度百分比。断开连接、账号变化或模型不匹配时需要用户处理。
-- 联网提供关闭、缓存和实时三档。是否调用搜索由模型决定。图片经附件暂存、解码、缩小、去元数据和 JPEG 重编码后传入当前轮次，最多 4 张，每张原始文件 12 MiB，合计编码后 3 MiB。历史记录保留张数。若目录明确排除某能力则不可启用，未知能力按界面提示由用户选择，最终取决于模型和服务端。
+- 联网搜索与图片生成在 Codex 引擎下默认采用 Codex 官方能力（默认 `web_search = "live"` 与官方 `imageGeneration`），官方生图返回的 Base64 图像由主应用解码保存至会话私有目录并在聊天气泡中内联展示；如需补位，可在 Codex 设置或控制抽屉中显式启用 Kiyori 浏览器网页工具、OpenAI 独立生图 API（单密钥独立计费，每次确认）或已安装的绘图扩展包。图片输入经附件暂存、解码、缩小、去元数据和 JPEG 重编码后传入当前轮次，最多 4 张，每张原始文件 12 MiB，合计编码后 3 MiB。
+- 权限模式支持「请求批准 (`on-request` + `user`) / 帮我批准 (`on-request` + `auto_review`) / 完全访问权限 (`never` + `danger-full-access`) / 仅只读 (`read-only`)」四档，支持推理摘要（`auto`/`concise`/`detailed`/`none`）、输出详细程度（`low`/`medium`/`high`）、运行速度（`standard`/`fast`）与运行中后续消息处理方式（实时引导 `turn/steer` / 排队）。Codex 的思考摘要、联网搜索、V8 代码执行、自动审阅、动态工具与生成图统一流式投影至对话时间线（`ExecutionTracePanel`）并写入对话审计账本。
+- 统一网络代理路由：主进程账号 OAuth（`OkHttpChatGptOAuthClient`）、模型目录（`ChatGptCatalogClient`）、OIDC JWKS 公钥验签（`OidcSignatures`）与独立生图（`CodexImageGeneration`）均接入 `KiyoriNetworkProxyManager.applyDynamicRoute`；隔离 UID 配套应用通过一次性管道传入的主进程认证 CONNECT 中继（`HostCodexProxyRelay`）动态查询 `KiyoriNetworkProxyManager`，优先走唯一内置 Mihomo 代理并在外部系统 VPN/PAC 接管时自动切换，不在配套应用启动第二个 Mihomo；ChatGPT 登录授权与用量页在内置代理活跃时默认使用 Kiyori 共享浏览器打开，并保留外部浏览器切换入口。
 
 ## 3. ChatGPT 套餐直连 Responses 合同
 
@@ -47,10 +49,8 @@
 
 - **模块边界**：`:agent-runtime-contract`（Android Library，含 AIDL、有界 Parcelable 和两端共用的诊断码及说明）被 `:app` 与 `:codex-runtime`（独立 `applicationId = com.kiyori.codexruntime`、独立 UID、`allowBackup = false`）共同依赖。
 - **双向身份认证**：`CodexRuntimeService` 在每个 Binder 入口核验 `Binder.getCallingUid()`、预期宿主包名及真实 APK 签名证书 SHA-256 交集；`RuntimeConnector` 在绑定前核对安装状态、当前签名、签名权限和明确的服务组件，握手后校验契约主版本、运行时标识、CLI 版本和协议摘要。
-- **协议与工具白名单**。RPC 使用 4 MiB 上限的 UTF-8 JSONL 帧，优先处理中断和审批。配套应用使用只读沙箱，禁用 Shell 和环境继承。不会取得原始项目目录。创建线程时在 `kiyori` 命名空间注册动态工具，旧线程如缺少声明可通过新分支启用。每次调用核对线程、轮次、唯一调用标识、参数、账号和当前会话授权，等待决定期间不阻塞协议读取。
-- **项目文件**。从已绑定本机项目中选择相对路径，允许最多一小时的读取，排除凭据文件、软链、二进制与路径穿越。读取和修改建议均需匹配原始快照。抽屉展示差异，用户确认后由主应用再次检查授权和摘要、同目录原子替换、读回校验。授权有效时可撤销，磁盘已改变则拒绝覆盖。文件选择和未处理建议保留在进程内。
-- **记忆**。仅允许按标题精确查找当前记忆空间内允许 AI 使用的纯文本，逐次确认，最多 3 条、每条 2000 字符。确认超时视为拒绝。
-- **生图**。[套餐接口边界](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations)当前未开放托管生图。使用独立的 [OpenAI 图片生成 API](https://developers.openai.com/api/docs/guides/image-generation)，需在工具区选择官方单密钥配置。每次展示完整提示词、模型、费用来源并征得确认。结果保存在本机应用私有目录，可从抽屉另存。只向线程返回执行状态。没有单密钥或取消时不调用，不自动重试。
+- **协议与能力桥接**。RPC 使用 4 MiB 上限的 UTF-8 JSONL 帧，优先处理中断、`turn/steer` 实时引导和审批。配套应用按一次性认证管道下发的受限策略运行 `codex app-server` 与伴随 V8 代码宿主，不直接获得 Android 外部存储或原始 Shell。创建线程时在 `kiyori` 命名空间注册分层动态工具（自动绑定项目与工作区目录的文件读写/搜索/编辑、Kiyori 终端/Linux 执行、记忆库语义检索与写入、对话目标/任务计划同步以及 MCP/Skills/扩展包/子智能体发现与调用），所有调用在主应用内经三档权限模式与 `ToolPermissionSystem`（显式 `FORBID` 不可绕过）及敏感路径白名单把关；文件写入自动记录基线快照并在详情「变更」页支持 Diff 审查与单文件撤销。
+- **独立设置与对话全链路适配**。提供独立「Codex 配置」设置页（含生效 `config.toml` 只读检视）与输入框底部专属 `CodexControlCenterDrawer` 及权限快捷胶囊；聊天顶栏自适应展示 Codex 权限胶囊、真实 Token 用量与一键 `thread/compact/start` 上下文压缩；左抽屉「最近 / 项目 / 归档」展示 `Codex` 徽标、引擎筛选与删除/改名双向同步；右上角详情「工作台」展示 Codex 运行态与代理路由。
 
 ### 组件自检与故障定位
 

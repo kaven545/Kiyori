@@ -57,6 +57,84 @@ data class SelectionStamp(
     val workspaceRevision: Long = 0L,
 )
 
+enum class CodexPermissionPreset(
+    val id: String,
+    val approvalPolicy: String,
+    val approvalsReviewer: String?,
+    val sandboxMode: String,
+) {
+    ASK("ask", "on-request", "user", "workspace-write"),
+    AUTO_REVIEW("auto_review", "on-request", "auto_review", "workspace-write"),
+    FULL_ACCESS("full_access", "never", null, "danger-full-access"),
+    READ_ONLY("read_only", "on-request", "user", "read-only"),
+    ;
+
+    companion object {
+        fun parse(raw: String?): CodexPermissionPreset =
+            entries.firstOrNull { it.id.equals(raw?.trim(), ignoreCase = true) } ?: ASK
+    }
+}
+
+enum class CodexReasoningSummary(val wireValue: String) {
+    AUTO("auto"),
+    CONCISE("concise"),
+    DETAILED("detailed"),
+    NONE("none"),
+    ;
+
+    companion object {
+        fun parse(raw: String?): CodexReasoningSummary =
+            entries.firstOrNull { it.wireValue.equals(raw?.trim(), ignoreCase = true) } ?: DETAILED
+    }
+}
+
+enum class CodexOutputVerbosity(val wireValue: String) {
+    LOW("low"),
+    MEDIUM("medium"),
+    HIGH("high"),
+    ;
+
+    companion object {
+        fun parse(raw: String?): CodexOutputVerbosity =
+            entries.firstOrNull { it.wireValue.equals(raw?.trim(), ignoreCase = true) } ?: HIGH
+    }
+}
+
+enum class CodexServiceTier(val id: String, val wireValue: String?) {
+    STANDARD("standard", null),
+    FAST("fast", "fast"),
+    ;
+
+    companion object {
+        fun parse(raw: String?): CodexServiceTier =
+            entries.firstOrNull { it.id.equals(raw?.trim(), ignoreCase = true) } ?: STANDARD
+    }
+}
+
+enum class CodexFollowUpMode(val id: String) {
+    STEER("steer"),
+    QUEUE("queue"),
+    ;
+
+    companion object {
+        fun parse(raw: String?): CodexFollowUpMode =
+            entries.firstOrNull { it.id.equals(raw?.trim(), ignoreCase = true) } ?: STEER
+    }
+}
+
+enum class CodexImageSourceMode(val id: String) {
+    CODEX_OFFICIAL("codex_official"),
+    OPENAI_API("openai_api"),
+    LOCAL_NIGHTMARE("local_nightmare"),
+    DISABLED("disabled"),
+    ;
+
+    companion object {
+        fun parse(raw: String?): CodexImageSourceMode =
+            entries.firstOrNull { it.id.equals(raw?.trim(), ignoreCase = true) } ?: CODEX_OFFICIAL
+    }
+}
+
 data class TurnPlan(
     val chatId: String,
     val bindingId: BindingId,
@@ -77,6 +155,14 @@ data class TurnPlan(
     val hostGrantId: String? = null,
     val imageConfigId: String? = null,
     val parentChatId: String? = null,
+    val permissionPreset: CodexPermissionPreset = CodexPermissionPreset.ASK,
+    val reasoningSummary: CodexReasoningSummary = CodexReasoningSummary.DETAILED,
+    val outputVerbosity: CodexOutputVerbosity = CodexOutputVerbosity.HIGH,
+    val serviceTier: CodexServiceTier = CodexServiceTier.STANDARD,
+    val followUpMode: CodexFollowUpMode = CodexFollowUpMode.STEER,
+    val imageSourceMode: CodexImageSourceMode = CodexImageSourceMode.CODEX_OFFICIAL,
+    val workspaceRoots: List<String> = emptyList(),
+    val codeModeEnabled: Boolean = true,
 ) {
     val isExternalEngine: Boolean
         get() = engine != EngineId.KIYORI

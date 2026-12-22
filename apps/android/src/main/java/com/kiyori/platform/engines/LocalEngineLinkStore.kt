@@ -56,14 +56,36 @@ data class DefaultEnginePreference(
     val firstChatGptPlanConfirmed: Boolean = false,
     val grantEpoch: Long? = null,
     val modelIndex: Int = 0,
-    val webSearch: String = "disabled",
+    val webSearch: String = "live",
     val revision: Long = 0,
     val parentChatId: String? = null,
-    val tools: Set<String> = emptySet(),
+    val tools: Set<String> = DEFAULT_CODEX_TOOL_GROUPS,
     val hostGrantId: String? = null,
     val imageConfigId: String? = null,
     val guidance: String = "",
-)
+    val permissionPreset: String = "ask",
+    val reasoningSummary: String = "detailed",
+    val outputVerbosity: String = "high",
+    val serviceTier: String = "standard",
+    val followUpMode: String = "steer",
+    val imageSourceMode: String = "codex_official",
+    val codeModeEnabled: Boolean = true,
+    val showContextUsage: Boolean = true,
+    val autoArchiveDays: Int = 0,
+    val defaultWorkspaceDir: String = "",
+) {
+    companion object {
+        // Web search and image generation default to Codex's own official capabilities;
+        // "web" and "image" remain opt-in Kiyori host supplements.
+        val DEFAULT_CODEX_TOOL_GROUPS: Set<String> = setOf(
+            "files",
+            "terminal",
+            "memory",
+            "plan",
+            "extensions",
+        )
+    }
+}
 
 /**
  * Device-only encrypted mapping store under `noBackupFilesDir/engine_links/v1/`.

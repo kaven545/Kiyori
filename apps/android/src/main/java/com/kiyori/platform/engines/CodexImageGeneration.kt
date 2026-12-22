@@ -3,6 +3,8 @@ package com.kiyori.platform.engines
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.util.Base64
+import com.kiyori.platform.network.KiyoriNetworkModule
+import com.kiyori.platform.network.KiyoriNetworkProxyManager
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -17,12 +19,21 @@ import org.json.JSONObject
 
 /** Separate opt-in billing. No plan credentials, provider redirects, custom endpoints or automatic retries. */
 class CodexImageGeneration(context: Context) {
-    private val root = File(context.noBackupFilesDir, "codex_images")
+    private val appContext = context.applicationContext
+    private val root = File(appContext.noBackupFilesDir, "codex_images")
     private val changes = MutableStateFlow(0L)
     val revision = changes.asStateFlow()
     private val client by lazy {
-        OkHttpClient.Builder().retryOnConnectionFailure(false).followRedirects(false).followSslRedirects(false)
-            .readTimeout(180, TimeUnit.SECONDS).callTimeout(200, TimeUnit.SECONDS).build()
+        val builder = OkHttpClient.Builder()
+            .retryOnConnectionFailure(false)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .readTimeout(180, TimeUnit.SECONDS)
+            .callTimeout(200, TimeUnit.SECONDS)
+        runCatching {
+            KiyoriNetworkProxyManager.getInstance(appContext)
+                .applyDynamicRoute(builder, KiyoriNetworkModule.AI_SERVICES)
+        }.getOrDefault(builder).build()
     }
 
     internal class Credentials(val apiProviderType: String, val apiEndpoint: String, val apiKey: String, val useMultipleApiKeys: Boolean)
@@ -34,7 +45,33 @@ class CodexImageGeneration(context: Context) {
     fun gallery(chatId: String): List<File> = folder(chatId).listFiles().orEmpty()
         .filter { it.extension == "png" }.sortedByDescending(File::lastModified)
 
-    internal fun generate(chatId: String, config: Credentials, prompt: String) {
+    /** Persists a Codex official `imageGeneration` base64 payload into the chat's private image gallery. */
+    fun saveBase64Image(chatId: String, rawBase64: String): File? = runCatching {
+        val cleaned = rawBase64.substringAfter("base64,", rawBase64).trim()
+        val bytes = Base64.decode(cleaned, Base64.DEFAULT)
+        if (bytes.isEmpty() || bytes.size > 24 * 1024 * 1024) return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth !in 1..8192 || bounds.outHeight !in 1..8192) return null
+        val ext = when (bounds.outMimeType) {
+            "image/jpeg" -> "jpg"
+            "image/webp" -> "webp"
+            else -> "png"
+        }
+        val dir = folder(chatId).apply { mkdirs() }
+        val temp = File.createTempFile("codex_official_", ".tmp", dir)
+        val dest = File(dir, "${UUID.randomUUID()}.$ext")
+        try {
+            temp.writeBytes(bytes)
+            check(temp.renameTo(dest))
+            changes.update { it + 1 }
+            dest
+        } finally {
+            temp.delete()
+        }
+    }.getOrNull()
+
+    internal fun generate(chatId: String, config: Credentials, prompt: String): File {
         require(accepts(config) && prompt.length in 1..4000)
         val body = JSONObject().put("model", MODEL).put("prompt", prompt).put("n", 1).put("output_format", "png")
         val req = Request.Builder().url("https://api.openai.com/v1/images/generations")
@@ -58,10 +95,12 @@ class CodexImageGeneration(context: Context) {
         check(bounds.outMimeType == "image/png" && bounds.outWidth in 1..4096 && bounds.outHeight in 1..4096)
         val dir = folder(chatId).apply { mkdirs() }
         val temp = File.createTempFile("generated", ".tmp", dir)
+        val dest = File(dir, UUID.randomUUID().toString() + ".png")
         try {
             temp.writeBytes(bytes)
-            check(temp.renameTo(File(dir, UUID.randomUUID().toString() + ".png")))
+            check(temp.renameTo(dest))
             changes.update { it + 1 }
+            return dest
         } finally { temp.delete() }
     }
 

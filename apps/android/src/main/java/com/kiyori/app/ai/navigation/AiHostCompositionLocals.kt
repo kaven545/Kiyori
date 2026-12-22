@@ -15,6 +15,12 @@ val LocalTopBarActions =
 /** Requests that the Kiyori host reveal the existing browser runtime. */
 val LocalOpenBrowser = compositionLocalOf<() -> Unit> { {} }
 
+/** Requests that the Kiyori host open a specific URL in the shared browser runtime (which uses built-in proxy). */
+val LocalOpenUrlInBrowser = compositionLocalOf<((String) -> Unit)?> { null }
+
+/** Requests that the Kiyori host navigate to the dedicated Codex configuration page. */
+val LocalOpenCodexSettings = compositionLocalOf<(() -> Unit)?> { null }
+
 /** Requests that the Kiyori host search selected text in the shared browser runtime. */
 val LocalSearchWebText = compositionLocalOf<((String) -> Unit)?> { null }
 

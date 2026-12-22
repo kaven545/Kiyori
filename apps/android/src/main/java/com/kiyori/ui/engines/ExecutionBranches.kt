@@ -14,12 +14,21 @@ import com.kiyori.integration.ai.engines.EngineAssembly
 import com.kiyori.platform.engines.DefaultEnginePreference
 import kotlinx.coroutines.launch
 
+private val TRACE_XML_REGEX = Regex(
+    """<(think|thinking|tool|tool_result)\b[^>]*>[\s\S]*?</\1>""",
+    RegexOption.IGNORE_CASE,
+)
+
+internal fun stripTraceMarkup(content: String): String =
+    content.replace(TRACE_XML_REGEX, "").replace(Regex("\n{3,}"), "\n\n").trim()
+
 internal fun branchDraft(messages: List<ChatMessage>, mode: Int): String {
     if (mode == 0) return ""
     val candidates = messages.filter { it.sender == "user" || it.sender == "ai" }
     val selected = if (mode == 1) candidates.takeLast(10) else candidates.filter { it.sender == "user" }.takeLast(5)
     return selected.joinToString("\n\n") {
-        val text = if (mode == 1) it.content.take(1800) else it.content.lineSequence().firstOrNull().orEmpty().take(240)
+        val clean = stripTraceMarkup(it.content)
+        val text = if (mode == 1) clean.take(1800) else clean.lineSequence().firstOrNull().orEmpty().take(240)
         "${it.sender} · $text"
     }.takeLast(12000)
 }

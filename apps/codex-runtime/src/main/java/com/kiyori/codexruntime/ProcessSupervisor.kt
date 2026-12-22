@@ -45,13 +45,20 @@ internal class ProcessSupervisor(
         return result
     }
 
+    private data class OneShotAuthPayload(
+        val accessToken: String,
+        val proxyPort: Int? = null,
+        val proxySecret: String? = null,
+        val policy: SessionPolicyOverride? = null,
+    )
+
     fun openSession(
         callingUid: Int,
         hostEpoch: Long,
         spec: RuntimeOpenSpec,
         oneShotAuth: ParcelFileDescriptor?,
     ): RuntimeChannel {
-        val token = readOneShotToken(oneShotAuth)
+        val payload = readOneShotPayload(oneShotAuth)
             ?: return rejectedChannel(spec.sessionId, hostEpoch, "AUTH_MATERIAL_MISSING")
         RuntimePolicy.validateOpenRequest(
             sessionId = spec.sessionId,
@@ -69,9 +76,13 @@ internal class ProcessSupervisor(
             if (activeSession != null) {
                 return rejectedChannel(spec.sessionId, hostEpoch, "RUNTIME_BUSY")
             }
-            val partitionRoot = RuntimePolicy.prepareIsolatedHome(context, spec.registrationPartitionId)
+            val partitionRoot = RuntimePolicy.prepareIsolatedHome(
+                context = context,
+                registrationPartitionId = spec.registrationPartitionId,
+                policyOverride = payload.policy,
+            )
             val args = RuntimePolicy.buildLaunchArguments(executable.absolutePath, spec.fundingMode)
-            val env = RuntimePolicy.buildIsolatedEnvironment(partitionRoot, spec.fundingMode, token)
+            val env = RuntimePolicy.buildIsolatedEnvironment(partitionRoot, spec.fundingMode, payload.accessToken)
 
             val processBuilder = ProcessBuilder(args)
                 .directory(File(partitionRoot, "work"))
@@ -80,7 +91,10 @@ internal class ProcessSupervisor(
 
             val hostToRuntime = ParcelFileDescriptor.createReliablePipe()
             val runtimeToHost = ParcelFileDescriptor.createReliablePipe()
-            val network = CodexNetwork()
+            val network = CodexNetwork(
+                upstreamRelayPort = payload.proxyPort,
+                upstreamRelaySecret = payload.proxySecret,
+            )
 
             val process = try {
                 processBuilder.environment().putAll(network.environment(partitionRoot))
@@ -167,10 +181,10 @@ internal class ProcessSupervisor(
         }
     }
 
-    private fun readOneShotToken(fd: ParcelFileDescriptor?): String? {
+    private fun readOneShotPayload(fd: ParcelFileDescriptor?): OneShotAuthPayload? {
         if (fd == null) return null
         return try {
-            ParcelFileDescriptor.AutoCloseInputStream(fd).use { input ->
+            val raw = ParcelFileDescriptor.AutoCloseInputStream(fd).use { input ->
                 val out = ByteArrayOutputStream()
                 val buf = ByteArray(1024)
                 var total = 0
@@ -181,8 +195,34 @@ internal class ProcessSupervisor(
                     if (total > AgentRuntimeContractVersion.MAX_AUTH_PIPE_BYTES) return null
                     out.write(buf, 0, read)
                 }
-                out.toString(Charsets.UTF_8.name()).trim().takeIf { it.isNotEmpty() }
+                out.toString(Charsets.UTF_8.name()).trim()
             }
+            if (raw.isEmpty()) return null
+            if (!raw.startsWith("{")) {
+                return OneShotAuthPayload(accessToken = raw)
+            }
+            val json = org.json.JSONObject(raw)
+            val token = json.optString("token").trim()
+            if (token.isEmpty()) return null
+            val proxyPort = json.optInt("proxyPort", -1).takeIf { it in 1..65535 }
+            val proxySecret = json.optString("proxySecret").trim().takeIf { it.isNotEmpty() && proxyPort != null }
+            val policyObj = json.optJSONObject("policy")
+            val policy = policyObj?.let {
+                RuntimePolicy.sanitizePolicy(
+                    SessionPolicyOverride(
+                        approvalPolicy = it.optString("approvalPolicy", "on-request"),
+                        sandboxMode = it.optString("sandboxMode", "read-only"),
+                        webSearch = it.optString("webSearch", "disabled"),
+                        codeMode = it.optBoolean("codeMode", true),
+                    ),
+                )
+            }
+            OneShotAuthPayload(
+                accessToken = token,
+                proxyPort = proxyPort,
+                proxySecret = proxySecret,
+                policy = policy,
+            )
         } catch (_: Throwable) {
             null
         }

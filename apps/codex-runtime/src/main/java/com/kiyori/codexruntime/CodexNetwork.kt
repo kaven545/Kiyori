@@ -22,13 +22,17 @@ import kotlinx.coroutines.launch
 
 /**
  * musl cannot consult Android Network's resolver. Resolve exactly one destination via Android
+ * (or via Kiyori's authenticated host proxy relay so embedded Mihomo / system VPN rules apply)
  * and relay TLS bytes untouched. The child still checks the official hostname and certificate.
  */
-internal class CodexNetwork : Closeable {
+internal class CodexNetwork(
+    private val upstreamRelayPort: Int? = null,
+    private val upstreamRelaySecret: String? = null,
+) : Closeable {
     private val listener = ServerSocket(0, 4, InetAddress.getByName("127.0.0.1"))
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val sockets = ConcurrentHashMap.newKeySet<Socket>()
-    private val permits = Semaphore(6)
+    private val permits = Semaphore(8)
     private val secret = UUID.randomUUID().toString()
     private val auth = "Basic " + Base64.getEncoder().encodeToString("codex:$secret".toByteArray())
 
@@ -84,26 +88,65 @@ internal class CodexNetwork : Closeable {
             head.append(ch.toChar())
         }
         if (!accepts(head.toString(), auth)) return
-        Socket().use { remote ->
-            sockets.add(remote)
+        val remote = try {
+            openUpstream()
+        } catch (_: IOException) {
+            return
+        }
+        remote.use { target ->
+            sockets.add(target)
             try {
                 if (listener.isClosed) return
-                remote.connect(InetSocketAddress("api.openai.com", 443), 15000)
                 client.soTimeout = 0
+                target.soTimeout = 0
                 client.getOutputStream().write("HTTP/1.1 200 Connection Established\r\n\r\n".toByteArray())
                 scope.launch {
                     try {
-                        input.copyTo(remote.getOutputStream())
+                        input.copyTo(target.getOutputStream())
                     } catch (_: IOException) {
                         // Peer closed.
                     } finally {
-                        runCatching { remote.close() }
+                        runCatching { target.close() }
                     }
                 }
-                remote.getInputStream().copyTo(client.getOutputStream())
+                target.getInputStream().copyTo(client.getOutputStream())
             } finally {
-                sockets.remove(remote)
+                sockets.remove(target)
             }
+        }
+    }
+
+    private fun openUpstream(): Socket {
+        val relayPort = upstreamRelayPort
+        val relaySecret = upstreamRelaySecret
+        if (relayPort != null && relayPort in 1..65535 && !relaySecret.isNullOrBlank()) {
+            val socket = Socket()
+            try {
+                socket.connect(InetSocketAddress("127.0.0.1", relayPort), 15_000)
+                socket.soTimeout = 15_000
+                val relayAuth = "Basic " + Base64.getEncoder().encodeToString("kiyori:$relaySecret".toByteArray(Charsets.UTF_8))
+                val req = "CONNECT api.openai.com:443 HTTP/1.1\r\nHost: api.openai.com:443\r\nProxy-Authorization: $relayAuth\r\n\r\n"
+                socket.getOutputStream().write(req.toByteArray(Charsets.US_ASCII))
+                socket.getOutputStream().flush()
+                val resp = StringBuilder()
+                val upstreamIn = socket.getInputStream()
+                while (resp.length < 8192 && !resp.endsWith("\r\n\r\n")) {
+                    val ch = upstreamIn.read()
+                    if (ch < 0) throw IOException("HOST_RELAY_EOF")
+                    resp.append(ch.toChar())
+                }
+                val code = resp.toString().lineSequence().firstOrNull().orEmpty().split(' ').getOrNull(1)?.toIntOrNull() ?: -1
+                if (code !in 200..299) throw IOException("HOST_RELAY_REJECTED:$code")
+                socket.soTimeout = 0
+                return socket
+            } catch (err: Throwable) {
+                runCatching { socket.close() }
+                if (err is IOException) throw err
+                throw IOException("HOST_RELAY_FAILED", err)
+            }
+        }
+        return Socket().apply {
+            connect(InetSocketAddress("api.openai.com", 443), 15_000)
         }
     }
 

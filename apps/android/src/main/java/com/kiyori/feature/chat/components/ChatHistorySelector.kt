@@ -1278,13 +1278,27 @@ internal fun ChatHistorySelector(
         }
     }
 
+    val codexBoundChatIdsList by remember(context) {
+        com.ai.assistance.operit.data.db.AppDatabase.getDatabase(context)
+            .engineDao()
+            .observeChatIdsByEngine("codex")
+    }.collectAsState(initial = emptyList())
+    val codexBoundChatIds = remember(codexBoundChatIdsList) { codexBoundChatIdsList.toSet() }
+    val codexActivitiesMap by remember(context) {
+        com.kiyori.integration.ai.engines.EngineAssembly.getInstance(context).externalTurnRunner.activityByChat
+    }.collectAsState()
+    val codexRunningChatIds = remember(codexActivitiesMap) {
+        codexActivitiesMap.filterValues { !it.phase.isTerminal }.keys
+    }
+    var engineFilter by remember { mutableStateOf("all") }
+
     // 托管子智能体不在左抽屉「最近 / 项目 / 归档」常规列表展示，由顶栏谱系抽屉与工作台统一承载。
     val activeHistories = remember(chatHistories) { chatHistories.filter { !it.isSubagent && !it.archived } }
     val archivedHistories = remember(chatHistories) { chatHistories.filter { !it.isSubagent && it.archived } }
 
-    val filteredHistories = remember(activeHistories, searchQuery, matchedChatIdsByContent) {
+    val filteredHistories = remember(activeHistories, searchQuery, matchedChatIdsByContent, engineFilter, codexBoundChatIds) {
         val trimmedQuery = searchQuery.trim()
-        if (trimmedQuery.isNotBlank()) {
+        val searchMatched = if (trimmedQuery.isNotBlank()) {
             activeHistories.filter { history ->
                 val matchesTitleOrGroup = history.title.contains(trimmedQuery, ignoreCase = true) ||
                         chatHistoryDisplayGroup(history.group).contains(trimmedQuery, ignoreCase = true)
@@ -1293,6 +1307,11 @@ internal fun ChatHistorySelector(
             }
         } else {
             activeHistories
+        }
+        when (engineFilter) {
+            "codex" -> searchMatched.filter { it.id in codexBoundChatIds }
+            "kiyori" -> searchMatched.filter { it.id !in codexBoundChatIds }
+            else -> searchMatched
         }
     }
     val groupIdsInFilteredHistories = remember(filteredHistories) {
@@ -2750,6 +2769,10 @@ internal fun ChatHistorySelector(
     val focusManager = LocalFocusManager.current
     var showGestureHint by rememberLocal(key = "show_swipe_hint", defaultValue = true)
 
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalCodexBoundChatIds provides codexBoundChatIds,
+        LocalCodexRunningChatIds provides codexRunningChatIds,
+    ) {
     Column(modifier = modifier) {
         // 抽屉自身是左侧面板，右上角是“收起”，不是页面级返回；标题下给出当前可见口径，
         // 让搜索或显示模式造成的过滤结果始终可解释，而不是让用户面对一个来历不明的短列表。
@@ -2852,6 +2875,24 @@ internal fun ChatHistorySelector(
         )
 
         Spacer(modifier = Modifier.height(10.dp))
+
+        if (activeDrawerMode == HistoryDrawerMode.RECENT && codexBoundChatIds.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp)
+                    .padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                listOf("all" to "全部", "kiyori" to "Kiyori", "codex" to "Codex").forEach { (id, label) ->
+                    androidx.compose.material3.FilterChip(
+                        selected = engineFilter == id,
+                        onClick = { engineFilter = id },
+                        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                    )
+                }
+            }
+        }
 
         if (activeDrawerMode == HistoryDrawerMode.PROJECTS && workspaceRepository != null) {
             val currentWorkspacePath = remember(chatHistories, currentId) {
@@ -3513,5 +3554,6 @@ internal fun ChatHistorySelector(
                 )
             }
         }
+    }
     }
 }

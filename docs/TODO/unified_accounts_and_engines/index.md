@@ -8,6 +8,26 @@ last_updated: 2026-12-22
 
 本专项实施 Kiyori 的统一账号目录（仅新增 Google、ChatGPT、DeepSeek 三项连接，保留既有五账号与原数据）与双执行引擎架构（内置 Kiyori 引擎 + 独立 UID 配套应用内运行真实 `codex app-server` 的 Codex 引擎）。长期契约见 [统一账号与智能体引擎契约](../../doc-src/contracts/unified_accounts_and_engines.md)。
 
+## 2026-12-22 深度架构升级（全链路代理、过程可视化、三档权限、能力桥接与全页面适配）
+
+起点 `7907a15ad`。本轮完成六阶段端到端重塑，保持 `:app`、`:agent-runtime-contract` 与 `:codex-runtime` 均为 `0.1.0 (1)`：
+
+1. **统一内置代理**：主进程 `OkHttpChatGptOAuthClient`、`ChatGptCatalogClient`、`OidcSignatures`、`CodexImageGeneration` 全面接入 `KiyoriNetworkProxyManager.applyDynamicRoute`；新增 `HostCodexProxyRelay` 与 `:codex-runtime` `CodexNetwork` 认证 CONNECT 中继，使 Codex 流量动态走唯一 Mihomo（并在系统 VPN/PAC 接管时自动交接）；ChatGPT 授权页与用量页在内置代理活跃时默认使用 Kiyori 共享浏览器打开，并支持切换外部浏览器。
+2. **协议全事件、三档权限与过程可视化**：`CodexEngineAdapter` 与 `RuntimePolicy` 支持四档策略（请求批准 / 帮我批准 `auto_review` / 完全访问 / 仅只读）、推理摘要、输出详细程度、运行速度、`turn/steer` 实时引导与 `thread/compact/start` 上下文压缩；`CodexEventReducer` 完整解析思考流、官方联网搜索、官方生图 Base64（`imageGeneration`）、V8 代码执行、自动审阅与动态工具；`ExternalEngineTurnRunner` 通过 `CodexMessageProjector` 将完整执行过程流式投影并持久化至聊天气泡（无缝复用 `ExecutionTracePanel`）及 `ConversationAuditRepository`。
+3. **官方默认与 Kiyori 能力桥接**：联网搜索与图片生成在 Codex 引擎下默认走 Codex 官方能力（`web_search = "live"` 与官方 `imageGeneration` 内联渲染），同时通过 `kiyori` 命名空间分层动态工具桥接已绑定项目/工作区的文件读写/搜索/编辑（自动记录可撤销 Diff）、Kiyori 终端/Linux、记忆语义检索、对话计划同步及 MCP/Skills/扩展包/子智能体，受三档权限与 `ToolPermissionSystem` 显式 `FORBID` 底线治理。
+4. **独立设置页与全对话页面适配**：新增独立 `CodexSettingsPage`（含生效 `config.toml` 只读检视）、输入框权限快捷胶囊与 `CodexControlCenterDrawer`（支持实时 Steer/Queue）；`ChatScreenHeader` 自适应展示 Codex 权限胶囊、真实 Token 用量与一键压缩；左抽屉「最近 / 项目 / 归档」展示 `Codex` 徽标、引擎筛选与删除/改名双向同步；详情「工作台」新增 `CodexWorkbenchRuntimeCard`。
+
+### 本轮验证与候选包
+
+- 定向单元测试：`./gradlew.bat :codex-runtime:testDebugUnitTest :app:testDebugUnitTest --tests "com.kiyori.runtime.engines.*" --tests "com.kiyori.platform.engines.*" --tests "com.kiyori.platform.accounts.*" --tests "com.kiyori.ui.engines.*" --no-daemon --console=plain` 通过（`codex-runtime` 1 类 4 例、`app` 20 类 58 例，0 失败、0 错误、0 跳过）。
+- 文档与正式准备检查：`check_documentation.py`（801 文件、0 问题）与 `check_formal_readiness.py --repository . --require-main` 均通过。
+- 串行双包构建：`:codex-runtime:assembleDebug` 与 `:app:assembleDebug --no-daemon --console=plain` 均通过；真机代理直连、真实 ChatGPT OAuth 登录、官方生图与终端/文件真机现场仍保留 `verification_pending`。
+
+| 2026-12-22 深度融合 Debug 包 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| app-debug.apk | 563707693 | `b247df895151aa6c4733a9f6e9e3d26d3d191a257987ec36b75a41eb102a0c82` |
+| codex-runtime-debug.apk | 162875170 | `b0459d2fca3faf74d687907a899110dc6042041c7804722f43dbbcd5d5b0f884` |
+
 ## 2026-12-22 五阶段深度融合
 
 起点 729c5e53a。用户已在手机上确认上版 Codex 可以使用。每个增量保留独立提交，必要时按逆序回退。沿用本机加密映射、Room 35、既有权限与单次发送受理槽。不得默默切换账号、费用或外部服务。

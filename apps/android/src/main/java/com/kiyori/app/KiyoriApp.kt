@@ -957,6 +957,22 @@ fun KiyoriApp(
                     ),
                 )
             },
+            com.kiyori.app.ai.navigation.LocalOpenUrlInBrowser provides { targetUrl ->
+                pendingForegroundBrowserUrl = targetUrl
+                val returnTarget = when {
+                    shellState.settingsNavigation != null -> KiyoriBrowserReturnTarget.SETTINGS_HOME
+                    else -> KiyoriBrowserReturnTarget.AI_HOME
+                }
+                updateShellState(
+                    shellState.openBrowser(
+                        returnTarget = returnTarget,
+                        exitPresentation = KiyoriBrowserExitPresentation.MINIMIZED_INDICATOR,
+                    ),
+                )
+            },
+            com.kiyori.app.ai.navigation.LocalOpenCodexSettings provides {
+                navigateTo(Screen.CodexSettings)
+            },
             com.kiyori.app.ai.navigation.LocalSearchWebText provides { rawQuery ->
                 scope.launch {
                     val request =

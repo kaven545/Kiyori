@@ -327,6 +327,9 @@ private fun ModeSegment(
     }
 }
 
+internal val LocalCodexBoundChatIds = androidx.compose.runtime.staticCompositionLocalOf<Set<String>> { emptySet() }
+internal val LocalCodexRunningChatIds = androidx.compose.runtime.staticCompositionLocalOf<Set<String>> { emptySet() }
+
 /**
  * 左侧抽屉三分类（最近 / 项目 / 归档）完全统一的对话条目组件：
  * - 统一视觉：52dp 舒适高度、选中态主色左侧指示竖条 + secondaryContainer 高亮、统一元信息行（时间 / 环境 / 项目 / 任务进度）；
@@ -501,7 +504,22 @@ internal fun UnifiedHistoryChatRow(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
-                        if (isStreaming) {
+                        val isCodexRow = chatId.isNotBlank() && chatId in LocalCodexBoundChatIds.current
+                        val isCodexRunning = chatId.isNotBlank() && chatId in LocalCodexRunningChatIds.current
+                        if (isCodexRow) {
+                            Surface(
+                                shape = KiyoriUiShapes.pill,
+                                color = KiyoriSemanticTone.GREEN.resolveColors().container.copy(alpha = 0.85f),
+                            ) {
+                                Text(
+                                    text = "Codex",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = KiyoriSemanticTone.GREEN.resolveColors().content,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                )
+                            }
+                        }
+                        if (isStreaming || isCodexRunning) {
                             CircularProgressIndicator(
                                 modifier = Modifier
                                     .size(11.dp)

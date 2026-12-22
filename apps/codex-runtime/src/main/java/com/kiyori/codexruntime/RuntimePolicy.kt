@@ -3,6 +3,13 @@ package com.kiyori.codexruntime
 import android.content.Context
 import java.io.File
 
+internal data class SessionPolicyOverride(
+    val approvalPolicy: String = "on-request",
+    val sandboxMode: String = "read-only",
+    val webSearch: String = "disabled",
+    val codeMode: Boolean = true,
+)
+
 internal object RuntimePolicy {
     const val EXECUTABLE_NAME = "libcodex_cli.so"
     const val FUNDING_CHATGPT_PLAN = "chatgpt_plan"
@@ -10,6 +17,9 @@ internal object RuntimePolicy {
 
     private val allowedFundingModes = setOf(FUNDING_CHATGPT_PLAN)
     private val allowedSecurityLevels = setOf(SECURITY_L1)
+    private val allowedApprovalPolicies = setOf("on-request", "untrusted", "never")
+    private val allowedSandboxModes = setOf("read-only", "workspace-write", "danger-full-access")
+    private val allowedWebSearchModes = setOf("disabled", "cached", "live")
     private val safeIdRegex = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$")
 
     fun packagedExecutable(context: Context): File? {
@@ -29,11 +39,49 @@ internal object RuntimePolicy {
         require(securityLevel in allowedSecurityLevels) { "UNSUPPORTED_SECURITY_LEVEL" }
     }
 
+    fun sanitizePolicy(override: SessionPolicyOverride?): SessionPolicyOverride {
+        if (override == null) return SessionPolicyOverride()
+        return SessionPolicyOverride(
+            approvalPolicy = override.approvalPolicy.takeIf { it in allowedApprovalPolicies } ?: "on-request",
+            sandboxMode = override.sandboxMode.takeIf { it in allowedSandboxModes } ?: "read-only",
+            webSearch = override.webSearch.takeIf { it in allowedWebSearchModes } ?: "disabled",
+            codeMode = override.codeMode,
+        )
+    }
+
+    fun renderConfigToml(policy: SessionPolicyOverride): String {
+        val safe = sanitizePolicy(policy)
+        return buildString {
+            appendLine("""approval_policy = "${safe.approvalPolicy}"""")
+            appendLine("""sandbox_mode = "${safe.sandboxMode}"""")
+            appendLine("""web_search = "${safe.webSearch}"""")
+            appendLine()
+            appendLine("[features]")
+            appendLine("shell_tool = false")
+            appendLine("shell_snapshot = false")
+            appendLine("view_image = true")
+            appendLine("multi_agent = false")
+            appendLine("multi_agent_v2 = false")
+            appendLine("goals = false")
+            if (safe.codeMode) {
+                appendLine("code_mode = true")
+            }
+            appendLine()
+            appendLine("[shell_environment_policy]")
+            appendLine("""inherit = "none"""")
+            appendLine("ignore_default_excludes = false")
+        }
+    }
+
     /**
-     * Generates a read-only, isolated Codex configuration under the companion app's
+     * Generates an isolated Codex configuration under the companion app's
      * no-backup private directory, partitioned by opaque registration ID.
      */
-    fun prepareIsolatedHome(context: Context, registrationPartitionId: String): File {
+    fun prepareIsolatedHome(
+        context: Context,
+        registrationPartitionId: String,
+        policyOverride: SessionPolicyOverride? = null,
+    ): File {
         require(safeIdRegex.matches(registrationPartitionId)) { "INVALID_PARTITION_ID" }
         val root = File(context.noBackupFilesDir, "codex_partitions/$registrationPartitionId")
         val codexHome = File(root, "codex_home").apply { mkdirs() }
@@ -41,7 +89,11 @@ internal object RuntimePolicy {
         File(root, "work").mkdirs()
 
         val configToml = File(codexHome, "config.toml")
-        val policyText = context.assets.open("codex/policy.toml").bufferedReader().use { it.readText() }
+        val policyText = if (policyOverride != null) {
+            renderConfigToml(policyOverride)
+        } else {
+            context.assets.open("codex/policy.toml").bufferedReader().use { it.readText() }
+        }
         configToml.setWritable(true, true)
         configToml.writeText(policyText, Charsets.UTF_8)
         configToml.setWritable(false, false)

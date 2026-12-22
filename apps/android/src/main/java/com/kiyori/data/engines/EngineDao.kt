@@ -23,6 +23,9 @@ interface EngineDao {
     @Query("SELECT * FROM engine_bindings WHERE chatId = :chatId LIMIT 1")
     fun observeBindingByChatId(chatId: String): Flow<EngineBindingEntity?>
 
+    @Query("SELECT chatId FROM engine_bindings WHERE engineId = :engineId")
+    fun observeChatIdsByEngine(engineId: String): Flow<List<String>>
+
     @Query("SELECT * FROM engine_bindings WHERE bindingId = :bindingId LIMIT 1")
     suspend fun getBindingById(bindingId: String): EngineBindingEntity?
 

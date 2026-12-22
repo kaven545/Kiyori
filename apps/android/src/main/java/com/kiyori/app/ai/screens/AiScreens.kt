@@ -31,6 +31,7 @@ import com.kiyori.app.ai.navigation.AppRouterGateway
 import com.kiyori.app.ai.shell.BangumiAccountScreen
 import com.kiyori.app.ai.shell.BilibiliAccountScreen
 import com.kiyori.app.ai.shell.ChatGptAccountDetailPage
+import com.kiyori.app.ai.shell.CodexSettingsPage
 import com.kiyori.app.ai.shell.DeepSeekAccountDetailPage
 import com.kiyori.app.ai.shell.DoubaoAccountScreen
 import com.kiyori.app.ai.shell.EngineManagementPage
@@ -834,6 +835,31 @@ sealed class Screen(
         ) {
             EngineManagementPage(
                 onOpenAccounts = { navigateTo(AccountConnectionsSettings) },
+                onOpenToolPermissions = { navigateTo(ToolPermission) },
+                onOpenCodexSettings = { navigateTo(CodexSettings) },
+            )
+        }
+    }
+
+    data object CodexSettings :
+            Screen(
+                navItem = NavItem.Settings,
+                titleRes = R.string.ex_settings,
+                participatesInCrossfadeTransition = false,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            CodexSettingsPage(
+                onOpenAccounts = { navigateTo(ChatGptAccount) },
                 onOpenToolPermissions = { navigateTo(ToolPermission) },
             )
         }

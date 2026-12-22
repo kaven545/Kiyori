@@ -36,6 +36,10 @@ data class EngineActivityItemSnapshot(
     val kind: EngineItemKind,
     val state: String,
     val summary: String,
+    val toolName: String? = null,
+    val detailInput: String? = null,
+    val detailOutput: String? = null,
+    val imagePath: String? = null,
 )
 
 data class EngineActivitySnapshot(
@@ -49,17 +53,175 @@ data class EngineActivitySnapshot(
     val planSteps: List<EnginePlanStep> = emptyList(),
     val pendingApproval: PendingRequestRef? = null,
     val terminalOutputTail: String = "",
+    val reasoningPreview: String = "",
     val diffFiles: List<String> = emptyList(),
     val usage: EngineUsageReport? = null,
+    val steerCount: Int = 0,
     val startedAtMillis: Long = System.currentTimeMillis(),
     val lastEventAtMillis: Long = System.currentTimeMillis(),
     val errorCode: String? = null,
 )
 
 /**
+ * Projects ordered Codex stream events (reasoning, web search, V8 code exec, dynamic Kiyori tools,
+ * auto-approval review, images, and assistant prose) into Kiyori's standard `<think>` + `<tool>` +
+ * `<tool_result>` + Markdown stream so `ExecutionTracePanel` and `TraceTimelineDrawer` render the
+ * complete process live AND preserve it permanently in chat history.
+ */
+internal class CodexMessageProjector {
+    private sealed class Segment(val id: String) {
+        class Think(id: String, val text: StringBuilder = StringBuilder(), var closed: Boolean = false) : Segment(id)
+        class Tool(
+            id: String,
+            var toolName: String,
+            var paramKey: String,
+            var input: String,
+            val output: StringBuilder = StringBuilder(),
+            var state: String = "IN_PROGRESS",
+            var imagePath: String? = null,
+        ) : Segment(id)
+        class Text(id: String, val text: StringBuilder = StringBuilder()) : Segment(id)
+        class Note(id: String, var text: String) : Segment(id)
+    }
+
+    private val segments = LinkedHashMap<String, Segment>()
+
+    fun appendReasoning(itemId: String, delta: String) {
+        val seg = segments.getOrPut("think:$itemId") { Segment.Think("think:$itemId") } as Segment.Think
+        seg.text.append(delta)
+    }
+
+    fun finishReasoning(itemId: String, finalText: String?) {
+        val seg = segments.getOrPut("think:$itemId") { Segment.Think("think:$itemId") } as Segment.Think
+        if (!finalText.isNullOrBlank()) {
+            seg.text.clear()
+            seg.text.append(finalText)
+        }
+        seg.closed = true
+    }
+
+    fun upsertTool(
+        itemId: String,
+        toolName: String,
+        paramKey: String,
+        input: String?,
+        output: String?,
+        state: String,
+        imagePath: String? = null,
+    ) {
+        val key = "tool:$itemId"
+        val seg = segments.getOrPut(key) {
+            Segment.Tool(key, toolName, paramKey, input.orEmpty(), state = state, imagePath = imagePath)
+        } as Segment.Tool
+        if (toolName.isNotBlank()) seg.toolName = toolName
+        if (!input.isNullOrBlank()) seg.input = input
+        if (!output.isNullOrBlank()) {
+            seg.output.clear()
+            seg.output.append(output)
+        }
+        seg.state = state
+        if (!imagePath.isNullOrBlank()) seg.imagePath = imagePath
+    }
+
+    fun appendToolOutput(itemId: String, delta: String) {
+        val key = "tool:$itemId"
+        val seg = segments[key] as? Segment.Tool ?: return
+        if (seg.output.length < MAX_TOOL_OUTPUT_CHARS) {
+            seg.output.append(delta.take(MAX_TOOL_OUTPUT_CHARS - seg.output.length))
+        }
+    }
+
+    fun appendText(itemId: String, delta: String) {
+        val seg = segments.getOrPut("text:$itemId") { Segment.Text("text:$itemId") } as Segment.Text
+        seg.text.append(delta)
+    }
+
+    fun calibrateText(itemId: String, finalText: String) {
+        val seg = segments.getOrPut("text:$itemId") { Segment.Text("text:$itemId") } as Segment.Text
+        seg.text.clear()
+        seg.text.append(finalText)
+    }
+
+    fun appendNote(id: String, text: String) {
+        segments["note:$id"] = Segment.Note("note:$id", text)
+    }
+
+    fun render(finalize: Boolean): String = buildString {
+        segments.values.forEach { seg ->
+            when (seg) {
+                is Segment.Think -> {
+                    val body = seg.text.toString().trim()
+                    if (body.isNotEmpty()) {
+                        if (isNotEmpty()) append("\n\n")
+                        append("<think>\n")
+                        append(body)
+                        append("\n</think>")
+                    }
+                }
+                is Segment.Tool -> {
+                    if (isNotEmpty()) append("\n\n")
+                    val safeName = escapeAttr(seg.toolName)
+                    val safeCallId = escapeAttr(seg.id.removePrefix("tool:"))
+                    append("""<tool name="$safeName" provider_call_id="$safeCallId">""")
+                    if (seg.input.isNotBlank()) {
+                        append("""<param name="${escapeAttr(seg.paramKey)}">""")
+                        append(escapeXmlBody(seg.input.take(2000)))
+                        append("</param>")
+                    }
+                    append("</tool>\n")
+                    val isDone = finalize || seg.state == "COMPLETED" || seg.state == "FAILED"
+                    val statusAttr = when {
+                        seg.state == "FAILED" -> """status="error""""
+                        isDone -> """status="success""""
+                        else -> """provider_result_terminal="false""""
+                    }
+                    val resultBody = seg.output.toString().ifBlank {
+                        if (!isDone) "Running..." else if (seg.state == "FAILED") "Failed" else "Completed"
+                    }
+                    append("""<tool_result name="$safeName" provider_call_id="$safeCallId" $statusAttr><content>""")
+                    append(escapeXmlBody(resultBody.take(MAX_TOOL_OUTPUT_CHARS)))
+                    append("</content></tool_result>")
+                    seg.imagePath?.takeIf { it.isNotBlank() }?.let { imgPath ->
+                        val uri = if (imgPath.startsWith("file://") || imgPath.startsWith("content://")) imgPath else "file://$imgPath"
+                        append("\n\n![Generated Image]($uri)")
+                    }
+                }
+                is Segment.Text -> {
+                    val body = seg.text.toString()
+                    if (body.isNotEmpty()) {
+                        if (isNotEmpty()) append("\n\n")
+                        append(body)
+                    }
+                }
+                is Segment.Note -> {
+                    if (seg.text.isNotBlank()) {
+                        if (isNotEmpty()) append("\n\n")
+                        append(seg.text)
+                    }
+                }
+            }
+        }
+    }.trim()
+
+    companion object {
+        private const val MAX_TOOL_OUTPUT_CHARS = 6000
+
+        private fun escapeAttr(raw: String): String =
+            raw.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;")
+
+        private fun escapeXmlBody(raw: String): String =
+            raw.replace("</content>", "&lt;/content&gt;")
+                .replace("</param>", "&lt;/param&gt;")
+                .replace("</tool_result>", "&lt;/tool_result&gt;")
+                .replace("</tool>", "&lt;/tool&gt;")
+    }
+}
+
+/**
  * Coordinates external-engine turns (Codex or test adapters like `fake-dsh`) inside Kiyori's
  * sole [ChatTurnAdmissionCoordinator] slot. Persists run/item milestones, maintains a single
- * zero-jitter [EngineActivitySnapshot] per chat, and routes interrupt/approval decisions safely.
+ * zero-jitter [EngineActivitySnapshot] per chat, projects execution trace into chat messages
+ * and audit events, and routes interrupt/steer/compact/approval decisions safely.
  */
 class ExternalEngineTurnRunner(
     private val adapterResolver: (com.kiyori.capability.engines.EngineId) -> EngineAdapter?,
@@ -67,6 +229,9 @@ class ExternalEngineTurnRunner(
     private val runRepository: EngineRunRepository?,
     private val clockMillis: () -> Long = System::currentTimeMillis,
     private val saveUsage: suspend (TurnPlan, EngineUsageReport, Long) -> Unit = { _, _, _ -> },
+    private val onPlanUpdated: suspend (String, List<EnginePlanStep>) -> Unit = { _, _ -> },
+    private val onAuditEvent: suspend (String, String, String, String?, String?) -> Unit = { _, _, _, _, _ -> },
+    private val saveGeneratedImage: suspend (String, String) -> String? = { _, _ -> null },
 ) {
     // A single companion owns a partition at a time. Wait before acquiring a lease or sending
     // any RPC, and keep the queue cancellable using the original per-chat admission job.
@@ -85,6 +250,27 @@ class ExternalEngineTurnRunner(
     )
 
     fun hasActiveRun(chatId: String): Boolean = activeSessions.containsKey(chatId) || waiting.containsKey(chatId)
+
+    fun isRunningLive(chatId: String): Boolean = activeSessions.containsKey(chatId)
+
+    suspend fun steer(chatId: String, text: String): Boolean {
+        val active = activeSessions[chatId] ?: return false
+        val ok = active.session.steer(active.runId, text)
+        if (ok) {
+            updateActivity(chatId) { it.copy(steerCount = it.steerCount + 1, lastEventAtMillis = clockMillis()) }
+            runCatching { onAuditEvent(chatId, "MESSAGE", "Codex 实时引导指令", text.take(500), null) }
+        }
+        return ok
+    }
+
+    suspend fun compactActiveThread(chatId: String): Boolean {
+        val active = activeSessions[chatId] ?: return false
+        val ok = active.session.compactThread()
+        if (ok) {
+            runCatching { onAuditEvent(chatId, "COMPACTION", "已请求压缩 Codex 会话上下文", null, null) }
+        }
+        return ok
+    }
 
     suspend fun interrupt(chatId: String, expectedTurnId: Long? = null, expectedRun: RunId? = null): Boolean {
         waiting[chatId]?.let { item ->
@@ -155,8 +341,9 @@ class ExternalEngineTurnRunner(
         var ownsGate = false
         val slot = Waiting(runId, receipt.turnId, requireNotNull(kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]))
         var session: EngineSession? = null
-        val textBuffers = LinkedHashMap<String, StringBuilder>()
+        val projector = CodexMessageProjector()
         val terminalTail = StringBuilder()
+        val reasoningTail = StringBuilder()
         var currentPhase = EngineRunPhase.PREPARED
         var terminalStatus: EngineTerminalStatus? = null
         var published: ChatMessage? = null
@@ -227,6 +414,22 @@ class ExternalEngineTurnRunner(
             var lastPersistMillis = 0L
             var pendingBytesSinceCheckpoint = 0
 
+            suspend fun checkpointMessage(force: Boolean = false, finalize: Boolean = false) {
+                val nowMs = clockMillis()
+                if (!force && nowMs - lastPersistMillis < CHECKPOINT_INTERVAL_MS &&
+                    pendingBytesSinceCheckpoint < CHECKPOINT_CHAR_THRESHOLD
+                ) {
+                    return
+                }
+                val rendered = projector.render(finalize = finalize)
+                if (rendered.isNotEmpty()) {
+                    assistantMessage = assistantMessage.copy(content = rendered)
+                    publicationPort.updateAssistantMessage(plan.chatId, assistantMessage.also { published = it })
+                    lastPersistMillis = nowMs
+                    pendingBytesSinceCheckpoint = 0
+                }
+            }
+
             val sink = EngineEventSink { event ->
                 val eventNow = clockMillis()
                 when (event) {
@@ -235,53 +438,163 @@ class ExternalEngineTurnRunner(
                         bindingRepository?.attachRemoteThread(plan.bindingId, event.threadId)
                         runRepository?.markRunning(runId, event.threadId, event.remoteTurnId, event.hostEpoch)
                         updateActivity(plan.chatId) { it.copy(phase = EngineRunPhase.RUNNING, lastEventAtMillis = eventNow) }
+                        runCatching {
+                            onAuditEvent(
+                                plan.chatId,
+                                "PROVIDER",
+                                "Codex 开始回合 · ${plan.modelId} (${plan.permissionPreset.id})",
+                                """{"engine":"${plan.engine.value}","model":"${plan.modelId}","permission":"${plan.permissionPreset.id}","webSearch":"${plan.webSearch}","effort":"${plan.effortId.orEmpty()}"}""",
+                                null,
+                            )
+                        }
                     }
 
                     is EngineEvent.TextDelta -> {
-                        textBuffers.getOrPut(event.itemId) { StringBuilder() }.append(event.delta)
+                        projector.appendText(event.itemId, event.delta)
                         pendingBytesSinceCheckpoint += event.delta.length
-                        if (eventNow - lastPersistMillis >= CHECKPOINT_INTERVAL_MS ||
-                            pendingBytesSinceCheckpoint >= CHECKPOINT_CHAR_THRESHOLD
-                        ) {
-                            assistantMessage = assistantMessage.copy(content = combineText(textBuffers))
-                            publicationPort.updateAssistantMessage(plan.chatId, assistantMessage.also { published = it })
-                            lastPersistMillis = eventNow
-                            pendingBytesSinceCheckpoint = 0
+                        checkpointMessage()
+                        updateActivity(plan.chatId) { it.copy(lastEventAtMillis = eventNow) }
+                    }
+
+                    is EngineEvent.ReasoningDelta -> {
+                        projector.appendReasoning(event.itemId, event.delta)
+                        reasoningTail.append(event.delta)
+                        if (reasoningTail.length > 4000) {
+                            reasoningTail.delete(0, reasoningTail.length - 4000)
                         }
+                        pendingBytesSinceCheckpoint += event.delta.length
+                        checkpointMessage()
+                        updateActivity(plan.chatId) {
+                            it.copy(reasoningPreview = reasoningTail.toString().takeLast(600), lastEventAtMillis = eventNow)
+                        }
+                    }
+
+                    is EngineEvent.PlanDelta -> {
+                        pendingBytesSinceCheckpoint += event.delta.length
                         updateActivity(plan.chatId) { it.copy(lastEventAtMillis = eventNow) }
                     }
 
                     is EngineEvent.ItemUpsert -> {
-                        if (event.kind == EngineItemKind.AGENT_MESSAGE && event.finalText != null) {
-                            textBuffers[event.itemId] = StringBuilder(event.finalText)
-                            assistantMessage = assistantMessage.copy(content = combineText(textBuffers))
-                            publicationPort.updateAssistantMessage(plan.chatId, assistantMessage.also { published = it })
+                        when (event.kind) {
+                            EngineItemKind.AGENT_MESSAGE -> {
+                                if (event.finalText != null) {
+                                    projector.calibrateText(event.itemId, event.finalText)
+                                    checkpointMessage(force = true)
+                                }
+                            }
+                            EngineItemKind.REASONING_SUMMARY -> {
+                                if (event.state == "COMPLETED") {
+                                    projector.finishReasoning(event.itemId, event.finalText)
+                                    checkpointMessage(force = true)
+                                }
+                            }
+                            EngineItemKind.WEB_SEARCH,
+                            EngineItemKind.COMMAND_EXECUTION,
+                            EngineItemKind.FILE_CHANGE,
+                            EngineItemKind.MCP_TOOL,
+                            EngineItemKind.DYNAMIC_TOOL,
+                            EngineItemKind.IMAGE_GENERATION,
+                            EngineItemKind.AUTO_APPROVAL_REVIEW,
+                            EngineItemKind.COLLAB_AGENT -> {
+                                val resolvedToolName = event.toolName ?: when (event.kind) {
+                                    EngineItemKind.WEB_SEARCH -> "openai_web_search"
+                                    EngineItemKind.COMMAND_EXECUTION -> "codex_exec"
+                                    EngineItemKind.FILE_CHANGE -> "apply_file"
+                                    EngineItemKind.IMAGE_GENERATION -> "codex_image_gen"
+                                    EngineItemKind.AUTO_APPROVAL_REVIEW -> "codex_auto_review"
+                                    EngineItemKind.COLLAB_AGENT -> "codex_subagent"
+                                    else -> "codex_tool"
+                                }
+                                val paramKey = when (event.kind) {
+                                    EngineItemKind.WEB_SEARCH -> "query"
+                                    EngineItemKind.COMMAND_EXECUTION -> "command"
+                                    EngineItemKind.FILE_CHANGE -> "path"
+                                    else -> "input"
+                                }
+                                val resolvedImagePath = when {
+                                    !event.imageBase64.isNullOrBlank() ->
+                                        runCatching { saveGeneratedImage(plan.chatId, event.imageBase64) }.getOrNull()
+                                    !event.imagePath.isNullOrBlank() && java.io.File(event.imagePath).canRead() ->
+                                        event.imagePath
+                                    else -> null
+                                }
+                                projector.upsertTool(
+                                    itemId = event.itemId,
+                                    toolName = resolvedToolName,
+                                    paramKey = paramKey,
+                                    input = event.detailInput ?: event.safeSummary,
+                                    output = event.detailOutput,
+                                    state = event.state,
+                                    imagePath = resolvedImagePath,
+                                )
+                                checkpointMessage(force = true)
+                                if (event.state == "COMPLETED" || event.state == "FAILED") {
+                                    runCatching {
+                                        onAuditEvent(
+                                            plan.chatId,
+                                            "TOOL",
+                                            "$resolvedToolName · ${event.safeSummary}",
+                                            event.detailOutput?.take(1500),
+                                            if (event.state == "FAILED") "FAILED" else "COMPLETED",
+                                        )
+                                    }
+                                }
+                            }
+                            EngineItemKind.CONTEXT_COMPACTION -> {
+                                if (event.state == "COMPLETED") {
+                                    projector.appendNote(event.itemId, "> ♻️ 上下文已完成自动压缩")
+                                    checkpointMessage(force = true)
+                                }
+                            }
+                            else -> Unit
                         }
                         runRepository?.upsertItem(runId, event.itemId, event.kind, event.state, event.safeSummary)
                         updateActivity(plan.chatId) { current ->
                             val updated = current.items.filterNot { it.itemId == event.itemId } +
-                                EngineActivityItemSnapshot(event.itemId, event.kind, event.state, event.safeSummary)
+                                EngineActivityItemSnapshot(
+                                    itemId = event.itemId,
+                                    kind = event.kind,
+                                    state = event.state,
+                                    summary = event.safeSummary,
+                                    toolName = event.toolName,
+                                    detailInput = event.detailInput,
+                                    detailOutput = event.detailOutput,
+                                    imagePath = event.imagePath,
+                                )
                             current.copy(items = updated, lastEventAtMillis = eventNow)
                         }
                     }
 
                     is EngineEvent.PlanChanged -> {
                         updateActivity(plan.chatId) { it.copy(planSteps = event.steps, lastEventAtMillis = eventNow) }
+                        runCatching { onPlanUpdated(plan.chatId, event.steps) }
+                    }
+
+                    is EngineEvent.ContextCompacted -> {
+                        projector.appendNote("compact_$eventNow", "> ♻️ ${event.summary}")
+                        checkpointMessage(force = true)
+                        runCatching { onAuditEvent(plan.chatId, "COMPACTION", event.summary, null, "COMPLETED") }
                     }
 
                     is EngineEvent.ApprovalRequested -> {
                         currentPhase = EngineRunPhase.WAITING_APPROVAL
                         // Checkpoint visible text immediately before entering approval wait.
-                        if (textBuffers.isNotEmpty()) {
-                            assistantMessage = assistantMessage.copy(content = combineText(textBuffers))
-                            publicationPort.updateAssistantMessage(plan.chatId, assistantMessage.also { published = it })
-                        }
+                        checkpointMessage(force = true)
                         runRepository?.transitionPhase(runId, EngineRunPhase.RUNNING, EngineRunPhase.WAITING_APPROVAL)
                         updateActivity(plan.chatId) {
                             it.copy(
                                 phase = EngineRunPhase.WAITING_APPROVAL,
                                 pendingApproval = event.request,
                                 lastEventAtMillis = eventNow,
+                            )
+                        }
+                        runCatching {
+                            onAuditEvent(
+                                plan.chatId,
+                                "TOOL",
+                                "Codex 请求审批: ${event.request.summary}",
+                                event.request.affectedPaths.joinToString("\n").takeIf { it.isNotBlank() },
+                                null,
                             )
                         }
                     }
@@ -297,10 +610,13 @@ class ExternalEngineTurnRunner(
 
                     is EngineEvent.ToolProgress -> {
                         if (!event.outputDelta.isNullOrEmpty()) {
+                            projector.appendToolOutput(event.itemId, event.outputDelta)
                             terminalTail.append(event.outputDelta)
                             if (terminalTail.length > MAX_TERMINAL_TAIL_CHARS) {
                                 terminalTail.delete(0, terminalTail.length - MAX_TERMINAL_TAIL_CHARS)
                             }
+                            pendingBytesSinceCheckpoint += event.outputDelta.length
+                            checkpointMessage()
                         }
                         updateActivity(plan.chatId) {
                             it.copy(terminalOutputTail = terminalTail.toString(), lastEventAtMillis = eventNow)
@@ -342,6 +658,15 @@ class ExternalEngineTurnRunner(
                                 lastEventAtMillis = eventNow,
                             )
                         }
+                        runCatching {
+                            onAuditEvent(
+                                plan.chatId,
+                                if (event.status == EngineTerminalStatus.FAILED) "ERROR" else "PROVIDER",
+                                "Codex 回合结束: ${event.status.name}" + (event.errorCode?.let { " ($it)" } ?: ""),
+                                event.safeMessage,
+                                event.status.name,
+                            )
+                        }
                     }
                 }
             }
@@ -367,7 +692,7 @@ class ExternalEngineTurnRunner(
                     updateActivity(plan.chatId) { it.copy(errorCode = it.errorCode ?: "USAGE_STORAGE_FAILED") }
                 }
             }
-            val finalText = combineText(textBuffers)
+            val finalText = projector.render(finalize = true)
             assistantMessage = assistantMessage.copy(content = finalText)
             if (finalText.isNotEmpty()) {
                 publicationPort.updateAssistantMessage(plan.chatId, assistantMessage.also { published = it })
@@ -415,9 +740,6 @@ class ExternalEngineTurnRunner(
             }
         }
     }
-
-    private fun combineText(buffers: Map<String, StringBuilder>): String =
-        buffers.values.joinToString("\n") { it.toString() }.trim()
 
     private fun publishActivity(snapshot: EngineActivitySnapshot) {
         _activityByChat.update { map -> map + (snapshot.chatId to snapshot) }

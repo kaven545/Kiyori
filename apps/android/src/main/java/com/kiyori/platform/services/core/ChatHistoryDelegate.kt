@@ -1433,6 +1433,8 @@ class ChatHistoryDelegate(
         onChatSessionReleased(chatId)
         withContext(Dispatchers.IO) {
             val engine = com.kiyori.integration.ai.engines.EngineAssembly.getInstance(context)
+            runCatching { engine.syncThreadLifecycle(chatId, "thread/delete") }
+            engine.tools.clearSessionApprovals(chatId)
             engine.workspaceGrantStore.revokeAllForChat(chatId)
             engine.patchProposalRepository.expireForChat(chatId)
             engine.tools.images.gallery(chatId).forEach { it.delete() }
@@ -1788,6 +1790,12 @@ class ChatHistoryDelegate(
                         }
                     }
             _chatHistories.value = updatedHistories
+            coroutineScope.launch(Dispatchers.IO) {
+                runCatching {
+                    com.kiyori.integration.ai.engines.EngineAssembly.getInstance(context)
+                        .syncThreadLifecycle(chatId, "thread/name/set", org.json.JSONObject().put("name", title))
+                }
+            }
         }
     }
 

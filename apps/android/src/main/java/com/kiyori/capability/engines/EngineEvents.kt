@@ -29,7 +29,12 @@ enum class EngineItemKind {
     PATCH_PROPOSAL,
     COMMAND_EXECUTION,
     MCP_TOOL,
+    DYNAMIC_TOOL,
     WEB_SEARCH,
+    IMAGE_GENERATION,
+    AUTO_APPROVAL_REVIEW,
+    COLLAB_AGENT,
+    CONTEXT_COMPACTION,
     PLAN,
     REASONING_SUMMARY,
     OTHER,
@@ -98,6 +103,19 @@ sealed interface EngineEvent {
         val delta: String,
     ) : EngineEvent
 
+    data class ReasoningDelta(
+        override val runId: RunId,
+        val itemId: String,
+        val delta: String,
+        val isSummary: Boolean = true,
+    ) : EngineEvent
+
+    data class PlanDelta(
+        override val runId: RunId,
+        val itemId: String,
+        val delta: String,
+    ) : EngineEvent
+
     data class ItemUpsert(
         override val runId: RunId,
         val itemId: String,
@@ -105,6 +123,16 @@ sealed interface EngineEvent {
         val state: String,
         val safeSummary: String,
         val finalText: String? = null,
+        val toolName: String? = null,
+        val detailInput: String? = null,
+        val detailOutput: String? = null,
+        val imagePath: String? = null,
+        val imageBase64: String? = null,
+    ) : EngineEvent
+
+    data class ContextCompacted(
+        override val runId: RunId,
+        val summary: String,
     ) : EngineEvent
 
     data class PlanChanged(

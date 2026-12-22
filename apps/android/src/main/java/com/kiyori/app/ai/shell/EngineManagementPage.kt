@@ -52,6 +52,7 @@ import kotlinx.coroutines.launch
 internal fun EngineManagementPage(
     onOpenAccounts: () -> Unit,
     onOpenToolPermissions: () -> Unit,
+    onOpenCodexSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val navigation = LocalKiyoriEmbeddedSettingsNavigation.current
@@ -117,7 +118,19 @@ internal fun EngineManagementPage(
             EngineSection(
                 codex = true, status = label, tone = tone, description = stringResource(hint),
             ) {
-                TextButton(onClick = { showDefaults = true }) { Text(stringResource(R.string.ex_settings)) }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = onOpenCodexSettings,
+                        modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                    ) { Text("Codex 完整配置") }
+                    TextButton(
+                        onClick = { showDefaults = true },
+                        modifier = Modifier.heightIn(min = 44.dp),
+                    ) { Text("快速默认") }
+                }
                 if (probing) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (issue != null && state != RuntimeInstallState.NOT_INSTALLED) {
                     val stage = issue.stage

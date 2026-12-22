@@ -295,10 +295,28 @@ internal fun ChatGptAccountDetailPage(
     var loadingCatalog by remember { mutableStateOf(false) }
     var managing by remember(active?.connectionId, active?.grantEpoch) { mutableStateOf(false) }
     var renew by remember(active?.connectionId, active?.grantEpoch) { mutableStateOf(false) }
-    fun connect(id: ConnectionId?) {
+    val openInAppBrowser = com.kiyori.app.ai.navigation.LocalOpenUrlInBrowser.current
+    val preferInAppBrowser = remember(context) {
+        com.kiyori.platform.engines.HostCodexProxyRelay.isEmbeddedProxyPreferredForBrowser(context)
+    }
+    var useSystemBrowser by remember { mutableStateOf(!preferInAppBrowser) }
+    val proxyRouteSummary = remember(context) {
+        com.kiyori.platform.engines.HostCodexProxyRelay.currentProxySummary(context)
+    }
+    fun launchUrl(url: String, forceExternal: Boolean = false) {
+        if (!forceExternal && !useSystemBrowser && openInAppBrowser != null) {
+            openInAppBrowser(url)
+        } else {
+            context.applicationContext.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                    .addCategory(Intent.CATEGORY_BROWSABLE)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+    }
+    fun connect(id: ConnectionId?, forceExternal: Boolean = false) {
         directory.chatGptOwner.connect(id) { url ->
-            context.applicationContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                .addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            launchUrl(url, forceExternal = forceExternal)
         }
     }
     if (renew && active != null) KiyoriConfirmDialog(
@@ -462,12 +480,32 @@ internal fun ChatGptAccountDetailPage(
                             )
                         }
                     }
+                    Text(
+                        text = proxyRouteSummary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (openInAppBrowser != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            androidx.compose.material3.FilterChip(
+                                selected = !useSystemBrowser,
+                                onClick = { useSystemBrowser = false },
+                                label = { Text("内置浏览器（走内置代理）") },
+                            )
+                            androidx.compose.material3.FilterChip(
+                                selected = useSystemBrowser,
+                                onClick = { useSystemBrowser = true },
+                                label = { Text("外部浏览器") },
+                            )
+                        }
+                    }
                     OutlinedButton(
                         onClick = {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://chatgpt.com/settings/usage")).apply {
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            }
-                            runCatching { context.startActivity(intent) }
+                            runCatching { launchUrl("https://chatgpt.com/settings/usage") }
                         },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     ) {

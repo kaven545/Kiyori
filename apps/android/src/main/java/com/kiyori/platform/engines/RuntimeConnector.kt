@@ -113,7 +113,35 @@ class RuntimeConnector(
         val binder: IAgentRuntime,
         val serviceConnection: ServiceConnection,
     ) {
-        fun openChannel(spec: RuntimeOpenSpec, accessToken: String): RuntimeChannel {
+        fun openChannel(
+            spec: RuntimeOpenSpec,
+            accessToken: String,
+            proxyRelay: HostCodexProxyRelay? = null,
+            approvalPolicy: String? = null,
+            sandboxMode: String? = null,
+            webSearch: String? = null,
+            codeMode: Boolean = true,
+        ): RuntimeChannel {
+            val supportsEnvelope = "host_proxy_relay" in hello.supportedCapabilities ||
+                "dynamic_policy" in hello.supportedCapabilities
+            val payloadBytes = if (supportsEnvelope && (proxyRelay != null || approvalPolicy != null || sandboxMode != null)) {
+                val root = org.json.JSONObject().put("v", 2).put("token", accessToken)
+                if (proxyRelay != null) {
+                    root.put("proxyPort", proxyRelay.port)
+                    root.put("proxySecret", proxyRelay.secret)
+                }
+                if (approvalPolicy != null || sandboxMode != null || webSearch != null) {
+                    val policy = org.json.JSONObject()
+                        .put("approvalPolicy", approvalPolicy ?: "on-request")
+                        .put("sandboxMode", sandboxMode ?: "read-only")
+                        .put("webSearch", webSearch ?: "disabled")
+                        .put("codeMode", codeMode)
+                    root.put("policy", policy)
+                }
+                root.toString().toByteArray(Charsets.UTF_8)
+            } else {
+                accessToken.toByteArray(Charsets.UTF_8)
+            }
             val pipe = ParcelFileDescriptor.createReliablePipe()
             val readEnd = pipe[0]
             val writeEnd = pipe[1]
@@ -121,7 +149,7 @@ class RuntimeConnector(
             val writer = Thread {
                 try {
                     ParcelFileDescriptor.AutoCloseOutputStream(writeEnd).use { out ->
-                        out.write(accessToken.toByteArray(Charsets.UTF_8))
+                        out.write(payloadBytes)
                         out.flush()
                     }
                 } catch (_: Throwable) {

@@ -1,8 +1,11 @@
 package com.kiyori.platform.accounts.chatgpt
 
+import android.content.Context
 import com.kiyori.capability.accounts.AccountModelCatalog
 import com.kiyori.capability.accounts.AccountModelEntry
 import com.kiyori.capability.accounts.ConnectionId
+import com.kiyori.platform.network.KiyoriNetworkModule
+import com.kiyori.platform.network.KiyoriNetworkProxyManager
 import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
 import okhttp3.OkHttpClient
@@ -72,6 +75,17 @@ class ChatGptCatalogClient(
                 .followRedirects(false)
                 .followSslRedirects(false)
                 .build()
+
+        fun createWithProxy(context: Context): ChatGptCatalogClient {
+            val builder = OkHttpClient.Builder()
+                .followRedirects(false)
+                .followSslRedirects(false)
+            val routed = runCatching {
+                KiyoriNetworkProxyManager.getInstance(context.applicationContext)
+                    .applyDynamicRoute(builder, KiyoriNetworkModule.AI_SERVICES)
+            }.getOrDefault(builder).build()
+            return ChatGptCatalogClient(routed)
+        }
 
         fun validateOfficialModelsEndpoint(url: String) {
             val uri = URI(url)

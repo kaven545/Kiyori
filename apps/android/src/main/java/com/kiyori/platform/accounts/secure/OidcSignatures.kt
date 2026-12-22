@@ -1,5 +1,8 @@
 package com.kiyori.platform.accounts.secure
 
+import android.content.Context
+import com.kiyori.platform.network.KiyoriNetworkModule
+import com.kiyori.platform.network.KiyoriNetworkProxyManager
 import com.nimbusds.jose.JWSAlgorithm
 import com.nimbusds.jose.crypto.RSASSAVerifier
 import com.nimbusds.jose.jwk.JWKSet
@@ -11,13 +14,43 @@ import okhttp3.Request
 
 /** Only provider-owned key sets are allowed. Never follow a key URL supplied in a JWT. */
 internal object OidcSignatures {
-    private val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).build()
+    private val directClient: OkHttpClient by lazy {
+        OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).build()
+    }
+
+    @Volatile
+    private var appContext: Context? = null
+
+    @Volatile
+    private var routedClient: OkHttpClient? = null
+
+    fun configureContext(context: Context) {
+        val ctx = context.applicationContext
+        if (appContext == null) {
+            appContext = ctx
+        }
+    }
+
+    private fun httpClient(): OkHttpClient {
+        routedClient?.let { return it }
+        val ctx = appContext ?: return directClient
+        return synchronized(this) {
+            routedClient ?: runCatching {
+                KiyoriNetworkProxyManager.getInstance(ctx)
+                    .applyDynamicRoute(
+                        OkHttpClient.Builder().followRedirects(false).followSslRedirects(false),
+                        KiyoriNetworkModule.APP_SERVICES,
+                    )
+                    .build()
+            }.getOrDefault(directClient).also { routedClient = it }
+        }
+    }
 
     fun google(token: String) = verify(token) { keys("https://www.googleapis.com/oauth2/v3/certs") }
     fun openAi(token: String) = verify(token) { keys("https://auth.openai.com/.well-known/jwks.json") }
 
     private fun keys(url: String): JWKSet =
-        client.newCall(Request.Builder().url(url).build()).execute().use {
+        httpClient().newCall(Request.Builder().url(url).build()).execute().use {
             check(it.isSuccessful)
             val body = it.peekBody(262145).bytes()
             require(body.size <= 262144)

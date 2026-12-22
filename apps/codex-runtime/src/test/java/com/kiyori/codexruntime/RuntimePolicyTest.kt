@@ -57,4 +57,27 @@ class RuntimePolicyTest {
             RuntimePolicy.validateOpenRequest("session", "cgpt_01", "chatgpt_plan", "L2")
         }
     }
+
+    @Test fun dynamicPolicySanitizesAndRendersSafeConfigToml() {
+        val toml = RuntimePolicy.renderConfigToml(
+            SessionPolicyOverride(
+                approvalPolicy = "never",
+                sandboxMode = "danger-full-access",
+                webSearch = "live",
+                codeMode = true,
+            ),
+        )
+        assertTrue("""approval_policy = "never"""" in toml)
+        assertTrue("""sandbox_mode = "danger-full-access"""" in toml)
+        assertTrue("""web_search = "live"""" in toml)
+        assertTrue("code_mode = true" in toml)
+        assertTrue("""inherit = "none"""" in toml)
+
+        val fallback = RuntimePolicy.sanitizePolicy(
+            SessionPolicyOverride(approvalPolicy = "bogus", sandboxMode = "bogus", webSearch = "bogus"),
+        )
+        assertEquals("on-request", fallback.approvalPolicy)
+        assertEquals("read-only", fallback.sandboxMode)
+        assertEquals("disabled", fallback.webSearch)
+    }
 }

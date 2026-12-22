@@ -206,11 +206,20 @@ private fun CodexModelOptions(
     OutlinedTextField(guidance, { if (it.length <= 2000) guidance = it }, Modifier.fillMaxWidth(),
         label = { Text(stringResource(R.string.ex_guide)) },
         placeholder = { Text(stringResource(R.string.ex_guide_hint)) }, maxLines = 5)
-    val next = DefaultEnginePreference("codex", "chatgpt_plan", account.connectionId.value,
-        modelId = selected.slug, effortId = effort?.takeIf { it in selected.supportedEfforts },
-        grantEpoch = account.grantEpoch, firstChatGptPlanConfirmed = true, guidance = guidance.trim(),
-        webSearch = search, tools = if (selected.supportsTools && !defaults) access.groups else emptySet(),
-        imageConfigId = access.config, hostGrantId = access.grant)
+    val next = choice.copy(
+        engineId = "codex",
+        fundingKind = "chatgpt_plan",
+        registrationId = account.connectionId.value,
+        modelId = selected.slug,
+        effortId = effort?.takeIf { it in selected.supportedEfforts },
+        grantEpoch = account.grantEpoch,
+        firstChatGptPlanConfirmed = true,
+        guidance = guidance.trim(),
+        webSearch = search,
+        tools = if (selected.supportsTools && !defaults) choice.tools.ifEmpty { DefaultEnginePreference.DEFAULT_CODEX_TOOL_GROUPS } else choice.tools,
+        imageConfigId = access.config ?: choice.imageConfigId,
+        hostGrantId = access.grant,
+    )
     if (!defaults && execution.history && !execution.bound) {
         BranchButton(execution, next, close)
         return
@@ -230,14 +239,19 @@ private fun CodexModelOptions(
 @Composable
 private fun UsageLink() {
     val context = LocalContext.current
+    val openInAppBrowser = com.kiyori.app.ai.navigation.LocalOpenUrlInBrowser.current
     Text(stringResource(R.string.ex_official), style = MaterialTheme.typography.bodySmall)
     TextButton(onClick = {
-        val link = android.content.Intent(android.content.Intent.ACTION_VIEW,
-            android.net.Uri.parse("https://chatgpt.com/settings/usage"))
-        try {
-            context.startActivity(link)
-        } catch (_: android.content.ActivityNotFoundException) {
-            android.widget.Toast.makeText(context, R.string.account_no_browser, android.widget.Toast.LENGTH_SHORT).show()
+        val url = "https://chatgpt.com/settings/usage"
+        if (openInAppBrowser != null && com.kiyori.platform.engines.HostCodexProxyRelay.isEmbeddedProxyPreferredForBrowser(context)) {
+            openInAppBrowser(url)
+        } else {
+            val link = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+            try {
+                context.startActivity(link)
+            } catch (_: android.content.ActivityNotFoundException) {
+                android.widget.Toast.makeText(context, R.string.account_no_browser, android.widget.Toast.LENGTH_SHORT).show()
+            }
         }
     }) { Text(stringResource(R.string.kiyori_account_detail_usage_portal)) }
 }

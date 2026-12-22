@@ -191,6 +191,10 @@ interface EngineSession {
 
     suspend fun decide(request: PendingRequestRef, decision: UserDecision)
 
+    suspend fun steer(run: RunId, text: String): Boolean = false
+
+    suspend fun compactThread(): Boolean = false
+
     suspend fun reconcile(run: RunId): ReconcileResult
 
     suspend fun close(reason: CloseReason)

@@ -1,6 +1,9 @@
 package com.kiyori.platform.accounts.chatgpt
 
+import android.content.Context
 import com.kiyori.capability.accounts.ChatGptEligibilityMode
+import com.kiyori.platform.network.KiyoriNetworkModule
+import com.kiyori.platform.network.KiyoriNetworkProxyManager
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
@@ -151,6 +154,18 @@ class OkHttpChatGptOAuthClient(
                 .followRedirects(false)
                 .followSslRedirects(false)
                 .build()
+
+        fun createWithProxy(context: Context): OkHttpChatGptOAuthClient {
+            val builder = OkHttpClient.Builder()
+                .retryOnConnectionFailure(false)
+                .followRedirects(false)
+                .followSslRedirects(false)
+            val routed = runCatching {
+                KiyoriNetworkProxyManager.getInstance(context.applicationContext)
+                    .applyDynamicRoute(builder, KiyoriNetworkModule.AI_SERVICES)
+            }.getOrDefault(builder).build()
+            return OkHttpChatGptOAuthClient(routed)
+        }
 
         internal fun requireOfficialAuthUrl(url: String) {
             val uri = java.net.URI(url)

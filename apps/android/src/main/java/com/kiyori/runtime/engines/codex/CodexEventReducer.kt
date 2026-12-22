@@ -81,6 +81,8 @@ class CodexEventReducer(
                         kind = kind,
                         state = "IN_PROGRESS",
                         safeSummary = buildSafeItemSummary(type, item),
+                        toolName = extractItemToolName(type, item),
+                        detailInput = extractItemInputPreview(type, item),
                     ),
                 )
             }
@@ -94,13 +96,40 @@ class CodexEventReducer(
                 listOf(EngineEvent.TextDelta(runId = runId, itemId = itemId, delta = delta))
             }
 
+            "item/reasoning/summaryPartAdded" -> {
+                val itemId = params.optString("itemId").ifBlank { "reasoning" }
+                if (itemId in completedItems) return emptyList()
+                listOf(EngineEvent.ReasoningDelta(runId = runId, itemId = itemId, delta = "\n", isSummary = true))
+            }
+
+            "item/reasoning/summaryTextDelta" -> {
+                val itemId = params.optString("itemId").ifBlank { "reasoning" }
+                val delta = params.optString("delta")
+                if (delta.isEmpty() || itemId in completedItems) return emptyList()
+                listOf(EngineEvent.ReasoningDelta(runId = runId, itemId = itemId, delta = delta, isSummary = true))
+            }
+
+            "item/reasoning/textDelta" -> {
+                val itemId = params.optString("itemId").ifBlank { "reasoning" }
+                val delta = params.optString("delta")
+                if (delta.isEmpty() || itemId in completedItems) return emptyList()
+                listOf(EngineEvent.ReasoningDelta(runId = runId, itemId = itemId, delta = delta, isSummary = false))
+            }
+
+            "item/plan/delta" -> {
+                val itemId = params.optString("itemId").ifBlank { "plan" }
+                val delta = params.optString("delta")
+                if (delta.isEmpty() || itemId in completedItems) return emptyList()
+                listOf(EngineEvent.PlanDelta(runId = runId, itemId = itemId, delta = delta))
+            }
+
             "item/completed" -> {
                 val item = params.optJSONObject("item") ?: return emptyList()
                 val itemId = item.optString("id").takeIf { it.isNotBlank() } ?: return emptyList()
                 val type = item.optString("type")
                 val kind = mapItemKind(type)
                 completedItems.add(itemId)
-                val finalText = item.optString("text").takeIf { it.isNotEmpty() }
+                val finalText = extractCompletedText(type, item)
                 if (kind == EngineItemKind.AGENT_MESSAGE && finalText != null) {
                     // Calibrate buffer with authoritative final snapshot rather than appending again.
                     itemBuffers[itemId] = StringBuilder(finalText)
@@ -113,11 +142,50 @@ class CodexEventReducer(
                         state = "COMPLETED",
                         safeSummary = buildSafeItemSummary(type, item),
                         finalText = finalText,
+                        toolName = extractItemToolName(type, item),
+                        detailInput = extractItemInputPreview(type, item),
+                        detailOutput = extractItemOutputPreview(type, item),
+                        imagePath = extractItemImagePath(type, item),
+                        imageBase64 = extractItemImageBase64(type, item),
                     ),
                 )
             }
 
-            "item/commandExecution/outputDelta", "item/mcpToolCall/progress" -> {
+            "item/autoApprovalReview/started" -> {
+                val itemId = params.optString("itemId").ifBlank { "review_${params.optString("reviewId").ifBlank { "auto" }}" }
+                val reason = params.optString("summary").ifBlank { params.optString("reason").ifBlank { "自动风险评估中" } }
+                listOf(
+                    EngineEvent.ItemUpsert(
+                        runId = runId,
+                        itemId = itemId,
+                        kind = EngineItemKind.AUTO_APPROVAL_REVIEW,
+                        state = "IN_PROGRESS",
+                        safeSummary = reason.take(140),
+                        toolName = "codex_auto_review",
+                        detailInput = reason.take(500),
+                    ),
+                )
+            }
+
+            "item/autoApprovalReview/completed" -> {
+                val itemId = params.optString("itemId").ifBlank { "review_${params.optString("reviewId").ifBlank { "auto" }}" }
+                val decision = params.optString("decision").ifBlank { params.optString("outcome").ifBlank { "reviewed" } }
+                val rationale = params.optString("rationale").ifBlank { params.optString("reason") }
+                val summary = listOf(decision, rationale).filter { it.isNotBlank() }.joinToString(" · ").take(180)
+                listOf(
+                    EngineEvent.ItemUpsert(
+                        runId = runId,
+                        itemId = itemId,
+                        kind = EngineItemKind.AUTO_APPROVAL_REVIEW,
+                        state = "COMPLETED",
+                        safeSummary = summary.ifBlank { "自动审阅完成" },
+                        toolName = "codex_auto_review",
+                        detailOutput = summary.take(1000),
+                    ),
+                )
+            }
+
+            "item/commandExecution/outputDelta", "command/exec/outputDelta", "item/fileChange/outputDelta", "item/mcpToolCall/progress" -> {
                 val itemId = params.optString("itemId").ifBlank { "tool" }
                 val delta = params.optString("delta").ifBlank { params.optString("message") }
                 listOf(
@@ -128,6 +196,11 @@ class CodexEventReducer(
                         outputDelta = delta.take(4096),
                     ),
                 )
+            }
+
+            "thread/compacted" -> {
+                val summary = params.optString("summary").ifBlank { "会话上下文已完成压缩" }.take(240)
+                listOf(EngineEvent.ContextCompacted(runId = runId, summary = summary))
             }
 
             "turn/plan/updated" -> {
@@ -250,23 +323,143 @@ class CodexEventReducer(
             "fileChange" -> EngineItemKind.FILE_CHANGE
             "webSearch" -> EngineItemKind.WEB_SEARCH
             "mcpToolCall" -> EngineItemKind.MCP_TOOL
+            "dynamicToolCall" -> EngineItemKind.DYNAMIC_TOOL
+            "imageGeneration", "imageView" -> EngineItemKind.IMAGE_GENERATION
+            "collabAgentToolCall", "subAgentActivity" -> EngineItemKind.COLLAB_AGENT
+            "contextCompaction" -> EngineItemKind.CONTEXT_COMPACTION
             "plan" -> EngineItemKind.PLAN
             "reasoning" -> EngineItemKind.REASONING_SUMMARY
             else -> EngineItemKind.OTHER
         }
 
+    private fun extractCompletedText(type: String, item: JSONObject): String? {
+        if (type == "reasoning") {
+            val summaryArr = item.optJSONArray("summary")
+            if (summaryArr != null && summaryArr.length() > 0) {
+                val joined = buildString {
+                    for (i in 0 until summaryArr.length()) {
+                        val part = summaryArr.opt(i)
+                        val txt = when (part) {
+                            is String -> part
+                            is JSONObject -> part.optString("text")
+                            else -> ""
+                        }
+                        if (txt.isNotBlank()) {
+                            if (isNotEmpty()) append("\n")
+                            append(txt)
+                        }
+                    }
+                }.trim()
+                if (joined.isNotEmpty()) return joined
+            }
+            val contentArr = item.optJSONArray("content")
+            if (contentArr != null && contentArr.length() > 0) {
+                val joined = buildString {
+                    for (i in 0 until contentArr.length()) {
+                        val part = contentArr.opt(i)
+                        val txt = when (part) {
+                            is String -> part
+                            is JSONObject -> part.optString("text")
+                            else -> ""
+                        }
+                        if (txt.isNotBlank()) {
+                            if (isNotEmpty()) append("\n")
+                            append(txt)
+                        }
+                    }
+                }.trim()
+                if (joined.isNotEmpty()) return joined
+            }
+        }
+        return item.optString("text").takeIf { it.isNotEmpty() }
+    }
+
+    private fun extractItemToolName(type: String, item: JSONObject): String? =
+        when (type) {
+            "webSearch" -> "openai_web_search"
+            "commandExecution" -> "codex_exec"
+            "fileChange" -> "apply_file"
+            "dynamicToolCall" -> item.optString("tool").ifBlank { item.optString("name") }.takeIf { it.isNotBlank() }
+            "mcpToolCall" -> item.optString("tool").ifBlank { item.optString("server") }.takeIf { it.isNotBlank() }
+            "imageGeneration" -> "codex_image_gen"
+            "collabAgentToolCall", "subAgentActivity" -> "codex_subagent"
+            else -> null
+        }
+
+    private fun extractItemInputPreview(type: String, item: JSONObject): String? =
+        when (type) {
+            "webSearch" -> {
+                val query = item.optString("query").ifBlank {
+                    item.optJSONObject("action")?.optString("query").orEmpty()
+                }
+                val url = item.optJSONObject("action")?.optString("url").orEmpty()
+                listOf(query, url).filter { it.isNotBlank() }.joinToString(" · ").take(500).takeIf { it.isNotBlank() }
+            }
+            "commandExecution" -> item.optString("command").take(500).takeIf { it.isNotBlank() }
+            "fileChange" -> {
+                val changes = item.optJSONArray("changes")
+                if (changes != null && changes.length() > 0) {
+                    (0 until changes.length()).mapNotNull { changes.optJSONObject(it)?.optString("path")?.takeIf(String::isNotBlank) }
+                        .joinToString(", ").take(500).takeIf { it.isNotBlank() }
+                } else item.optString("path").take(500).takeIf { it.isNotBlank() }
+            }
+            "dynamicToolCall", "mcpToolCall" -> item.opt("arguments")?.toString()?.take(800)
+            "imageGeneration" -> item.optString("revisedPrompt").ifBlank { item.optString("prompt") }.take(500).takeIf { it.isNotBlank() }
+            else -> null
+        }
+
+    private fun extractItemOutputPreview(type: String, item: JSONObject): String? =
+        when (type) {
+            "webSearch" -> {
+                val action = item.optJSONObject("action")
+                val url = action?.optString("url").orEmpty()
+                val query = item.optString("query").ifBlank { action?.optString("query").orEmpty() }
+                val lines = buildList {
+                    if (query.isNotBlank()) add("Query: $query")
+                    if (url.isNotBlank()) add("URL: $url")
+                }
+                lines.joinToString("\n").take(1200).takeIf { it.isNotBlank() }
+            }
+            "commandExecution" -> item.optString("aggregatedOutput").ifBlank { item.optString("output") }
+                .take(4000).takeIf { it.isNotBlank() }
+            "fileChange" -> item.optString("status").takeIf { it.isNotBlank() }
+            "dynamicToolCall", "mcpToolCall" -> {
+                val items = item.optJSONArray("contentItems")
+                if (items != null && items.length() > 0) {
+                    (0 until items.length()).mapNotNull { items.optJSONObject(it)?.optString("text") }
+                        .joinToString("\n").take(4000).takeIf { it.isNotBlank() }
+                } else item.opt("result")?.toString()?.take(4000)
+            }
+            else -> null
+        }
+
+    private fun extractItemImagePath(type: String, item: JSONObject): String? =
+        if (type == "imageGeneration" || type == "imageView") {
+            item.optString("path").ifBlank { item.optString("savedPath") }.takeIf { it.isNotBlank() }
+        } else null
+
+    private fun extractItemImageBase64(type: String, item: JSONObject): String? =
+        if (type == "imageGeneration") {
+            item.optString("result").takeIf { it.length > 64 }
+        } else null
+
     private fun buildSafeItemSummary(type: String, item: JSONObject): String =
         when (type) {
             "webSearch" -> {
                 val action = item.optJSONObject("action")
+                val query = item.optString("query").ifBlank { action?.optString("query").orEmpty() }
                 val host = action?.optString("url")?.takeIf { it.startsWith("https://") }
                     ?.let { runCatching { java.net.URI(it).host }.getOrNull() }
-                host?.take(120) ?: "Web"
+                listOfNotNull(query.takeIf { it.isNotBlank() }, host).joinToString(" · ").take(120).ifBlank { "Web" }
             }
             "agentMessage" -> "Assistant response"
             "commandExecution" -> item.optString("command").take(120).ifBlank { "Command execution" }
             "fileChange" -> item.optString("path").take(120).ifBlank { "File change" }
+            "dynamicToolCall" -> item.optString("tool").ifBlank { item.optString("name") }.take(120).ifBlank { "Kiyori tool" }
             "mcpToolCall" -> item.optString("tool").take(120).ifBlank { "MCP tool call" }
+            "imageGeneration" -> item.optString("revisedPrompt").ifBlank { item.optString("prompt") }.take(120).ifBlank { "Image generation" }
+            "reasoning" -> "Reasoning"
+            "contextCompaction" -> "Context compacted"
             else -> type.ifBlank { "Engine item" }
         }
 

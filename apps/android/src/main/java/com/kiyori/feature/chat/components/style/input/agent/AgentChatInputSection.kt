@@ -1044,6 +1044,91 @@ fun AgentChatInputSection(
                                     )
                                 }
                             }
+
+                            if (execution != null && execution.external) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                var showPresetMenu by remember { mutableStateOf(false) }
+                                val currentPreset = com.kiyori.capability.engines.CodexPermissionPreset.parse(execution.choice.permissionPreset)
+                                val isFullAccess = currentPreset == com.kiyori.capability.engines.CodexPermissionPreset.FULL_ACCESS
+                                val presetLabel = when (currentPreset) {
+                                    com.kiyori.capability.engines.CodexPermissionPreset.ASK -> "请求批准"
+                                    com.kiyori.capability.engines.CodexPermissionPreset.AUTO_REVIEW -> "帮我批准"
+                                    com.kiyori.capability.engines.CodexPermissionPreset.FULL_ACCESS -> "完全访问"
+                                    com.kiyori.capability.engines.CodexPermissionPreset.READ_ONLY -> "仅只读"
+                                }
+                                Box {
+                                    Surface(
+                                        shape = KiyoriUiShapes.pill,
+                                        color = if (isFullAccess) {
+                                            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f)
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.42f)
+                                        },
+                                        modifier = Modifier
+                                            .heightIn(min = 36.dp)
+                                            .border(
+                                                width = 0.75.dp,
+                                                color = if (isFullAccess) {
+                                                    MaterialTheme.colorScheme.error.copy(alpha = 0.6f)
+                                                } else {
+                                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                                                },
+                                                shape = KiyoriUiShapes.pill,
+                                            )
+                                            .clip(KiyoriUiShapes.pill)
+                                            .clickable(enabled = execution.editable) { showPresetMenu = true },
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = if (isFullAccess) Icons.Outlined.Security else Icons.Outlined.Security,
+                                                contentDescription = presetLabel,
+                                                tint = if (isFullAccess) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(14.dp),
+                                            )
+                                            Text(
+                                                text = presetLabel,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Medium,
+                                                color = if (isFullAccess) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
+                                    androidx.compose.material3.DropdownMenu(
+                                        expanded = showPresetMenu,
+                                        onDismissRequest = { showPresetMenu = false },
+                                    ) {
+                                        listOf(
+                                            com.kiyori.capability.engines.CodexPermissionPreset.ASK to "请求批准（默认安全）",
+                                            com.kiyori.capability.engines.CodexPermissionPreset.AUTO_REVIEW to "帮我批准（智能审阅）",
+                                            com.kiyori.capability.engines.CodexPermissionPreset.FULL_ACCESS to "完全访问权限（免审批）",
+                                            com.kiyori.capability.engines.CodexPermissionPreset.READ_ONLY to "仅只读（禁止写入/终端）",
+                                        ).forEach { (preset, label) ->
+                                            androidx.compose.material3.DropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        text = label,
+                                                        fontWeight = if (preset == currentPreset) FontWeight.SemiBold else FontWeight.Normal,
+                                                        color = if (preset == com.kiyori.capability.engines.CodexPermissionPreset.FULL_ACCESS) {
+                                                            MaterialTheme.colorScheme.error
+                                                        } else {
+                                                            MaterialTheme.colorScheme.onSurface
+                                                        },
+                                                    )
+                                                },
+                                                onClick = {
+                                                    showPresetMenu = false
+                                                    execution.apply(execution.choice.copy(permissionPreset = preset.id), false) {}
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
 
                         // 右下角三个工具按钮统一采用 40dp 圆形裁剪与 Outlined 图标家族，
@@ -1219,7 +1304,31 @@ fun AgentChatInputSection(
                                     when {
                                         showCancelAction -> onCancelMessage()
                                         showQueueAction -> {
-                                            onQueueMessage()
+                                            val activeChatId = currentChatId
+                                            if (execution != null && execution.external &&
+                                                execution.choice.followUpMode == "steer" &&
+                                                !activeChatId.isNullOrBlank() &&
+                                                userMessage.text.isNotBlank() &&
+                                                attachments.isEmpty()
+                                            ) {
+                                                val steerText = userMessage.text.trim()
+                                                scope.launch {
+                                                    val runner = com.kiyori.integration.ai.engines.EngineAssembly
+                                                        .getInstance(context)
+                                                        .externalTurnRunner
+                                                    val steered = if (runner.isRunningLive(activeChatId)) {
+                                                        runner.steer(activeChatId, steerText)
+                                                    } else false
+                                                    if (steered) {
+                                                        onUserMessageChange(TextFieldValue(""))
+                                                        actualViewModel.showToast("已实时引导当前 Codex 回合")
+                                                    } else {
+                                                        onQueueMessage()
+                                                    }
+                                                }
+                                            } else {
+                                                onQueueMessage()
+                                            }
                                             setShowAttachmentPanel(false)
                                         }
                                         canSendMessage -> {
@@ -1393,39 +1502,49 @@ fun AgentChatInputSection(
                 onDismiss = { showModelSelectorPopup.value = false },
             )
 
-            AgentControlCenterDrawer(
-                visible = showExtraSettingsPopup.value,
-                preferenceProfiles = preferenceProfiles,
-                currentProfileId = effectiveProfileId,
-                onSelectMemory = onSelectMemory,
-                onManageMemory = {
-                    showExtraSettingsPopup.value = false
-                    onNavigateToUserPreferences()
-                },
-                enableMemoryAutoUpdate = enableMemoryAutoUpdate,
-                onToggleMemoryAutoUpdate = onToggleMemoryAutoUpdate,
-                currentChatId = currentChatId,
-                featureStates = featureStates,
-                onToggleFeature = onToggleFeature,
-                inputMenuRuntime = inputMenuRuntime,
-                isAutoReadEnabled = isAutoReadEnabled,
-                onToggleAutoRead = onToggleAutoRead,
-                permissionLevel = permissionLevel,
-                onSetPermissionLevel = onSetPermissionLevel,
-                enableTools = enableTools,
-                onToggleTools = onToggleTools,
-                disableStreamOutput = disableStreamOutput,
-                onToggleDisableStreamOutput = onToggleDisableStreamOutput,
-                disableUserPreferenceDescription = disableUserPreferenceDescription,
-                onToggleDisableUserPreferenceDescription = onToggleDisableUserPreferenceDescription,
-                toolPromptVisibility = toolPromptVisibility,
-                onSaveToolPromptVisibilityMap = onSaveToolPromptVisibilityMap,
-                toolOrder = toolOrder,
-                onSaveToolOrder = onSaveToolOrder,
-                onNavigateToPackageManager = onNavigateToPackageManager,
-                onManualMemoryUpdate = onManualMemoryUpdate,
-                onDismiss = { showExtraSettingsPopup.value = false },
-            )
+            val openCodexSettings = com.kiyori.app.ai.navigation.LocalOpenCodexSettings.current
+            if (execution != null && execution.external) {
+                com.kiyori.ui.engines.CodexControlCenterDrawer(
+                    visible = showExtraSettingsPopup.value,
+                    execution = execution,
+                    onOpenFullCodexSettings = openCodexSettings,
+                    onDismiss = { showExtraSettingsPopup.value = false },
+                )
+            } else {
+                AgentControlCenterDrawer(
+                    visible = showExtraSettingsPopup.value,
+                    preferenceProfiles = preferenceProfiles,
+                    currentProfileId = effectiveProfileId,
+                    onSelectMemory = onSelectMemory,
+                    onManageMemory = {
+                        showExtraSettingsPopup.value = false
+                        onNavigateToUserPreferences()
+                    },
+                    enableMemoryAutoUpdate = enableMemoryAutoUpdate,
+                    onToggleMemoryAutoUpdate = onToggleMemoryAutoUpdate,
+                    currentChatId = currentChatId,
+                    featureStates = featureStates,
+                    onToggleFeature = onToggleFeature,
+                    inputMenuRuntime = inputMenuRuntime,
+                    isAutoReadEnabled = isAutoReadEnabled,
+                    onToggleAutoRead = onToggleAutoRead,
+                    permissionLevel = permissionLevel,
+                    onSetPermissionLevel = onSetPermissionLevel,
+                    enableTools = enableTools,
+                    onToggleTools = onToggleTools,
+                    disableStreamOutput = disableStreamOutput,
+                    onToggleDisableStreamOutput = onToggleDisableStreamOutput,
+                    disableUserPreferenceDescription = disableUserPreferenceDescription,
+                    onToggleDisableUserPreferenceDescription = onToggleDisableUserPreferenceDescription,
+                    toolPromptVisibility = toolPromptVisibility,
+                    onSaveToolPromptVisibilityMap = onSaveToolPromptVisibilityMap,
+                    toolOrder = toolOrder,
+                    onSaveToolOrder = onSaveToolOrder,
+                    onNavigateToPackageManager = onNavigateToPackageManager,
+                    onManualMemoryUpdate = onManualMemoryUpdate,
+                    onDismiss = { showExtraSettingsPopup.value = false },
+                )
+            }
 
             AttachmentSelectorPopupPanel(
                 visible = showAttachmentPanel,

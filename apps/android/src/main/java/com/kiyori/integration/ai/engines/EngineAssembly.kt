@@ -5,22 +5,38 @@ import com.ai.assistance.operit.data.db.AppDatabase
 import com.kiyori.capability.engines.CapabilityEvidence
 import com.kiyori.capability.engines.CapabilitySnapshot
 import com.kiyori.capability.engines.CloseReason
+import com.kiyori.capability.engines.CodexFollowUpMode
+import com.kiyori.capability.engines.CodexImageSourceMode
+import com.kiyori.capability.engines.CodexOutputVerbosity
+import com.kiyori.capability.engines.CodexPermissionPreset
+import com.kiyori.capability.engines.CodexReasoningSummary
+import com.kiyori.capability.engines.CodexServiceTier
 import com.kiyori.capability.engines.EngineAdapter
 import com.kiyori.capability.engines.EngineDescriptor
 import com.kiyori.capability.engines.EngineId
 import com.kiyori.capability.engines.EngineSession
 import com.kiyori.capability.engines.EvidenceSource
+import com.kiyori.capability.engines.FundingRef
 import com.kiyori.capability.engines.ProbeInput
 import com.kiyori.capability.engines.ResumeRef
 import com.kiyori.capability.engines.RuntimeId
 import com.kiyori.capability.engines.RuntimeInstallState
 import com.kiyori.capability.engines.SecurityLevel
 import com.kiyori.capability.engines.TurnPlan
+import com.kiyori.data.agent.AgentProjectRepository
+import com.kiyori.data.agent.ChatTaskDraft
+import com.kiyori.data.agent.ChatTaskStatus
+import com.kiyori.data.agent.ConversationWorkspaceRepository
+import com.kiyori.data.agent.PlanAuthor
+import com.kiyori.data.audit.ConversationAuditEventRequest
+import com.kiyori.data.audit.ConversationAuditPayloadInput
+import com.kiyori.data.audit.ConversationAuditRepository
 import com.kiyori.data.engines.EngineBindingRepository
 import com.kiyori.data.engines.EngineRunRepository
 import com.kiyori.data.engines.PatchProposalRepository
 import com.kiyori.data.engines.WorkspaceGrantStore
 import com.kiyori.integration.ai.accounts.DefaultConnectionDirectory
+import com.kiyori.platform.engines.HostCodexProxyRelay
 import com.kiyori.platform.engines.LocalEngineLinkStore
 import com.kiyori.platform.engines.RuntimeConnector
 import com.kiyori.platform.services.core.ExternalEngineTurnRunner
@@ -28,6 +44,7 @@ import com.kiyori.platform.services.core.PrepareTurnUseCase
 import com.kiyori.runtime.engines.codex.CodexEngineAdapter
 import com.kiyori.runtime.engines.tools.EngineToolBroker
 import java.util.concurrent.ConcurrentHashMap
+import org.json.JSONObject
 
 /**
  * Trusted registry of available execution engines. Rejects duplicate IDs and only exposes
@@ -107,6 +124,7 @@ class BuiltInKiyoriEngineAdapter(
  * Room 35 repositories, Workspace Grant & Patch Proposal stores, and External Engine Runner.
  */
 class EngineAssembly private constructor(
+    private val appContext: Context,
     val connectionDirectory: DefaultConnectionDirectory,
     val registry: TrustedEngineRegistry,
     val localLinkStore: LocalEngineLinkStore,
@@ -120,6 +138,59 @@ class EngineAssembly private constructor(
     val prepareTurnUseCase: PrepareTurnUseCase,
     val externalTurnRunner: ExternalEngineTurnRunner,
 ) {
+    private val db by lazy { AppDatabase.getDatabase(appContext) }
+    private val projectRepository by lazy { AgentProjectRepository(db) }
+
+    suspend fun resolveWorkspaceRoots(chatId: String, defaultWorkspaceDir: String = ""): List<String> {
+        val roots = linkedSetOf<String>()
+        runCatching { db.chatDao().getChatById(chatId)?.workspace }
+            .getOrNull()
+            ?.trim()
+            ?.takeIf { it.isNotBlank() && java.io.File(it).isDirectory }
+            ?.let { roots.add(it) }
+        runCatching { projectRepository.getProjectForChatWithFolders(chatId) }
+            .getOrNull()
+            ?.folders
+            ?.forEach { folder ->
+                val p = folder.path.trim()
+                if (p.isNotBlank() && java.io.File(p).isDirectory) roots.add(p)
+            }
+        if (roots.isEmpty() && defaultWorkspaceDir.isNotBlank() && java.io.File(defaultWorkspaceDir).isDirectory) {
+            roots.add(defaultWorkspaceDir)
+        }
+        return roots.toList()
+    }
+
+    suspend fun compactCodexChat(chatId: String): Boolean {
+        if (externalTurnRunner.compactActiveThread(chatId)) return true
+        val binding = bindingRepository.getResolvedBinding(chatId) ?: return false
+        val link = binding.localLink ?: return false
+        val threadId = link.remoteThreadId?.takeIf { it.isNotBlank() } ?: return false
+        val regId = link.registrationId?.takeIf { it.isNotBlank() } ?: return false
+        val epoch = link.grantEpoch ?: return false
+        val adapter = registry.get(EngineId.CODEX) as? CodexEngineAdapter ?: return false
+        return adapter.executeThreadMaintenance(
+            funding = FundingRef.ChatGptPlan(com.kiyori.capability.accounts.ConnectionId(regId), epoch, "ChatGPT"),
+            method = "thread/compact/start",
+            params = JSONObject().put("threadId", threadId),
+        )
+    }
+
+    suspend fun syncThreadLifecycle(chatId: String, method: String, extraParams: JSONObject? = null): Boolean {
+        val binding = bindingRepository.getResolvedBinding(chatId) ?: return false
+        val link = binding.localLink ?: return false
+        val threadId = link.remoteThreadId?.takeIf { it.isNotBlank() } ?: return false
+        val regId = link.registrationId?.takeIf { it.isNotBlank() } ?: return false
+        val epoch = link.grantEpoch ?: return false
+        val adapter = registry.get(EngineId.CODEX) as? CodexEngineAdapter ?: return false
+        val params = (extraParams ?: JSONObject()).put("threadId", threadId)
+        return adapter.executeThreadMaintenance(
+            funding = FundingRef.ChatGptPlan(com.kiyori.capability.accounts.ConnectionId(regId), epoch, "ChatGPT"),
+            method = method,
+            params = params,
+        )
+    }
+
     suspend fun prepareCodex(input: com.kiyori.platform.services.core.FrozenComposerSubmission): TurnPlan {
         val current = bindingRepository.getResolvedBinding(input.chatId)
         val selected = if (current == null) {
@@ -153,16 +224,23 @@ class EngineAssembly private constructor(
         } else cached
         val model = catalog.models.singleOrNull { it.slug == selected.modelId } ?: error("MODEL_UNAVAILABLE")
         check(selected.effortId == null || selected.effortId in model.supportedEfforts) { "MODEL_UNAVAILABLE" }
-        val mode = input.execution?.webSearch ?: "disabled"
-        check(mode == "disabled" || ((model.supportsWebSearch || !model.searchDeclared) && mode in setOf("cached", "live"))) { "SEARCH_UNAVAILABLE" }
+        val defaults = bindingRepository.defaultPreference.value
         val access = input.execution
-        if (access != null && access.tools.isNotEmpty()) {
-            check(model.supportsTools) { "TOOLS_UNSUPPORTED" }
-            if ("files" in access.tools) {
-                val grant = access.hostGrantId?.let(workspaceGrantStore::getValidGrant)
-                check(grant != null && grant.chatId == input.chatId && grant.grantEpoch == account.grantEpoch) {
-                    "WORKSPACE_EXPIRED"
-                }
+        val mode = access?.webSearch ?: defaults.webSearch
+        val effectiveWebSearch = if (mode != "disabled" && (model.supportsWebSearch || !model.searchDeclared) && mode in setOf("cached", "live")) {
+            mode
+        } else {
+            "disabled"
+        }
+        val effectiveTools = if (model.supportsTools) (access?.tools ?: defaults.tools) else emptySet()
+        val workspaceRoots = resolveWorkspaceRoots(
+            chatId = input.chatId,
+            defaultWorkspaceDir = access?.defaultWorkspaceDir?.ifBlank { defaults.defaultWorkspaceDir } ?: defaults.defaultWorkspaceDir,
+        )
+        if ("files" in effectiveTools && access?.hostGrantId != null) {
+            val grant = workspaceGrantStore.getValidGrant(access.hostGrantId)
+            if (grant != null && (grant.chatId != input.chatId || grant.grantEpoch != account.grantEpoch)) {
+                error("WORKSPACE_EXPIRED")
             }
         }
         val images = if (input.attachments.isEmpty()) emptyList() else {
@@ -179,10 +257,21 @@ class EngineAssembly private constructor(
         ))
         return when (decision) {
             is com.kiyori.capability.engines.PlanDecision.Ready -> decision.plan.copy(
-                guidance = input.execution?.guidance.orEmpty(), webSearch = mode, images = images,
-                enabledTools = if (model.supportsTools) input.execution?.tools.orEmpty() else emptySet(),
-                hostGrantId = input.execution?.hostGrantId, imageConfigId = input.execution?.imageConfigId,
-                parentChatId = input.execution?.parentChatId,
+                guidance = access?.guidance?.ifBlank { defaults.guidance } ?: defaults.guidance,
+                webSearch = effectiveWebSearch,
+                images = images,
+                enabledTools = effectiveTools,
+                hostGrantId = access?.hostGrantId,
+                imageConfigId = access?.imageConfigId ?: defaults.imageConfigId,
+                parentChatId = access?.parentChatId,
+                permissionPreset = CodexPermissionPreset.parse(access?.permissionPreset ?: defaults.permissionPreset),
+                reasoningSummary = CodexReasoningSummary.parse(access?.reasoningSummary ?: defaults.reasoningSummary),
+                outputVerbosity = CodexOutputVerbosity.parse(access?.outputVerbosity ?: defaults.outputVerbosity),
+                serviceTier = CodexServiceTier.parse(access?.serviceTier ?: defaults.serviceTier),
+                followUpMode = CodexFollowUpMode.parse(access?.followUpMode ?: defaults.followUpMode),
+                imageSourceMode = CodexImageSourceMode.parse(access?.imageSourceMode ?: defaults.imageSourceMode),
+                workspaceRoots = workspaceRoots,
+                codeModeEnabled = access?.codeModeEnabled ?: defaults.codeModeEnabled,
             )
             is com.kiyori.capability.engines.PlanDecision.Blocked -> error(decision.reason.name)
             is com.kiyori.capability.engines.PlanDecision.NeedsConfirmation -> error("CONFIRMATION_REQUIRED")
@@ -205,7 +294,7 @@ class EngineAssembly private constructor(
                     val grantStore = WorkspaceGrantStore()
                     val patchRepo = PatchProposalRepository(grantStore)
                     val broker = EngineToolBroker(grantStore, patchRepo, runRepo)
-                    val tools = ConversationTools(appCtx, broker, grantStore) { funding ->
+                    val tools = ConversationTools(appCtx, broker, grantStore, patchRepo) { funding ->
                         directory.chatGpt.value.registrations.any {
                             it.connectionId == funding.registration && it.grantEpoch == funding.grantEpoch && it.hasInferenceGrant
                         }
@@ -213,13 +302,22 @@ class EngineAssembly private constructor(
                     val connector = RuntimeConnector(appCtx)
                     val registry = TrustedEngineRegistry().apply {
                         register(BuiltInKiyoriEngineAdapter())
-                        register(CodexEngineAdapter(connector, directory.chatGptOwner, toolHandler = tools))
+                        register(
+                            CodexEngineAdapter(
+                                runtimeConnector = connector,
+                                chatGptOwner = directory.chatGptOwner,
+                                toolHandler = tools,
+                                proxyRelayFactory = { HostCodexProxyRelay(appCtx) },
+                            ),
+                        )
                     }
                     val prepareUseCase = PrepareTurnUseCase(
                         adapterResolver = registry::get,
                         connectionDirectory = directory,
                         bindingRepository = bindingRepo,
                     )
+                    val workspaceRepo = ConversationWorkspaceRepository(db)
+                    val auditRepo = ConversationAuditRepository.from(appCtx)
                     val runner = ExternalEngineTurnRunner(
                         adapterResolver = registry::get,
                         bindingRepository = bindingRepo,
@@ -235,8 +333,56 @@ class EngineAssembly private constructor(
                                 )
                             }
                         },
+                        onPlanUpdated = { chatId, steps ->
+                            val drafts = steps.mapNotNull { step ->
+                                val title = step.title.trim()
+                                if (title.isEmpty()) return@mapNotNull null
+                                val status = when (step.status.lowercase()) {
+                                    "completed", "done" -> ChatTaskStatus.DONE
+                                    "in_progress", "inprogress", "running" -> ChatTaskStatus.IN_PROGRESS
+                                    "blocked" -> ChatTaskStatus.BLOCKED
+                                    "cancelled", "canceled", "skipped" -> ChatTaskStatus.SKIPPED
+                                    else -> ChatTaskStatus.PENDING
+                                }
+                                ChatTaskDraft(title = title, status = status)
+                            }
+                            if (drafts.isNotEmpty()) {
+                                runCatching { workspaceRepo.replaceTasks(chatId, drafts, author = PlanAuthor.AI) }
+                            }
+                        },
+                        onAuditEvent = { chatId, category, summary, detail, terminalState ->
+                            runCatching {
+                                val payloads = detail?.takeIf { it.isNotBlank() }?.let {
+                                    listOf(
+                                        ConversationAuditPayloadInput(
+                                            label = "codex_detail",
+                                            role = "detail",
+                                            bytes = it.toByteArray(Charsets.UTF_8),
+                                            mediaType = "text/plain",
+                                            encoding = "utf-8",
+                                            isText = true,
+                                        ),
+                                    )
+                                }.orEmpty()
+                                auditRepo.appendEvent(
+                                    ConversationAuditEventRequest(
+                                        chatId = chatId,
+                                        category = category,
+                                        eventType = "CODEX_${category.uppercase()}",
+                                        actor = "codex",
+                                        summary = summary.take(240),
+                                        terminalState = terminalState,
+                                        payloads = payloads,
+                                    ),
+                                )
+                            }
+                        },
+                        saveGeneratedImage = { chatId, rawBase64 ->
+                            tools.images.saveBase64Image(chatId, rawBase64)?.absolutePath
+                        },
                     )
                     EngineAssembly(
+                        appContext = appCtx,
                         connectionDirectory = directory,
                         registry = registry,
                         localLinkStore = linkStore,
@@ -244,7 +390,8 @@ class EngineAssembly private constructor(
                         runRepository = runRepo,
                         workspaceGrantStore = grantStore,
                         patchProposalRepository = patchRepo,
-                        toolBroker = broker, tools = tools,
+                        toolBroker = broker,
+                        tools = tools,
                         runtimeConnector = connector,
                         prepareTurnUseCase = prepareUseCase,
                         externalTurnRunner = runner,

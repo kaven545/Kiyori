@@ -1,0 +1,237 @@
+package com.kiyori.feature.chat.details
+
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Compress
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.kiyori.capability.engines.CodexPermissionPreset
+import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.resolveColors
+import com.kiyori.integration.ai.engines.EngineAssembly
+import com.kiyori.platform.engines.HostCodexProxyRelay
+import com.kiyori.ui.components.KiyoriSemanticIconBadge
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private data class CodexWorkbenchSnapshot(
+    val isCodex: Boolean,
+    val modelId: String?,
+    val effortId: String?,
+    val permissionPreset: CodexPermissionPreset,
+    val webSearch: String,
+    val remoteThreadId: String?,
+    val usageSummary: String?,
+    val workspaceRoots: List<String>,
+)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun CodexWorkbenchRuntimeCard(
+    chatId: String,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val assembly = remember(context) { EngineAssembly.getInstance(context) }
+    val activities by assembly.externalTurnRunner.activityByChat.collectAsState()
+    val liveRun = activities[chatId]
+    val openCodexSettings = com.kiyori.app.ai.navigation.LocalOpenCodexSettings.current
+    val proxySummary = remember(context) { HostCodexProxyRelay.currentProxySummary(context) }
+
+    val snapshot by produceState<CodexWorkbenchSnapshot?>(null, chatId, liveRun?.lastEventAtMillis) {
+        value = withContext(Dispatchers.IO) {
+            val binding = assembly.bindingRepository.getResolvedBinding(chatId)
+            val savedChoice = assembly.localLinkStore.choice(chatId)
+            val isCodex = binding?.entity?.engineId == "codex" || savedChoice?.engineId == "codex"
+            if (!isCodex) return@withContext null
+            val link = binding?.localLink
+            val usage = liveRun?.usage ?: link?.usage
+            val usageText = usage?.let {
+                "上轮 ${it.lastInputTokens ?: 0}/${it.lastOutputTokens ?: 0} · 累计 ${it.totalInputTokens ?: 0}/${it.totalOutputTokens ?: 0}"
+            }
+            val defaults = assembly.bindingRepository.defaultPreference.value
+            val roots = assembly.resolveWorkspaceRoots(
+                chatId = chatId,
+                defaultWorkspaceDir = savedChoice?.defaultWorkspaceDir?.ifBlank { defaults.defaultWorkspaceDir } ?: defaults.defaultWorkspaceDir,
+            )
+            CodexWorkbenchSnapshot(
+                isCodex = true,
+                modelId = savedChoice?.modelId ?: link?.actualModelId ?: binding?.entity?.modelLabel,
+                effortId = savedChoice?.effortId ?: link?.effortId,
+                permissionPreset = CodexPermissionPreset.parse(savedChoice?.permissionPreset ?: defaults.permissionPreset),
+                webSearch = savedChoice?.webSearch ?: defaults.webSearch,
+                remoteThreadId = link?.remoteThreadId,
+                usageSummary = usageText,
+                workspaceRoots = roots,
+            )
+        }
+    }
+
+    val info = snapshot ?: return
+    var compacting by remember { mutableStateOf(false) }
+    val greenTone = KiyoriSemanticTone.GREEN.resolveColors()
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = KiyoriUiShapes.card,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(0.75.dp, greenTone.icon.copy(alpha = 0.35f)),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                KiyoriSemanticIconBadge(
+                    imageVector = Icons.Outlined.Terminal,
+                    tone = KiyoriSemanticTone.GREEN,
+                    contentDescription = null,
+                    containerSize = 36.dp,
+                    iconSize = 20.dp,
+                    toneIsAuthoritative = true,
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Codex 运行时会话", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = listOfNotNull(
+                            info.modelId,
+                            info.effortId?.let { "推理: $it" },
+                            when (info.permissionPreset) {
+                                CodexPermissionPreset.ASK -> "请求批准"
+                                CodexPermissionPreset.AUTO_REVIEW -> "帮我批准"
+                                CodexPermissionPreset.FULL_ACCESS -> "完全访问"
+                                CodexPermissionPreset.READ_ONLY -> "仅只读"
+                            },
+                        ).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                WorkbenchTagPill("官方联网: ${info.webSearch}")
+                WorkbenchTagPill("工作区目录: ${info.workspaceRoots.size} 个")
+                if (liveRun != null && !liveRun.phase.isTerminal) {
+                    WorkbenchTagPill("状态: ${liveRun.phase.name}")
+                }
+            }
+
+            info.usageSummary?.let {
+                Text(
+                    text = "Token · $it",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                text = "代理路由：$proxySummary",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            info.remoteThreadId?.let { tid ->
+                Text(
+                    text = "Thread · ${tid.take(24)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (info.remoteThreadId != null) {
+                    FilledTonalButton(
+                        enabled = !compacting,
+                        onClick = {
+                            compacting = true
+                            scope.launch {
+                                val ok = withContext(Dispatchers.IO) { assembly.compactCodexChat(chatId) }
+                                compacting = false
+                                Toast.makeText(
+                                    context,
+                                    if (ok) "已向 Codex 发起上下文压缩" else "当前无法压缩，请稍后重试",
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        },
+                        modifier = Modifier.weight(1f).heightIn(min = 42.dp),
+                    ) {
+                        Icon(Icons.Outlined.Compress, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (compacting) "压缩中…" else "压缩上下文")
+                    }
+                }
+                if (openCodexSettings != null) {
+                    OutlinedButton(
+                        onClick = openCodexSettings,
+                        modifier = Modifier.weight(1f).heightIn(min = 42.dp),
+                    ) {
+                        Icon(Icons.Outlined.Settings, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Codex 配置")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkbenchTagPill(text: String) {
+    Surface(
+        shape = KiyoriUiShapes.pill,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+    }
+}

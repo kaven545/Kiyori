@@ -257,6 +257,11 @@ internal fun ConversationWorkbench(
                 onEditTitle = { showRenameDialog = true },
             )
 
+            // 卡片 1.5：Codex 引擎运行态与线程控制卡（仅当前对话启用/绑定 Codex 时呈现）
+            if (!chatId.isNullOrBlank()) {
+                CodexWorkbenchRuntimeCard(chatId = chatId)
+            }
+
             // 卡片 2：项目与路径（聚焦项目归属与绑定目录，右上角仅保留 1 个轻量入口）
             ProjectPathsCard(
                 snapshot = snapshot,
