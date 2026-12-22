@@ -141,6 +141,22 @@ private fun CodexOptions(execution: ConversationExecution, close: () -> Unit, de
                 }
             }
         }
+        var search by remember(slug) { mutableStateOf(
+            if (selected.supportsWebSearch || !selected.searchDeclared) choice.webSearch else "disabled") }
+        Text(stringResource(R.string.ex_search), style = MaterialTheme.typography.titleSmall)
+        if (selected.supportsWebSearch || !selected.searchDeclared) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("disabled" to R.string.ex_off, "cached" to R.string.ex_cache,
+                    "live" to R.string.ex_live).forEach { (id, label) ->
+                    FilterChip(selected = search == id, onClick = { search = id },
+                        label = { Text(stringResource(label)) })
+                }
+            }
+        } else Text(stringResource(R.string.ex_no_search), style = MaterialTheme.typography.bodySmall)
+        if (!selected.searchDeclared || !selected.visionDeclared)
+            Text(stringResource(R.string.ex_unknown), style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(if (selected.supportsVision || !selected.visionDeclared) R.string.ex_vision else R.string.ex_text),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         var guidance by remember { mutableStateOf(choice.guidance) }
         OutlinedTextField(guidance, { if (it.length <= 2000) guidance = it }, Modifier.fillMaxWidth(),
             label = { Text(stringResource(R.string.ex_guide)) },
@@ -154,7 +170,7 @@ private fun CodexOptions(execution: ConversationExecution, close: () -> Unit, de
             enabled = execution.editable, onClick = {
                 execution.apply(DefaultEnginePreference("codex", "chatgpt_plan", account.connectionId.value,
                     modelId = selected.slug, effortId = effort?.takeIf { it in selected.supportedEfforts },
-                    grantEpoch = account.grantEpoch, firstChatGptPlanConfirmed = true, guidance = guidance.trim()), default, close)
+                    grantEpoch = account.grantEpoch, firstChatGptPlanConfirmed = true, guidance = guidance.trim(), webSearch = search), default, close)
             }) { Text(stringResource(if (defaults) R.string.ex_default else R.string.ex_apply)) }
     }
 }

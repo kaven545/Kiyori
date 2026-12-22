@@ -94,6 +94,7 @@ android {
         jniLibs {
             useLegacyPackaging = true
             keepDebugSymbols.add("**/libcodex_cli.so")
+            keepDebugSymbols.add("**/libcodexcode_host.so")
         }
     }
 }

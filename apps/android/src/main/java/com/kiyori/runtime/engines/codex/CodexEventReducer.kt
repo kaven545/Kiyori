@@ -248,6 +248,7 @@ class CodexEventReducer(
             "agentMessage" -> EngineItemKind.AGENT_MESSAGE
             "commandExecution" -> EngineItemKind.COMMAND_EXECUTION
             "fileChange" -> EngineItemKind.FILE_CHANGE
+            "webSearch" -> EngineItemKind.WEB_SEARCH
             "mcpToolCall" -> EngineItemKind.MCP_TOOL
             "plan" -> EngineItemKind.PLAN
             "reasoning" -> EngineItemKind.REASONING_SUMMARY
@@ -256,6 +257,12 @@ class CodexEventReducer(
 
     private fun buildSafeItemSummary(type: String, item: JSONObject): String =
         when (type) {
+            "webSearch" -> {
+                val action = item.optJSONObject("action")
+                val host = action?.optString("url")?.takeIf { it.startsWith("https://") }
+                    ?.let { runCatching { java.net.URI(it).host }.getOrNull() }
+                host?.take(120) ?: "Web"
+            }
             "agentMessage" -> "Assistant response"
             "commandExecution" -> item.optString("command").take(120).ifBlank { "Command execution" }
             "fileChange" -> item.optString("path").take(120).ifBlank { "File change" }

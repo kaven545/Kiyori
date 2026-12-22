@@ -24,4 +24,5 @@
     <string name="codex_back">Kembali ke Kiyori</string>
     <string name="codex_testing">Menyemak program setempat…</string>
     <string name="codex_local_ok">Codex boleh dimulakan. Kembali ke Kiyori dan semak sambungan sekali lagi.</string>
+    <string name="codex_host_failed">Hos kod gagal dimulakan. Kemas kini aplikasi pendamping Codex.</string>
 </resources>

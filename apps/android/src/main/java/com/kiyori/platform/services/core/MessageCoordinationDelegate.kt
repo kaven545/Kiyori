@@ -1160,7 +1160,7 @@ class MessageCoordinationDelegate(
                 check(!isBackgroundSend && !isGroupChatSession(chatId) && !isGroupOrchestrationTurn &&
                     !isAutoContinuation && !isContinuation && turnOptions.persistTurn &&
                     input.entryOrigin == com.kiyori.capability.engines.EntryOrigin.FOREGROUND_COMPOSER &&
-                    input.attachments.isEmpty() && input.replyToMessage == null && input.text.isNotBlank())
+                    input.replyToMessage == null && (input.text.isNotBlank() || input.attachments.isNotEmpty()))
                 if (binding == null) {
                     check(input.selectionStamp == null && input.codex != null &&
                         chatHistoryDelegate.getRuntimeChatHistoryStrict(chatId).isEmpty())
@@ -1172,8 +1172,13 @@ class MessageCoordinationDelegate(
                 val plan = withContext(Dispatchers.IO) { assembly.prepareCodex(input) }
                 check(chatHistoryDelegate.currentChatId.value == chatId)
                 messageProcessingDelegate.submitExternalEngineTurn(
-                    chatId, plan, input.text, assembly.externalTurnRunner, input.consumeComposerDraftOnAccept,
-                )
+                    chatId, plan, input.text.ifBlank { context.getString(R.string.ex_describe) },
+                    assembly.externalTurnRunner, input.consumeComposerDraftOnAccept,
+                ).also { receipt ->
+                    if (receipt is ChatTurnSubmissionResult.Accepted && input.consumeComposerDraftOnAccept &&
+                        input.attachments.isNotEmpty() && attachmentDelegate.clearAttachmentsForChat(chatId, input.attachments) &&
+                        chatHistoryDelegate.currentChatId.value == chatId) uiBridge.resetAttachmentPanelState()
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -1183,6 +1188,9 @@ class MessageCoordinationDelegate(
                     "BINDING_STALE", "BINDING_CORRUPTED" -> R.string.ex_bad_binding
                     "MODEL_UNAVAILABLE" -> R.string.ex_model_missing
                     "USAGE_LIMIT" -> R.string.ex_limit
+                    "IMAGE_UNSUPPORTED" -> R.string.ex_invalid_image
+                    "IMAGE_LIMIT", "PROMPT_LIMIT" -> R.string.ex_size
+                    "SEARCH_UNAVAILABLE" -> R.string.ex_no_search
                     "SUBMISSION_UNCERTAIN" -> R.string.ex_uncertain
                     else -> R.string.engine_blocked
                 }

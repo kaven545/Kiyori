@@ -54,7 +54,14 @@
     "target_sdk": 36,
     "packaged_executable_name": "libcodex_cli.so",
     "binary_status": "static_musl_device_verification_pending",
-    "binary_sha256": "fc56ff3620a5b77ec2514f989311e9fcfd5ecef297d2bd8586fa88fa39ee3511",
+    "binary_sha256": "cb59c288300c0201aeb11466b7356f72c94c96853f6a1d9a3404d7acff55378e",
+    "code_host": {
+      "member": "package/vendor/aarch64-unknown-linux-musl/bin/codex-code-mode-host",
+      "name": "libcodexcode_host.so",
+      "sha256": "0773310dbad6a13077377004ce94bef1d9861ea27b4bb4b94cd9bb9c0fed6fa8",
+      "cli_basename_offsets": [237628507, 239369303]
+    },
+    "upstream_binary_sha256": "fc56ff3620a5b77ec2514f989311e9fcfd5ecef297d2bd8586fa88fa39ee3511",
     "license": "Apache-2.0",
     "notes": "Official CLI Android launcher selects aarch64-unknown-linux-musl. Static ELF, 64 KiB PT_LOAD alignment. Device startup, networking and service authorization require separate verification.",
     "source": "https://registry.npmjs.org/@openai/codex/-/codex-0.178.0-linux-arm64.tgz",

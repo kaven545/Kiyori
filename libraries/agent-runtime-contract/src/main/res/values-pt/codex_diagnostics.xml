@@ -24,4 +24,5 @@
     <string name="codex_back">Voltar ao Kiyori</string>
     <string name="codex_testing">Verificando o executável…</string>
     <string name="codex_local_ok">O Codex inicia localmente. Volte ao Kiyori e teste a conexão.</string>
+    <string name="codex_host_failed">Não foi possível iniciar o executor de código. Atualize o complemento Codex.</string>
 </resources>

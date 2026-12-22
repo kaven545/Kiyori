@@ -128,4 +128,18 @@
     <string name="ex_clear_default">Restore Kiyori defaults</string>
     <string name="ex_guide">Conversation instructions</string>
     <string name="ex_guide_hint">For example, explain each change in plain language</string>
+    <string name="ex_search">Web search</string>
+    <string name="ex_off">Off</string>
+    <string name="ex_cache">Cached</string>
+    <string name="ex_live">Live</string>
+    <string name="ex_no_search">Search not confirmed by the model catalog</string>
+    <string name="ex_vision">Images are compressed and metadata is removed before sending</string>
+    <string name="ex_text">Text input only</string>
+    <string name="ex_describe">Analyze the attached images.</string>
+    <string name="ex_images_sent">[%1$d images sent]</string>
+    <string name="ex_size">Up to 4 images, 12 MB each. Reduce image size or shorten the prompt.</string>
+    <string name="ex_invalid_image">Check image support or select a valid image again.</string>
+    <string name="ex_searching">Searching the web</string>
+    <string name="ex_searched">Searched the web</string>
+    <string name="ex_unknown">Catalog details are incomplete. Search and images depend on your model and plan.</string>
 </resources>

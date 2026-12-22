@@ -71,6 +71,8 @@ data class TurnPlan(
     val policyRevision: Long,
     val origin: EntryOrigin,
     val guidance: String = "",
+    val webSearch: String = "disabled",
+    val images: List<InlineEngineImage> = emptyList(),
 ) {
     val isExternalEngine: Boolean
         get() = engine != EngineId.KIYORI

@@ -130,6 +130,8 @@ class ChatGptCatalogClient(
                     supportedEfforts = efforts,
                     supportsTools = obj.optBoolean("supports_tools", true),
                     supportsVision = supportsVision,
+                    visionDeclared = inputModalities != null,
+                    searchDeclared = obj.opt("supports_web_search") is Boolean,
                     supportsWebSearch = obj.optBoolean("supports_web_search", false),
                 )
             }

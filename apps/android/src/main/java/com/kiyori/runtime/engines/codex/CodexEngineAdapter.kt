@@ -95,9 +95,9 @@ class CodexEngineAdapter(
             textInput = cap(true),
             streaming = cap(true),
             functionTools = cap(false),
-            webSearch = cap(false),
+            webSearch = cap(true),
             structuredOutput = cap(false),
-            attachments = cap(false),
+            attachments = cap(true),
             interrupt = cap(true),
             resume = cap(true),
             workspaceRead = cap(false),
@@ -250,6 +250,7 @@ internal class LiveCodexSession(
 
         val options = JSONObject().put("model", plan.modelId).put("approvalPolicy", "on-request")
             .put("sandbox", "read-only").put("developerInstructions", plan.guidance)
+            .put("config", JSONObject().put("web_search", plan.webSearch))
         // 2. Thread lifecycle: resume existing thread or start a fresh isolated thread
         val resolvedThreadId = if (!threadId.isNullOrBlank()) {
             activePeer.request(
@@ -279,6 +280,9 @@ internal class LiveCodexSession(
                 .put("type", "text")
                 .put("text", run.promptText),
         )
+        for (image in plan.images) {
+            inputArray.put(JSONObject().put("type", "image").put("url", image.dataUrl))
+        }
         val turnParams = JSONObject()
             .put("threadId", resolvedThreadId)
             .put("model", plan.modelId)

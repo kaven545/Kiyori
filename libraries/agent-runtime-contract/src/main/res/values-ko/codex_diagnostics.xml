@@ -24,4 +24,5 @@
     <string name="codex_back">Kiyori로 돌아가기</string>
     <string name="codex_testing">실행 파일 확인 중…</string>
     <string name="codex_local_ok">Codex를 실행할 수 있습니다. Kiyori에서 연결을 다시 확인하세요.</string>
+    <string name="codex_host_failed">코드 실행 호스트를 시작할 수 없습니다. Codex 도우미를 업데이트하세요.</string>
 </resources>

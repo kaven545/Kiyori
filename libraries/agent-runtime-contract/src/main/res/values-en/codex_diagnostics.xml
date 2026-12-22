@@ -24,4 +24,5 @@
     <string name="codex_back">Back to Kiyori</string>
     <string name="codex_testing">Checking the local executable…</string>
     <string name="codex_local_ok">Codex starts locally. Return to Kiyori to recheck the service connection.</string>
+    <string name="codex_host_failed">Code host missing or unable to start. Update the Codex companion.</string>
 </resources>

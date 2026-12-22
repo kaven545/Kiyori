@@ -20,8 +20,20 @@ class Model(BaseHTTPRequestHandler):
             self.send_error(403)
             return
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        names = {tool["name"] for tool in body["tools"]}
-        if not names <= {"message_user"} or body["store"] is not False or body["stream"] is not True:
+        names = {tool.get("name") for tool in body["tools"] if tool["type"] == "namespace"}
+        assert "kiyori" in names
+        if self.server.host_test:
+            assert any(tool.get("name") == "exec" for tool in body["tools"])
+            names = set()
+        assert any(tool["type"] == "web_search" for tool in body["tools"]) == (len(self.server.history_lengths) < 2)
+        assert "input_image" in str(body["input"])
+        if len(self.server.history_lengths) == 1:
+            last = body["input"][-1]
+            if self.server.host_test:
+                assert last["type"] == "custom_tool_call_output" and last["output"][-1]["text"] == "42"
+            else:
+                assert last["type"] == "function_call_output" and last["output"] == "local success"
+        if not names <= {"message_user", "kiyori"} or body["store"] is not False or body["stream"] is not True:
             self.send_error(400, "Unexpected tools or persistence settings")
             return
         self.server.history_lengths.append(len(body["input"]))
@@ -38,6 +50,15 @@ class Model(BaseHTTPRequestHandler):
             self.wfile.flush()
 
         emit("response.created", response=response)
+        if len(self.server.history_lengths) == 1:
+            item = dict(type="function_call", name="kiyori_memory", namespace="kiyori", arguments='{"query":"test"}', call_id="call_local", id="fc_local")
+            if self.server.host_test:
+                item = dict(type="custom_tool_call", name="exec", input="text(20+22)", call_id="call_local", id="ct_local")
+            emit("response.output_item.added",output_index=0,item=item)
+            emit("response.output_item.done",output_index=0,item=item)
+            response.update(status="completed", output=[item])
+            emit("response.completed", response=response)
+            return
         emit("response.output_item.added", output_index=0, item=item)
         emit("response.output_text.delta", item_id=item_id, output_index=0, content_index=0, delta="hello\nworld")
         item.update(status="completed", content=[dict(type="output_text", text="hello\nworld")])
@@ -81,27 +102,36 @@ def run(cli, home, port, existing=None):
                     raise RuntimeError("app-server EOF")
                 if event.get("id") == number:
                     if "error" in event:
-                        raise RuntimeError((method, event["error"]["code"]))
+                        raise RuntimeError((method, event["error"]))
                     return event["result"]
                 if "method" in event:
                     seen.append(event["method"])
 
         try:
-            request("initialize", {"clientInfo": dict(name="Kiyori", title="Kiyori", version="0.1.0")}, 1)
+            request("initialize", {"clientInfo": dict(name="Kiyori", title="Kiyori", version="0.1.0"), "capabilities":dict(experimentalApi=True)}, 1)
             request("initialized", {})
+            config = dict(web_search="disabled" if existing else "live")
+            tools = [dict(namespace="kiyori",name="kiyori_memory",description="Search memories",deferLoading=False,inputSchema=dict(type="object",properties=dict(query=dict(type="string")),required=["query"],additionalProperties=False))]
             if existing:
-                result = request("thread/resume", {"threadId": existing}, 2)
+                result = request("thread/resume", {"threadId": existing,"config":config}, 2)
             else:
-                result = request("thread/start", dict(model="gpt-5.4", approvalPolicy="on-request", sandbox="read-only"), 2)
+                result = request("thread/start", dict(config=config, dynamicTools=tools,model="gpt-5.4", approvalPolicy="on-request", sandbox="read-only"), 2)
             tid = result["thread"]["id"]
             assert not existing or tid == existing
-            turn = request("turn/start", dict(threadId=tid, model="gpt-5.4", input=[dict(type="text", text="test")]), 3)
+            turn = request("turn/start", dict(threadId=tid, model="gpt-5.4", input=[dict(type="text", text="test"),dict(type="image",url="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAEUlEQVR4nGNgGAWjYBQwQAEAAxAAAXyL/2UAAAAASUVORK5CYII=")]), 3)
             while True:
                 event = events.get(timeout=30)
                 if not event:
                     raise RuntimeError("unexpected EOF")
                 method = event.get("method")
                 seen.append(method)
+                if method == "item/tool/call":
+                    p = event["params"]
+                    assert p["threadId"] == tid and p["turnId"] == turn["turn"]["id"]
+                    assert p["namespace"] == "kiyori" and p["tool"] == "kiyori_memory"
+                    assert p["arguments"] == {"query": "test"}
+                    process.stdin.write(json.dumps(dict(id=event["id"],result=dict(success=True,contentItems=[dict(type="inputText",text="local success")]))).encode()+b"\n")
+                    process.stdin.flush()
                 if method == "turn/completed":
                     finished = event["params"]["turn"]
                     assert finished["id"] == turn["turn"]["id"]
@@ -122,13 +152,19 @@ def run(cli, home, port, existing=None):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("cli", type=Path)
-    cli = parser.parse_args().cli.resolve(strict=True)
+    parser.add_argument("--code-host", action="store_true", help="Exercise the real JS host with an isolated code_mode override")
+    args = parser.parse_args()
+    cli = args.cli.resolve(strict=True)
     work = Path("build/work")
     work.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=work) as tmp, ThreadingHTTPServer(("127.0.0.1", 0), Model) as model:
         home = Path(tmp).resolve()
         policy = Path("apps/codex-runtime/src/main/assets/codex/policy.toml")
-        (home / "config.toml").write_bytes(policy.read_bytes())
+        model.host_test = args.code_host
+        contents = policy.read_bytes()
+        if model.host_test:
+            contents = contents.replace(b"[features]", b"[features]\ncode_mode = true")
+        (home / "config.toml").write_bytes(contents)
         version = json.loads(Path("config/agent-runtimes/codex.lock.json").read_text("utf-8"))["cli"]["version"]
         assert subprocess.check_output([cli, "--version"], text=True).strip() == f"codex-cli {version}"
         model.history_lengths = []
@@ -136,9 +172,9 @@ def main():
         try:
             tid = run(cli, home, model.server_port)
             run(cli, home, model.server_port, tid)
-            first, resumed = model.history_lengths
+            first, _, resumed = model.history_lengths
             assert resumed > first
-            print("Verified policy, one request per turn, restored history", first, "->", resumed)
+            print("Verified", "JS host" if model.host_test else "dynamic tool", "image, search switch, history", first, "->", resumed)
         finally:
             model.shutdown()
 

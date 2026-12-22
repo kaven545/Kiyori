@@ -1227,7 +1227,8 @@ class MessageProcessingDelegate(
                 override suspend fun persistUserMessage(chatId: String, text: String): ChatMessage {
                     val userMsg = ChatMessage(
                         sender = "user",
-                        content = text,
+                        content = if (plan.images.isEmpty()) text else
+                            text + "\n" + context.getString(R.string.ex_images_sent, plan.images.size),
                         timestamp = System.currentTimeMillis(),
                     )
                     addMessageToChat(chatId, userMsg)

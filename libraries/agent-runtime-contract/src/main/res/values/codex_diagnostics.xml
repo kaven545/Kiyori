@@ -24,4 +24,5 @@
     <string name="codex_back">返回 Kiyori</string>
     <string name="codex_testing">正在检查本机程序…</string>
     <string name="codex_local_ok">本机 Codex 可启动。请返回 Kiyori 重新检查服务连接。</string>
+    <string name="codex_host_failed">代码执行宿主缺失或无法启动。请覆盖安装完整的 Codex 配套包。</string>
 </resources>

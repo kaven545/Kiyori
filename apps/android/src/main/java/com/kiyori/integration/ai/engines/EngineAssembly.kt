@@ -152,13 +152,22 @@ class EngineAssembly private constructor(
         } else cached
         val model = catalog.models.singleOrNull { it.slug == selected.modelId } ?: error("MODEL_UNAVAILABLE")
         check(selected.effortId == null || selected.effortId in model.supportedEfforts) { "MODEL_UNAVAILABLE" }
+        val mode = input.execution?.webSearch ?: "disabled"
+        check(mode == "disabled" || ((model.supportsWebSearch || !model.searchDeclared) && mode in setOf("cached", "live"))) { "SEARCH_UNAVAILABLE" }
+        val images = if (input.attachments.isEmpty()) emptyList() else {
+            check(model.supportsVision || !model.visionDeclared) { "IMAGE_UNSUPPORTED" }
+            com.kiyori.platform.engines.CodexImageInput.prepare(input.attachments)
+        }
+        check(input.text.toByteArray().size <= 128 * 1024) { "PROMPT_LIMIT" }
         val decision = prepareTurnUseCase.prepare(com.kiyori.platform.services.core.PrepareTurnRequest(
             chatId = input.chatId, origin = input.entryOrigin, requestedEngine = EngineId.CODEX,
             requestedFunding = selected.funding, requestedModelId = model.slug, requestedEffortId = selected.effortId,
             hasHistory = current != null, expectedSelectionStamp = input.selectionStamp,
         ))
         return when (decision) {
-            is com.kiyori.capability.engines.PlanDecision.Ready -> decision.plan.copy(guidance = input.execution?.guidance.orEmpty())
+            is com.kiyori.capability.engines.PlanDecision.Ready -> decision.plan.copy(
+                guidance = input.execution?.guidance.orEmpty(), webSearch = mode, images = images,
+            )
             is com.kiyori.capability.engines.PlanDecision.Blocked -> error(decision.reason.name)
             is com.kiyori.capability.engines.PlanDecision.NeedsConfirmation -> error("CONFIRMATION_REQUIRED")
         }

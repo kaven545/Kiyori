@@ -8,7 +8,7 @@ enum class CodexIssue {
     BIND_SERVICE_FAILED, BIND_REJECTED, NULL_RUNTIME_BINDER, RUNTIME_DISCONNECTED, BIND_TIMEOUT,
     HELLO_REJECTED, HELLO_FAILED, HELLO_TIMEOUT, HELLO_BUSY,
     INCOMPATIBLE_CONTRACT_MAJOR, RUNTIME_ID_MISMATCH, CLI_VERSION_MISMATCH, SCHEMA_MISMATCH,
-    BINARY_NOT_BUNDLED, BINARY_NOT_EXECUTABLE, BINARY_HOME_FAILED, BINARY_LAUNCH_FAILED,
+    CODE_HOST_FAILED, BINARY_NOT_BUNDLED, BINARY_NOT_EXECUTABLE, BINARY_HOME_FAILED, BINARY_LAUNCH_FAILED,
     BINARY_TIMEOUT, BINARY_EXIT, BINARY_VERSION_MISMATCH, BINARY_START_FAILED, PROBE_FAILED;
 
     companion object {
@@ -22,7 +22,7 @@ enum class CodexIssue {
 
         // hello has a fixed parcel layout. Only known process outcomes can cross back into UI.
         fun binaryFailure(code: String): String = when (parse(code)) {
-            BINARY_NOT_BUNDLED, BINARY_NOT_EXECUTABLE, BINARY_HOME_FAILED, BINARY_LAUNCH_FAILED,
+            CODE_HOST_FAILED, BINARY_NOT_BUNDLED, BINARY_NOT_EXECUTABLE, BINARY_HOME_FAILED, BINARY_LAUNCH_FAILED,
             BINARY_TIMEOUT, BINARY_EXIT, BINARY_VERSION_MISMATCH, BINARY_START_FAILED -> code
             else -> BINARY_START_FAILED.name
         }
@@ -46,6 +46,7 @@ val CodexIssue.explanation: Int
         CodexIssue.HELLO_FAILED, CodexIssue.PROBE_FAILED -> R.string.codex_handshake
         CodexIssue.INCOMPATIBLE_CONTRACT_MAJOR, CodexIssue.RUNTIME_ID_MISMATCH, CodexIssue.CLI_VERSION_MISMATCH,
         CodexIssue.SCHEMA_MISMATCH, CodexIssue.BINARY_VERSION_MISMATCH -> R.string.codex_update
+        CodexIssue.CODE_HOST_FAILED -> R.string.codex_host_failed
         CodexIssue.BINARY_NOT_BUNDLED -> R.string.codex_file
         CodexIssue.BINARY_NOT_EXECUTABLE -> R.string.codex_execution
         CodexIssue.BINARY_HOME_FAILED -> R.string.codex_home

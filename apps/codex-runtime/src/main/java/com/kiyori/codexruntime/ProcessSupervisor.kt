@@ -38,7 +38,10 @@ internal class ProcessSupervisor(
             File(context.noBackupFilesDir, "codex_probe"),
             BuildConfig.CODEX_LOCK_CLI_VERSION,
         )
-        verified = result == "READY"
+        val cli = RuntimePolicy.packagedExecutable(context)
+        verified = result == "READY" && cli != null &&
+            CodexStartup.hostReady(cli, File(context.noBackupFilesDir, "codex_probe"))
+        if (result == "READY" && !verified) return "CODE_HOST_FAILED"
         return result
     }
 

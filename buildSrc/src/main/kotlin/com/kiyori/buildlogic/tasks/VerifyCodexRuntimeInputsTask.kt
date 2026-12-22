@@ -48,30 +48,36 @@ abstract class VerifyCodexRuntimeInputsTask : DefaultTask() {
             throw GradleException("Invalid Codex runtime lock file structure: ${lock.absolutePath}")
         }
         val files = bundledBinaryFiles.files.filter { it.isFile }
-        if (files.size > 1 || files.any { it.name != "libcodex_cli.so" }) {
-            throw GradleException("Unexpected native library in the Codex runtime")
+        val host = target["code_host"] as? Map<*, *>
+        if (host?.get("name") != "libcodexcode_host.so" || !sha.matches(host["sha256"].toString())) {
+            throw GradleException("Missing code mode host lock")
         }
-        val binaryFile = files.singleOrNull()
-        if (requireBundledBinary.get() && binaryFile == null) {
-            throw GradleException("Run tools/android/prepare_codex_runtime.py before building :codex-runtime")
+        val expected = mapOf("libcodex_cli.so" to target["binary_sha256"], "libcodexcode_host.so" to host["sha256"])
+        if (requireBundledBinary.get() || files.isNotEmpty()) {
+            if (files.size != expected.size || files.map { it.name }.toSet() != expected.keys) {
+                throw GradleException("Expected only the CLI and code mode host. Run tools/android/prepare_codex_runtime.py")
+            }
         }
         val lockDigest = sha256(lock.readBytes())
-        val binaryDigest = binaryFile?.let { it.inputStream().use { input ->
+        val digests = files.associate { file ->
             val digest = MessageDigest.getInstance("SHA-256")
-            val buffer = ByteArray(65536)
-            while (true) {
-                val n = input.read(buffer)
-                if (n < 0) break
-                digest.update(buffer, 0, n)
+            file.inputStream().use { input ->
+                val buffer = ByteArray(65536)
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    digest.update(buffer, 0, n)
+                }
             }
-            digest.digest().joinToString("") { byte -> "%02x".format(byte) }
-        } } ?: "not_bundled"
-        if (binaryFile != null && target["binary_sha256"] != binaryDigest) {
-            throw GradleException("Codex executable digest does not match the lock")
+            val hex = digest.digest().joinToString("") { byte -> "%02x".format(byte) }
+            if (expected[file.name] != hex) throw GradleException("Codex digest mismatch for ${file.name}")
+            file.name to hex
         }
+        val binaryDigest = digests["libcodex_cli.so"] ?: "not_bundled"
+        val hostDigest = digests["libcodexcode_host.so"] ?: "not_bundled"
         val stamp = verificationStamp.get().asFile
         stamp.parentFile.mkdirs()
-        stamp.writeText("lock_sha256=$lockDigest\nbinary_sha256=$binaryDigest\n", Charsets.UTF_8)
+        stamp.writeText("lock_sha256=$lockDigest\nbinary_sha256=$binaryDigest\nhost_sha256=$hostDigest\n", Charsets.UTF_8)
     }
 
     private fun sha256(bytes: ByteArray): String =

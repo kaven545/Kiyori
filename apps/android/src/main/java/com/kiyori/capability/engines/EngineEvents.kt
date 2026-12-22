@@ -29,6 +29,7 @@ enum class EngineItemKind {
     PATCH_PROPOSAL,
     COMMAND_EXECUTION,
     MCP_TOOL,
+    WEB_SEARCH,
     PLAN,
     REASONING_SUMMARY,
     OTHER,

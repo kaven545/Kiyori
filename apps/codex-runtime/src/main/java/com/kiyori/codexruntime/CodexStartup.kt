@@ -7,6 +7,28 @@ import java.util.concurrent.TimeUnit
 
 /** A probe is deliberately independent of an account, a user workspace and the network. */
 internal object CodexStartup {
+    fun hostReady(cli: File, home: File): Boolean {
+        val host = File(cli.parentFile, "libcodexcode_host.so")
+        if (!host.isFile || !host.canExecute()) return false
+        return try {
+            val builder = ProcessBuilder(host.absolutePath, "--help").directory(home)
+            builder.environment().apply { clear(); putAll(RuntimePolicy.localEnvironment(home)) }
+            val child = builder.start()
+            try {
+                child.waitFor(5, TimeUnit.SECONDS) && child.exitValue() == 0 &&
+                    child.inputStream.bufferedReader().use { it.readText().contains("grpc+stdio") }
+            } finally {
+                if (child.isAlive) child.destroyForcibly()
+                child.inputStream.close()
+                child.errorStream.close()
+                child.outputStream.close()
+            }
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            false
+        } catch (_: IOException) { false } catch (_: SecurityException) { false }
+    }
+
     fun check(
         executable: File?,
         home: File,

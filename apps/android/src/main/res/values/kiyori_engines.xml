@@ -128,4 +128,18 @@
     <string name="ex_clear_default">恢复 Kiyori 默认配置</string>
     <string name="ex_guide">对话指令</string>
     <string name="ex_guide_hint">例如：用简体中文解释修改原因</string>
+    <string name="ex_search">联网搜索</string>
+    <string name="ex_off">关闭</string>
+    <string name="ex_cache">缓存搜索</string>
+    <string name="ex_live">实时搜索</string>
+    <string name="ex_no_search">当前模型目录未确认支持搜索</string>
+    <string name="ex_vision">支持图片 · 发送前压缩并移除元数据</string>
+    <string name="ex_text">当前仅开放文字输入</string>
+    <string name="ex_describe">请分析所附图片。</string>
+    <string name="ex_images_sent">[已发送 %1$d 张图片]</string>
+    <string name="ex_size">最多 4 张图片，每张原图不超过 12 MB。请缩小图片或缩短输入。</string>
+    <string name="ex_invalid_image">请检查模型是否支持图片，或重新选择有效图片。</string>
+    <string name="ex_searching">正在搜索网页</string>
+    <string name="ex_searched">已搜索网页</string>
+    <string name="ex_unknown">目录未列出全部能力。搜索和图片能否使用取决于当前模型与套餐。</string>
 </resources>

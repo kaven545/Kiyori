@@ -1,0 +1,55 @@
+package com.kiyori.platform.engines
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.util.Base64
+import com.ai.assistance.operit.data.model.AttachmentInfo
+import com.kiyori.capability.engines.InlineEngineImage
+import com.kiyori.platform.util.OperitPaths
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.nio.file.Files
+
+/** Only staged composer images may cross the stdio boundary. Decode before admission: Codex
+ * silently replaces malformed bytes with a text placeholder. JPEG re-encoding strips metadata. */
+internal object CodexImageInput {
+    private const val LIMIT = 12 * 1024 * 1024
+
+    fun prepare(files: List<AttachmentInfo>, root: File = OperitPaths.cleanOnExitDir()): List<InlineEngineImage> {
+        require(files.size in 1..4) { "IMAGE_LIMIT" }
+        var remaining = 3 * 1024 * 1024
+        return files.map { file ->
+            require(file.mimeType.startsWith("image/")) { "IMAGE_UNSUPPORTED" }
+            val src = File(file.filePath)
+            require(src.name.startsWith("attachment_") && src.isFile && !Files.isSymbolicLink(src.toPath()) &&
+                src.canonicalFile.parentFile == root.canonicalFile) { "IMAGE_UNSUPPORTED" }
+            val length = src.length()
+            require(length in 1L..LIMIT.toLong() && file.fileSize == length) { "IMAGE_LIMIT" }
+            val bytes = ByteArray(length.toInt())
+            java.io.DataInputStream(src.inputStream()).use { it.readFully(bytes) }
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+            val longest = maxOf(options.outWidth, options.outHeight)
+            require(longest in 1..32768 && options.outWidth > 0 && options.outHeight > 0) { "IMAGE_UNSUPPORTED" }
+            while (longest / options.inSampleSize.coerceAtLeast(1) > 1600) {
+                options.inSampleSize = options.inSampleSize.coerceAtLeast(1) * 2
+            }
+            options.inJustDecodeBounds = false
+            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: error("IMAGE_UNSUPPORTED")
+            val output = ByteArrayOutputStream()
+            try {
+                val rgb = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
+                try {
+                    Canvas(rgb).apply { drawColor(Color.WHITE); drawBitmap(bitmap, 0f, 0f, null) }
+                    check(rgb.compress(Bitmap.CompressFormat.JPEG, 88, output)) { "IMAGE_UNSUPPORTED" }
+                } finally { rgb.recycle() }
+            } finally { bitmap.recycle() }
+            val url = "data:image/jpeg;base64," + Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+            remaining -= url.length
+            require(remaining >= 0) { "IMAGE_LIMIT" }
+            InlineEngineImage(url)
+        }
+    }
+}

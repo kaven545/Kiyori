@@ -76,6 +76,8 @@ data class AccountModelEntry(
     val supportsTools: Boolean = false,
     val supportsVision: Boolean = false,
     val supportsWebSearch: Boolean = false,
+    val visionDeclared: Boolean = false,
+    val searchDeclared: Boolean = false,
 )
 
 data class AccountModelCatalog(

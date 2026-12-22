@@ -46,17 +46,39 @@ def prepare(archive: Path | None) -> None:
             urllib.request.urlretrieve(lock["source"], archive)
         if digest(archive, "sha512") != base64.b64decode(lock["archive_sha512_base64"]):
             raise ValueError("Codex archive digest mismatch")
-        candidate = Path(tmp) / "codex"
+        host = lock["code_host"]
+        if host["name"] != "libcodexcode_host.so":
+            raise ValueError("Unexpected Android helper name")
+        candidate, helper = Path(tmp) / "codex", Path(tmp) / "host"
         with tarfile.open(archive, "r:gz") as tar:
-            member = tar.getmember(lock["member"])
-            if not member.isfile():
-                raise ValueError("Expected a regular file")
-            with tar.extractfile(member) as stream, candidate.open("wb") as output:
-                shutil.copyfileobj(stream, output)
+            for output_file, member_name, expected in (
+                (candidate, lock["member"], lock["upstream_binary_sha256"]),
+                (helper, host["member"], host["sha256"]),
+            ):
+                member = tar.getmember(member_name)
+                if not member.isfile():
+                    raise ValueError("Expected a regular file")
+                with tar.extractfile(member) as stream, output_file.open("wb") as output:
+                    shutil.copyfileobj(stream, output)
+                if digest(output_file, "sha256").hex() != expected:
+                    raise ValueError("Codex executable digest mismatch")
+                with output_file.open("rb") as stream:
+                    check_elf(stream.read(4096))
+
+        # Android adaptation of Codex 0.178.0 (Apache-2.0). PackageManager only extracts
+        # lib*.so. The CLI looks up its sibling by basename. Change only the two pinned
+        # equal-length path constants, leaving ELF layout and the help text intact.
+        old, new = b"codex-code-mode-host", host["name"].encode("ascii")
+        with candidate.open("r+b") as stream:
+            for offset in host["cli_basename_offsets"]:
+                stream.seek(offset)
+                if len(new) != len(old) or stream.read(len(old)) != old:
+                    raise ValueError("CLI host path layout changed")
+                stream.seek(offset)
+                stream.write(new)
         if digest(candidate, "sha256").hex() != lock["binary_sha256"]:
-            raise ValueError("Codex executable digest mismatch")
-        with candidate.open("rb") as stream:
-            check_elf(stream.read(4096))
+            raise ValueError("Android Codex digest mismatch")
+        helper.replace(dest.with_name(host["name"]))
         candidate.replace(dest)
     print(dest, lock["binary_sha256"])
 
