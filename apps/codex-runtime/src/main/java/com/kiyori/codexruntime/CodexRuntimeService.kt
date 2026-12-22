@@ -48,7 +48,8 @@ class CodexRuntimeService : Service() {
             if (client.contractMajor != AgentRuntimeContractVersion.MAJOR) {
                 throw SecurityException("INCOMPATIBLE_CONTRACT_MAJOR")
             }
-            val binaryReady = supervisor.isBinaryReady()
+            val startup = supervisor.checkStartup()
+            val binaryReady = startup == "READY"
             return RuntimeHello(
                 contractMajor = AgentRuntimeContractVersion.MAJOR,
                 contractMinor = AgentRuntimeContractVersion.MINOR,
@@ -58,7 +59,8 @@ class CodexRuntimeService : Service() {
                 protocolSchemaDigest = BuildConfig.CODEX_LOCK_PROTOCOL_DIGEST,
                 hostEpoch = hostEpoch,
                 binaryReady = binaryReady,
-                statusCode = if (binaryReady) "READY" else "BINARY_START_FAILED",
+                // Older clients understand only the aggregate failure. Keep their original semantics.
+                statusCode = if (binaryReady || client.contractMinor >= 1) startup else "BINARY_START_FAILED",
                 supportedCapabilities = if (binaryReady) {
                     listOf("text", "streaming", "interrupt", "resume")
                 } else {
@@ -103,6 +105,7 @@ class CodexRuntimeService : Service() {
 
     private fun verifyTrustedCaller(expectedPackage: String?): Int {
         val callingUid = Binder.getCallingUid()
+        if (callingUid == android.os.Process.myUid()) throw SecurityException("LOCAL_CALL_REJECTED")
         val expectedHostPackage = expectedHostPackageForSelf()
         val callerPackages = packageManager.getPackagesForUid(callingUid).orEmpty()
         if (expectedHostPackage !in callerPackages) {

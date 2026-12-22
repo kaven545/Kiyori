@@ -20,6 +20,13 @@
         android:label="Kiyori Codex Runtime"
         android:supportsRtl="true">
 
+        <activity
+            android:name=".RuntimeCheckActivity"
+            android:exported="true"
+            android:permission="com.kiyori.permission.BIND_CODEX_RUNTIME"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.DeviceDefault.Dialog.Alert" />
+
         <service
             android:name=".CodexRuntimeService"
             android:enabled="true"

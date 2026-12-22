@@ -81,4 +81,20 @@
     <string name="engine_bound">本对话使用 Codex · %1$s</string>
     <string name="engine_choice">选择当前工作区的可用模型。此对话将使用 ChatGPT 套餐，只发送输入的文字。</string>
     <string name="engine_installed">已安装 · 待检查</string>
+    <string name="codex_retry_auth">重新授权会更新本工作区的凭据。当前已连接，日常使用只需刷新模型。</string>
+    <string name="codex_new_auth">正在添加账号或工作区</string>
+    <string name="codex_renew">正在重新授权当前工作区</string>
+    <string name="codex_cancel_auth">取消本次授权</string>
+    <string name="codex_access_ok">当前套餐已授权，可刷新模型或在空白对话中选择 Codex。</string>
+    <string name="codex_cancel_note">取消本次操作会保留已保存的账号。</string>
+    <string name="codex_other_accounts">其他账号与工作区</string>
+    <string name="codex_retry_connection">重新检查连接</string>
+    <string name="codex_open_self_check">在组件中自检</string>
+    <string name="codex_copy">复制诊断信息</string>
+    <string name="codex_open_failed">系统未能打开组件自检，请检查启动权限。</string>
+    <string name="codex_stage_package">检查安装</string>
+    <string name="codex_stage_signature">验证身份</string>
+    <string name="codex_stage_bind">连接服务</string>
+    <string name="codex_stage_hello">协议握手</string>
+    <string name="codex_stage_binary">启动程序</string>
 </resources>

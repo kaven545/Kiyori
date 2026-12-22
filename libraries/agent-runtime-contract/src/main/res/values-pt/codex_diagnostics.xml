@@ -1,0 +1,27 @@
+<resources>
+    <string name="codex_missing">Instale o complemento do Codex no mesmo perfil do Kiyori.</string>
+    <string name="codex_disabled">Ative o Codex Runtime e o serviço nas configurações do Android.</string>
+    <string name="codex_query">Não foi possível ler o pacote ou a assinatura. Confira o perfil dos dois apps.</string>
+    <string name="codex_signature">Assinaturas diferentes. Use APKs da mesma origem.</string>
+    <string name="codex_permission">Sem permissão de conexão. Com o complemento instalado, atualize o Kiyori com o APK de mesma assinatura sem apagar os dados.</string>
+    <string name="codex_service">Serviço indisponível. Confira a versão do complemento.</string>
+    <string name="codex_bind">Falha na conexão. Verifique as restrições de inicialização e tente novamente.</string>
+    <string name="codex_disconnected">O complemento desconectou ou não forneceu o serviço. Repita o teste.</string>
+    <string name="codex_wait">Tempo de conexão esgotado. Verifique as restrições de inicialização.</string>
+    <string name="codex_rejected">O complemento rejeitou a identidade do Kiyori. Confira a assinatura e os apps clonados.</string>
+    <string name="codex_slow">Negociação ocupada ou tempo esgotado. Tente mais tarde.</string>
+    <string name="codex_handshake">Falha na negociação. Confira as versões dos dois apps.</string>
+    <string name="codex_update">Versão ou protocolo incompatível. Use os dois APKs da mesma compilação.</string>
+    <string name="codex_file">Executável ausente. Verifique se o complemento ARM64 está completo.</string>
+    <string name="codex_execution">Execução negada. Guarde o código de diagnóstico.</string>
+    <string name="codex_home">Falha ao criar o diretório. Verifique o espaço livre.</string>
+    <string name="codex_start">O Codex não iniciou. Guarde o código de diagnóstico.</string>
+    <string name="codex_timeout">O Codex não retornou a versão em 8 segundos. Repita o teste.</string>
+    <string name="codex_exit">O Codex encerrou antes do esperado. O diagnóstico inclui o código de saída.</string>
+    <string name="codex_legacy">Conectado, mas a inicialização local falhou. Atualize o complemento para obter detalhes.</string>
+    <string name="codex_self">Testar no complemento</string>
+    <string name="codex_retry">Testar novamente</string>
+    <string name="codex_back">Voltar ao Kiyori</string>
+    <string name="codex_testing">Verificando o executável…</string>
+    <string name="codex_local_ok">O Codex inicia localmente. Volte ao Kiyori e teste a conexão.</string>
+</resources>

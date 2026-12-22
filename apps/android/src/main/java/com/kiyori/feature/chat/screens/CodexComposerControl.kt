@@ -72,8 +72,7 @@ internal fun CodexComposerControl(
                         try {
                             val probe = RuntimeConnector(context).probeLive()
                             if (probe.state != RuntimeInstallState.READY) {
-                                error = if (probe.state == RuntimeInstallState.NOT_INSTALLED) R.string.engine_setup
-                                    else R.string.engine_unavailable
+                                error = probe.issue?.explanation ?: R.string.engine_unavailable
                                 return@launch
                             }
                             val result = withContext(Dispatchers.IO) {

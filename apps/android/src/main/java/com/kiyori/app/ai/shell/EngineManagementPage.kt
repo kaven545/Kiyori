@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +42,7 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.integration.ai.accounts.DefaultConnectionDirectory
 import com.kiyori.platform.engines.RuntimeConnector
+import com.kiyori.ui.common.copyPlainTextToClipboard
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import kotlinx.coroutines.launch
@@ -63,14 +65,20 @@ internal fun EngineManagementPage(
 
     var codexProbe by remember { mutableStateOf(connector.inspectInstalledStatic()) }
     var probing by remember { mutableStateOf(false) }
+    var selfCheckFailed by remember { mutableStateOf(false) }
 
     androidx.lifecycle.compose.LifecycleResumeEffect(connector) {
-        codexProbe = connector.inspectInstalledStatic()
+        val current = connector.inspectInstalledStatic()
+        // Keep the observed failure while returning from a local self-test. A replacement APK
+        // or changed permission must invalidate any previous live result.
+        if (current.state != RuntimeInstallState.VERIFYING || current.installedAt != codexProbe.installedAt ||
+            codexProbe.issue?.let { it.stage <= 2 } == true) codexProbe = current
         onPauseOrDispose { }
     }
     fun probe() {
         if (probing) return
         probing = true
+        selfCheckFailed = false
         scope.launch {
             try {
                 codexProbe = connector.probeLive()
@@ -96,7 +104,8 @@ internal fun EngineManagementPage(
             val (label, tone) = if (!probing && state == RuntimeInstallState.VERIFYING) {
                 stringResource(R.string.engine_installed) to AccountBadgeStyle.NEUTRAL
             } else resolveCodexStatePill(state)
-            val hint = when (state) {
+            val issue = codexProbe.issue.takeUnless { probing }
+            val hint = issue?.explanation ?: when (state) {
                 RuntimeInstallState.NOT_INSTALLED -> R.string.engine_setup
                 RuntimeInstallState.AUTH_REQUIRED -> R.string.engine_account
                 RuntimeInstallState.READY -> R.string.engine_ready_hint
@@ -107,7 +116,31 @@ internal fun EngineManagementPage(
                 codex = true, status = label, tone = tone, description = stringResource(hint),
             ) {
                 if (probing) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
-                codexProbe.cliVersion?.let { version ->
+                if (issue != null && state != RuntimeInstallState.NOT_INSTALLED) {
+                    val stage = issue.stage
+                    val stageTitle = when (stage) {
+                        1 -> R.string.codex_stage_package
+                        2 -> R.string.codex_stage_signature
+                        3 -> R.string.codex_stage_bind
+                        4 -> R.string.codex_stage_hello
+                        else -> R.string.codex_stage_binary
+                    }
+                    Column(
+                        Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text("${stringResource(stageTitle)} · $stage / 5",
+                            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error)
+                        Text(issue.code, style = MaterialTheme.typography.bodySmall,
+                            color = colors.secondaryText)
+                        TextButton(onClick = {
+                            context.copyPlainTextToClipboard("Kiyori Codex", codexProbe.safeReport(
+                                android.os.Build.VERSION.SDK_INT, android.os.Build.SUPPORTED_ABIS.firstOrNull().orEmpty(),
+                            ))
+                        }) { Text(stringResource(R.string.codex_copy)) }
+                    }
+                }
+                codexProbe.cliVersion?.takeUnless { probing }?.let { version ->
                     Text("Codex CLI $version", style = MaterialTheme.typography.labelLarge, color = colors.secondaryText)
                 }
                 if (state == RuntimeInstallState.AUTH_REQUIRED) {
@@ -117,9 +150,18 @@ internal fun EngineManagementPage(
                 } else {
                     Button(onClick = ::probe, enabled = !probing, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                         Icon(Icons.Outlined.Refresh, null, Modifier.size(18.dp))
-                        Text(stringResource(R.string.kiyori_engines_action_diagnose), Modifier.padding(start = 8.dp))
+                        Text(stringResource(if (issue == null) R.string.kiyori_engines_action_diagnose
+                            else R.string.codex_retry_connection), Modifier.padding(start = 8.dp))
                     }
-                    if (chatGptOverview.activeRegistration?.hasInferenceGrant != true) {
+                    if (issue != null && codexProbe.supportsSelfCheck) {
+                        OutlinedButton(
+                            onClick = { selfCheckFailed = !connector.openSelfCheck() },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        ) { Text(stringResource(R.string.codex_open_self_check)) }
+                        if (selfCheckFailed) Text(stringResource(R.string.codex_open_failed),
+                            color = MaterialTheme.colorScheme.error)
+                    }
+                    if (chatGptOverview.activeRegistration?.hasInferenceGrant != true && issue == null) {
                         OutlinedButton(onClick = onOpenAccounts, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                             Text(stringResource(R.string.kiyori_engines_action_open_accounts))
                         }

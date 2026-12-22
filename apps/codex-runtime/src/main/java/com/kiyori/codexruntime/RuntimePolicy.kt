@@ -12,10 +12,9 @@ internal object RuntimePolicy {
     private val allowedSecurityLevels = setOf(SECURITY_L1)
     private val safeIdRegex = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$")
 
-    fun resolvePackagedExecutable(context: Context): File? {
+    fun packagedExecutable(context: Context): File? {
         val nativeLibDir = context.applicationInfo.nativeLibraryDir ?: return null
-        val candidate = File(nativeLibDir, EXECUTABLE_NAME)
-        return candidate.takeIf { it.isFile && it.canExecute() }
+        return File(nativeLibDir, EXECUTABLE_NAME)
     }
 
     fun validateOpenRequest(
@@ -72,18 +71,19 @@ internal object RuntimePolicy {
         return args
     }
 
+    fun localEnvironment(partitionRoot: File) = mapOf(
+        "HOME" to partitionRoot.absolutePath,
+        "TMPDIR" to File(partitionRoot, "tmp").absolutePath,
+        "CODEX_HOME" to File(partitionRoot, "codex_home").absolutePath,
+        "LANG" to "C.UTF-8",
+    )
+
     fun buildIsolatedEnvironment(
         partitionRoot: File,
         fundingMode: String,
         accessToken: String,
     ): Map<String, String> {
-        val env = LinkedHashMap<String, String>()
-        env["HOME"] = partitionRoot.absolutePath
-        env["TMPDIR"] = File(partitionRoot, "tmp").absolutePath
-        env["CODEX_HOME"] = File(partitionRoot, "codex_home").absolutePath
-        env["LANG"] = "C.UTF-8"
         require(fundingMode == FUNDING_CHATGPT_PLAN && accessToken.isNotBlank())
-        env["ACCESS_TOKEN"] = accessToken
-        return env
+        return localEnvironment(partitionRoot) + ("ACCESS_TOKEN" to accessToken)
     }
 }

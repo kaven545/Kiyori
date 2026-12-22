@@ -1,0 +1,27 @@
+<resources>
+    <string name="codex_missing">Install the Codex companion in the same Android profile as Kiyori.</string>
+    <string name="codex_disabled">Enable Codex Runtime and its service in Android settings.</string>
+    <string name="codex_query">Cannot read the package or signature. Check that both apps are in the same Android profile.</string>
+    <string name="codex_signature">Signatures differ. Use matching APKs from the same source.</string>
+    <string name="codex_permission">Service permission missing. With the companion installed, update Kiyori using the matching signed APK and keep app data.</string>
+    <string name="codex_service">Required service unavailable. Check the companion version.</string>
+    <string name="codex_bind">Service binding failed. Check app launch restrictions and retry.</string>
+    <string name="codex_disconnected">The companion disconnected or returned no service. Retry the check.</string>
+    <string name="codex_wait">Service connection timed out. Check launch restrictions and retry.</string>
+    <string name="codex_rejected">Companion rejected the host identity. Check signing source and cloned apps.</string>
+    <string name="codex_slow">Handshake busy or timed out. Try again shortly.</string>
+    <string name="codex_handshake">Handshake failed. Check both app versions and retry.</string>
+    <string name="codex_update">Protocol or version mismatch. Use both APKs from the same build.</string>
+    <string name="codex_file">Codex executable missing. Check that the full ARM64 companion is installed.</string>
+    <string name="codex_execution">Execution denied. Keep the diagnostic code for troubleshooting.</string>
+    <string name="codex_home">Cannot prepare the runtime directory. Check free space.</string>
+    <string name="codex_start">Codex could not start. Keep the diagnostic code.</string>
+    <string name="codex_timeout">Codex did not return a version in 8 seconds. Retry.</string>
+    <string name="codex_exit">Codex exited early. The diagnostic code includes the exit value.</string>
+    <string name="codex_legacy">Connected, but the local startup check failed. Update the older companion for detailed diagnostics.</string>
+    <string name="codex_self">Check inside companion</string>
+    <string name="codex_retry">Check again</string>
+    <string name="codex_back">Back to Kiyori</string>
+    <string name="codex_testing">Checking the local executable…</string>
+    <string name="codex_local_ok">Codex starts locally. Return to Kiyori to recheck the service connection.</string>
+</resources>

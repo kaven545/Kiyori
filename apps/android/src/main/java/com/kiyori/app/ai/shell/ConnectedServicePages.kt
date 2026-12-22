@@ -14,7 +14,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CloudQueue
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Hub
@@ -23,6 +22,7 @@ import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -291,14 +291,25 @@ internal fun ChatGptAccountDetailPage(
     var catalogCount by remember(active?.connectionId, active?.grantEpoch) {
         mutableStateOf(active?.let { directory.cachedCatalog(it.connectionId)?.models?.size })
     }
-    var catalogError by remember(active?.connectionId) { mutableStateOf(false) }
+    var catalogError by remember(active?.connectionId, active?.grantEpoch) { mutableStateOf(false) }
     var loadingCatalog by remember { mutableStateOf(false) }
+    var managing by remember(active?.connectionId, active?.grantEpoch) { mutableStateOf(false) }
+    var renew by remember(active?.connectionId, active?.grantEpoch) { mutableStateOf(false) }
     fun connect(id: ConnectionId?) {
         directory.chatGptOwner.connect(id) { url ->
             context.applicationContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))
                 .addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
+    if (renew && active != null) KiyoriConfirmDialog(
+        title = stringResource(R.string.account_reconnect),
+        message = stringResource(R.string.codex_retry_auth),
+        onConfirm = {
+            renew = false
+            connect(active.connectionId)
+        },
+        onDismiss = { renew = false },
+    )
     var confirmRemoveId by remember { mutableStateOf<ConnectionId?>(null) }
 
     confirmRemoveId?.let { targetId ->
@@ -323,9 +334,9 @@ internal fun ChatGptAccountDetailPage(
             ConnectedAccountDetailHero(
                 icon = Icons.Outlined.AutoAwesome,
                 iconTone = KiyoriSemanticTone.GREEN,
-                title = active?.displayLabel ?: stringResource(R.string.kiyori_account_provider_chatgpt),
+                title = active?.workspaceLabel ?: stringResource(R.string.kiyori_account_provider_chatgpt),
                 subtitle = active?.let { reg ->
-                    listOfNotNull(reg.maskedIdentity, reg.workspaceLabel).joinToString(" · ")
+                    reg.maskedIdentity ?: reg.displayLabel
                 } ?: stringResource(R.string.kiyori_account_provider_chatgpt_desc),
                 statusText = statusText,
                 statusStyle = statusStyle,
@@ -347,31 +358,29 @@ internal fun ChatGptAccountDetailPage(
                 }
             }
         }
-        if (overview.registrations.isNotEmpty()) {
+        val others = overview.registrations.filter { it.connectionId != active?.connectionId }
+        if (others.isNotEmpty() && !overview.busy && !loadingCatalog) {
             item(key = "chatgpt_registrations") {
-                KiyoriSettingsGroupSection(
-                    title = stringResource(R.string.kiyori_account_detail_registrations_title),
-                    description = "",
-                ) {
-                    overview.registrations.forEachIndexed { idx, reg ->
+                KiyoriSettingsGroupSection(title = stringResource(R.string.codex_other_accounts), description = "") {
+                    others.forEachIndexed { idx, reg ->
                         KiyoriSettingsRow(
                             title = reg.workspaceLabel ?: reg.displayLabel,
-                            description = reg.maskedIdentity ?: reg.connectionId.value.take(12),
+                            description = reg.maskedIdentity.orEmpty(),
                             kind = KiyoriSettingsRowKind.NAVIGATION,
-                            icon = if (reg.isActive) Icons.Outlined.CheckCircle else Icons.Outlined.VerifiedUser,
-                            iconTone = if (reg.isActive) KiyoriSemanticTone.GREEN else KiyoriSemanticTone.BLUE,
-                            value = if (reg.hasInferenceGrant) {
-                                stringResource(R.string.kiyori_account_status_plan_granted)
-                            } else {
-                                stringResource(R.string.kiyori_account_status_identity_only)
-                            },
+                            icon = Icons.Outlined.VerifiedUser,
+                            iconTone = KiyoriSemanticTone.BLUE,
+                            value = stringResource(when {
+                                reg.hasInferenceGrant -> R.string.kiyori_account_status_plan_granted
+                                reg.grant == GrantState.IDENTITY_ONLY -> R.string.kiyori_account_status_identity_only
+                                else -> R.string.kiyori_account_connection_status_reauth
+                            }),
                             onClick = {
-                                if (!overview.busy && !loadingCatalog) scope.launch(Dispatchers.IO) {
+                                scope.launch(Dispatchers.IO) {
                                     directory.selectActiveRegistration(ConnectionProvider.CHATGPT, reg.connectionId)
                                 }
                             },
                         )
-                        if (idx != overview.registrations.lastIndex) KiyoriSettingsDivider()
+                        if (idx != others.lastIndex) KiyoriSettingsDivider()
                     }
                 }
             }
@@ -389,30 +398,36 @@ internal fun ChatGptAccountDetailPage(
                     if (!canAuthorize) LoginNotice(R.string.kiyori_account_status_unsupported_build)
                     if (overview.busy) {
                         if (overview.attempt == AttemptState.WAITING_BROWSER) {
-                            var seconds by remember { mutableStateOf(180L) }
-                            LaunchedEffect(directory) {
+                            if (active != null) Text(
+                                stringResource(if (overview.attemptMessageCode == "REAUTHORIZE")
+                                    R.string.codex_renew else R.string.codex_new_auth),
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            val deadline = directory.chatGptOwner.deadlineMillis
+                            fun remaining() = ((deadline - System.currentTimeMillis() + 999) / 1000).coerceIn(0, 180)
+                            var seconds by remember(deadline) { mutableStateOf(remaining()) }
+                            LaunchedEffect(deadline) {
                                 while (seconds > 0) {
-                                    seconds = ((directory.chatGptOwner.deadlineMillis - System.currentTimeMillis()) / 1000).coerceAtLeast(0)
                                     delay(1000)
+                                    seconds = remaining()
                                 }
                             }
                             Text(stringResource(R.string.account_await, seconds))
+                        } else {
+                            Text(stringResource(R.string.kiyori_account_connection_status_verifying))
                         }
+                        if (active != null) Text(stringResource(R.string.codex_cancel_note),
+                            style = MaterialTheme.typography.bodySmall)
                         OutlinedButton(onClick = directory.chatGptOwner::cancelActiveAttempt, modifier = Modifier.fillMaxWidth()) {
-                            Text(stringResource(R.string.cancel))
+                            Text(stringResource(R.string.codex_cancel_auth))
                         }
-                    } else if (canAuthorize) {
+                    } else if (canAuthorize && active?.hasInferenceGrant != true) {
                         Button(
                             onClick = { connect(active?.connectionId) },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         ) {
                             Text(stringResource(if (active == null) R.string.kiyori_account_provider_chatgpt_sign_in
                                 else R.string.account_reconnect))
-                        }
-                        if (active != null) {
-                            OutlinedButton(onClick = { connect(null) }, modifier = Modifier.fillMaxWidth()) {
-                                Text(stringResource(R.string.account_add_workspace))
-                            }
                         }
                     }
                     if (overview.attempt == AttemptState.ERROR) LoginNotice(when (overview.attemptMessageCode) {
@@ -421,7 +436,8 @@ internal fun ChatGptAccountDetailPage(
                         else -> R.string.account_login_failed
                     })
                     if (!overview.busy && active != null && active.hasInferenceGrant) {
-                        FilledTonalButton(
+                        Text(stringResource(R.string.codex_access_ok), style = MaterialTheme.typography.bodySmall)
+                        Button(
                             enabled = !loadingCatalog,
                             onClick = {
                                 scope.launch {
@@ -461,11 +477,22 @@ internal fun ChatGptAccountDetailPage(
                             modifier = Modifier.padding(start = 8.dp),
                         )
                     }
-                    if (!overview.busy && active != null) {
-                        Column(
+                    if (!overview.busy && !loadingCatalog && active != null) {
+                        if (canAuthorize) OutlinedButton(onClick = { connect(null) }, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.account_add_workspace))
+                        }
+                        TextButton(onClick = { managing = !managing }, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(if (managing) R.string.cancel else R.string.kiyori_account_provider_manage_account))
+                        }
+                        if (managing) Column(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
+                            if (canAuthorize && active.hasInferenceGrant) {
+                                OutlinedButton(onClick = { renew = true }, modifier = Modifier.fillMaxWidth()) {
+                                    Text(stringResource(R.string.account_reconnect))
+                                }
+                            }
                             OutlinedButton(
                                 onClick = {
                                     scope.launch(Dispatchers.IO) {
@@ -751,10 +778,10 @@ private fun resolveChatGptStatus(overview: ProviderConnectionOverview): Pair<Str
     if (overview.eligibilityMode != ChatGptEligibilityMode.LOCAL_PERSONAL_OR_OSS) {
         return stringResource(R.string.kiyori_account_status_unsupported_build) to AccountBadgeStyle.NEUTRAL
     }
-    if (overview.attempt == AttemptState.WAITING_BROWSER) {
+    if (overview.activeRegistration == null && overview.attempt == AttemptState.WAITING_BROWSER) {
         return stringResource(R.string.kiyori_account_connection_status_waiting_browser) to AccountBadgeStyle.BRAND
     }
-    if (overview.attempt == AttemptState.EXCHANGING || overview.attempt == AttemptState.VERIFYING) {
+    if (overview.activeRegistration == null && overview.busy) {
         return stringResource(R.string.kiyori_account_connection_status_verifying) to AccountBadgeStyle.BRAND
     }
     val active = overview.activeRegistration

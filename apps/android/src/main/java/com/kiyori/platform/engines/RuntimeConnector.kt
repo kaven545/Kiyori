@@ -11,16 +11,38 @@ import android.os.ParcelFileDescriptor
 import com.kiyori.capability.engines.RuntimeInstallState
 import com.kiyori.engine.ipc.AgentRuntimeContractVersion
 import com.kiyori.engine.ipc.ClientHello
+import com.kiyori.engine.ipc.CodexIssue
+import com.kiyori.engine.ipc.explanation
 import com.kiyori.engine.ipc.IAgentRuntime
 import com.kiyori.engine.ipc.RuntimeChannel
 import com.kiyori.engine.ipc.RuntimeHello
 import com.kiyori.engine.ipc.RuntimeOpenSpec
-import java.security.MessageDigest
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+
+/** UI surfaces share the same stage, localized remediation and sanitized code. */
+data class RuntimeDiagnostic(val stage: Int, val explanation: Int, val code: String)
+
+private fun CodexIssue.stage(): Int = when (this) {
+    CodexIssue.PACKAGE_QUERY_FAILED, CodexIssue.COMPANION_PACKAGE_NOT_FOUND, CodexIssue.PACKAGE_DISABLED -> 1
+    CodexIssue.SIGNATURE_UNAVAILABLE, CodexIssue.SIGNING_CERTIFICATE_MISMATCH, CodexIssue.BIND_PERMISSION_DENIED -> 2
+    CodexIssue.SERVICE_NOT_FOUND, CodexIssue.SERVICE_DISABLED, CodexIssue.SERVICE_CONFIGURATION_INVALID,
+    CodexIssue.BIND_SERVICE_FAILED, CodexIssue.BIND_REJECTED, CodexIssue.NULL_RUNTIME_BINDER,
+    CodexIssue.RUNTIME_DISCONNECTED, CodexIssue.BIND_TIMEOUT -> 3
+    CodexIssue.HELLO_REJECTED, CodexIssue.HELLO_FAILED, CodexIssue.HELLO_TIMEOUT, CodexIssue.HELLO_BUSY,
+    CodexIssue.INCOMPATIBLE_CONTRACT_MAJOR, CodexIssue.RUNTIME_ID_MISMATCH, CodexIssue.CLI_VERSION_MISMATCH,
+    CodexIssue.SCHEMA_MISMATCH, CodexIssue.PROBE_FAILED -> 4
+    CodexIssue.BINARY_NOT_BUNDLED, CodexIssue.BINARY_NOT_EXECUTABLE, CodexIssue.BINARY_HOME_FAILED,
+    CodexIssue.BINARY_LAUNCH_FAILED, CodexIssue.BINARY_TIMEOUT, CodexIssue.BINARY_EXIT,
+    CodexIssue.BINARY_VERSION_MISMATCH, CodexIssue.BINARY_START_FAILED -> 5
+}
 
 data class CompanionRuntimeProbeResult(
     val packageName: String,
@@ -31,7 +53,48 @@ data class CompanionRuntimeProbeResult(
     val hostEpoch: Long? = null,
     val supportedCapabilities: List<String> = emptyList(),
     val diagnosticCode: String? = null,
-)
+    val installedAt: Long? = null,
+    val supportsSelfCheck: Boolean = false,
+) {
+    private val failure: CodexIssue? get() = when (state) {
+        RuntimeInstallState.FAULTED, RuntimeInstallState.INCOMPATIBLE_VERSION,
+        RuntimeInstallState.BINARY_NOT_BUNDLED, RuntimeInstallState.NOT_INSTALLED -> CodexIssue.parse(diagnosticCode)
+        else -> null
+    }
+
+    val issue: RuntimeDiagnostic? get() = failure?.let {
+        val code = if (it == CodexIssue.BINARY_EXIT) CodexIssue.binaryFailure(diagnosticCode.orEmpty()) else it.name
+        RuntimeDiagnostic(it.stage(), it.explanation, code)
+    }
+
+    fun safeReport(sdk: Int, abi: String): String {
+        val reason = issue?.code ?: return ""
+        return listOf(
+            "Kiyori · Codex", "Android API $sdk · $abi", "IPC ${AgentRuntimeContractVersion.MAJOR}.${AgentRuntimeContractVersion.MINOR}",
+            "Companion ${companionVersion?.takeIf { it.matches(Regex("[0-9.]{1,32}")) } ?: "-"}",
+            "CLI ${cliVersion?.takeIf { it.matches(Regex("[0-9.]{1,32}")) } ?: "-"}", reason,
+        ).joinToString("\n")
+    }
+}
+
+private class ProbeFailure(val issue: CodexIssue) : IllegalStateException(issue.name)
+
+internal fun handshakeIssue(hello: RuntimeHello): CodexIssue? = when {
+    hello.contractMajor != AgentRuntimeContractVersion.MAJOR -> CodexIssue.INCOMPATIBLE_CONTRACT_MAJOR
+    hello.runtimeId != "codex-app-server" -> CodexIssue.RUNTIME_ID_MISMATCH
+    hello.cliVersion != "0.178.0" -> CodexIssue.CLI_VERSION_MISMATCH
+    hello.protocolSchemaDigest != "7ff933f0b2690465848c50d69e18ee2a3064a62491793be3c38dd19f9c2d1224" ->
+        CodexIssue.SCHEMA_MISMATCH
+    else -> null
+}
+
+internal fun failedProbe(issue: CodexIssue): RuntimeInstallState = when (issue) {
+    CodexIssue.COMPANION_PACKAGE_NOT_FOUND -> RuntimeInstallState.NOT_INSTALLED
+    CodexIssue.CLI_VERSION_MISMATCH, CodexIssue.SCHEMA_MISMATCH, CodexIssue.RUNTIME_ID_MISMATCH,
+    CodexIssue.INCOMPATIBLE_CONTRACT_MAJOR, CodexIssue.BINARY_VERSION_MISMATCH -> RuntimeInstallState.INCOMPATIBLE_VERSION
+    CodexIssue.BINARY_NOT_BUNDLED -> RuntimeInstallState.BINARY_NOT_BUNDLED
+    else -> RuntimeInstallState.FAULTED
+}
 
 /**
  * Discovers, verifies actual APK signing certificates, binds, and manages the lifecycle of the
@@ -86,38 +149,66 @@ class RuntimeConnector(
     /**
      * Local non-network installation & signature check (safe to run without launching the companion).
      */
-    fun inspectInstalledStatic(): CompanionRuntimeProbeResult {
-        val targetPkg = companionPackageName()
-        val pm = appContext.packageManager
-        val pkgInfo = runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                pm.getPackageInfo(targetPkg, PackageManager.GET_SIGNING_CERTIFICATES)
-            } else {
-                @Suppress("DEPRECATION")
-                pm.getPackageInfo(targetPkg, PackageManager.GET_SIGNATURES)
-            }
-        }.getOrNull() ?: return CompanionRuntimeProbeResult(
-            packageName = targetPkg,
-            state = RuntimeInstallState.NOT_INSTALLED,
-            diagnosticCode = "COMPANION_PACKAGE_NOT_FOUND",
-        )
+    private fun component(name: String) = ComponentName(companionPackageName(), "com.kiyori.codexruntime.$name")
 
-        val hostDigests = signingDigestsFor(appContext.packageName)
-        val companionDigests = signingDigestsFor(targetPkg)
-        if (hostDigests.isEmpty() || hostDigests.intersect(companionDigests).isEmpty()) {
-            return CompanionRuntimeProbeResult(
-                packageName = targetPkg,
-                state = RuntimeInstallState.FAULTED,
-                companionVersion = pkgInfo.versionName,
-                diagnosticCode = "SIGNING_CERTIFICATE_MISMATCH",
-            )
+    fun inspectInstalledStatic(): CompanionRuntimeProbeResult {
+        val target = companionPackageName()
+        val pm = appContext.packageManager
+        val access = AgentRuntimeContractVersion.PERMISSION_BIND_CODEX_RUNTIME
+        var snapshot = CompanionRuntimeProbeResult(target, RuntimeInstallState.VERIFYING)
+        fun reject(issue: CodexIssue) = snapshot.copy(state = failedProbe(issue), diagnosticCode = issue.name)
+        try {
+            @Suppress("DEPRECATION")
+            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) PackageManager.GET_SIGNING_CERTIFICATES
+                else PackageManager.GET_SIGNATURES
+            @Suppress("DEPRECATION")
+            val info = pm.getPackageInfo(target, flags or PackageManager.GET_ACTIVITIES or
+                PackageManager.GET_SERVICES or PackageManager.MATCH_DISABLED_COMPONENTS)
+            snapshot = snapshot.copy(companionVersion = info.versionName, installedAt = info.lastUpdateTime)
+            if (info.applicationInfo?.enabled != true) return reject(CodexIssue.PACKAGE_DISABLED)
+            // Compare current APK signers, including on devices with signing history.
+            @Suppress("DEPRECATION")
+            fun signers(pkg: android.content.pm.PackageInfo) =
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pkg.signingInfo?.apkContentsSigners.orEmpty().toSet()
+                else pkg.signatures.orEmpty().toSet()
+            @Suppress("DEPRECATION")
+            val host = signers(pm.getPackageInfo(appContext.packageName, flags))
+            val runtime = signers(info)
+            if (host.isEmpty() || runtime.isEmpty()) return reject(CodexIssue.SIGNATURE_UNAVAILABLE)
+            if (host.intersect(runtime).isEmpty()) return reject(CodexIssue.SIGNING_CERTIFICATE_MISMATCH)
+            if (appContext.checkSelfPermission(access) != PackageManager.PERMISSION_GRANTED) {
+                return reject(CodexIssue.BIND_PERMISSION_DENIED)
+            }
+            val selfCheck = component("RuntimeCheckActivity")
+            snapshot = snapshot.copy(supportsSelfCheck = info.activities.orEmpty().any {
+                it.name == selfCheck.className && it.enabled && it.exported && it.permission == access
+            })
+            val service = component("CodexRuntimeService")
+            val entry = info.services.orEmpty().singleOrNull { it.name == service.className }
+                ?: return reject(CodexIssue.SERVICE_NOT_FOUND)
+            if (!entry.enabled || pm.getComponentEnabledSetting(service) in setOf(
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER,
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED,
+                )) return reject(CodexIssue.SERVICE_DISABLED)
+            if (!entry.exported || entry.permission != access) return reject(CodexIssue.SERVICE_CONFIGURATION_INVALID)
+            return snapshot.copy(diagnosticCode = "INSTALLED_SIGNATURE_VERIFIED")
+        } catch (_: PackageManager.NameNotFoundException) {
+            return reject(CodexIssue.COMPANION_PACKAGE_NOT_FOUND)
+        } catch (_: RuntimeException) {
+            return reject(CodexIssue.PACKAGE_QUERY_FAILED)
         }
-        return CompanionRuntimeProbeResult(
-            packageName = targetPkg,
-            state = RuntimeInstallState.VERIFYING,
-            companionVersion = pkgInfo.versionName,
-            diagnosticCode = "INSTALLED_SIGNATURE_VERIFIED",
-        )
+    }
+
+    fun openSelfCheck(): Boolean {
+        if (!inspectInstalledStatic().supportsSelfCheck) return false
+        val intent = Intent().setComponent(component("RuntimeCheckActivity")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            appContext.startActivity(intent)
+            true
+        } catch (_: RuntimeException) {
+            false
+        }
     }
 
     /**
@@ -148,17 +239,12 @@ class RuntimeConnector(
         onBound: (ServiceConnection) -> Unit,
     ): Result<BoundRuntimeHandle> {
         val staticProbe = inspectInstalledStatic()
-        if (staticProbe.state == RuntimeInstallState.NOT_INSTALLED) {
-            return Result.failure(IllegalStateException("COMPANION_NOT_INSTALLED"))
+        if (staticProbe.state != RuntimeInstallState.VERIFYING) {
+            return Result.failure(ProbeFailure(CodexIssue.parse(staticProbe.diagnosticCode)))
         }
-        if (staticProbe.state == RuntimeInstallState.FAULTED) {
-            return Result.failure(SecurityException(staticProbe.diagnosticCode ?: "UNTRUSTED_COMPANION"))
-        }
-
         val targetPkg = staticProbe.packageName
-        val intent = Intent(AgentRuntimeContractVersion.CODEX_RUNTIME_SERVICE_ACTION).apply {
-            setClassName(targetPkg, "com.kiyori.codexruntime.CodexRuntimeService")
-        }
+        val intent = Intent(AgentRuntimeContractVersion.CODEX_RUNTIME_SERVICE_ACTION)
+            .setComponent(component("CodexRuntimeService"))
         val boundDeferred = CompletableDeferred<IAgentRuntime>()
         val connection = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
@@ -166,56 +252,75 @@ class RuntimeConnector(
                 if (iface != null) {
                     boundDeferred.complete(iface)
                 } else {
-                    boundDeferred.completeExceptionally(IllegalStateException("NULL_RUNTIME_BINDER"))
+                    boundDeferred.completeExceptionally(ProbeFailure(CodexIssue.NULL_RUNTIME_BINDER))
                 }
             }
 
             override fun onServiceDisconnected(name: ComponentName?) {
-                boundDeferred.completeExceptionally(IllegalStateException("RUNTIME_DISCONNECTED"))
+                boundDeferred.completeExceptionally(ProbeFailure(CodexIssue.RUNTIME_DISCONNECTED))
                 onDisconnected()
+            }
+
+            override fun onNullBinding(name: ComponentName?) {
+                boundDeferred.completeExceptionally(ProbeFailure(CodexIssue.NULL_RUNTIME_BINDER))
             }
 
             override fun onBindingDied(name: ComponentName?) {
-                boundDeferred.completeExceptionally(IllegalStateException("RUNTIME_DISCONNECTED"))
+                boundDeferred.completeExceptionally(ProbeFailure(CodexIssue.RUNTIME_DISCONNECTED))
                 onDisconnected()
             }
         }
 
-        val bindAccepted = runCatching {
+        val accepted = try {
             appContext.bindService(intent, connection, Context.BIND_AUTO_CREATE)
-        }.getOrDefault(false)
-        if (!bindAccepted) {
-            return Result.failure(IllegalStateException("BIND_SERVICE_FAILED"))
+        } catch (_: SecurityException) {
+            android.util.Log.w("CodexRuntime", "BIND_REJECTED")
+            return Result.failure(ProbeFailure(CodexIssue.BIND_REJECTED))
+        } catch (_: RuntimeException) {
+            return Result.failure(ProbeFailure(CodexIssue.BIND_SERVICE_FAILED))
         }
-
         onBound(connection)
-        val binder = withTimeoutOrNull(timeoutMillis) {
-            runCatching { boundDeferred.await() }.getOrNull()
-        }
-        if (binder == null) {
-            return Result.failure(IllegalStateException("HANDSHAKE_TIMEOUT"))
-        }
-
-        val hello = runCatching {
-            binder.hello(
-                ClientHello(
-                    clientPackage = appContext.packageName,
-                    clientVersion = clientVersion,
-                    contractMajor = AgentRuntimeContractVersion.MAJOR,
-                    contractMinor = AgentRuntimeContractVersion.MINOR,
-                    requestNonce = UUID.randomUUID().toString(),
-                ),
-            )
-        }.getOrElse { error ->
+        if (!accepted) return Result.failure(ProbeFailure(CodexIssue.BIND_SERVICE_FAILED))
+        val binder = try {
+            withTimeoutOrNull(timeoutMillis) { boundDeferred.await() }
+                ?: return Result.failure(ProbeFailure(CodexIssue.BIND_TIMEOUT))
+        } catch (error: ProbeFailure) {
             return Result.failure(error)
         }
 
-        if (hello.contractMajor != AgentRuntimeContractVersion.MAJOR ||
-            hello.runtimeId != "codex-app-server" || hello.cliVersion != "0.178.0" ||
-            hello.protocolSchemaDigest != "7ff933f0b2690465848c50d69e18ee2a3064a62491793be3c38dd19f9c2d1224"
-        ) {
-            return Result.failure(IllegalStateException("INCOMPATIBLE_CONTRACT_MAJOR"))
+        // A synchronous Binder call is not cancelled by coroutine timeouts. Keep exactly one
+        // worker, one bounded handoff, and never publish a late reply into the next probe.
+        val response = CompletableDeferred<RuntimeHello>()
+        try {
+            helloExecutor.execute {
+                if (!response.isActive) return@execute
+                try {
+                    response.complete(binder.hello(ClientHello(
+                        clientPackage = appContext.packageName,
+                        clientVersion = clientVersion,
+                        requestNonce = UUID.randomUUID().toString(),
+                    )))
+                } catch (_: SecurityException) {
+                    android.util.Log.w("CodexRuntime", "HELLO_REJECTED")
+                    response.completeExceptionally(ProbeFailure(CodexIssue.HELLO_REJECTED))
+                } catch (_: android.os.DeadObjectException) {
+                    response.completeExceptionally(ProbeFailure(CodexIssue.RUNTIME_DISCONNECTED))
+                } catch (_: Exception) {
+                    response.completeExceptionally(ProbeFailure(CodexIssue.HELLO_FAILED))
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            return Result.failure(ProbeFailure(CodexIssue.HELLO_BUSY))
         }
+        val hello = try {
+            withTimeoutOrNull(timeoutMillis) { response.await() }
+                ?: return Result.failure(ProbeFailure(CodexIssue.HELLO_TIMEOUT))
+        } catch (error: ProbeFailure) {
+            return Result.failure(error)
+        } finally {
+            response.cancel()
+        }
+        handshakeIssue(hello)?.let { return Result.failure(ProbeFailure(it)) }
 
         val handle = BoundRuntimeHandle(
             packageName = targetPkg,
@@ -227,60 +332,35 @@ class RuntimeConnector(
     }
 
     suspend fun probeLive(timeoutMillis: Long = 20_000L): CompanionRuntimeProbeResult {
-        val staticProbe = inspectInstalledStatic()
-        if (staticProbe.state == RuntimeInstallState.NOT_INSTALLED || staticProbe.state == RuntimeInstallState.FAULTED) {
-            return staticProbe
+        val snapshot = withContext(Dispatchers.IO) { inspectInstalledStatic() }
+        if (snapshot.state != RuntimeInstallState.VERIFYING) return snapshot
+        val bound = bindAndHello(timeoutMillis).getOrElse { failure ->
+            val issue = (failure as? ProbeFailure)?.issue ?: CodexIssue.PROBE_FAILED
+            return snapshot.copy(state = failedProbe(issue), diagnosticCode = issue.name)
         }
-        val bound = bindAndHello(timeoutMillis).getOrElse { error ->
-            return CompanionRuntimeProbeResult(
-                packageName = staticProbe.packageName,
-                state = RuntimeInstallState.FAULTED,
-                companionVersion = staticProbe.companionVersion,
-                diagnosticCode = error.message ?: "PROBE_FAILED",
+        try {
+            val hello = bound.hello
+            val ready = hello.binaryReady && hello.statusCode == "READY"
+            val code = if (ready) "READY" else CodexIssue.binaryFailure(hello.statusCode)
+            return snapshot.copy(
+                state = if (ready) RuntimeInstallState.READY else failedProbe(CodexIssue.parse(code)),
+                cliVersion = hello.cliVersion,
+                protocolDigest = hello.protocolSchemaDigest,
+                hostEpoch = hello.hostEpoch,
+                supportedCapabilities = hello.supportedCapabilities,
+                diagnosticCode = code,
             )
+        } finally {
+            release(bound)
         }
-        val hello = bound.hello
-        val resolvedState = when {
-            hello.contractMajor != AgentRuntimeContractVersion.MAJOR -> RuntimeInstallState.INCOMPATIBLE_VERSION
-            hello.statusCode == "BINARY_START_FAILED" -> RuntimeInstallState.FAULTED
-            !hello.binaryReady -> RuntimeInstallState.BINARY_NOT_BUNDLED
-            else -> RuntimeInstallState.READY
-        }
-        release(bound)
-        return CompanionRuntimeProbeResult(
-            packageName = bound.packageName,
-            state = resolvedState,
-            companionVersion = hello.companionVersion,
-            cliVersion = hello.cliVersion,
-            protocolDigest = hello.protocolSchemaDigest,
-            hostEpoch = hello.hostEpoch,
-            supportedCapabilities = hello.supportedCapabilities,
-            diagnosticCode = hello.statusCode,
-        )
     }
 
     fun release(handle: BoundRuntimeHandle) {
         runCatching { appContext.unbindService(handle.serviceConnection) }
     }
 
-    private fun signingDigestsFor(pkg: String): Set<String> {
-        return runCatching {
-            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                appContext.packageManager.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES)
-            } else {
-                @Suppress("DEPRECATION")
-                appContext.packageManager.getPackageInfo(pkg, PackageManager.GET_SIGNATURES)
-            }
-            val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                info.signingInfo?.apkContentsSigners
-            } else {
-                @Suppress("DEPRECATION")
-                info.signatures
-            } ?: return emptySet()
-            val digest = MessageDigest.getInstance("SHA-256")
-            signatures.mapTo(mutableSetOf()) { sig ->
-                digest.digest(sig.toByteArray()).joinToString("") { "%02x".format(it) }
-            }
-        }.getOrDefault(emptySet())
+    private companion object {
+        val helloExecutor = ThreadPoolExecutor(1, 1, 30, TimeUnit.SECONDS, ArrayBlockingQueue(1))
+            .apply { allowCoreThreadTimeOut(true) }
     }
 }

@@ -81,4 +81,20 @@
     <string name="engine_bound">Este chat usa Codex · %1$s</string>
     <string name="engine_choice">Elige un modelo del espacio actual. El chat usa tu plan de ChatGPT y solo envía texto.</string>
     <string name="engine_installed">Instalado · Sin comprobar</string>
+    <string name="codex_retry_auth">La autorización renovará las credenciales de este espacio. Para actualizar los modelos basta con recargar la lista.</string>
+    <string name="codex_new_auth">Añadiendo cuenta o espacio</string>
+    <string name="codex_renew">Renovando la autorización del espacio</string>
+    <string name="codex_cancel_auth">Cancelar esta autorización</string>
+    <string name="codex_access_ok">Plan autorizado. Actualiza los modelos o elige Codex en un chat vacío.</string>
+    <string name="codex_cancel_note">Cancelar conserva la cuenta guardada.</string>
+    <string name="codex_other_accounts">Otras cuentas y espacios</string>
+    <string name="codex_retry_connection">Comprobar conexión de nuevo</string>
+    <string name="codex_open_self_check">Probar en el complemento</string>
+    <string name="codex_copy">Copiar diagnóstico</string>
+    <string name="codex_open_failed">No se pudo abrir el complemento. Revisa los permisos de inicio.</string>
+    <string name="codex_stage_package">Instalación</string>
+    <string name="codex_stage_signature">Identidad</string>
+    <string name="codex_stage_bind">Servicio</string>
+    <string name="codex_stage_hello">Negociación</string>
+    <string name="codex_stage_binary">Inicio</string>
 </resources>

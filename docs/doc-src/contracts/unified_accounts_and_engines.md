@@ -16,7 +16,7 @@
 
 - Google 使用 Credential Manager 的显式 Google 登录选项。开发者在[同一 Google Cloud 项目](https://console.cloud.google.com/auth/clients)中登记 Android 客户端（实际包名与签名证书 SHA-1）和 Web 应用客户端。测试应用须把登录者加入对应受众。使用 Android SDK 的 `apksigner verify --print-certs <apk>` 确认指纹。主包为 `com.kiyori`，不同签名、分身包分别登记。
 - 本机 `local.properties` 中设置 `KIYORI_GOOGLE_SERVER_CLIENT_ID=<Web 客户端 ID>`，也可在 Gradle 命令指定 `-Pkiyori.google.serverClientId=<Web 客户端 ID>`。只需要公开 ID。禁止将客户端密钥写入 Android 工程。未配置或缺少 Google Play 服务时显示原因。登录用于本机身份识别，不授予 Gemini 额度或云备份权限。参见 [Android 登录文档](https://developer.android.com/identity/sign-in/credential-manager-siwg-implementation)。
-- [ChatGPT 个人或开源应用授权](https://developers.openai.com/siwc/token-sharing-open-source/sign-in)使用外部浏览器、单次回环监听、PKCE、state 和 nonce。仅在本次监听的 127.0.0.1 端口接收，三分钟内可取消或重试。首次必须取得签发的客户端 ID，再授权沿用原 ID 和主体。多个工作区分开保存。仅身份登录不能发起套餐推理。
+- [ChatGPT 个人或开源应用授权](https://developers.openai.com/siwc/token-sharing-open-source/sign-in)使用外部浏览器、单次回环监听、PKCE、state 和 nonce。仅在本次监听的 127.0.0.1 端口接收，三分钟内可取消或重试。首次必须取得签发的客户端 ID，再授权沿用原 ID 和主体。多个工作区分开保存。仅身份登录不能发起套餐推理。账号卡片以当前已保存授权为准。添加账号或重新授权时，浏览器等待和倒计时只属于这次操作，取消不会移除已有账号。已有套餐时，可直接刷新模型，重新授权须在账号管理中确认。
 - 两项身份验证均以指定签发者的 HTTPS JWKS 校验 RS256 签名与密钥 ID，并检查签发者、受众、有效期、nonce 与主体。网络或签名验证失败不能建立登录。
 - DeepSeek 须由用户在同一手机启动可信的 [DSH Host](https://github.com/deepseek-ai/deepseek-harness/tree/9e7a0955611d0ce6ad198b8b750cbb90ee1d120b/packages/account/deepseek-account)，在「我的账号 → DeepSeek」输入 `dsh web` 给出的 `http://127.0.0.1:端口/?token=…`。启动链接与会话仅供本机配对，禁止分享。配对固定同一连接，断线后须重新配对。浏览器只打开官方 `https://platform.deepseek.com/dsh/authorize` 授权页，由 Host 管理登录回调与凭据，以远端资料确认身份。断开配对保留 Host 登录，退出会影响共用该 Host 的客户端。主应用及 Codex 配套应用均未内置 DSH。
 
@@ -39,10 +39,18 @@
 
 ## 4. 独立 UID Codex 运行时与受控工作区
 
-- **模块边界**：`:agent-runtime-contract`（Android Library，仅含 AIDL 与有界 Parcelable）被 `:app` 与 `:codex-runtime`（独立 `applicationId = com.kiyori.codexruntime`、独立 UID、`allowBackup = false`）共同依赖。
-- **双向身份认证**：`CodexRuntimeService` 在每个 Binder 入口核验 `Binder.getCallingUid()`、预期宿主包名及真实 APK 签名证书 SHA-256 交集；`RuntimeConnector` 在绑定前同样校验签名证书与契约主版本。
+- **模块边界**：`:agent-runtime-contract`（Android Library，含 AIDL、有界 Parcelable 和两端共用的诊断码及说明）被 `:app` 与 `:codex-runtime`（独立 `applicationId = com.kiyori.codexruntime`、独立 UID、`allowBackup = false`）共同依赖。
+- **双向身份认证**：`CodexRuntimeService` 在每个 Binder 入口核验 `Binder.getCallingUid()`、预期宿主包名及真实 APK 签名证书 SHA-256 交集；`RuntimeConnector` 在绑定前核对安装状态、当前签名、签名权限和明确的服务组件，握手后校验契约主版本、运行时标识、CLI 版本和协议摘要。
 - **协议与工具白名单**：`CodexRpcPeer` 采用字节缓冲 UTF-8 JSONL 帧（4 MiB 上限）与高优先级中断/审批写队列。当前仅开放 L1 前台文字、流式输出、中断和线程恢复，不对进程提供工作区、工具管道或原始项目目录。
 - **未开放的项目能力**。`EngineToolBroker` 仅允许 `kiyori_list_selection`、`kiyori_read_selection`、`kiyori_propose_patch`、`kiyori_get_patch_status` 四项工具，绑定显式 `WorkspaceGrantStore` 快照（排除 `.env`/`.git`/`.codex`/软链/二进制与路径穿越）；`PatchProposalRepository` 仅在主应用内由用户显式批准后校验 SHA-256 基线并原子写回。
+
+### 组件自检与故障定位
+
+引擎管理按安装、身份、服务连接、协议握手、程序启动五步定位故障。连接与握手分别限时 20 秒。每次检查在组件的独立目录重新运行一次 `--version`，限时 8 秒，不读取账号或项目。界面显示的 CLI 版本来自组件的构建记录，只有通过启动检查才能判断本机程序可执行。
+
+IPC 1.1 沿用 1.0 的 AIDL 与 Parcel 布局，通过 `RuntimeHello.statusCode` 返回限定的启动结果。1.0 主应用仍收到通用启动错误，1.1 主应用可连接 1.0 组件，但旧组件不提供进程退出值和本机自检入口。复制诊断只包含系统 API 级别、ABI、本端协议版本、可用的版本信息和受限错误码，不含账号、令牌、路径或进程输出。
+
+已验证的新版组件若支持「在组件中自检」，主应用通过显式组件打开签名权限保护的检查页。此页不接受外部参数，不返回账号信息。自检通过只能说明组件内的程序能启动，返回后还需在主应用重新检查服务连接。更新应用请保留数据并使用同一来源的配套包，不需要为排查本地故障重新授权 ChatGPT。
 
 ### 配套应用构建与使用
 

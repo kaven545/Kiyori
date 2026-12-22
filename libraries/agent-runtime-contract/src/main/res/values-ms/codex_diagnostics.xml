@@ -1,0 +1,27 @@
+<resources>
+    <string name="codex_missing">Pasang aplikasi pendamping Codex dalam profil Android yang sama dengan Kiyori.</string>
+    <string name="codex_disabled">Dayakan Codex Runtime dan perkhidmatannya dalam tetapan Android.</string>
+    <string name="codex_query">Pakej atau tandatangan tidak dapat dibaca. Semak profil kedua-dua aplikasi.</string>
+    <string name="codex_signature">Tandatangan berbeza. Gunakan APK daripada sumber yang sama.</string>
+    <string name="codex_permission">Tiada kebenaran sambungan. Selepas memasang pendamping, kemas kini Kiyori dengan APK bertandatangan sama tanpa memadam data.</string>
+    <string name="codex_service">Perkhidmatan tidak tersedia. Semak versi pendamping.</string>
+    <string name="codex_bind">Sambungan gagal. Semak sekatan pelancaran dan cuba lagi.</string>
+    <string name="codex_disconnected">Pendamping terputus atau tidak memberikan perkhidmatan. Semak lagi.</string>
+    <string name="codex_wait">Masa sambungan tamat. Semak sekatan pelancaran.</string>
+    <string name="codex_rejected">Identiti Kiyori ditolak. Semak tandatangan dan aplikasi klon.</string>
+    <string name="codex_slow">Rundingan sibuk atau tamat masa. Cuba lagi nanti.</string>
+    <string name="codex_handshake">Rundingan gagal. Semak versi kedua-dua aplikasi.</string>
+    <string name="codex_update">Versi atau protokol tidak sepadan. Gunakan kedua-dua APK daripada binaan yang sama.</string>
+    <string name="codex_file">Program Codex tiada. Pastikan pendamping ARM64 dipasang sepenuhnya.</string>
+    <string name="codex_execution">Pelaksanaan disekat. Simpan kod diagnostik.</string>
+    <string name="codex_home">Direktori tidak dapat disediakan. Semak ruang kosong.</string>
+    <string name="codex_start">Codex gagal dimulakan. Simpan kod diagnostik.</string>
+    <string name="codex_timeout">Codex tidak memberikan versi dalam 8 saat. Cuba lagi.</string>
+    <string name="codex_exit">Codex berhenti lebih awal. Kod diagnostik mengandungi status keluar.</string>
+    <string name="codex_legacy">Disambungkan tetapi program setempat gagal dimulakan. Kemas kini pendamping untuk butiran lanjut.</string>
+    <string name="codex_self">Uji dalam aplikasi pendamping</string>
+    <string name="codex_retry">Semak lagi</string>
+    <string name="codex_back">Kembali ke Kiyori</string>
+    <string name="codex_testing">Menyemak program setempat…</string>
+    <string name="codex_local_ok">Codex boleh dimulakan. Kembali ke Kiyori dan semak sambungan sekali lagi.</string>
+</resources>

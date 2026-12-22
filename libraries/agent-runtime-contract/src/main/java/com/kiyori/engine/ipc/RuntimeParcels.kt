@@ -6,7 +6,7 @@ import android.os.Parcelable
 
 object AgentRuntimeContractVersion {
     const val MAJOR: Int = 1
-    const val MINOR: Int = 0
+    const val MINOR: Int = 1
     const val MAX_CONTROL_STRING_LENGTH: Int = 1024
     const val MAX_CAPABILITIES_COUNT: Int = 64
     const val MAX_PROTOCOL_FRAME_BYTES: Int = 4 * 1024 * 1024

@@ -81,4 +81,20 @@
     <string name="engine_bound">This chat uses Codex · %1$s</string>
     <string name="engine_choice">Select a model in this workspace. This chat uses your ChatGPT plan and sends only typed text.</string>
     <string name="engine_installed">Installed · Check required</string>
+    <string name="codex_retry_auth">Reauthorization renews this workspace’s credentials. To update available models, use refresh instead.</string>
+    <string name="codex_new_auth">Adding an account or workspace</string>
+    <string name="codex_renew">Reauthorizing this workspace</string>
+    <string name="codex_cancel_auth">Cancel this attempt</string>
+    <string name="codex_access_ok">Plan authorized. Refresh models or select Codex in an empty chat.</string>
+    <string name="codex_cancel_note">Canceling keeps your saved account.</string>
+    <string name="codex_other_accounts">Other accounts and workspaces</string>
+    <string name="codex_retry_connection">Check connection again</string>
+    <string name="codex_open_self_check">Check inside companion</string>
+    <string name="codex_copy">Copy diagnostics</string>
+    <string name="codex_open_failed">Unable to open the companion. Check launch permissions.</string>
+    <string name="codex_stage_package">Installation</string>
+    <string name="codex_stage_signature">Identity</string>
+    <string name="codex_stage_bind">Service</string>
+    <string name="codex_stage_hello">Handshake</string>
+    <string name="codex_stage_binary">Launch</string>
 </resources>

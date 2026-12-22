@@ -28,22 +28,19 @@ internal class ProcessSupervisor(
         val network: CodexNetwork,
     )
 
-    private val versionVerified by lazy {
-        val executable = RuntimePolicy.resolvePackagedExecutable(context) ?: return@lazy false
-        runCatching {
-            val builder = ProcessBuilder(executable.absolutePath, "--version")
-            builder.environment().clear()
-            val process = builder.start()
-            try {
-                process.waitFor(5, TimeUnit.SECONDS) && process.exitValue() == 0 &&
-                    process.inputStream.bufferedReader().use { it.readLine() } == "codex-cli ${BuildConfig.CODEX_LOCK_CLI_VERSION}"
-            } finally {
-                process.destroyForcibly()
-            }
-        }.getOrDefault(false)
-    }
+    // Failures are never cached. A manual check always performs a fresh local launch.
+    @Volatile private var verified = false
 
-    fun isBinaryReady(): Boolean = versionVerified
+    @Synchronized
+    fun checkStartup(): String {
+        val result = CodexStartup.check(
+            RuntimePolicy.packagedExecutable(context),
+            File(context.noBackupFilesDir, "codex_probe"),
+            BuildConfig.CODEX_LOCK_CLI_VERSION,
+        )
+        verified = result == "READY"
+        return result
+    }
 
     fun openSession(
         callingUid: Int,
@@ -59,10 +56,10 @@ internal class ProcessSupervisor(
             fundingMode = spec.fundingMode,
             securityLevel = spec.securityLevel,
         )
-        if (spec.enableWorkspaceTools || !isBinaryReady()) {
+        if (spec.enableWorkspaceTools || !verified) {
             return rejectedChannel(spec.sessionId, hostEpoch, "RUNTIME_NOT_READY")
         }
-        val executable = RuntimePolicy.resolvePackagedExecutable(context)
+        val executable = RuntimePolicy.packagedExecutable(context)?.takeIf { it.isFile && it.canExecute() }
             ?: return rejectedChannel(spec.sessionId, hostEpoch, "BINARY_NOT_BUNDLED")
 
         synchronized(lock) {

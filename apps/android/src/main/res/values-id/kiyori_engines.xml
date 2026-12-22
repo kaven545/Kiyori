@@ -81,4 +81,20 @@
     <string name="engine_bound">Obrolan ini memakai Codex · %1$s</string>
     <string name="engine_choice">Pilih model ruang kerja ini. Obrolan memakai paket ChatGPT dan hanya mengirim teks.</string>
     <string name="engine_installed">Terinstal · Perlu diperiksa</string>
+    <string name="codex_retry_auth">Otorisasi ulang memperbarui kredensial ruang kerja ini. Untuk memperbarui model, cukup muat ulang daftar.</string>
+    <string name="codex_new_auth">Menambahkan akun atau ruang kerja</string>
+    <string name="codex_renew">Mengotorisasi ulang ruang kerja ini</string>
+    <string name="codex_cancel_auth">Batalkan otorisasi ini</string>
+    <string name="codex_access_ok">Paket diotorisasi. Muat ulang model atau pilih Codex di obrolan kosong.</string>
+    <string name="codex_cancel_note">Membatalkan tidak menghapus akun tersimpan.</string>
+    <string name="codex_other_accounts">Akun dan ruang kerja lain</string>
+    <string name="codex_retry_connection">Periksa koneksi lagi</string>
+    <string name="codex_open_self_check">Uji di aplikasi pendamping</string>
+    <string name="codex_copy">Salin diagnostik</string>
+    <string name="codex_open_failed">Pendamping tidak dapat dibuka. Periksa izin peluncuran.</string>
+    <string name="codex_stage_package">Instalasi</string>
+    <string name="codex_stage_signature">Identitas</string>
+    <string name="codex_stage_bind">Layanan</string>
+    <string name="codex_stage_hello">Negosiasi</string>
+    <string name="codex_stage_binary">Peluncuran</string>
 </resources>

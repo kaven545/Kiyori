@@ -81,4 +81,20 @@
     <string name="engine_bound">Sembang ini menggunakan Codex · %1$s</string>
     <string name="engine_choice">Pilih model ruang kerja ini. Sembang menggunakan pelan ChatGPT dan menghantar teks sahaja.</string>
     <string name="engine_installed">Dipasang · Perlu disemak</string>
+    <string name="codex_retry_auth">Kebenaran baharu akan memperbaharui kelayakan ruang kerja ini. Muat semula senarai untuk mengemas kini model.</string>
+    <string name="codex_new_auth">Menambah akaun atau ruang kerja</string>
+    <string name="codex_renew">Memperbaharui kebenaran ruang kerja ini</string>
+    <string name="codex_cancel_auth">Batalkan kebenaran ini</string>
+    <string name="codex_access_ok">Pelan dibenarkan. Muat semula model atau pilih Codex dalam sembang kosong.</string>
+    <string name="codex_cancel_note">Pembatalan mengekalkan akaun yang disimpan.</string>
+    <string name="codex_other_accounts">Akaun dan ruang kerja lain</string>
+    <string name="codex_retry_connection">Semak semula sambungan</string>
+    <string name="codex_open_self_check">Uji dalam aplikasi pendamping</string>
+    <string name="codex_copy">Salin diagnostik</string>
+    <string name="codex_open_failed">Pendamping tidak dapat dibuka. Semak kebenaran pelancaran.</string>
+    <string name="codex_stage_package">Pemasangan</string>
+    <string name="codex_stage_signature">Identiti</string>
+    <string name="codex_stage_bind">Perkhidmatan</string>
+    <string name="codex_stage_hello">Rundingan</string>
+    <string name="codex_stage_binary">Pelancaran</string>
 </resources>

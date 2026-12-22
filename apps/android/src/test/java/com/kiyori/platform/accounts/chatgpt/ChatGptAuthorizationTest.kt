@@ -99,6 +99,14 @@ class ChatGptAuthorizationTest {
             assertEquals(GrantState.GRANTED, regA.grant)
             assertEquals("Workspace A", regA.workspaceLabel)
 
+            // A second browser transaction must not invalidate a verified saved registration.
+            owner.createLoginAttempt("http://127.0.0.1:41004/auth/callback", regA.connectionId).getOrThrow()
+            assertEquals("REAUTHORIZE", owner.overview.value.attemptMessageCode)
+            assertTrue(owner.overview.value.activeRegistration?.hasInferenceGrant == true)
+            owner.cancelActiveAttempt()
+            assertEquals(regA.connectionId, owner.overview.value.activeConnectionId)
+            assertTrue(owner.overview.value.activeRegistration?.hasInferenceGrant == true)
+
             // 3. Register Workspace B with same email + different issued client -> must remain distinct registration!
             val reqB = owner.createLoginAttempt("http://127.0.0.1:41002/auth/callback").getOrThrow()
             nextTokenResponse = ChatGptTokenExchangeResponse(

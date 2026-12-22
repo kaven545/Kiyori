@@ -166,7 +166,8 @@ class ChatGptConnectionOwner(
         )
         request.onSuccess {
             activeAttempt = it
-            _overview.value = loadOverview(AttemptState.WAITING_BROWSER, null)
+            _overview.value = loadOverview(AttemptState.WAITING_BROWSER,
+                if (reloginConnectionId == null) "ADD_ACCOUNT" else "REAUTHORIZE")
         }.onFailure { err ->
             _overview.value = loadOverview(AttemptState.ERROR, err.message)
         }

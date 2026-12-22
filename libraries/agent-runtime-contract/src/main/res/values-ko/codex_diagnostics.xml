@@ -1,0 +1,27 @@
+<resources>
+    <string name="codex_missing">Kiyori와 같은 Android 프로필에 Codex 보조 앱을 설치하세요.</string>
+    <string name="codex_disabled">Android 설정에서 Codex Runtime과 서비스를 사용 설정하세요.</string>
+    <string name="codex_query">패키지나 서명을 읽을 수 없습니다. 두 앱의 프로필을 확인하세요.</string>
+    <string name="codex_signature">서명이 다릅니다. 같은 출처의 APK를 사용하세요.</string>
+    <string name="codex_permission">연결 권한이 없습니다. 보조 앱을 설치한 상태에서 같은 서명의 APK로 데이터를 유지하며 Kiyori를 업데이트하세요.</string>
+    <string name="codex_service">서비스가 없습니다. 보조 앱 버전을 확인하세요.</string>
+    <string name="codex_bind">연결 실패. 앱 실행 제한을 확인하고 다시 시도하세요.</string>
+    <string name="codex_disconnected">보조 앱이 연결을 끊었거나 서비스를 반환하지 않았습니다. 다시 확인하세요.</string>
+    <string name="codex_wait">연결 시간이 초과되었습니다. 실행 제한을 확인하세요.</string>
+    <string name="codex_rejected">보조 앱이 Kiyori를 인증하지 못했습니다. 서명과 복제 앱 설정을 확인하세요.</string>
+    <string name="codex_slow">응답이 지연되고 있습니다. 잠시 후 다시 시도하세요.</string>
+    <string name="codex_handshake">통신 협상에 실패했습니다. 두 앱의 버전을 확인하세요.</string>
+    <string name="codex_update">버전이나 프로토콜이 다릅니다. 같은 빌드의 APK 두 개를 사용하세요.</string>
+    <string name="codex_file">실행 파일이 없습니다. ARM64 보조 앱 전체가 설치되었는지 확인하세요.</string>
+    <string name="codex_execution">실행이 차단되었습니다. 진단 코드를 보관하세요.</string>
+    <string name="codex_home">실행 폴더를 만들 수 없습니다. 여유 공간을 확인하세요.</string>
+    <string name="codex_start">Codex를 시작할 수 없습니다. 진단 코드를 보관하세요.</string>
+    <string name="codex_timeout">8초 안에 버전을 받지 못했습니다. 다시 시도하세요.</string>
+    <string name="codex_exit">Codex가 일찍 종료되었습니다. 진단 코드에 종료 값이 포함되어 있습니다.</string>
+    <string name="codex_legacy">연결되었지만 로컬 실행에 실패했습니다. 세부 정보를 보려면 보조 앱을 업데이트하세요.</string>
+    <string name="codex_self">보조 앱에서 검사</string>
+    <string name="codex_retry">다시 검사</string>
+    <string name="codex_back">Kiyori로 돌아가기</string>
+    <string name="codex_testing">실행 파일 확인 중…</string>
+    <string name="codex_local_ok">Codex를 실행할 수 있습니다. Kiyori에서 연결을 다시 확인하세요.</string>
+</resources>
