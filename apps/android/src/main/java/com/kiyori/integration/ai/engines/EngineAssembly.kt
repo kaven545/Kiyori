@@ -115,6 +115,7 @@ class EngineAssembly private constructor(
     val workspaceGrantStore: WorkspaceGrantStore,
     val patchProposalRepository: PatchProposalRepository,
     val toolBroker: EngineToolBroker,
+    val tools: ConversationTools,
     val runtimeConnector: RuntimeConnector,
     val prepareTurnUseCase: PrepareTurnUseCase,
     val externalTurnRunner: ExternalEngineTurnRunner,
@@ -154,9 +155,21 @@ class EngineAssembly private constructor(
         check(selected.effortId == null || selected.effortId in model.supportedEfforts) { "MODEL_UNAVAILABLE" }
         val mode = input.execution?.webSearch ?: "disabled"
         check(mode == "disabled" || ((model.supportsWebSearch || !model.searchDeclared) && mode in setOf("cached", "live"))) { "SEARCH_UNAVAILABLE" }
+        val access = input.execution
+        if (access != null && access.tools.isNotEmpty()) {
+            check(model.supportsTools) { "TOOLS_UNSUPPORTED" }
+            if ("files" in access.tools) {
+                val grant = access.hostGrantId?.let(workspaceGrantStore::getValidGrant)
+                check(grant != null && grant.chatId == input.chatId && grant.grantEpoch == account.grantEpoch) {
+                    "WORKSPACE_EXPIRED"
+                }
+            }
+        }
         val images = if (input.attachments.isEmpty()) emptyList() else {
             check(model.supportsVision || !model.visionDeclared) { "IMAGE_UNSUPPORTED" }
-            com.kiyori.platform.engines.CodexImageInput.prepare(input.attachments)
+            com.kiyori.platform.engines.CodexImageInput.prepare(input.attachments.map {
+                com.kiyori.platform.engines.CodexImageInput.Source(it.filePath, it.mimeType, it.fileSize)
+            }, com.kiyori.platform.services.core.AttachmentDelegate.stagedAttachmentRoot())
         }
         check(input.text.toByteArray().size <= 128 * 1024) { "PROMPT_LIMIT" }
         val decision = prepareTurnUseCase.prepare(com.kiyori.platform.services.core.PrepareTurnRequest(
@@ -167,6 +180,9 @@ class EngineAssembly private constructor(
         return when (decision) {
             is com.kiyori.capability.engines.PlanDecision.Ready -> decision.plan.copy(
                 guidance = input.execution?.guidance.orEmpty(), webSearch = mode, images = images,
+                enabledTools = if (model.supportsTools) input.execution?.tools.orEmpty() else emptySet(),
+                hostGrantId = input.execution?.hostGrantId, imageConfigId = input.execution?.imageConfigId,
+                parentChatId = input.execution?.parentChatId,
             )
             is com.kiyori.capability.engines.PlanDecision.Blocked -> error(decision.reason.name)
             is com.kiyori.capability.engines.PlanDecision.NeedsConfirmation -> error("CONFIRMATION_REQUIRED")
@@ -189,10 +205,15 @@ class EngineAssembly private constructor(
                     val grantStore = WorkspaceGrantStore()
                     val patchRepo = PatchProposalRepository(grantStore)
                     val broker = EngineToolBroker(grantStore, patchRepo, runRepo)
+                    val tools = ConversationTools(appCtx, broker, grantStore) { funding ->
+                        directory.chatGpt.value.registrations.any {
+                            it.connectionId == funding.registration && it.grantEpoch == funding.grantEpoch && it.hasInferenceGrant
+                        }
+                    }
                     val connector = RuntimeConnector(appCtx)
                     val registry = TrustedEngineRegistry().apply {
                         register(BuiltInKiyoriEngineAdapter())
-                        register(CodexEngineAdapter(connector, directory.chatGptOwner))
+                        register(CodexEngineAdapter(connector, directory.chatGptOwner, toolHandler = tools))
                     }
                     val prepareUseCase = PrepareTurnUseCase(
                         adapterResolver = registry::get,
@@ -223,7 +244,7 @@ class EngineAssembly private constructor(
                         runRepository = runRepo,
                         workspaceGrantStore = grantStore,
                         patchProposalRepository = patchRepo,
-                        toolBroker = broker,
+                        toolBroker = broker, tools = tools,
                         runtimeConnector = connector,
                         prepareTurnUseCase = prepareUseCase,
                         externalTurnRunner = runner,

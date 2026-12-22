@@ -77,8 +77,8 @@ class WorkspaceGrantStore(
         var totalBytes = 0L
 
         for (rawRelative in selectedRelativePaths.distinct()) {
-            val normalized = rawRelative.replace('\\', '/').trim().removePrefix("/")
-            if (normalized.isEmpty() || normalized.contains("..") || normalized.startsWith("/")) {
+            val normalized = rawRelative.replace('\\', '/').trim()
+            if (normalized.isEmpty() || normalized.contains("..") || normalized.startsWith("/") || normalized.contains(":")) {
                 excluded += ExcludedFileNotice(rawRelative, "PATH_TRAVERSAL")
                 continue
             }
@@ -110,7 +110,7 @@ class WorkspaceGrantStore(
                 excluded += ExcludedFileNotice(normalized, "TOTAL_SIZE_LIMIT")
                 continue
             }
-            val bytes = runCatching { canonicalTarget.readBytes() }.getOrNull()
+            val bytes = runCatching { readRegular(canonicalTarget) }.getOrNull()
             if (bytes == null) {
                 excluded += ExcludedFileNotice(normalized, "UNREADABLE")
                 continue
@@ -207,6 +207,19 @@ class WorkspaceGrantStore(
                 if (bytes[i] == 0.toByte()) return true
             }
             return false
+        }
+
+        /** Check the canonical path on every use. A grant never authorizes a replacement symlink. */
+        fun readRegular(file: File): ByteArray {
+            require(file.canonicalFile == file && Files.isRegularFile(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS))
+            val size = file.length()
+            require(size in 0..MAX_FILE_BYTES)
+            val bytes = ByteArray(size.toInt())
+            java.io.DataInputStream(Files.newInputStream(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)).use {
+                it.readFully(bytes)
+                check(it.read() == -1)
+            }
+            return bytes
         }
 
         fun sha256Hex(bytes: ByteArray): String =

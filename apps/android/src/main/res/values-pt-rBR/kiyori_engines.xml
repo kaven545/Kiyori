@@ -11,7 +11,7 @@
     <string name="kiyori_engines_kiyori_name">Motor nativo Kiyori</string>
     <string name="kiyori_engines_kiyori_desc">Usa a API ou o modelo local com as ferramentas permitidas.</string>
     <string name="kiyori_engines_codex_name">Motor Codex</string>
-    <string name="kiyori_engines_codex_desc">Use seu plano do ChatGPT para texto. Verifique o componente e escolha um modelo em uma conversa vazia.</string>
+    <string name="kiyori_engines_codex_desc">Use seu plano do ChatGPT. Verifique o complemento e selecione Codex no seletor de modelos.</string>
     <string name="kiyori_engines_state_not_installed">Não instalado</string>
     <string name="kiyori_engines_state_verifying">Verificando</string>
     <string name="kiyori_engines_state_ready">Pronto</string>

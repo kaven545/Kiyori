@@ -20,20 +20,26 @@ class Model(BaseHTTPRequestHandler):
             self.send_error(403)
             return
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        names = {tool.get("name") for tool in body["tools"] if tool["type"] == "namespace"}
-        assert "kiyori" in names
+        # The code-mode profile adds only exec/wait. No raw shell or filesystem tools.
+        expected = {("namespace", "kiyori"), ("namespace", "message_user")}
         if self.server.host_test:
-            assert any(tool.get("name") == "exec" for tool in body["tools"])
-            names = set()
+            expected |= {("custom", "exec"), ("function", "wait")}
+        tools = {(tool["type"], tool.get("name")) for tool in body["tools"] if tool["type"] != "web_search"}
+        assert ("namespace", "kiyori") in tools and tools <= expected, tools
+        if self.server.host_test:
+            assert ("custom", "exec") in tools
         assert any(tool["type"] == "web_search" for tool in body["tools"]) == (len(self.server.history_lengths) < 2)
-        assert "input_image" in str(body["input"])
+        assert any(
+            part.get("type") == "input_image" and part.get("image_url", "").startswith("data:image/png;base64,")
+            for item in body["input"] if item.get("role") == "user" for part in item["content"]
+        )
         if len(self.server.history_lengths) == 1:
             last = body["input"][-1]
             if self.server.host_test:
                 assert last["type"] == "custom_tool_call_output" and last["output"][-1]["text"] == "42"
             else:
                 assert last["type"] == "function_call_output" and last["output"] == "local success"
-        if not names <= {"message_user", "kiyori"} or body["store"] is not False or body["stream"] is not True:
+        if body["store"] is not False or body["stream"] is not True:
             self.send_error(400, "Unexpected tools or persistence settings")
             return
         self.server.history_lengths.append(len(body["input"]))
@@ -54,8 +60,8 @@ class Model(BaseHTTPRequestHandler):
             item = dict(type="function_call", name="kiyori_memory", namespace="kiyori", arguments='{"query":"test"}', call_id="call_local", id="fc_local")
             if self.server.host_test:
                 item = dict(type="custom_tool_call", name="exec", input="text(20+22)", call_id="call_local", id="ct_local")
-            emit("response.output_item.added",output_index=0,item=item)
-            emit("response.output_item.done",output_index=0,item=item)
+            emit("response.output_item.added", output_index=0, item=item)
+            emit("response.output_item.done", output_index=0, item=item)
             response.update(status="completed", output=[item])
             emit("response.completed", response=response)
             return
@@ -113,9 +119,11 @@ def run(cli, home, port, existing=None):
             config = dict(web_search="disabled" if existing else "live")
             tools = [dict(namespace="kiyori",name="kiyori_memory",description="Search memories",deferLoading=False,inputSchema=dict(type="object",properties=dict(query=dict(type="string")),required=["query"],additionalProperties=False))]
             if existing:
-                result = request("thread/resume", {"threadId": existing,"config":config}, 2)
+                result = request("thread/resume", {"threadId": existing, "config": config, "excludeTurns": True}, 2)
             else:
-                result = request("thread/start", dict(config=config, dynamicTools=tools,model="gpt-5.4", approvalPolicy="on-request", sandbox="read-only"), 2)
+                result = request("thread/start", dict(config=config, dynamicTools=tools, allowProviderModelFallback=False, model="gpt-5.4", approvalPolicy="on-request", sandbox="read-only"), 2)
+            assert result["model"] == "gpt-5.4" and result["modelProvider"] == "openai_chatgpt_plan"
+            assert not result["thread"].get("turns")
             tid = result["thread"]["id"]
             assert not existing or tid == existing
             turn = request("turn/start", dict(threadId=tid, model="gpt-5.4", input=[dict(type="text", text="test"),dict(type="image",url="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAEUlEQVR4nGNgGAWjYBQwQAEAAxAAAXyL/2UAAAAASUVORK5CYII=")]), 3)
@@ -130,7 +138,8 @@ def run(cli, home, port, existing=None):
                     assert p["threadId"] == tid and p["turnId"] == turn["turn"]["id"]
                     assert p["namespace"] == "kiyori" and p["tool"] == "kiyori_memory"
                     assert p["arguments"] == {"query": "test"}
-                    process.stdin.write(json.dumps(dict(id=event["id"],result=dict(success=True,contentItems=[dict(type="inputText",text="local success")]))).encode()+b"\n")
+                    reply = dict(success=True, contentItems=[dict(type="inputText", text="local success")])
+                    process.stdin.write(json.dumps(dict(id=event["id"], result=reply)).encode() + b"\n")
                     process.stdin.flush()
                 if method == "turn/completed":
                     finished = event["params"]["turn"]

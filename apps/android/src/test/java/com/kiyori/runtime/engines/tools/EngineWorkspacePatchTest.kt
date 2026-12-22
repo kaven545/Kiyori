@@ -79,6 +79,9 @@ class EngineWorkspacePatchTest {
 
             // WS03: Approve & apply -> disk updates; second duplicate apply is idempotent.
             val proposal = requireNotNull(patchRepo.getProposal(proposalId))
+            val unrelated = grantStore.createGrant("other", root, "other", listOf("sample/Prices.kt"), 1L, 1L)
+            assertFalse(broker.invoke("other", runId, unrelated.grantId, "c_other",
+                EngineToolBroker.TOOL_GET_PATCH_STATUS, JSONObject().put("proposalRef", proposalId)).ok)
             val firstApply = patchRepo.approveAndApply(
                 proposalId,
                 proposal.baseDigest,
@@ -95,6 +98,10 @@ class EngineWorkspacePatchTest {
                 proposal.grantEpoch,
             )
             assertTrue(duplicateApply is WritebackResult.AlreadyApplied)
+
+            // The grant names an exact snapshot. Omitting a digest cannot read changed content.
+            assertFalse(broker.invoke("chat_b", runId, grant.grantId, "c_changed",
+                EngineToolBroker.TOOL_READ_SELECTION, JSONObject().put("fileRef", pricesEntry.fileRef)).ok)
 
             // Undo restores baseline 5 cleanly.
             val undo = patchRepo.undoApplied(proposalId)

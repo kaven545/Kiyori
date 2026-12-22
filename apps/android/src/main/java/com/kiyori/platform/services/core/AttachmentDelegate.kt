@@ -183,6 +183,8 @@ internal fun boundWorkspaceMentionContent(
  */
 class AttachmentDelegate(private val context: Context, private val toolHandler: AIToolHandler) {
     companion object {
+        internal fun stagedAttachmentRoot(): java.io.File = OperitPaths.cleanOnExitDir()
+
         private const val TAG = "AttachmentDelegate"
         private const val OCR_INLINE_INSTRUCTION = "Do not read the file, answer the user\'s question directly based on the attachment content and the user\'s question."
         private const val PACKAGE_ATTACHMENT_PREFIX = "package_attach:"
@@ -602,7 +604,7 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
     suspend fun attachPastedText(text: String): Boolean =
         withContext(Dispatchers.IO) {
             try {
-                val externalDir = OperitPaths.cleanOnExitDir()
+                val externalDir = stagedAttachmentRoot()
                 if (!externalDir.exists()) {
                     externalDir.mkdirs()
                 }
@@ -652,7 +654,7 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
                     val fileExtension = AttachmentMarkupCodec.resolveFileExtension(fileName, mimeType)
 
                     // 使用 Kiyori 公共临时目录，确保文件工具可以读取附件。
-                    val externalDir = OperitPaths.cleanOnExitDir()
+                    val externalDir = stagedAttachmentRoot()
 
                     // 确保目录存在
                     if (!externalDir.exists()) {

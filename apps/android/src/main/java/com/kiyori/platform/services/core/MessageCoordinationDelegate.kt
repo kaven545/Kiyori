@@ -1171,6 +1171,15 @@ class MessageCoordinationDelegate(
                 val assembly = com.kiyori.integration.ai.engines.EngineAssembly.getInstance(context)
                 val plan = withContext(Dispatchers.IO) { assembly.prepareCodex(input) }
                 check(chatHistoryDelegate.currentChatId.value == chatId)
+                plan.hostGrantId?.let { grantId ->
+                    val workspace = chatHistoryDelegate.chatHistories.value.firstOrNull { it.id == chatId }?.workspace
+                    withContext(Dispatchers.IO) {
+                        val grant = assembly.workspaceGrantStore.getValidGrant(grantId)
+                        check(!workspace.isNullOrBlank() && java.io.File(workspace).canonicalFile == grant?.rootDirectory) {
+                            "WORKSPACE_EXPIRED"
+                        }
+                    }
+                }
                 messageProcessingDelegate.submitExternalEngineTurn(
                     chatId, plan, input.text.ifBlank { context.getString(R.string.ex_describe) },
                     assembly.externalTurnRunner, input.consumeComposerDraftOnAccept,
@@ -1188,6 +1197,8 @@ class MessageCoordinationDelegate(
                     "BINDING_STALE", "BINDING_CORRUPTED" -> R.string.ex_bad_binding
                     "MODEL_UNAVAILABLE" -> R.string.ex_model_missing
                     "USAGE_LIMIT" -> R.string.ex_limit
+                    "WORKSPACE_EXPIRED" -> R.string.ex_expired
+                    "TOOLS_UNSUPPORTED" -> R.string.ex_tools_unsupported
                     "IMAGE_UNSUPPORTED" -> R.string.ex_invalid_image
                     "IMAGE_LIMIT", "PROMPT_LIMIT" -> R.string.ex_size
                     "SEARCH_UNAVAILABLE" -> R.string.ex_no_search

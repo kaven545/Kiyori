@@ -60,6 +60,8 @@ data class DefaultEnginePreference(
     val revision: Long = 0,
     val parentChatId: String? = null,
     val tools: Set<String> = emptySet(),
+    val hostGrantId: String? = null,
+    val imageConfigId: String? = null,
     val guidance: String = "",
 )
 

@@ -57,6 +57,7 @@ class EngineToolBroker(
                             payload = JSONObject().put("replayed", true).put("resultCode", reg.entity.resultCode),
                         )
                     }
+                    return BrokeredToolResult(false, JSONObject(), "ACTION_ALREADY_CLAIMED")
                 }
                 is ActionRegistrationResult.Created -> {
                     runRepository.transitionActionCas(
@@ -73,7 +74,7 @@ class EngineToolBroker(
             TOOL_LIST_SELECTION -> handleListSelection(grant.grantId, arguments)
             TOOL_READ_SELECTION -> handleReadSelection(grant.grantId, arguments)
             TOOL_PROPOSE_PATCH -> handleProposePatch(chatId, runId, grant.grantId, arguments)
-            TOOL_GET_PATCH_STATUS -> handleGetPatchStatus(arguments)
+            TOOL_GET_PATCH_STATUS -> handleGetPatchStatus(grant.grantId, arguments)
             else -> BrokeredToolResult(false, JSONObject(), "TOOL_NOT_ALLOWED")
         }
 
@@ -128,11 +129,11 @@ class EngineToolBroker(
         val lineCount = arguments.optInt("lineCount", 200).coerceIn(1, 500)
         val expectedDigest = arguments.optString("expectedDigest").takeIf { it.isNotBlank() }
 
-        val bytes = runCatching { entry.canonicalFile.readBytes() }.getOrElse {
+        val bytes = runCatching { WorkspaceGrantStore.readRegular(entry.canonicalFile) }.getOrElse {
             return BrokeredToolResult(false, JSONObject(), "FILE_READ_FAILED")
         }
         val actualDigest = WorkspaceGrantStore.sha256Hex(bytes)
-        if (expectedDigest != null && expectedDigest != actualDigest) {
+        if (actualDigest != entry.sha256 || expectedDigest != null && expectedDigest != actualDigest) {
             return BrokeredToolResult(false, JSONObject(), "DIGEST_CHANGED")
         }
         val lines = String(bytes, Charsets.UTF_8).replace("\r\n", "\n").lines()
@@ -184,14 +185,14 @@ class EngineToolBroker(
                 )
             },
             onFailure = { err ->
-                BrokeredToolResult(false, JSONObject(), err.message ?: "PROPOSAL_REJECTED")
+                BrokeredToolResult(false, JSONObject(), err.message?.takeIf { it.matches(Regex("[A-Z_]+")) } ?: "PROPOSAL_REJECTED")
             },
         )
     }
 
-    private fun handleGetPatchStatus(arguments: JSONObject): BrokeredToolResult {
+    private fun handleGetPatchStatus(grantId: String, arguments: JSONObject): BrokeredToolResult {
         val proposalRef = arguments.optString("proposalRef").trim()
-        val proposal = patchProposals.getProposal(proposalRef)
+        val proposal = patchProposals.getProposal(proposalRef)?.takeIf { it.grantId == grantId }
             ?: return BrokeredToolResult(false, JSONObject(), "PROPOSAL_NOT_FOUND")
         return BrokeredToolResult(
             ok = true,

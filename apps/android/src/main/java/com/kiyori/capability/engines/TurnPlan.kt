@@ -73,6 +73,10 @@ data class TurnPlan(
     val guidance: String = "",
     val webSearch: String = "disabled",
     val images: List<InlineEngineImage> = emptyList(),
+    val enabledTools: Set<String> = emptySet(),
+    val hostGrantId: String? = null,
+    val imageConfigId: String? = null,
+    val parentChatId: String? = null,
 ) {
     val isExternalEngine: Boolean
         get() = engine != EngineId.KIYORI

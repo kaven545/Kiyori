@@ -62,7 +62,7 @@ class CodexRuntimeService : Service() {
                 // Older clients understand only the aggregate failure. Keep their original semantics.
                 statusCode = if (binaryReady || client.contractMinor >= 1) startup else "BINARY_START_FAILED",
                 supportedCapabilities = if (binaryReady) {
-                    listOf("text", "streaming", "interrupt", "resume")
+                    listOf("text", "streaming", "interrupt", "resume", "code_mode_host")
                 } else {
                     emptyList()
                 },

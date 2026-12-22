@@ -5,9 +5,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.util.Base64
-import com.ai.assistance.operit.data.model.AttachmentInfo
 import com.kiyori.capability.engines.InlineEngineImage
-import com.kiyori.platform.util.OperitPaths
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
@@ -17,7 +15,23 @@ import java.nio.file.Files
 internal object CodexImageInput {
     private const val LIMIT = 12 * 1024 * 1024
 
-    fun prepare(files: List<AttachmentInfo>, root: File = OperitPaths.cleanOnExitDir()): List<InlineEngineImage> {
+    class Source(val filePath: String, val mimeType: String, val fileSize: Long)
+
+    // Android content providers can label arbitrary bytes as image/*. Only decode image
+    // containers we recognize. The decoder must still validate dimensions and pixel data.
+    internal fun isImage(bytes: ByteArray): Boolean {
+        if (bytes.size < 12) return false
+        fun magic(offset: Int, vararg values: Int) = values.indices.all { i ->
+            bytes[offset + i].toInt() and 255 == values[i]
+        }
+        fun tag(offset: Int, count: Int) = String(bytes, offset, count, Charsets.US_ASCII)
+        return magic(0, 0xff, 0xd8, 0xff) || magic(0, 137, 80, 78, 71, 13, 10, 26, 10) ||
+            tag(0, 6) in setOf("GIF87a", "GIF89a") || tag(0, 2) == "BM" ||
+            tag(0, 4) == "RIFF" && tag(8, 4) == "WEBP" ||
+            tag(4, 4) == "ftyp" && tag(8, 4) in setOf("heic", "heix", "mif1", "avif", "avis")
+    }
+
+    fun prepare(files: List<Source>, root: File): List<InlineEngineImage> {
         require(files.size in 1..4) { "IMAGE_LIMIT" }
         var remaining = 3 * 1024 * 1024
         return files.map { file ->
@@ -29,6 +43,7 @@ internal object CodexImageInput {
             require(length in 1L..LIMIT.toLong() && file.fileSize == length) { "IMAGE_LIMIT" }
             val bytes = ByteArray(length.toInt())
             java.io.DataInputStream(src.inputStream()).use { it.readFully(bytes) }
+            require(isImage(bytes)) { "IMAGE_UNSUPPORTED" }
             val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
             val longest = maxOf(options.outWidth, options.outHeight)

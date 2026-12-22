@@ -1,7 +1,6 @@
 package com.kiyori.platform.engines
 
 import android.graphics.Bitmap
-import com.ai.assistance.operit.data.model.AttachmentInfo
 import java.io.File
 import org.junit.Assert.*
 import org.junit.Rule
@@ -15,11 +14,11 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class CodexImageInputTest {
     @get:Rule val temp = TemporaryFolder()
-    private fun info(f: File) = AttachmentInfo(f.path, f.name, "image/png", f.length())
+    private fun info(f: File) = CodexImageInput.Source(f.path, "image/png", f.length())
 
     @Test fun rejectsUnstagedMalformedAndOversizedLists() {
-        val file = temp.newFile("attachment_bad.png").apply { writeText("bad") }
-        assertThrows(RuntimeException::class.java) {
+        val file = temp.newFile("attachment_bad.png").apply { writeText("This is not a PNG image") }
+        assertThrows(IllegalArgumentException::class.java) {
             CodexImageInput.prepare(listOf(info(file)), temp.root)
         }
         assertThrows(IllegalArgumentException::class.java) {

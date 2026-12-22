@@ -91,11 +91,11 @@ class PatchProposalRepository(
             ?: return Result.failure(IllegalStateException("WORKSPACE_GRANT_INVALID"))
         val entry = grant.files.firstOrNull { it.fileRef == fileRef }
             ?: return Result.failure(IllegalArgumentException("FILE_NOT_IN_GRANT"))
-        val currentBytes = runCatching { entry.canonicalFile.readBytes() }.getOrElse {
+        val currentBytes = runCatching { WorkspaceGrantStore.readRegular(entry.canonicalFile) }.getOrElse {
             return Result.failure(IllegalStateException("FILE_UNREADABLE"))
         }
         val currentDigest = WorkspaceGrantStore.sha256Hex(currentBytes)
-        if (currentDigest != expectedBaseDigest) {
+        if (currentDigest != entry.sha256 || currentDigest != expectedBaseDigest) {
             return Result.failure(IllegalStateException("BASELINE_DIGEST_MISMATCH"))
         }
 
@@ -175,7 +175,7 @@ class PatchProposalRepository(
                 updateState(current, PatchProposalState.EXPIRED)
                 return@withLock WritebackResult.Rejected(proposalId, "WORKSPACE_GRANT_EXPIRED")
             }
-            val diskBytes = runCatching { current.targetFile.readBytes() }.getOrElse {
+            val diskBytes = runCatching { WorkspaceGrantStore.readRegular(current.targetFile) }.getOrElse {
                 return@withLock WritebackResult.Conflict(proposalId, "DISK_UNREADABLE")
             }
             val diskDigest = WorkspaceGrantStore.sha256Hex(diskBytes)
@@ -188,33 +188,17 @@ class PatchProposalRepository(
                 return@withLock WritebackResult.Conflict(proposalId, "FILE_MODIFIED_EXTERNALLY")
             }
 
-            // Atomic writeback: same-directory temp file -> fsync -> replace -> read-back verify.
-            val parent = current.targetFile.parentFile
-                ?: return@withLock WritebackResult.Rejected(proposalId, "MISSING_PARENT")
-            val tmp = File(parent, ".${current.targetFile.name}.kiyori_patch_${UUID.randomUUID().toString().take(8)}.tmp")
             try {
-                FileOutputStream(tmp).use { fos ->
-                    fos.write(current.targetBytes)
-                    fos.fd.sync()
-                }
-                if (!tmp.renameTo(current.targetFile)) {
-                    // Fallback copy when cross-rename fails on certain Android storage mounts.
-                    FileOutputStream(current.targetFile).use { fos ->
-                        fos.write(current.targetBytes)
-                        fos.fd.sync()
-                    }
-                    tmp.delete()
-                }
-                val readBackDigest = WorkspaceGrantStore.sha256Hex(current.targetFile.readBytes())
+                replaceVerified(current, current.targetBytes, current.baseDigest)
+                val readBackDigest = WorkspaceGrantStore.sha256Hex(WorkspaceGrantStore.readRegular(current.targetFile))
                 if (readBackDigest != current.targetDigest) {
                     updateState(current, PatchProposalState.CONFLICT)
                     return@withLock WritebackResult.Conflict(proposalId, "POST_WRITE_DIGEST_MISMATCH")
                 }
                 updateState(current, PatchProposalState.APPLIED)
                 WritebackResult.Applied(proposalId, readBackDigest)
-            } catch (error: Throwable) {
-                tmp.delete()
-                WritebackResult.Conflict(proposalId, error.message ?: "WRITEBACK_IO_ERROR")
+            } catch (_: Exception) {
+                WritebackResult.Conflict(proposalId, "WRITEBACK_IO_ERROR")
             }
         }
     }
@@ -236,19 +220,36 @@ class PatchProposalRepository(
             if (current.state != PatchProposalState.APPLIED) {
                 return@withLock WritebackResult.Rejected(proposalId, "NOT_APPLIED")
             }
-            val diskBytes = runCatching { current.targetFile.readBytes() }.getOrElse {
+            val diskBytes = runCatching { WorkspaceGrantStore.readRegular(current.targetFile) }.getOrElse {
                 return@withLock WritebackResult.Conflict(proposalId, "DISK_UNREADABLE")
             }
             if (WorkspaceGrantStore.sha256Hex(diskBytes) != current.targetDigest) {
                 return@withLock WritebackResult.Conflict(proposalId, "MODIFIED_SINCE_APPLY_USE_REVERSE_DIFF")
             }
-            FileOutputStream(current.targetFile).use { fos ->
-                fos.write(current.baseBytes)
-                fos.fd.sync()
+            try {
+                replaceVerified(current, current.baseBytes, current.targetDigest)
+                check(WorkspaceGrantStore.sha256Hex(WorkspaceGrantStore.readRegular(current.targetFile)) == current.baseDigest)
+            } catch (_: Exception) {
+                return@withLock WritebackResult.Conflict(proposalId, "UNDO_FAILED")
             }
             updateState(current, PatchProposalState.UNDONE)
             WritebackResult.Applied(proposalId, current.baseDigest)
         }
+    }
+
+    private fun replaceVerified(record: PatchProposalRecord, content: ByteArray, expected: String) {
+        val target = record.targetFile
+        val parent = requireNotNull(target.parentFile)
+        check(parent.canonicalFile == parent)
+        val tmp = File.createTempFile(".kiyori_patch_", ".tmp", parent)
+        try {
+            FileOutputStream(tmp).use { it.write(content); it.fd.sync() }
+            check(WorkspaceGrantStore.sha256Hex(WorkspaceGrantStore.readRegular(target)) == expected)
+            check(grantStore.getValidGrant(record.grantId)?.chatId == record.chatId)
+            check(proposals[record.proposalId]?.state == record.state)
+            java.nio.file.Files.move(tmp.toPath(), target.toPath(),
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        } finally { tmp.delete() }
     }
 
     fun expireForChat(chatId: String) {
