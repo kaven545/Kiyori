@@ -30,6 +30,8 @@ data class LocalBindingLink(
     val remoteThreadId: String? = null,
     val commitTxnId: String? = null,
     val committed: Boolean = true,
+    val usage: com.kiyori.capability.engines.EngineUsageReport? = null,
+    val usageAtMillis: Long? = null,
 )
 
 @Serializable
@@ -123,6 +125,16 @@ class LocalEngineLinkStore(
             json.decodeFromString<LocalBindingLink>(String(raw, Charsets.UTF_8))
         }.getOrNull() ?: return null
         return parsed.takeIf { it.restoreGeneration == currentRestoreGeneration() }
+    }
+
+    @Synchronized
+    fun saveUsage(
+        bindingId: BindingId, revision: Long, usage: com.kiyori.capability.engines.EngineUsageReport, now: Long,
+    ) {
+        val link = readBindingLink(bindingId) ?: return
+        if (link.committed && link.revision == revision && link.restoreGeneration == currentRestoreGeneration()) {
+            saveBindingLink(link.copy(usage = usage, usageAtMillis = now))
+        }
     }
 
     @Synchronized

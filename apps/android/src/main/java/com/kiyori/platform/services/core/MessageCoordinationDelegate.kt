@@ -1156,7 +1156,6 @@ class MessageCoordinationDelegate(
         val binding = com.ai.assistance.operit.data.db.AppDatabase.getDatabase(context).engineDao()
             .getBindingByChatId(chatId)
         if (binding != null || input.codex != null || input.selectionStamp != null) {
-            val reason = context.getString(R.string.engine_blocked)
             val result = try {
                 check(!isBackgroundSend && !isGroupChatSession(chatId) && !isGroupOrchestrationTurn &&
                     !isAutoContinuation && !isContinuation && turnOptions.persistTurn &&
@@ -1177,9 +1176,19 @@ class MessageCoordinationDelegate(
                 )
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
-                uiStateDelegate.showToast(reason)
-                ChatTurnSubmissionResult.Rejected(chatId, reason)
+            } catch (failure: Exception) {
+                val hint = when (failure.message) {
+                    "ACCOUNT_MISSING", "GRANT_REQUIRED", "GRANT_REVOKED" -> R.string.ex_account
+                    "HOST_NOT_INSTALLED", "HOST_INCOMPATIBLE", "HOST_UNTRUSTED" -> R.string.ex_engine_hint
+                    "BINDING_STALE", "BINDING_CORRUPTED" -> R.string.ex_bad_binding
+                    "MODEL_UNAVAILABLE" -> R.string.ex_model_missing
+                    "USAGE_LIMIT" -> R.string.ex_limit
+                    "SUBMISSION_UNCERTAIN" -> R.string.ex_uncertain
+                    else -> R.string.engine_blocked
+                }
+                val message = context.getString(hint)
+                uiStateDelegate.showToast(message)
+                ChatTurnSubmissionResult.Rejected(chatId, message)
             }
             submissionDeferred?.complete(result)
             return

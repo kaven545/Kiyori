@@ -97,6 +97,7 @@ data class CapabilitySnapshot(
     val approvals: CapabilityEvidence,
     val usageReporting: CapabilityEvidence,
     val verifiedCombinationKey: String? = null,
+    val verifiedInstallation: Boolean = false,
 ) {
     val isExecutable: Boolean
         get() = runtimeState == RuntimeInstallState.BUILTIN || runtimeState == RuntimeInstallState.READY

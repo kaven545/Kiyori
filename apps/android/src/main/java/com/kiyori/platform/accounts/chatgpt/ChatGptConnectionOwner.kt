@@ -370,13 +370,16 @@ class ChatGptConnectionOwner(
     }
 
     fun recordLastReportedUsage(connectionId: ConnectionId, expectedGrantEpoch: Long, summary: String) {
-        val record = store.read(ConnectionProvider.CHATGPT, connectionId) ?: return
-        if (record.grantEpoch != expectedGrantEpoch) return
-        store.writeAtomic(
-            ConnectionProvider.CHATGPT,
-            record.copy(lastReportedUsageSummary = summary.take(160)),
-        )
-        _overview.value = loadOverview(AttemptState.IDLE, null)
+        // A late token event may race sign-out or token rotation. Never rewrite a stale grant.
+        synchronized(store) {
+            val record = store.read(ConnectionProvider.CHATGPT, connectionId) ?: return
+            if (record.grantEpoch != expectedGrantEpoch) return
+            store.writeAtomic(
+                ConnectionProvider.CHATGPT,
+                record.copy(lastReportedUsageSummary = summary.take(160)),
+            )
+        }
+        _overview.value = loadOverview(overview.value.attempt, overview.value.attemptMessageCode)
     }
 
     suspend fun selectActive(connectionId: ConnectionId) {

@@ -50,7 +50,7 @@ class PrepareTurnUseCase(
                 reason = com.kiyori.capability.engines.BlockCode.HOST_NOT_INSTALLED,
                 action = com.kiyori.capability.engines.NextAction.OPEN_ENGINE_MANAGEMENT,
             )
-        val capability = adapter.inspect(ProbeInput(mode = if (request.requestedEngine == EngineId.CODEX) ProbeMode.MANUAL_CONNECTIVITY else ProbeMode.LOCAL_SNAPSHOT))
+        val capability = adapter.inspect(ProbeInput(mode = ProbeMode.LOCAL_SNAPSHOT))
         val existingBinding = bindingRepository.toSnapshot(request.chatId, request.hasHistory)
 
         val registration = when (val funding = request.requestedFunding) {

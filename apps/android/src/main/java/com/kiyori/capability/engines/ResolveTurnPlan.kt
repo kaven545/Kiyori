@@ -131,7 +131,13 @@ object ResolveTurnPlan {
                     action = NextAction.CONNECT_ACCOUNT,
                 )
             }
-            RuntimeInstallState.VERIFYING, RuntimeInstallState.PAUSED, RuntimeInstallState.FAULTED -> {
+            // Admission verifies the installed package. open() performs the single mandatory
+            // live handshake on the very connection used for the turn, before sending any token.
+            RuntimeInstallState.VERIFYING -> if (input.requestedEngine != EngineId.CODEX ||
+                !input.capability.verifiedInstallation) return PlanDecision.Blocked(
+                    reason = BlockCode.HOST_UNTRUSTED, action = NextAction.OPEN_ENGINE_MANAGEMENT,
+                )
+            RuntimeInstallState.PAUSED, RuntimeInstallState.FAULTED -> {
                 return PlanDecision.Blocked(
                     reason = BlockCode.HOST_UNTRUSTED,
                     action = NextAction.OPEN_ENGINE_MANAGEMENT,

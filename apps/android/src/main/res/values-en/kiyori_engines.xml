@@ -114,4 +114,18 @@
     <string name="ex_select">Choose a model</string>
     <string name="ex_default">Set as default for new chats</string>
     <string name="ex_current">Current chat</string>
+    <string name="ex_account_usage">Last turn · %1$d input / %2$d output tokens</string>
+    <string name="ex_engine_hint">Check the companion connection in Engines</string>
+    <string name="ex_limit">Usage limit reached. Review plan or app limits.</string>
+    <string name="ex_uncertain">Previous outcome unknown. Check history or branch this chat.</string>
+    <string name="ex_unavailable">Plan usage is temporarily unavailable.</string>
+    <string name="ex_last">Last turn</string>
+    <string name="ex_total">Thread total</string>
+    <string name="ex_tokens">%1$s · Input %2$s · Output %3$s · Cached input %4$s</string>
+    <string name="ex_official">Check plan limits in ChatGPT</string>
+    <string name="ex_settings">Codex settings</string>
+    <string name="ex_defaults">New chat defaults</string>
+    <string name="ex_clear_default">Restore Kiyori defaults</string>
+    <string name="ex_guide">Conversation instructions</string>
+    <string name="ex_guide_hint">For example, explain each change in plain language</string>
 </resources>

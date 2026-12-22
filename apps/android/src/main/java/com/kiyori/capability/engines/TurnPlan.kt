@@ -70,6 +70,7 @@ data class TurnPlan(
     val workspaceGrantId: String?,
     val policyRevision: Long,
     val origin: EntryOrigin,
+    val guidance: String = "",
 ) {
     val isExternalEngine: Boolean
         get() = engine != EngineId.KIYORI

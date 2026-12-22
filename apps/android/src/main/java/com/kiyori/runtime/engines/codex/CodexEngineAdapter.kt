@@ -105,6 +105,7 @@ class CodexEngineAdapter(
             commandExecution = cap(false),
             approvals = cap(false),
             usageReporting = cap(true),
+            verifiedInstallation = probe.diagnosticCode == "INSTALLED_SIGNATURE_VERIFIED",
         )
     }
 
@@ -121,7 +122,7 @@ class CodexEngineAdapter(
             }
             val bound = runtimeConnector.bindAndHello().getOrThrow()
             handle = bound
-            check(bound.hello.binaryReady) { "CODEX_BINARY_UNAVAILABLE" }
+            check(bound.hello.binaryReady && bound.hello.statusCode == "READY") { "CODEX_BINARY_UNAVAILABLE" }
             val sessionId = "cs_${UUID.randomUUID().toString().replace("-", "").take(20)}"
             val channel = bound.openChannel(
                 spec = RuntimeOpenSpec(
@@ -247,20 +248,19 @@ internal class LiveCodexSession(
         )
         activePeer.notify("initialized", JSONObject())
 
+        val options = JSONObject().put("model", plan.modelId).put("approvalPolicy", "on-request")
+            .put("sandbox", "read-only").put("developerInstructions", plan.guidance)
         // 2. Thread lifecycle: resume existing thread or start a fresh isolated thread
         val resolvedThreadId = if (!threadId.isNullOrBlank()) {
             activePeer.request(
                 method = "thread/resume",
-                params = JSONObject().put("threadId", threadId),
+                params = options.put("threadId", threadId),
             )
             requireNotNull(threadId)
         } else {
             val threadResult = activePeer.request(
                 method = "thread/start",
-                params = JSONObject()
-                    .put("model", plan.modelId)
-                    .put("approvalPolicy", "on-request")
-                    .put("sandbox", "read-only"),
+                params = options,
             )
             threadResult.optJSONObject("thread")?.optString("id")?.takeIf { it.isNotBlank() }
                 ?: throw IllegalStateException("CODEX_MISSING_THREAD_ID")

@@ -18,6 +18,10 @@ import com.kiyori.integration.ai.accounts.DefaultConnectionDirectory
 import com.kiyori.platform.engines.DefaultEnginePreference
 import com.kiyori.ui.components.KiyoriSearchField
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import com.kiyori.integration.ai.engines.EngineAssembly
+import com.kiyori.ui.components.KiyoriDrawerScaffold
+import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -49,7 +53,7 @@ internal fun EngineTabs(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CodexOptions(execution: ConversationExecution, close: () -> Unit) {
+private fun CodexOptions(execution: ConversationExecution, close: () -> Unit, defaults: Boolean = false) {
     val context = LocalContext.current
     val directory = remember(context) { DefaultConnectionDirectory.getInstance(context) }
     val overview by directory.chatGpt.collectAsStateWithLifecycle()
@@ -74,6 +78,8 @@ private fun CodexOptions(execution: ConversationExecution, close: () -> Unit) {
         Text(stringResource(R.string.ex_account), color = MaterialTheme.colorScheme.error)
         return
     }
+    if (!defaults && execution.external) UsageDetails(execution.chatId)
+    UsageLink()
     key(account.connectionId, account.grantEpoch) {
         var refresh by remember { mutableIntStateOf(0) }
         var catalog by remember { mutableStateOf<AccountModelCatalog?>(null) }
@@ -135,8 +141,12 @@ private fun CodexOptions(execution: ConversationExecution, close: () -> Unit) {
                 }
             }
         }
-        var default by remember { mutableStateOf(false) }
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        var guidance by remember { mutableStateOf(choice.guidance) }
+        OutlinedTextField(guidance, { if (it.length <= 2000) guidance = it }, Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.ex_guide)) },
+            placeholder = { Text(stringResource(R.string.ex_guide_hint)) }, maxLines = 5)
+        var default by remember { mutableStateOf(defaults) }
+        if (!defaults) Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = default, onCheckedChange = { default = it })
             Text(stringResource(R.string.ex_saved), style = MaterialTheme.typography.bodyMedium)
         }
@@ -144,7 +154,88 @@ private fun CodexOptions(execution: ConversationExecution, close: () -> Unit) {
             enabled = execution.editable, onClick = {
                 execution.apply(DefaultEnginePreference("codex", "chatgpt_plan", account.connectionId.value,
                     modelId = selected.slug, effortId = effort?.takeIf { it in selected.supportedEfforts },
-                    grantEpoch = account.grantEpoch, firstChatGptPlanConfirmed = true), default, close)
-            }) { Text(stringResource(R.string.ex_apply)) }
+                    grantEpoch = account.grantEpoch, firstChatGptPlanConfirmed = true, guidance = guidance.trim()), default, close)
+            }) { Text(stringResource(if (defaults) R.string.ex_default else R.string.ex_apply)) }
+    }
+}
+
+@Composable
+private fun UsageLink() {
+    val context = LocalContext.current
+    Text(stringResource(R.string.ex_official), style = MaterialTheme.typography.bodySmall)
+    TextButton(onClick = {
+        val link = android.content.Intent(android.content.Intent.ACTION_VIEW,
+            android.net.Uri.parse("https://chatgpt.com/settings/usage"))
+        try {
+            context.startActivity(link)
+        } catch (_: android.content.ActivityNotFoundException) {
+            android.widget.Toast.makeText(context, R.string.account_no_browser, android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }) { Text(stringResource(R.string.kiyori_account_detail_usage_portal)) }
+}
+
+@Composable
+private fun UsageDetails(chatId: String) {
+    val context = LocalContext.current
+    val engine = remember(context) { EngineAssembly.getInstance(context) }
+    val all by engine.externalTurnRunner.activityByChat.collectAsStateWithLifecycle()
+    val activity = all[chatId]
+    val stored by produceState<com.kiyori.capability.engines.EngineUsageReport?>(null, chatId) {
+        value = withContext(Dispatchers.IO) { engine.bindingRepository.getResolvedBinding(chatId)?.localLink?.usage }
+    }
+    (activity?.usage ?: stored)?.let { usage ->
+        @Composable fun row(label: Int, input: Int?, output: Int?, cached: Int?) {
+            Text(stringResource(R.string.ex_tokens, stringResource(label), input?.toString() ?: "—",
+                output?.toString() ?: "—", cached?.toString() ?: "—"), style = MaterialTheme.typography.bodySmall)
+        }
+        Text("Tokens", style = MaterialTheme.typography.labelLarge)
+        row(R.string.ex_last, usage.lastInputTokens, usage.lastOutputTokens, usage.lastCachedInputTokens)
+        row(R.string.ex_total, usage.totalInputTokens, usage.totalOutputTokens, usage.totalCachedInputTokens)
+    }
+    val message = when (activity?.errorCode) {
+        null -> null
+        "USAGE_LIMIT" -> R.string.ex_limit
+        "USAGE_UNAVAILABLE", "USAGE_STORAGE_FAILED" -> R.string.ex_unavailable
+        else -> R.string.ex_engine_hint
+    }
+    if (message != null) Text(stringResource(message), color = MaterialTheme.colorScheme.error)
+}
+
+@Composable
+internal fun CodexDefaultsDrawer(close: () -> Unit) {
+    val context = LocalContext.current
+    val repo = remember(context) { EngineAssembly.getInstance(context).bindingRepository }
+    val choice by repo.defaultPreference.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var saving by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    fun save(value: DefaultEnginePreference) {
+        if (saving) return
+        saving = true
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { repo.updateDefaultPreference { value.copy(tools = emptySet()) } }
+                close()
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                failed = true
+            } finally {
+                saving = false
+            }
+        }
+    }
+    KiyoriModalBottomDrawer(onDismissRequest = close) { dismiss ->
+        KiyoriDrawerScaffold(title = stringResource(R.string.ex_settings), onClose = dismiss, compact = true) {
+            Text(stringResource(R.string.ex_defaults), style = MaterialTheme.typography.titleMedium)
+            Text(listOfNotNull(if (choice.engineId == "codex") "Codex" else "Kiyori", choice.modelId).joinToString(" · "))
+            if (failed) Text(stringResource(R.string.ex_changed), color = MaterialTheme.colorScheme.error)
+            CodexOptions(ConversationExecution("", choice, false, false, false, !saving, true) { value, _, _ ->
+                save(value)
+            }, dismiss, defaults = true)
+            TextButton(onClick = { save(DefaultEnginePreference()) }, enabled = !saving) {
+                Text(stringResource(R.string.ex_clear_default))
+            }
+        }
     }
 }

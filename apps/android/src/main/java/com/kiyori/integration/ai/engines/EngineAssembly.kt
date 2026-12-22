@@ -145,19 +145,23 @@ class EngineAssembly private constructor(
         val account = requireNotNull(connectionDirectory.chatGpt.value.registrations
             .firstOrNull { it.connectionId == selected.funding.registration }) { "ACCOUNT_MISSING" }
         check(account.hasInferenceGrant && account.connectionId == selected.funding.registration &&
-            account.grantEpoch == selected.funding.grantEpoch)
+            account.grantEpoch == selected.funding.grantEpoch) { "GRANT_REQUIRED" }
         val cached = connectionDirectory.cachedCatalog(account.connectionId)
         val catalog = if (cached == null || cached.isExpired(System.currentTimeMillis())) {
             connectionDirectory.chatGptOwner.refreshCatalog(account.connectionId).getOrThrow()
         } else cached
-        val model = catalog.models.single { it.slug == selected.modelId }
-        check(selected.effortId == null || selected.effortId in model.supportedEfforts)
+        val model = catalog.models.singleOrNull { it.slug == selected.modelId } ?: error("MODEL_UNAVAILABLE")
+        check(selected.effortId == null || selected.effortId in model.supportedEfforts) { "MODEL_UNAVAILABLE" }
         val decision = prepareTurnUseCase.prepare(com.kiyori.platform.services.core.PrepareTurnRequest(
             chatId = input.chatId, origin = input.entryOrigin, requestedEngine = EngineId.CODEX,
             requestedFunding = selected.funding, requestedModelId = model.slug, requestedEffortId = selected.effortId,
             hasHistory = current != null, expectedSelectionStamp = input.selectionStamp,
         ))
-        return (decision as com.kiyori.capability.engines.PlanDecision.Ready).plan
+        return when (decision) {
+            is com.kiyori.capability.engines.PlanDecision.Ready -> decision.plan.copy(guidance = input.execution?.guidance.orEmpty())
+            is com.kiyori.capability.engines.PlanDecision.Blocked -> error(decision.reason.name)
+            is com.kiyori.capability.engines.PlanDecision.NeedsConfirmation -> error("CONFIRMATION_REQUIRED")
+        }
     }
 
     companion object {
@@ -190,6 +194,17 @@ class EngineAssembly private constructor(
                         adapterResolver = registry::get,
                         bindingRepository = bindingRepo,
                         runRepository = runRepo,
+                        saveUsage = { plan, usage, time ->
+                            linkStore.saveUsage(plan.bindingId, plan.revision, usage, time)
+                            val ref = plan.funding as? com.kiyori.capability.engines.FundingRef.ChatGptPlan
+                            if (ref != null && usage.lastInputTokens != null && usage.lastOutputTokens != null) {
+                                directory.chatGptOwner.recordLastReportedUsage(
+                                    ref.registration, ref.grantEpoch,
+                                    appCtx.getString(com.ai.assistance.operit.R.string.ex_account_usage,
+                                        usage.lastInputTokens, usage.lastOutputTokens),
+                                )
+                            }
+                        },
                     )
                     EngineAssembly(
                         connectionDirectory = directory,

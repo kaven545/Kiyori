@@ -71,6 +71,7 @@ data class EnginePlanStep(
     val status: String,
 )
 
+@kotlinx.serialization.Serializable
 data class EngineUsageReport(
     val totalInputTokens: Int?,
     val totalOutputTokens: Int?,

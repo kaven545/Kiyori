@@ -181,7 +181,16 @@ class CodexEventReducer(
                     else -> EngineTerminalStatus.UNCERTAIN
                 }
                 val errorObj = turnObj.optJSONObject("error")
-                val errorCode = errorObj?.optString("code")?.takeIf { it.isNotBlank() }
+                val errorCode = errorObj?.let {
+                    // Preserve the normalized cause even when app-server nests the provider error.
+                    val info = it.opt("codexErrorInfo")?.toString().orEmpty()
+                    val details = it.optString("message") + info + it.optString("code")
+                    when {
+                        "subscription_sharing_usage_limit_exceeded" in details || "usageLimitExceeded" in info -> "USAGE_LIMIT"
+                        "subscription_sharing_usage_unavailable" in details -> "USAGE_UNAVAILABLE"
+                        else -> it.optString("code").takeIf { code -> code.matches(Regex("[a-zA-Z0-9_]{1,64}")) }
+                    }
+                }
                     ?: if (terminalStatus == EngineTerminalStatus.UNCERTAIN) "UNKNOWN_TURN_STATUS:$rawStatus" else null
                 val safeMsg = errorObj?.optString("message")?.take(240)?.takeIf { it.isNotBlank() }
                 listOf(
@@ -288,7 +297,7 @@ class CodexEventReducer(
             .toList()
 
     private fun JSONObject.optNullableInt(key: String): Int? =
-        if (has(key) && !isNull(key)) optInt(key) else null
+        opt(key)?.toString()?.toIntOrNull()?.takeIf { it >= 0 }
 
     private fun sha256Hex(value: String): String =
         MessageDigest.getInstance("SHA-256")

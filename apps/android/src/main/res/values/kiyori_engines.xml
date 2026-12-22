@@ -114,4 +114,18 @@
     <string name="ex_select">选择模型</string>
     <string name="ex_default">设为新对话默认值</string>
     <string name="ex_current">当前对话</string>
+    <string name="ex_account_usage">最近一轮 · 输入 %1$d / 输出 %2$d tokens</string>
+    <string name="ex_engine_hint">组件不可用，请在引擎管理中检查连接</string>
+    <string name="ex_limit">已达用量限制，请查看套餐或应用限额。</string>
+    <string name="ex_uncertain">上一次执行结果未知，请核实记录或创建分支。</string>
+    <string name="ex_unavailable">暂时无法获取套餐用量，请稍后再试。</string>
+    <string name="ex_last">最近一轮</string>
+    <string name="ex_total">对话累计</string>
+    <string name="ex_tokens">%1$s · 输入 %2$s · 输出 %3$s · 其中缓存 %4$s</string>
+    <string name="ex_official">套餐余量以官方页面为准</string>
+    <string name="ex_settings">Codex 设置</string>
+    <string name="ex_defaults">新对话默认设置</string>
+    <string name="ex_clear_default">恢复 Kiyori 默认配置</string>
+    <string name="ex_guide">对话指令</string>
+    <string name="ex_guide_hint">例如：用简体中文解释修改原因</string>
 </resources>

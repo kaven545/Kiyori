@@ -65,6 +65,8 @@ internal fun EngineManagementPage(
 
     var codexProbe by remember { mutableStateOf(connector.inspectInstalledStatic()) }
     var probing by remember { mutableStateOf(false) }
+    var showDefaults by remember { mutableStateOf(false) }
+    if (showDefaults) com.kiyori.feature.chat.components.style.input.common.CodexDefaultsDrawer { showDefaults = false }
     var selfCheckFailed by remember { mutableStateOf(false) }
 
     androidx.lifecycle.compose.LifecycleResumeEffect(connector) {
@@ -115,6 +117,7 @@ internal fun EngineManagementPage(
             EngineSection(
                 codex = true, status = label, tone = tone, description = stringResource(hint),
             ) {
+                TextButton(onClick = { showDefaults = true }) { Text(stringResource(R.string.ex_settings)) }
                 if (probing) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (issue != null && state != RuntimeInstallState.NOT_INSTALLED) {
                     val stage = issue.stage

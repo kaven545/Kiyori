@@ -27,6 +27,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 
 data class EngineActivityItemSnapshot(
@@ -63,6 +64,7 @@ class ExternalEngineTurnRunner(
     private val bindingRepository: EngineBindingRepository?,
     private val runRepository: EngineRunRepository?,
     private val clockMillis: () -> Long = System::currentTimeMillis,
+    private val saveUsage: suspend (TurnPlan, EngineUsageReport, Long) -> Unit = { _, _, _ -> },
 ) {
     private val activeSessions = ConcurrentHashMap<String, ActiveExternalRun>()
     private val _activityByChat = MutableStateFlow<Map<String, EngineActivitySnapshot>>(emptyMap())
@@ -328,6 +330,16 @@ class ExternalEngineTurnRunner(
                 sink = sink,
             )
 
+            // A failed nonessential write must not turn a completed, billable run into a retry.
+            _activityByChat.value[plan.chatId]?.takeIf { it.runId == runId }?.usage?.let { report ->
+                try {
+                    withContext(kotlinx.coroutines.Dispatchers.IO) { saveUsage(plan, report, clockMillis()) }
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    updateActivity(plan.chatId) { it.copy(errorCode = it.errorCode ?: "USAGE_STORAGE_FAILED") }
+                }
+            }
             val finalText = combineText(textBuffers)
             assistantMessage = assistantMessage.copy(content = finalText)
             if (finalText.isNotEmpty()) {
@@ -342,8 +354,13 @@ class ExternalEngineTurnRunner(
         } catch (cancelled: CancellationException) {
             closeReason = CloseReason.USER_STOP
             throw cancelled
-        } catch (_: Exception) {
-            finalState = InputProcessingState.Error("CODEX_TURN_FAILED")
+        } catch (error: Exception) {
+            val reason = error.message?.takeIf {
+                it in setOf("CODEX_RUNTIME_BUSY", "CODEX_BINARY_UNAVAILABLE", "BINDING_CHANGED",
+                    "BIND_TIMEOUT", "HELLO_TIMEOUT", "BIND_PERMISSION_DENIED", "COMPANION_PACKAGE_NOT_FOUND")
+            } ?: "CODEX_TURN_FAILED"
+            updateActivity(plan.chatId) { it.copy(errorCode = reason) }
+            finalState = InputProcessingState.Error(reason)
         } finally {
             withContext(NonCancellable) {
                 try {
@@ -373,12 +390,14 @@ class ExternalEngineTurnRunner(
         buffers.values.joinToString("\n") { it.toString() }.trim()
 
     private fun publishActivity(snapshot: EngineActivitySnapshot) {
-        _activityByChat.value = _activityByChat.value + (snapshot.chatId to snapshot)
+        _activityByChat.update { map -> map + (snapshot.chatId to snapshot) }
     }
 
     private fun updateActivity(chatId: String, transform: (EngineActivitySnapshot) -> EngineActivitySnapshot) {
-        val current = _activityByChat.value[chatId] ?: return
-        _activityByChat.value = _activityByChat.value + (chatId to transform(current))
+        _activityByChat.update { map ->
+            val current = map[chatId] ?: return@update map
+            map + (chatId to transform(current))
+        }
     }
 
     private fun sha256Hex(value: String): String =
