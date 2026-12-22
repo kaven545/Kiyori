@@ -38,7 +38,8 @@ val CodexIssue.explanation: Int
         CodexIssue.SIGNING_CERTIFICATE_MISMATCH -> R.string.codex_signature
         CodexIssue.BIND_PERMISSION_DENIED -> R.string.codex_permission
         CodexIssue.SERVICE_NOT_FOUND, CodexIssue.SERVICE_CONFIGURATION_INVALID -> R.string.codex_service
-        CodexIssue.BIND_SERVICE_FAILED, CodexIssue.BIND_REJECTED -> R.string.codex_bind
+        CodexIssue.BIND_SERVICE_FAILED -> R.string.codex_bind
+        CodexIssue.BIND_REJECTED -> R.string.codex_bind_rejected
         CodexIssue.NULL_RUNTIME_BINDER, CodexIssue.RUNTIME_DISCONNECTED -> R.string.codex_disconnected
         CodexIssue.BIND_TIMEOUT -> R.string.codex_wait
         CodexIssue.HELLO_REJECTED -> R.string.codex_rejected

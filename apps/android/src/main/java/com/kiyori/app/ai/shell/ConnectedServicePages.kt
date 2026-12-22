@@ -130,13 +130,32 @@ internal fun KiyoriChatGptAccountSummaryCard(
 ) {
     val context = LocalContext.current
     val directory = remember(context) { DefaultConnectionDirectory.getInstance(context) }
+    val assembly = remember(context) { com.kiyori.integration.ai.engines.EngineAssembly.getInstance(context) }
     val overview by directory.chatGpt.collectAsStateWithLifecycle()
-    val (statusText, statusStyle) = resolveChatGptStatus(overview)
+    val managedOverview by assembly.managedCodexOwner.overview.collectAsStateWithLifecycle()
+    val managedRec = managedOverview.active
+    val (planStatusText, planStatusStyle) = resolveChatGptStatus(overview)
     val active = overview.activeRegistration
+    val hasPlan = active?.hasInferenceGrant == true
+    val hasManaged = managedOverview.isConnected
+
+    val (statusText, statusStyle) = when {
+        hasPlan && hasManaged -> "已连接 2 种方式" to AccountBadgeStyle.SUCCESS
+        hasManaged && !hasPlan -> "Codex 官方登录" to AccountBadgeStyle.SUCCESS
+        else -> planStatusText to planStatusStyle
+    }
     val subtitle = when {
-        active != null && !active.workspaceLabel.isNullOrBlank() ->
-            "${active.maskedIdentity ?: active.displayLabel} · ${active.workspaceLabel}"
-        active != null -> active.maskedIdentity ?: active.displayLabel
+        hasPlan && hasManaged -> listOfNotNull(
+            active?.workspaceLabel ?: active?.maskedIdentity,
+            managedRec?.workspaceName ?: managedRec?.displayLabel,
+        ).distinct().joinToString(" · ").ifBlank { "套餐授权与 Codex 官方登录均已连接" }
+        hasPlan -> when {
+            active != null && !active.workspaceLabel.isNullOrBlank() ->
+                "${active.maskedIdentity ?: active.displayLabel} · ${active.workspaceLabel}"
+            active != null -> active.maskedIdentity ?: active.displayLabel
+            else -> stringResource(R.string.kiyori_account_provider_chatgpt_desc)
+        }
+        hasManaged -> managedRec?.workspaceName ?: managedRec?.displayLabel ?: "Codex 官方登录"
         else -> stringResource(R.string.kiyori_account_provider_chatgpt_desc)
     }
 
@@ -285,9 +304,25 @@ internal fun ChatGptAccountDetailPage(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val directory = remember(context) { DefaultConnectionDirectory.getInstance(context) }
+    val assembly = remember(context) { com.kiyori.integration.ai.engines.EngineAssembly.getInstance(context) }
     val overview by directory.chatGpt.collectAsStateWithLifecycle()
+    val managedOverview by assembly.managedCodexOwner.overview.collectAsStateWithLifecycle()
+    val managedRec = managedOverview.active
+    val codexPreset by assembly.bindingRepository.codexPreset.collectAsStateWithLifecycle()
     val active = overview.activeRegistration
     val (statusText, statusStyle) = resolveChatGptStatus(overview)
+    var confirmManagedSignOut by remember { mutableStateOf(false) }
+    if (confirmManagedSignOut) {
+        KiyoriConfirmDialog(
+            title = "退出 Codex 官方登录？",
+            message = "退出后，依赖该官方登录的旧 Codex 线程将无法继续续聊（本地聊天记录保留），原生图片生成将自动关闭。ChatGPT 套餐授权不受影响。",
+            onConfirm = {
+                confirmManagedSignOut = false
+                scope.launch(Dispatchers.IO) { assembly.managedCodexOwner.logout() }
+            },
+            onDismiss = { confirmManagedSignOut = false },
+        )
+    }
     var catalogCount by remember(active?.connectionId, active?.grantEpoch) {
         mutableStateOf(active?.let { registration ->
             directory.cachedCatalog(registration.connectionId)?.takeIf {
@@ -576,6 +611,182 @@ internal fun ChatGptAccountDetailPage(
                         }
                     }
                     if (catalogError) LoginNotice(R.string.account_catalog_failed)
+                }
+            }
+        }
+        item(key = "chatgpt_codex_official") {
+            KiyoriSettingsGroupSection(
+                title = "Codex 官方登录（设备码）",
+                description = "凭据仅由配套组件隔离保管，可独立用于 Codex 对话与原生图片生成。",
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    val hasPlan = active?.hasInferenceGrant == true
+                    val hasManaged = managedOverview.isConnected
+                    if (hasPlan && hasManaged && managedRec != null) {
+                        Text("新建 Codex 对话默认使用", style = MaterialTheme.typography.labelLarge)
+                        androidx.compose.foundation.layout.FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            androidx.compose.material3.FilterChip(
+                                selected = codexPreset.fundingKind != "codex_managed",
+                                onClick = {
+                                    scope.launch(Dispatchers.IO) {
+                                        assembly.bindingRepository.updateCodexPreset {
+                                            it.copy(
+                                                fundingKind = "chatgpt_plan",
+                                                registrationId = active?.connectionId?.value,
+                                                grantEpoch = active?.grantEpoch,
+                                                managedLoginId = null,
+                                                managedIdentity = null,
+                                            )
+                                        }
+                                    }
+                                },
+                                label = { Text("ChatGPT 套餐") },
+                            )
+                            androidx.compose.material3.FilterChip(
+                                selected = codexPreset.fundingKind == "codex_managed",
+                                onClick = {
+                                    scope.launch(Dispatchers.IO) {
+                                        assembly.bindingRepository.updateCodexPreset {
+                                            it.copy(
+                                                fundingKind = "codex_managed",
+                                                registrationId = null,
+                                                grantEpoch = managedRec.grantEpoch,
+                                                managedLoginId = managedRec.partitionId,
+                                                managedIdentity = managedRec.displayLabel,
+                                            )
+                                        }
+                                    }
+                                },
+                                label = { Text("Codex 官方登录") },
+                            )
+                        }
+                    }
+
+                    if (managedOverview.isBusy) {
+                        androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+                    }
+                    managedOverview.pendingUserCode?.let { userCode ->
+                        Text(
+                            text = "请在本人设备打开官方授权页并输入下方一次性授权码（请勿分享）：",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Surface(
+                            shape = KiyoriUiShapes.control,
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            androidx.compose.foundation.text.selection.SelectionContainer {
+                                Text(
+                                    text = userCode,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                                    val clip = android.content.ClipData.newPlainText("Codex Device Code", userCode).apply {
+                                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                                            description.extras = android.os.PersistableBundle().apply {
+                                                putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
+                                            }
+                                        }
+                                    }
+                                    cm?.setPrimaryClip(clip)
+                                    android.widget.Toast.makeText(context, "已复制授权码", android.widget.Toast.LENGTH_SHORT).show()
+                                },
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            ) { Text("复制授权码") }
+                            Button(
+                                onClick = {
+                                    browserFailed = runCatching {
+                                        launchUrl(com.kiyori.runtime.engines.codex.ManagedCodexLogin.DEVICE_URL, forceExternal = true)
+                                    }.isFailure
+                                },
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            ) { Text("打开授权页") }
+                        }
+                        OutlinedButton(
+                            onClick = { assembly.managedCodexOwner.cancelActiveAttempt() },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        ) { Text("取消本次登录") }
+                    }
+
+                    if (managedOverview.isConnected && managedRec != null) {
+                        Text(
+                            text = listOfNotNull(
+                                "已连接",
+                                managedRec.workspaceName,
+                                managedRec.displayLabel,
+                            ).distinct().joinToString(" · "),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        val limits = managedOverview.rateLimits
+                        if (limits != null) {
+                            val quotaLine = when (limits.ordinaryUsageAllowed) {
+                                true -> "常规额度状态：正常可用"
+                                false -> "常规额度状态：已达限额"
+                                null -> "常规额度状态：待刷新"
+                            }
+                            val usagePct = limits.primary?.usedPercent?.let { "主窗口已用 ${it.toInt()}%" }
+                            val credits = limits.creditsBalance?.takeIf { it.isNotBlank() }?.let { "余额：$it" }
+                            Text(
+                                text = listOfNotNull(quotaLine, usagePct, credits).joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (limits.ordinaryUsageAllowed == false) MaterialTheme.colorScheme.error
+                                else LocalKiyoriSettingsColors.current.secondaryText,
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedButton(
+                                enabled = !managedOverview.isBusy,
+                                onClick = {
+                                    scope.launch(Dispatchers.IO) { assembly.managedCodexOwner.checkConnection() }
+                                },
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            ) { Text("检查连接与额度") }
+                            OutlinedButton(
+                                enabled = !managedOverview.isBusy,
+                                onClick = { confirmManagedSignOut = true },
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            ) { Text("退出此连接") }
+                        }
+                    } else if (managedOverview.pendingUserCode == null) {
+                        Button(
+                            enabled = !managedOverview.isBusy,
+                            onClick = { assembly.managedCodexOwner.startDeviceCodeLogin() },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        ) { Text("获取设备码并登录 Codex") }
+                    }
+
+                    managedOverview.attemptErrorCode?.let { errCode ->
+                        val msg = when (errCode) {
+                            "CODEX_RUNTIME_BUSY" -> "Codex 当前有任务正在运行，请稍后重试。"
+                            "CODEX_UPDATE_REQUIRED" -> "当前配套组件不支持官方登录，请先更新同签名配套组件。"
+                            "CODEX_MANAGED_SIGN_IN_REQUIRED" -> "官方登录已失效，请重新获取设备码登录。"
+                            "CODEX_LOGIN_TIMEOUT" -> "设备码授权超时，请重新获取。"
+                            "USER_CANCELLED", "CODEX_LOGIN_CANCELLED" -> "已取消本次登录。"
+                            "REMOTE_LOGOUT_UNCONFIRMED" -> "本机已停用，远端退出待确认。"
+                            else -> "操作未完成（$errCode），请检查配套组件与网络后重试。"
+                        }
+                        Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
                 }
             }
         }

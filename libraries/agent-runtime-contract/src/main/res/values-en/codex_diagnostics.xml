@@ -5,7 +5,8 @@
     <string name="codex_signature">Signatures differ. Use matching APKs from the same source.</string>
     <string name="codex_permission">Service permission missing. With the companion installed, update Kiyori using the matching signed APK and keep app data.</string>
     <string name="codex_service">Required service unavailable. Check the companion version.</string>
-    <string name="codex_bind">Service binding failed. Check app launch restrictions and retry.</string>
+    <string name="codex_bind">Could not connect to the companion service yet; executable version not checked. Retry or run a local self-check inside the companion.</string>
+    <string name="codex_bind_rejected">Android denied binding permission for the companion service. Verify matching APK signatures and service permissions.</string>
     <string name="codex_disconnected">The companion disconnected or returned no service. Retry the check.</string>
     <string name="codex_wait">Service connection timed out. Check launch restrictions and retry.</string>
     <string name="codex_rejected">Companion rejected the host identity. Check signing source and cloned apps.</string>

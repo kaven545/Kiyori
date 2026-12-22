@@ -938,11 +938,23 @@ fun KiyoriApp(
                 isNavigatingBack = false
             },
         )
+        val workspaceOpenCoordinator = remember { com.kiyori.integration.ai.navigation.WorkspaceOpenCoordinator() }
         CompositionLocalProvider(
             com.kiyori.integration.ai.navigation.LocalChatOpenRequest provides chatOpenRequest,
             com.kiyori.integration.ai.navigation.LocalConsumeChatOpenRequest provides onChatOpenHandled,
             com.kiyori.integration.ai.navigation.LocalOpenProjectDirectory provides { path ->
                 updateShellState(shellState.openFileManager(path, "android"))
+            },
+            com.kiyori.integration.ai.navigation.LocalWorkspaceOpenCoordinator provides workspaceOpenCoordinator,
+            com.kiyori.integration.ai.navigation.LocalWorkspaceOpenRequestHandler provides { request ->
+                val result = workspaceOpenCoordinator.submit(request)
+                if (result is com.kiyori.integration.ai.navigation.WorkspaceOpenResult.Accepted) {
+                    val pending = workspaceOpenCoordinator.pendingReveal.value
+                    if (pending != null && pending.requestId == result.requestId) {
+                        updateShellState(shellState.openFileManager(pending.targetDirectoryPath, pending.environment))
+                    }
+                }
+                result
             },
             LocalAppNavigationModel provides navigationModel,
             com.kiyori.ui.components.LocalKiyoriDrawerNetworkStatus provides

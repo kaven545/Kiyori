@@ -1,7 +1,7 @@
 <resources>
-    <string name="kiyori_ai_settings_engines">引擎管理</string>
-    <string name="kiyori_ai_settings_engines_desc">管理 Codex 组件、ChatGPT 授权与原生工具权限</string>
-    <string name="kiyori_engines_title">引擎管理</string>
+    <string name="kiyori_ai_settings_engines">智能体运行时</string>
+    <string name="kiyori_ai_settings_engines_desc">管理 Kiyori、Codex、DeepSeek Harness 与宿主工具连接</string>
+    <string name="kiyori_engines_title">智能体运行时</string>
     <string name="kiyori_engines_default_card_title">新对话默认引擎</string>
     <string name="kiyori_engines_default_card_desc">默认值仅影响之后创建的新对话，不会改动已有会话的引擎、费用来源或角色绑定。</string>
     <string name="kiyori_engines_question_who">谁处理任务：%1$s</string>
@@ -96,10 +96,10 @@
     <string name="codex_stage_bind">连接服务</string>
     <string name="codex_stage_hello">协议握手</string>
     <string name="codex_stage_binary">启动程序</string>
-    <string name="ex_title">模型与引擎</string>
+    <string name="ex_title">模型与运行时</string>
     <string name="ex_bad_binding">对话配置无法读取，请检查账号或新建对话。</string>
     <string name="ex_saved">用于之后的新对话</string>
-    <string name="codex_connection_title">Codex引擎连接</string>
+    <string name="codex_connection_title">Codex 工具连接</string>
     <string name="ex_locked">当前角色或对话模式固定使用 Kiyori。</string>
     <string name="ex_busy">请在当前任务和队列结束后修改</string>
     <string name="ex_account">请在「我的账号」中授权 ChatGPT 套餐</string>

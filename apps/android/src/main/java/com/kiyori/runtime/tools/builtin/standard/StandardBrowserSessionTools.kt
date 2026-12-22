@@ -1979,6 +1979,12 @@ class StandardBrowserSessionTools private constructor(
             }
 
             "create" -> {
+                if (!param(tool, "url").isNullOrBlank()) {
+                    return error(
+                        tool.name,
+                        "browser_tabs action='create' does not accept 'url'. First call browser_tabs(action='create'), then call browser_navigate(url=...).",
+                    )
+                }
                 ensureBrowserExecutionPresentation(tool.name)?.let { return it }
                 val profile =
                     when (

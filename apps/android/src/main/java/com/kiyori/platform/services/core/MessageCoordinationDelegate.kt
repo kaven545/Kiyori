@@ -1151,14 +1151,16 @@ class MessageCoordinationDelegate(
         }
         val localIsExternal = localChoice?.engineId == com.kiyori.capability.engines.EngineId.CODEX.value ||
             localChoice?.engineId == com.kiyori.capability.engines.EngineId.DEEPSEEK_HARNESS.value
+        val localIsBuiltInPlan = localChoice?.engineId == com.kiyori.capability.engines.EngineId.KIYORI.value &&
+            localChoice.fundingKind == "chatgpt_plan"
         if (((input.execution != null || input.entryOrigin == com.kiyori.capability.engines.EntryOrigin.FOREGROUND_COMPOSER) && localChoice != input.execution) ||
-            (localIsExternal && input.resolvedExternalSelection == null && input.selectionStamp == null)) {
+            ((localIsExternal || localIsBuiltInPlan) && input.resolvedExternalSelection == null && input.selectionStamp == null && localChoice?.registrationId == null)) {
             val reason = context.getString(R.string.chat_draft_changed_before_send)
             uiStateDelegate.showToast(reason)
             submissionDeferred?.complete(ChatTurnSubmissionResult.Rejected(chatId, reason))
             return
         }
-        if (localChoice?.configId != null && localChoice.engineId == "kiyori" && !isAutoContinuation &&
+        if (localChoice?.configId != null && localChoice.engineId == "kiyori" && !localIsBuiltInPlan && !isAutoContinuation &&
             chatModelConfigIdOverride.isNullOrBlank() && promptFunctionType == PromptFunctionType.CHAT) {
             val config = withContext(Dispatchers.IO) {
                 ModelConfigManager(context).getModelConfig(localChoice.configId)
@@ -1175,38 +1177,52 @@ class MessageCoordinationDelegate(
         // different provider when the local registration, runtime or foreground selection is missing.
         val binding = com.ai.assistance.operit.data.db.AppDatabase.getDatabase(context).engineDao()
             .getBindingByChatId(chatId)
-        if (binding != null || input.resolvedExternalSelection != null || input.selectionStamp != null) {
-            val result = try {
+        var resolvedBuiltInPlanRoute: com.kiyori.capability.engines.ExecutionRoute.BuiltInPlan? = null
+        val requiresRouteResolution = binding != null || input.resolvedExternalSelection != null ||
+            input.selectionStamp != null || localIsBuiltInPlan
+        if (requiresRouteResolution) {
+            val routeOutcome = try {
                 check(!isBackgroundSend && !isGroupChatSession(chatId) && !isGroupOrchestrationTurn &&
                     !isAutoContinuation && !isContinuation && turnOptions.persistTurn &&
                     input.entryOrigin == com.kiyori.capability.engines.EntryOrigin.FOREGROUND_COMPOSER &&
                     input.replyToMessage == null && (input.text.isNotBlank() || input.attachments.isNotEmpty()))
                 if (binding == null) {
-                    check(input.selectionStamp == null && input.resolvedExternalSelection != null &&
+                    check(input.selectionStamp == null && (input.resolvedExternalSelection != null || localIsBuiltInPlan) &&
                         chatHistoryDelegate.getRuntimeChatHistoryStrict(chatId).isEmpty())
                 } else {
                     check(input.selectionStamp?.bindingId?.value == binding.bindingId &&
                         input.selectionStamp.revision == binding.revision)
                 }
                 val assembly = com.kiyori.integration.ai.engines.EngineAssembly.getInstance(context)
-                val plan = withContext(Dispatchers.IO) { assembly.prepareExternalTurn(input) }
+                val route = withContext(Dispatchers.IO) { assembly.resolveConversationRoute(input) }
                 check(chatHistoryDelegate.currentChatId.value == chatId)
-                plan.hostGrantId?.let { grantId ->
-                    val workspace = chatHistoryDelegate.chatHistories.value.firstOrNull { it.id == chatId }?.workspace
-                    withContext(Dispatchers.IO) {
-                        val grant = assembly.workspaceGrantStore.getValidGrant(grantId)
-                        check(!workspace.isNullOrBlank() && java.io.File(workspace).canonicalFile == grant?.rootDirectory) {
-                            "WORKSPACE_EXPIRED"
+                when (route) {
+                    is com.kiyori.capability.engines.ExecutionRoute.BuiltInPlan -> {
+                        // Native Kiyori + ChatGPT Plan stays on EnhancedAIService (never enters ExternalEngineTurnRunner).
+                        resolvedBuiltInPlanRoute = route
+                        null
+                    }
+                    is com.kiyori.capability.engines.ExecutionRoute.Hosted -> {
+                        val plan = route.plan
+                        plan.hostGrantId?.let { grantId ->
+                            val workspace = chatHistoryDelegate.chatHistories.value.firstOrNull { it.id == chatId }?.workspace
+                            withContext(Dispatchers.IO) {
+                                val grant = assembly.workspaceGrantStore.getValidGrant(grantId)
+                                check(!workspace.isNullOrBlank() && java.io.File(workspace).canonicalFile == grant?.rootDirectory) {
+                                    "WORKSPACE_EXPIRED"
+                                }
+                            }
+                        }
+                        messageProcessingDelegate.submitExternalEngineTurn(
+                            chatId, plan, input.text.ifBlank { context.getString(R.string.ex_describe) },
+                            assembly.externalTurnRunner, input.consumeComposerDraftOnAccept,
+                        ).also { receipt ->
+                            if (receipt is ChatTurnSubmissionResult.Accepted && input.consumeComposerDraftOnAccept &&
+                                input.attachments.isNotEmpty() && attachmentDelegate.clearAttachmentsForChat(chatId, input.attachments) &&
+                                chatHistoryDelegate.currentChatId.value == chatId) uiBridge.resetAttachmentPanelState()
                         }
                     }
-                }
-                messageProcessingDelegate.submitExternalEngineTurn(
-                    chatId, plan, input.text.ifBlank { context.getString(R.string.ex_describe) },
-                    assembly.externalTurnRunner, input.consumeComposerDraftOnAccept,
-                ).also { receipt ->
-                    if (receipt is ChatTurnSubmissionResult.Accepted && input.consumeComposerDraftOnAccept &&
-                        input.attachments.isNotEmpty() && attachmentDelegate.clearAttachmentsForChat(chatId, input.attachments) &&
-                        chatHistoryDelegate.currentChatId.value == chatId) uiBridge.resetAttachmentPanelState()
+                    is com.kiyori.capability.engines.ExecutionRoute.Existing -> null
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -1230,8 +1246,10 @@ class MessageCoordinationDelegate(
                 uiStateDelegate.showToast(message)
                 ChatTurnSubmissionResult.Rejected(chatId, message)
             }
-            submissionDeferred?.complete(result)
-            return
+            if (routeOutcome != null) {
+                submissionDeferred?.complete(routeOutcome)
+                return
+            }
         }
         try {
             repairAssistantReplayHistoryBeforeBoundary(
@@ -1472,15 +1490,17 @@ class MessageCoordinationDelegate(
                 tokenUsageThreshold = tokenUsageThresholdForSend,
                 replyToMessage = replyForSend,
                 isAutoContinuation = isAutoContinuation,
-                enableSummary = !forceDisableSummary &&
+                enableSummary = resolvedBuiltInPlanRoute == null &&
+                    !forceDisableSummary &&
                     (!isBackgroundSend || allowBackgroundSummary) && chatContextSettings.enableSummary,
-                chatModelConfigIdOverride = resolvedChatModelConfigIdOverride,
-                chatModelIndexOverride = resolvedChatModelIndexOverride,
+                chatModelConfigIdOverride = if (resolvedBuiltInPlanRoute != null) null else resolvedChatModelConfigIdOverride,
+                chatModelIndexOverride = if (resolvedBuiltInPlanRoute != null) null else resolvedChatModelIndexOverride,
                 memorySpaceIdOverride = resolvedMemorySpaceIdOverride,
                 suppressUserMessageInHistory = suppressUserMessageInHistory,
                 isGroupOrchestrationTurn = isGroupOrchestrationTurn,
                 groupParticipantNamesText = groupParticipantNamesText,
-                turnOptions = turnOptions
+                turnOptions = turnOptions,
+                frozenBuiltInPlanRoute = resolvedBuiltInPlanRoute,
             )
             submissionDeferred?.complete(result)
 

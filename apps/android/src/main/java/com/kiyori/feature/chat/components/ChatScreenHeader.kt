@@ -157,13 +157,12 @@ fun ChatScreenHeader(
         if (currentChatId.isNullOrBlank()) flowOf(null)
         else com.ai.assistance.operit.data.db.AppDatabase.getDatabase(context).engineDao().observeBindingByChatId(currentChatId!!)
     }.collectAsState(initial = null)
-    val observedHeaderChoice by produceState<com.kiyori.platform.engines.DefaultEnginePreference?>(null, currentChatId, observedHeaderBinding?.revision) {
-        value = if (currentChatId.isNullOrBlank()) null else withContext(Dispatchers.IO) {
-            runCatching { engineAssembly.localLinkStore.choice(currentChatId!!) }.getOrNull()
-        }
-    }
+    val observedHeaderChoice by remember(currentChatId, engineAssembly) {
+        if (currentChatId.isNullOrBlank()) flowOf(null)
+        else engineAssembly.bindingRepository.observeChoice(currentChatId!!)
+    }.collectAsState(initial = null)
     val externalEngineId = when {
-        execution?.external == true -> execution.engineId.value
+        execution?.usesHostedRunner == true -> execution.engineId.value
         observedHeaderBinding != null && observedHeaderBinding!!.engineId != "kiyori" -> observedHeaderBinding!!.engineId
         observedHeaderChoice != null && observedHeaderChoice!!.engineId != "kiyori" -> observedHeaderChoice!!.engineId
         else -> null
@@ -171,8 +170,12 @@ fun ChatScreenHeader(
     val isExternalSession = externalEngineId != null
     val isCodexSession = externalEngineId == com.kiyori.capability.engines.EngineId.CODEX.value
     val isCodexBound = execution?.bound == true || observedHeaderBinding?.engineId == com.kiyori.capability.engines.EngineId.CODEX.value
-    val activeExternalCount = remember(codexActivities) { codexActivities.values.count { !it.phase.isTerminal } }
-    val combinedRunningCount = (activeStreamingChatIds.size + activeExternalCount).coerceAtLeast(activeStreamingChatIds.size)
+    val activeExternalChatIds = remember(codexActivities) {
+        codexActivities.values.filter { !it.phase.isTerminal }.map { it.chatId }.toSet()
+    }
+    val combinedRunningCount = remember(activeStreamingChatIds, activeExternalChatIds) {
+        (activeStreamingChatIds + activeExternalChatIds).size
+    }
     val externalStoredUsage by produceState<com.kiyori.capability.engines.EngineUsageReport?>(null, currentChatId, isExternalSession, observedHeaderBinding?.revision) {
         value = if (isExternalSession && !currentChatId.isNullOrBlank()) {
             withContext(Dispatchers.IO) {

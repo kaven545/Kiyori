@@ -72,6 +72,13 @@ enum class UserDecision(val wireValue: String) {
     CANCEL("cancel"),
 }
 
+enum class DecideOutcome {
+    CONFIRMED,
+    STALE_EPOCH,
+    NOT_FOUND,
+    SEND_FAILED,
+}
+
 data class EnginePlanStep(
     val id: String,
     val title: String,
@@ -217,6 +224,21 @@ sealed interface EngineEvent {
     data class UsageObserved(
         override val runId: RunId,
         val usage: EngineUsageReport,
+    ) : EngineEvent
+
+    data class BudgetUpdated(
+        override val runId: RunId,
+        val limit: Int,
+        val used: Int,
+        val reserved: Int,
+        val ordinaryRemaining: Int,
+        val hardRemaining: Int,
+        val phase: String,
+    ) : EngineEvent
+
+    data class ArtifactCommitted(
+        override val runId: RunId,
+        val receipt: WorkspaceArtifactReceipt,
     ) : EngineEvent
 
     data class Terminal(

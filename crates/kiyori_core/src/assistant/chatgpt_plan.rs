@@ -133,18 +133,42 @@ pub fn enforce_wire_contract(request: &mut Value) -> Result<(), RequestCompileEr
     }
 
     if let Some(tools) = object.get("tools").filter(|v| !v.is_null()) {
-        let tools_arr = tools
-            .as_array()
-            .ok_or(RequestCompileError::InvalidField)?;
-        for tool in tools_arr {
-            if let Some(tool_type) = tool.get("type").and_then(Value::as_str)
-                && FORBIDDEN_TOOL_TYPES.contains(&tool_type)
-            {
-                return Err(RequestCompileError::InvalidField);
-            }
-        }
+        validate_tools_array_recursive(tools, 0)?;
+    }
+    if let Some(extra_tools) = object.get("additional_tools").filter(|v| !v.is_null()) {
+        validate_tools_array_recursive(extra_tools, 0)?;
     }
 
+    Ok(())
+}
+
+fn validate_tools_array_recursive(value: &Value, depth: usize) -> Result<(), RequestCompileError> {
+    if depth > 6 {
+        return Err(RequestCompileError::InvalidField);
+    }
+    let tools_arr = value
+        .as_array()
+        .ok_or(RequestCompileError::InvalidField)?;
+    for tool in tools_arr {
+        let obj = tool
+            .as_object()
+            .ok_or(RequestCompileError::InvalidField)?;
+        let tool_type = obj
+            .get("type")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or(RequestCompileError::InvalidField)?;
+        if FORBIDDEN_TOOL_TYPES.contains(&tool_type) {
+            return Err(RequestCompileError::InvalidField);
+        }
+        if let Some(nested) = obj.get("tools").filter(|v| !v.is_null()) {
+            validate_tools_array_recursive(nested, depth + 1)?;
+        }
+        if let Some(nested_extra) = obj.get("additional_tools").filter(|v| !v.is_null()) {
+            validate_tools_array_recursive(nested_extra, depth + 1)?;
+        }
+    }
     Ok(())
 }
 

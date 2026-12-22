@@ -128,14 +128,26 @@ class ChatGptConnectionOwner(
             } catch (e: Exception) {
                 activeAttempt = null
                 val cancelled = !coroutineContext[Job]!!.isActive || overview.value.attempt == AttemptState.CANCELLED
+                val safeCode = when {
+                    cancelled -> "USER_CANCELLED"
+                    e.message == "CALLBACK_TIMEOUT_OR_CANCELLED" -> "TIMEOUT"
+                    e is android.content.ActivityNotFoundException -> "BROWSER_MISSING"
+                    e.message in setOf(
+                        "STATE_MISMATCH",
+                        "MISSING_AUTH_CODE",
+                        "MISSING_ID_TOKEN",
+                        "RELOGIN_SUBJECT_MISMATCH",
+                        "STALE_ATTEMPT",
+                        "REGISTRATION_NOT_FOUND",
+                        "ISSUED_CLIENT_ID_MISMATCH",
+                        "TOKEN_EXCHANGE_FAILED",
+                        "ID_TOKEN_VERIFICATION_FAILED",
+                    ) -> e.message
+                    else -> "AUTH_FAILED"
+                }
                 _overview.value = overview.value.copy(
                     attempt = if (cancelled) AttemptState.CANCELLED else AttemptState.ERROR,
-                    attemptMessageCode = when {
-                        cancelled -> "USER_CANCELLED"
-                        e.message == "CALLBACK_TIMEOUT_OR_CANCELLED" -> "TIMEOUT"
-                        e is android.content.ActivityNotFoundException -> "BROWSER_MISSING"
-                        else -> "AUTH_FAILED"
-                    },
+                    attemptMessageCode = safeCode,
                 )
             } finally {
                 listener = null
@@ -288,10 +300,12 @@ class ChatGptConnectionOwner(
             lastVerifiedAtMillis = now,
             isActive = true,
         )
-        existing.filter { it.connectionId != connectionId && it.isActive }.forEach { other ->
-            store.writeAtomic(ConnectionProvider.CHATGPT, other.copy(isActive = false))
-        }
+        // Candidate-first activation: write the new active record FIRST so a write failure
+        // never leaves the user with zero active accounts; then deactivate older siblings.
         store.writeAtomic(ConnectionProvider.CHATGPT, record)
+        existing.filter { it.connectionId != connectionId && it.isActive }.forEach { other ->
+            runCatching { store.writeAtomic(ConnectionProvider.CHATGPT, other.copy(isActive = false)) }
+        }
         catalogClient.invalidate(ConnectionId(connectionId))
         _overview.value = loadOverview(AttemptState.IDLE, null)
         return Result.success(record.toSummary())

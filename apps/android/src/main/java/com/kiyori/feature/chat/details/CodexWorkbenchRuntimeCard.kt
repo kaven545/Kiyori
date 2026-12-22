@@ -228,7 +228,9 @@ internal fun CodexWorkbenchRuntimeCard(
                             fontFamily = FontFamily.Monospace,
                             modifier = Modifier.weight(1f),
                         )
+                        val undoDisabled = isApplied && proposal.fileDeletedAfterApply
                         OutlinedButton(
+                            enabled = !undoDisabled,
                             onClick = {
                                 scope.launch {
                                     val res = withContext(Dispatchers.IO) {
@@ -239,13 +241,19 @@ internal fun CodexWorkbenchRuntimeCard(
                                     }
                                     Toast.makeText(
                                         context,
-                                        if (res is WritebackResult.Applied) "操作已完成" else "文件已变化，无法操作",
+                                        if (res is WritebackResult.Applied) "操作已完成" else "文件已变化或已删除，无法操作",
                                         Toast.LENGTH_SHORT,
                                     ).show()
                                 }
                             },
                         ) {
-                            Text(if (isApplied) "撤销" else "应用")
+                            Text(
+                                when {
+                                    undoDisabled -> "已删除"
+                                    isApplied -> "撤销"
+                                    else -> "应用"
+                                },
+                            )
                         }
                     }
                 }

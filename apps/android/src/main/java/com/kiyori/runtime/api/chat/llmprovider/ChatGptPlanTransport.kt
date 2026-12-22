@@ -13,8 +13,10 @@ import org.json.JSONObject
 enum class ChatGptPlanErrorCategory(val retryable: Boolean) {
     USER_NOT_ELIGIBLE(false),
     USAGE_LIMIT_EXCEEDED(false),
+    RATE_LIMITED(false),
     UNSUPPORTED_CAPABILITY(false),
     UNAUTHORIZED(false),
+    FORBIDDEN(false),
     REGION_OR_WORKSPACE_POLICY(false),
     TRANSIENT_SERVICE(false),
     UNKNOWN_SUBMISSION(false),
@@ -50,6 +52,7 @@ object ChatGptPlanTransport {
     ): OkHttpClient {
         val guard = DestinationAllowlistInterceptor(allowTestOriginOverride)
         return OkHttpClient.Builder()
+            .retryOnConnectionFailure(false)
             .followRedirects(false)
             .followSslRedirects(false)
             .addInterceptor(guard)
@@ -79,11 +82,13 @@ object ChatGptPlanTransport {
         val message = errorObj?.optString("message")?.takeIf { it.isNotBlank() }
         val category = when {
             code == "subscription_sharing_user_not_eligible" -> ChatGptPlanErrorCategory.USER_NOT_ELIGIBLE
-            code == "subscription_sharing_usage_limit_exceeded" || statusCode == 429 ->
-                ChatGptPlanErrorCategory.USAGE_LIMIT_EXCEEDED
+            code == "subscription_sharing_usage_limit_exceeded" -> ChatGptPlanErrorCategory.USAGE_LIMIT_EXCEEDED
+            statusCode == 429 -> ChatGptPlanErrorCategory.RATE_LIMITED
             code == "subscription_sharing_unsupported_capability" -> ChatGptPlanErrorCategory.UNSUPPORTED_CAPABILITY
             statusCode == 401 -> ChatGptPlanErrorCategory.UNAUTHORIZED
-            statusCode == 403 -> ChatGptPlanErrorCategory.REGION_OR_WORKSPACE_POLICY
+            code.contains("region", ignoreCase = true) || code.contains("workspace", ignoreCase = true) ||
+                code.contains("country", ignoreCase = true) -> ChatGptPlanErrorCategory.REGION_OR_WORKSPACE_POLICY
+            statusCode == 403 -> ChatGptPlanErrorCategory.FORBIDDEN
             statusCode in 500..599 -> ChatGptPlanErrorCategory.TRANSIENT_SERVICE
             else -> ChatGptPlanErrorCategory.UNKNOWN_SUBMISSION
         }
@@ -115,21 +120,37 @@ object ChatGptPlanTransport {
     private class DestinationAllowlistInterceptor(
         private val testOriginOverride: String?,
     ) : Interceptor {
+        private val allowedHeaders = setOf(
+            "authorization",
+            "content-type",
+            "accept",
+            "accept-encoding",
+            "user-agent",
+            "cache-control",
+        )
+
         override fun intercept(chain: Interceptor.Chain): Response {
-            val request = chain.request()
-            val urlStr = request.url.toString()
+            val incoming = chain.request()
+            val urlStr = incoming.url.toString()
             if (testOriginOverride != null) {
-                if (!urlStr.startsWith(testOriginOverride) || !request.method.equals("POST", ignoreCase = true)) {
+                if (!urlStr.startsWith(testOriginOverride) || !incoming.method.equals("POST", ignoreCase = true)) {
                     throw IOException("PLAN_TEST_DESTINATION_BLOCKED")
                 }
             } else {
                 try {
-                    validateOfficialResponsesDestination(urlStr, request.method)
+                    validateOfficialResponsesDestination(urlStr, incoming.method)
                 } catch (error: IllegalArgumentException) {
                     throw IOException(error.message ?: "PLAN_UNTRUSTED_DESTINATION", error)
                 }
             }
-            val response = chain.proceed(request)
+            // Strip any non-allowlisted custom headers (e.g., third-party API keys, org headers, cookies).
+            val sanitizedBuilder = incoming.newBuilder()
+            for (name in incoming.headers.names()) {
+                if (name.lowercase() !in allowedHeaders) {
+                    sanitizedBuilder.removeHeader(name)
+                }
+            }
+            val response = chain.proceed(sanitizedBuilder.build())
             if (response.isRedirect) {
                 response.close()
                 throw IOException("PLAN_REDIRECT_REJECTED")

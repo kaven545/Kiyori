@@ -469,6 +469,7 @@ class EnhancedAIService private constructor(
         var disableWarning: Boolean = false,
         var providerRequestContext: ProviderRequestContext? = null,
         var subtaskMaxToolCalls: Int? = null,
+        var frozenBuiltInPlanRoute: com.kiyori.capability.engines.ExecutionRoute.BuiltInPlan? = null,
     ) {
         // 仅供宿主审查使用，不改变脚本构造参数。发送前同时核对实际模型、窗口和父任务。
         internal var reviewGate: (suspend (ModelConfigData, Int) -> Unit)? = null
@@ -580,6 +581,7 @@ class EnhancedAIService private constructor(
         val foregroundServiceHeld: AtomicBoolean = AtomicBoolean(false),
         val triggerMessageTimestamp: Long = providerRequestContext?.messageTimestamp ?: System.currentTimeMillis(),
         val triggerPreview: String? = null,
+        val frozenBuiltInPlanRoute: com.kiyori.capability.engines.ExecutionRoute.BuiltInPlan? = null,
     ) {
         val emittedLength: AtomicInteger = AtomicInteger(0)
         private val nextProviderHopOrdinal = AtomicInteger(0)
@@ -776,8 +778,27 @@ class EnhancedAIService private constructor(
     ): ModelExecutionSnapshot {
         context.modelExecutionSnapshot?.let { return it }
         ensureInitialized()
-        val overrideConfigId = chatModelConfigIdOverride?.takeIf { it.isNotBlank() }
-        val lease =
+        val builtInPlan = context.frozenBuiltInPlanRoute
+        val lease = if (builtInPlan != null) {
+            require(functionType == FunctionType.CHAT) { "BUILT_IN_PLAN_CHAT_ONLY" }
+            val ref = builtInPlan.plan.funding as? com.kiyori.capability.engines.FundingRef.ChatGptPlan
+                ?: error("BUILT_IN_PLAN_FUNDING_INVALID")
+            require(
+                builtInPlan.profile.connectionId == ref.registration &&
+                    builtInPlan.profile.grantEpoch == ref.grantEpoch &&
+                    builtInPlan.profile.modelSlug == builtInPlan.plan.modelId,
+            ) { "BUILT_IN_PLAN_PROFILE_MISMATCH" }
+            val owner = com.kiyori.integration.ai.accounts.DefaultConnectionDirectory
+                .getInstance(this.context)
+                .chatGptOwner
+            val tokenProvider = com.kiyori.runtime.api.chat.llmprovider.ChatGptPlanTokenProvider(
+                owner = owner,
+                connectionId = ref.registration,
+                expectedGrantEpoch = ref.grantEpoch,
+            )
+            multiServiceManager.acquireServiceForPlan(builtInPlan.profile, tokenProvider)
+        } else {
+            val overrideConfigId = chatModelConfigIdOverride?.takeIf { it.isNotBlank() }
             if (functionType == FunctionType.CHAT && overrideConfigId != null) {
                 multiServiceManager.acquireServiceForConfig(
                     configId = overrideConfigId,
@@ -786,6 +807,7 @@ class EnhancedAIService private constructor(
             } else {
                 multiServiceManager.acquireServiceForFunction(functionType)
             }
+        }
         val snapshot = ModelExecutionSnapshot(lease)
         context.modelExecutionSnapshot = snapshot
         return snapshot
@@ -1432,6 +1454,7 @@ class EnhancedAIService private constructor(
                                 } else MAX_PROVIDER_HOPS_PER_TURN
                         ),
                     triggerPreview = ConversationAuditRedactor.redactText(message).value.trim().replace(Regex("\\s+"), " ").take(80).takeIf { it.isNotEmpty() },
+                    frozenBuiltInPlanRoute = options.frozenBuiltInPlanRoute,
                 )
             registerExecutionContext(execContext)
             // 每个工具轮的 Provider 坐标从零开始；对外流包含此前所有轮次与工具文本。

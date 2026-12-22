@@ -329,7 +329,11 @@ internal fun ConversationChangesTab(
                                         else -> failed++
                                     }
                                 }
-                                statusBanner = (failed == 0) to "Applied $applied, failed/conflicted $failed"
+                                statusBanner = (failed == 0) to if (failed == 0) {
+                                    "已应用 $applied 项修改"
+                                } else {
+                                    "已应用 $applied 项，冲突或失败 $failed 项"
+                                }
                                 refreshTick++
                             }
                         },
@@ -339,7 +343,14 @@ internal fun ConversationChangesTab(
                         onUndoApplied = { proposal ->
                             scope.launch {
                                 val res = patchRepo.undoApplied(proposal.proposalId)
-                                statusBanner = (res is com.kiyori.data.engines.WritebackResult.Applied) to res.toString()
+                                val msg = when (res) {
+                                    is com.kiyori.data.engines.WritebackResult.Applied -> "已撤销本次写回"
+                                    is com.kiyori.data.engines.WritebackResult.AlreadyApplied -> "已处于目标状态"
+                                    is com.kiyori.data.engines.WritebackResult.Conflict -> "目标文件已变化或已删除，无法撤销（${res.reason}）"
+                                    is com.kiyori.data.engines.WritebackResult.Rejected -> "撤销被拒绝（${res.reason}）"
+                                    is com.kiyori.data.engines.WritebackResult.Uncertain -> "撤销状态未确认（${res.reason}），请刷新核对"
+                                }
+                                statusBanner = (res is com.kiyori.data.engines.WritebackResult.Applied) to msg
                                 refreshTick++
                             }
                         },
@@ -1265,6 +1276,7 @@ private fun FileDiffAndEditDialog(
     var dirty by remember(file.relativePath) { mutableStateOf(false) }
     var saving by remember(file.relativePath) { mutableStateOf(false) }
     var saveError by remember(file.relativePath) { mutableStateOf<String?>(null) }
+    var saveConflict by remember(file.relativePath) { mutableStateOf<com.kiyori.capability.engines.WorkspaceMutationOutcome.Conflict?>(null) }
     var pendingDiscardAction by remember(file.relativePath) { mutableStateOf<(() -> Unit)?>(null) }
     var showFileSwitcher by remember(file.relativePath) { mutableStateOf(false) }
 
@@ -1418,16 +1430,34 @@ private fun FileDiffAndEditDialog(
                                     onClick = {
                                         saving = true
                                         saveError = null
+                                        saveConflict = null
                                         scope.launch {
                                             try {
-                                                val ok = engine.saveEditedFile(workspaceEnv, file, draftText)
-                                                if (ok) {
-                                                    dirty = false
-                                                    val refreshed = engine.loadFileDiff(mode, chatId, workspacePath, workspaceEnv, file)
-                                                    loaded = refreshed
-                                                    onSaved()
-                                                } else {
-                                                    saveError = "Save failed"
+                                                val currentDiff = loaded
+                                                val outcome = engine.saveEditedFileVerified(
+                                                    workspaceEnv = workspaceEnv,
+                                                    file = file,
+                                                    newContent = draftText,
+                                                    expectedBaseDigest = currentDiff?.baseDigestForEdit,
+                                                    preserveBom = currentDiff?.preserveBomForEdit ?: false,
+                                                    lineEnding = currentDiff?.lineEndingForEdit ?: "\n",
+                                                )
+                                                when (outcome) {
+                                                    is com.kiyori.capability.engines.WorkspaceMutationOutcome.Applied -> {
+                                                        dirty = false
+                                                        val refreshed = engine.loadFileDiff(mode, chatId, workspacePath, workspaceEnv, file)
+                                                        loaded = refreshed
+                                                        onSaved()
+                                                    }
+                                                    is com.kiyori.capability.engines.WorkspaceMutationOutcome.Conflict -> {
+                                                        saveConflict = outcome
+                                                    }
+                                                    is com.kiyori.capability.engines.WorkspaceMutationOutcome.Rejected -> {
+                                                        saveError = "无法保存（${outcome.reasonCode}）"
+                                                    }
+                                                    is com.kiyori.capability.engines.WorkspaceMutationOutcome.Uncertain -> {
+                                                        saveError = "保存结果未确认（${outcome.reasonCode}），请重新加载核对"
+                                                    }
                                                 }
                                             } finally {
                                                 saving = false
@@ -1501,30 +1531,31 @@ private fun FileDiffAndEditDialog(
                             }
                         }
                         editMode -> {
-                            if (codeEditorSlot != null) {
-                                codeEditorSlot(
-                                    draftText,
-                                    file.relativePath,
-                                    { updated ->
-                                        draftText = updated
-                                        dirty = updated != diff.afterText
-                                    },
-                                    Modifier.weight(1f).fillMaxWidth(),
-                                )
-                            } else {
-                                KiyoriOutlinedTextField(
-                                    value = draftText,
-                                    onValueChange = { updated ->
-                                        draftText = updated
-                                        dirty = updated != diff.afterText
-                                    },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
-                                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                                )
-                            }
+                            WorkspaceTextEditorPanel(
+                                fileName = file.relativePath,
+                                draftText = draftText,
+                                onDraftChange = { updated ->
+                                    draftText = updated
+                                    dirty = updated != diff.afterText
+                                },
+                                conflictOutcome = saveConflict,
+                                saveErrorMessage = saveError,
+                                onReloadLatest = {
+                                    saveConflict = null
+                                    saveError = null
+                                    scope.launch {
+                                        loading = true
+                                        val refreshed = engine.loadFileDiff(mode, chatId, workspacePath, workspaceEnv, file)
+                                        loaded = refreshed
+                                        draftText = refreshed.afterText
+                                        dirty = false
+                                        loading = false
+                                    }
+                                },
+                                onDismissError = { saveError = null },
+                                codeEditorSlot = codeEditorSlot,
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                            )
                         }
                         else -> {
                             if (diffEditorSlot != null && diff.diffRows.isNotEmpty()) {

@@ -15,8 +15,8 @@ internal object CodexConnectionPlugin : OperitPlugin {
 
     val entry = PackageManager.ToolPkgContainerDetails(
         packageName = id,
-        displayName = "Codex引擎连接",
-        description = "内置插件 · 提供给 Codex 的宿主能力连接与扩展桥接",
+        displayName = "Codex 工具连接",
+        description = "内置插件 · 向 Codex 开放文件、终端、任务计划等 Kiyori 宿主工具桥接",
         category = "ai",
         version = "0.1.0",
         author = listOf("Kiyori"),

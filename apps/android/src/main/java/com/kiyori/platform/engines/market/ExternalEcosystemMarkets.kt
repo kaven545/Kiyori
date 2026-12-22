@@ -312,18 +312,21 @@ object DshPublicMarketClient {
     }
 
     private fun evaluateAudit(expectedVersion: String, audit: JSONObject?): Pair<ExternalPluginAuditStatus, String?> {
-        if (audit == null) return ExternalPluginAuditStatus.AUDIT_MISSING to "暂无静态扫描记录"
+        if (audit == null) return ExternalPluginAuditStatus.AUDIT_MISSING to "无法核对本版本（暂无静态扫描记录）"
         val auditedVersion = audit.optString("version").trim()
-        if (auditedVersion.isNotEmpty() && auditedVersion != expectedVersion) {
-            return ExternalPluginAuditStatus.VERSION_MISMATCH to "扫描版本 ($auditedVersion) 与当前版本 ($expectedVersion) 不一致"
+        if (auditedVersion.isEmpty()) {
+            return ExternalPluginAuditStatus.AUDIT_MISSING to "无法核对本版本（扫描记录缺少版本号）"
+        }
+        if (auditedVersion != expectedVersion) {
+            return ExternalPluginAuditStatus.VERSION_MISMATCH to "记录对应其他版本（扫描版本 $auditedVersion，当前版本 $expectedVersion）"
         }
         val risk = audit.optString("risk").ifBlank { audit.optString("status") }.lowercase()
         val summary = audit.optString("summary").takeIf { it.isNotBlank() }?.take(160)
         return when (risk) {
-            "clean", "pass", "low" -> ExternalPluginAuditStatus.CLEAN to (summary ?: "静态扫描未见高风险")
+            "clean", "pass", "low" -> ExternalPluginAuditStatus.CLEAN to (summary ?: "本版本静态检查未见高风险")
             "warning", "medium", "warn" -> ExternalPluginAuditStatus.WARNING to (summary ?: "存在注意事项")
             "high", "critical", "fail", "flagged", "blocked" -> ExternalPluginAuditStatus.RISK_FLAGGED to (summary ?: "检测到风险项")
-            else -> ExternalPluginAuditStatus.AUDIT_MISSING to (summary ?: "扫描状态未知")
+            else -> ExternalPluginAuditStatus.AUDIT_MISSING to (summary ?: "无法核对本版本")
         }
     }
 

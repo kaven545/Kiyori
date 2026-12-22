@@ -2598,9 +2598,22 @@ private fun ChatInputBottomBar(
         }
     }
 
+    val engineAssemblyForStatus = remember(context) { com.kiyori.integration.ai.engines.EngineAssembly.getInstance(context) }
+    val externalActivities by engineAssemblyForStatus.externalTurnRunner.activityByChat.collectAsState()
+    val hostConfirmation by engineAssemblyForStatus.tools.confirmation.collectAsState()
+    val currentExternalRun = currentChatId?.let { externalActivities[it] }
+    val currentHostConfirmation = hostConfirmation?.takeIf { it.chatId == currentChatId }
+    val ownsExternalProgress = execution?.usesHostedRunner == true && (
+        (currentExternalRun != null && !currentExternalRun.phase.isTerminal) ||
+            currentHostConfirmation != null ||
+            currentExternalRun?.phase == com.kiyori.capability.engines.EngineRunPhase.UNCERTAIN ||
+            currentExternalRun?.stoppingOutcome == "VERIFY_REQUIRED"
+        )
+    val effectiveShowInputProcessingStatus = showInputProcessingStatus && !ownsExternalProgress
+
     CompositionLocalProvider(LocalConversationExecution provides execution) {
     androidx.compose.foundation.layout.Column {
-    com.kiyori.ui.engines.ConversationActivity(execution)
+    com.kiyori.ui.engines.ConversationActivity(execution, showInputProcessingStatus)
     if (inputStyle == UserPreferencesManager.INPUT_STYLE_AGENT) {
         AgentChatInputSection(
                 actualViewModel = actualViewModel,
@@ -2645,7 +2658,7 @@ private fun ChatInputBottomBar(
                         ?.takeIf { pending -> pending.action == AiHomeQuickAction.CAPTURE_PHOTO }
                         ?.requestId,
                 onExternalQuickActionHandled = PendingAiHomeActionHandler::consume,
-                showInputProcessingStatus = showInputProcessingStatus,
+                showInputProcessingStatus = effectiveShowInputProcessingStatus,
                 enableTools = enableTools,
                 replyToMessage = replyToMessage,
                 onClearReply = actualViewModel::clearReplyToMessage,
@@ -2748,7 +2761,7 @@ private fun ChatInputBottomBar(
                         ?.takeIf { pending -> pending.action == AiHomeQuickAction.CAPTURE_PHOTO }
                         ?.requestId,
                 onExternalQuickActionHandled = PendingAiHomeActionHandler::consume,
-                showInputProcessingStatus = showInputProcessingStatus,
+                showInputProcessingStatus = effectiveShowInputProcessingStatus,
                 enableTools = enableTools,
                 replyToMessage = replyToMessage,
                 onClearReply = actualViewModel::clearReplyToMessage,

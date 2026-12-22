@@ -37,6 +37,18 @@ data class LocalBindingLink(
     val lastCompactionOrigin: String? = null,
     val usagePreCompaction: Boolean = false,
     val managedLoginId: String? = null,
+    val declaredToolIds: Set<String>? = null,
+)
+
+@Serializable
+data class ManagedCodexConnectionRecord(
+    val partitionId: String,
+    val grantEpoch: Long,
+    val displayLabel: String,
+    val workspaceName: String? = null,
+    val lastVerifiedAtMillis: Long = 0L,
+    val active: Boolean = true,
+    val logoutPendingRemoteConfirm: Boolean = false,
 )
 
 @Serializable
@@ -273,7 +285,11 @@ class LocalEngineLinkStore(
         sourceFile: File,
         loaded: DefaultEnginePreference,
     ): DefaultEnginePreference {
-        if (loaded.schemaVersion >= DefaultEnginePreference.CURRENT_SCHEMA_VERSION) {
+        // R09: Never silently overwrite or downgrade a future unknown schema version.
+        if (loaded.schemaVersion > DefaultEnginePreference.CURRENT_SCHEMA_VERSION) {
+            return loaded
+        }
+        if (loaded.schemaVersion == DefaultEnginePreference.CURRENT_SCHEMA_VERSION) {
             return loaded
         }
         // Preserve recoverable encrypted backup before migrating v1 -> v2.
@@ -332,6 +348,9 @@ class LocalEngineLinkStore(
         next: DefaultEnginePreference,
     ): DefaultEnginePreference {
         val current = readEnginePreset(scopeKey)
+        if (current != null && current.schemaVersion > DefaultEnginePreference.CURRENT_SCHEMA_VERSION) {
+            throw IllegalStateException("UNSUPPORTED_FUTURE_SCHEMA_READ_ONLY")
+        }
         if (expectedRevision != null) {
             check((current?.revision ?: 0L) == expectedRevision) { "PRESET_CONFLICT" }
         }
@@ -378,12 +397,63 @@ class LocalEngineLinkStore(
 
     @Synchronized
     fun saveDefaultPreference(pref: DefaultEnginePreference) {
+        val existingFile = File(rootDir, "default_pref.enc")
+        if (existingFile.isFile) {
+            val existing = runCatching {
+                val raw = cipher.decrypt(aad("meta", "default_pref"), existingFile.readBytes())
+                json.decodeFromString<DefaultEnginePreference>(String(raw, Charsets.UTF_8))
+            }.getOrNull()
+            if (existing != null && existing.schemaVersion > DefaultEnginePreference.CURRENT_SCHEMA_VERSION) {
+                throw IllegalStateException("UNSUPPORTED_FUTURE_SCHEMA_READ_ONLY")
+            }
+        }
         rootDir.mkdirs()
         writeEncryptedAtomic(
             File(rootDir, "default_pref.enc"),
             aad("meta", "default_pref"),
             json.encodeToString(pref).toByteArray(Charsets.UTF_8),
         )
+    }
+
+    @Synchronized
+    fun readManagedCodexConnection(): ManagedCodexConnectionRecord? {
+        val file = File(rootDir, "managed_codex.enc")
+        if (!file.isFile) return null
+        return runCatching {
+            val raw = cipher.decrypt(aad("managed_codex", "primary"), file.readBytes())
+            json.decodeFromString<ManagedCodexConnectionRecord>(String(raw, Charsets.UTF_8))
+        }.getOrNull()
+    }
+
+    @Synchronized
+    fun saveManagedCodexConnection(record: ManagedCodexConnectionRecord) {
+        rootDir.mkdirs()
+        writeEncryptedAtomic(
+            File(rootDir, "managed_codex.enc"),
+            aad("managed_codex", "primary"),
+            json.encodeToString(record).toByteArray(Charsets.UTF_8),
+        )
+    }
+
+    @Synchronized
+    fun clearManagedCodexConnection() {
+        java.nio.file.Files.deleteIfExists(File(rootDir, "managed_codex.enc").toPath())
+    }
+
+    @Synchronized
+    fun invalidateLinksForManagedPartition(partitionId: String) {
+        val dir = File(rootDir, "bindings")
+        if (!dir.isDirectory) return
+        dir.listFiles { f -> f.isFile && f.name.endsWith(".enc") }.orEmpty().forEach { file ->
+            val id = file.name.removeSuffix(".enc")
+            val link = runCatching {
+                val raw = cipher.decrypt(aad("binding", id), file.readBytes())
+                json.decodeFromString<LocalBindingLink>(String(raw, Charsets.UTF_8))
+            }.getOrNull()
+            if (link != null && (link.managedLoginId == partitionId || (link.fundingKind == "codex_managed" && link.registrationId == partitionId))) {
+                saveBindingLink(link.copy(committed = false, remoteThreadId = null))
+            }
+        }
     }
 
     @Synchronized

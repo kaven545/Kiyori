@@ -34,6 +34,7 @@ import com.kiyori.app.ai.shell.ChatGptAccountDetailPage
 import com.kiyori.app.ai.shell.CodexSettingsPage
 import com.kiyori.app.ai.shell.DeepSeekAccountDetailPage
 import com.kiyori.app.ai.shell.DoubaoAccountScreen
+import com.kiyori.app.ai.shell.DshRuntimePage
 import com.kiyori.app.ai.shell.EngineManagementPage
 import com.kiyori.app.ai.shell.GoogleAccountDetailPage
 import com.kiyori.app.ai.shell.KiyoriAccountAccessPage
@@ -43,6 +44,7 @@ import com.kiyori.app.ai.shell.KiyoriAccountDetailPage
 import com.kiyori.app.ai.shell.KiyoriAccountSecurityPage
 import com.kiyori.app.ai.shell.KiyoriAiAssistantSettingsAction
 import com.kiyori.app.ai.shell.KiyoriAiAssistantSettingsPage
+import com.kiyori.app.ai.shell.KiyoriRuntimePage
 import com.kiyori.app.ai.shell.KiyoriAppearanceSettingsAction
 import com.kiyori.app.ai.shell.KiyoriAppearanceSettingsPage
 import com.kiyori.app.ai.shell.KiyoriAvatarSettingsPage
@@ -838,7 +840,58 @@ sealed class Screen(
             EngineManagementPage(
                 onOpenAccounts = { navigateTo(ChatGptAccount) },
                 onOpenToolPermissions = { navigateTo(ToolPermission) },
+                onOpenKiyoriRuntime = { navigateTo(KiyoriRuntime) },
                 onOpenCodexSettings = { navigateTo(CodexSettings) },
+                onOpenDshRuntime = { navigateTo(DshRuntime) },
+                onOpenDeepSeekAccount = { navigateTo(DeepSeekAccount) },
+            )
+        }
+    }
+
+    data object KiyoriRuntime :
+            Screen(
+                navItem = NavItem.Settings,
+                titleRes = R.string.kiyori_engines_kiyori_name,
+                participatesInCrossfadeTransition = false,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            KiyoriRuntimePage(
+                onOpenModelConfig = { navigateTo(ModelConfig) },
+                onOpenFunctionalConfig = { navigateTo(FunctionalConfig) },
+                onOpenToolPermissions = { navigateTo(ToolPermission) },
+                onOpenChatGptAccount = { navigateTo(ChatGptAccount) },
+            )
+        }
+    }
+
+    data object DshRuntime :
+            Screen(
+                navItem = NavItem.Settings,
+                titleRes = R.string.kiyori_account_provider_deepseek,
+                participatesInCrossfadeTransition = false,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            DshRuntimePage(
                 onOpenDeepSeekAccount = { navigateTo(DeepSeekAccount) },
             )
         }

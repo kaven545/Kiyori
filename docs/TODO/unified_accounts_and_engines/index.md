@@ -1,10 +1,33 @@
 ---
 status: verification_pending
 baseline: 6f76a3a2a9ee2191b9b1998ea5e585d9fa4aca11
-last_updated: 2026-12-22
+last_updated: 2026-12-23
 ---
 
 # 统一账号与智能体引擎融合专项
+
+## 2026-12-23 多运行时重构、会话交付、原生 DSH 协议与 ACP v1 客户端（B0–B11）
+
+起点 `d9d19955e`。按《Kiyori 多运行时与会话交付完整重构方案》完成 B0–B11 全部 12 批次（`:app` 与 `:codex-runtime` 均保持未发布开发期 `versionName = "0.1.0"`、`versionCode = 1`）：
+
+1. **B1 文件、分段写入与无损 Git 解析**：新增 `WorkspaceArtifact` / `WorkspaceMutationCoordinator`（共享单文件互斥锁、`FileRead` 强类型分级、`writeVerifiedManualEdit` 保留 UTF-8 BOM 与 CRLF 并阻止基线冲突覆盖）；强化 `StagedWorkspaceWriteStore` 独立 `.part` 分段与 `manifest.json`、`UNCERTAIN` / `QUARANTINED` 状态与孤儿草稿清理；`PatchProposalRepository` 补充 `fileDeletedAfterApply` 撤销保护；`WorkspaceChangesEngine` 改用 `git status -z` / `numstat -z` 无损解析（Linux PTY 走 Base64 边界封装）并分离工作区恢复与取消暂存。
+2. **B2 48 次 F/Q/E 预算账本与单次终态仲裁**：新增 `HostCallBudget`（严格维护 `used + reserved + ordinaryRemaining == 48` 并在分段写入开启时按草稿预留 F/Q/E 槽位）、`RunJournal`（先写本机关联、幂等校验运行态、有序对账队列）与 `RunSettlementCoordinator`（统一仲裁实时 `turn/completed`、手动对账与断连 `UNCERTAIN`）；`CodexRecovery` 区分未知非空阶段并检测重复 `itemId` 冲突；`CodexEngineAdapter` 与 `ExternalEngineTurnRunner` 接入单调停滞时钟、`decideConfirmed` 确认回执与真实运行时显示名。
+3. **B3 配套组件诊断与连接加固**：`RuntimeConnector` 在绑定前预注册 `ServiceConnection`、细化 `BindFailureDetail` / `StoppedFlagState` / `AUTH_PIPE_WRITE_FAILED` 与实时握手回调；`CodexComponentDiagnostics` 改用锁外共享 `Deferred`、`reduceProbe` 代际单调归约与 `SelfCheckTripCoordinator` 一次性自检往返协调；`RuntimeCheckActivity` 补全 `try/finally` 按钮恢复，`codex_diagnostics.xml` 7 套语言补齐 `codex_bind_rejected`。
+4. **B4–B6 统一账号归属、Kiyori 套餐直连、速度档位与安全边界**：新增 `CodexSource` 与进程级 `CodexManagedConnectionOwner`（独立于 `ChatGptConnectionOwner`，支持设备码登录、候选分区切换、目录/v2 限额缓存与独立退出）；`ManagedCodexLogin` 落盘单锁无竞态 `LoginCompletionMatcher` 与 `NonCancellable` 取消；`LocalEngineLinkStore` 增设未来 schema 只读保护，`EngineBindingRepository` 补充按会话响应流 `observeChoice` 并停止反向覆写默认配置；新增 `ConversationRoute` / `RuntimeCapabilities` / `ConversationRouteResolver`，打通 `Kiyori + ChatGPT 套餐` 原生直连（`ExecutionRoute.BuiltInPlan`，零配套组件依赖、`enableSummary = false`），同步加固 `ChatGptPlanTransport` 与 Rust `crates/kiyori_core/src/assistant/chatgpt_plan.rs` 递归工具校验；按轮下发 `serviceTierForTurn`（`default` / `priority`），加固 `kiyori_list_extensions`、`StandardBrowserSessionTools`、`ExternalEcosystemMarkets`、`:codex-runtime` `RuntimePolicy` 原子备份与 `LocalDshClient` 内锁只读守卫。
+5. **B7–B8 信息架构、单一状态条与统一文件交付链**：新增纯逻辑 `ConversationStatusProjection`（单条状态行、已完成工具绝不误选、单调停滞时钟、外部接管时抑制旧 Kiyori 进度条）并移除输入框上方常驻文件卡片栈，改为在助手消息渲染 `MessageArtifactDeliveryStrip`；抽离 `WorkspaceOpenCoordinator` 与 `WorkspaceTextEditorPanel`，补齐 `EnginePatchReview` 勾选保持与中文状态反馈、`ConversationChangesTab` 校验保存与冲突横幅；重构「智能体运行时」（纯目录 + `KiyoriRuntimePage` / `CodexSettingsPage` / `DshRuntimePage`）、「我的账号 → ChatGPT」（双来源聚合摘要 + 设备码与额度管理）与精简后的「Codex 工具连接」，`EngineModelPanel` 支持 Kiyori 直连套餐、Codex 双来源与响应速度切换，修复 `ChatScreenHeader` 运行中会话并集计数。
+6. **B9–B10 DeepSeek Harness 原生协议与通用 ACP v1 客户端**：新增 `DshGatewayTransport` 与 `DshJournalCodec`，对齐上游 `models/catalog`、`session/create`、`session/selectModel`、`session/follow`（含缺口回补与 `DSH_SEQ_CONTENT_CONFLICT` 校验）、`session/prompt`（显式 `accepted`）与日志对账，`DshEventReducer` 诚实区分 `last` 与 `total` 用量；新增通用 ACP v1 客户端与适配器（`AcpStdioTransport`、`AcpConnection`、`AcpSessionClient`、`AcpEngineAdapter`），默认关闭发布入口（`productionVisible = false`）并默认拒绝手机 `fs/` 与 `terminal/` 反向调用。
+
+### 本轮验证与候选包（2026-12-23）
+
+- Rust 单元测试：`cargo test --manifest-path crates/kiyori_core/Cargo.toml --locked chatgpt_plan` 通过（4 passed, 0 failed, 0 ignored）。
+- Android 定向 JVM 单元测试：`:codex-runtime:testDebugUnitTest`（1 类 7 例）与 `:app:testDebugUnitTest`（19 类 80 例），合计 **20 类 87 例，0 失败 / 0 错误 / 0 跳过**，覆盖 `HostCallBudgetTest`、`ServiceTierForTurnTest`、`ManagedCodexLoginRaceTest`、`ComponentInspectionRaceTest`、`ConversationStatusProjectionTest`、`WorkspaceOpenCoordinatorTest`、`WorkspaceChangesParserTest`、`DshGatewayTranscriptTest`、`AcpTranscriptTest`、`RunSettlementAndRouteTest` 及全部既有回归与 7 语言本地化检查。
+- 串行双包构建：`:codex-runtime:assembleDebug --no-daemon --console=plain` 与 `:app:assembleDebug --no-daemon --console=plain`（含 `kiyori_runtime_jni` 编译及单启动器/脚本代理/播放器打包校验）均通过。
+- 尚未验证边界（`verification_pending`）：Android 真机同签名双包覆盖安装与自检往返、真实 ChatGPT 套餐 OAuth / Codex 官方设备码及额度接口、Kiyori 直连套餐真机流式对话、真机大文件分段写入长任务与断线恢复、真机 320/360/412dp 窄屏与无障碍检查、真实本机 DSH Host 与外部 ACP CLI 联调。
+
+| 2026-12-23 B0–B11 Debug 包 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| app-debug.apk | 570636453 | `1d80ef066a2ff906b10b1bb6f5957e8ff71d0c910d2656f33163d8e119513ee4` |
+| codex-runtime-debug.apk | 162916934 | `544e414868c891e6db224d32c48785b568ebbaadf0c7e0b6c6ed676f1931d628` |
 
 ## 2026-12-22 Codex 长任务可靠性、分段写入、统一账号来源与三生态市场（A–F 六批）
 

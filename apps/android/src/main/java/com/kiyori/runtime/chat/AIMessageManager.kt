@@ -404,6 +404,7 @@ object AIMessageManager {
         providerRequestContext: ProviderRequestContext? = null,
         operationId: Long? = null,
         workspaceEnv: String? = null,
+        frozenBuiltInPlanRoute: com.kiyori.capability.engines.ExecutionRoute.BuiltInPlan? = null,
     ): SharedStream<String> {
         val totalStartTime = messageTimingNow()
         val chatKey = chatId ?: DEFAULT_CHAT_KEY
@@ -548,6 +549,7 @@ object AIMessageManager {
                     stream = enableStream,
                     disableWarning = disableWarning,
                     providerRequestContext = providerRequestContext,
+                    frozenBuiltInPlanRoute = frozenBuiltInPlanRoute,
                 )
             ).shareRevisable(
                 scope = scope,

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -19,8 +20,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -30,13 +35,23 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.capability.engines.PatchProposalState
+import com.kiyori.capability.engines.WorkspaceAction
+import com.kiyori.capability.engines.WorkspaceFileRef
+import com.kiyori.capability.engines.WorkspaceOpenRequest
 import com.kiyori.data.engines.PatchProposalRecord
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.integration.ai.navigation.LocalWorkspaceOpenRequestHandler
 
 /**
  * Candidate patch review section rendered inside [ConversationChangesTab] whenever Codex
- * has staged patch proposals for the current chat. Strictly separates staged proposals
- * ("not written to disk yet") from actual on-disk workspace changes.
+ * has staged or applied patch proposals for the current chat.
+ *
+ * Guarantees:
+ * - Preserves user checkbox selections by `proposalId` across live list updates; newly arriving
+ *   proposals are NOT auto-checked once the user has already started reviewing.
+ * - Uses localized Chinese state labels instead of raw enum names.
+ * - Disables Undo honestly when the target file was subsequently deleted.
+ * - Supports revealing the target file directly via [LocalWorkspaceOpenRequestHandler].
  */
 @Composable
 internal fun EnginePatchReviewSection(
@@ -47,11 +62,22 @@ internal fun EnginePatchReviewSection(
     modifier: Modifier = Modifier,
 ) {
     if (proposals.isEmpty()) return
-    val checkedIds = remember(proposals) {
-        mutableStateMapOf<String, Boolean>().apply {
-            proposals.filter { it.state == PatchProposalState.PENDING_REVIEW }.forEach { put(it.proposalId, true) }
+    val openHandler = LocalWorkspaceOpenRequestHandler.current
+    val checkedIds = remember { mutableStateMapOf<String, Boolean>() }
+    var initialized by remember { mutableStateOf(false) }
+
+    LaunchedEffect(proposals) {
+        val currentIds = proposals.map { it.proposalId }.toSet()
+        checkedIds.keys.retainAll(currentIds)
+        proposals.filter { it.state == PatchProposalState.PENDING_REVIEW }.forEach { proposal ->
+            if (proposal.proposalId !in checkedIds) {
+                // Only default-check on the initial batch; newly arriving proposals stay unchecked until reviewed.
+                checkedIds[proposal.proposalId] = !initialized
+            }
         }
+        initialized = true
     }
+
     val pendingSelected = proposals.filter {
         it.state == PatchProposalState.PENDING_REVIEW && checkedIds[it.proposalId] == true
     }
@@ -78,11 +104,14 @@ internal fun EnginePatchReviewSection(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
-                Text(
-                    text = stringResource(R.string.kiyori_engines_patch_not_written),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.tertiary,
-                )
+                val hasPending = proposals.any { it.state == PatchProposalState.PENDING_REVIEW }
+                if (hasPending) {
+                    Text(
+                        text = stringResource(R.string.kiyori_engines_patch_not_written),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.tertiary,
+                    )
+                }
             }
 
             proposals.forEachIndexed { idx, proposal ->
@@ -108,7 +137,7 @@ internal fun EnginePatchReviewSection(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = "${proposal.explanation} (+${proposal.addedLines} / -${proposal.removedLines} · ${proposal.state.name})",
+                                text = "${proposal.explanation} (+${proposal.addedLines} / -${proposal.removedLines} · ${patchStateLabel(proposal)})",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 2,
@@ -152,15 +181,45 @@ internal fun EnginePatchReviewSection(
                                 Text(stringResource(R.string.kiyori_engines_approval_decline))
                             }
                         } else if (proposal.state == PatchProposalState.APPLIED) {
+                            val undoDisabled = proposal.fileDeletedAfterApply
                             OutlinedButton(
+                                enabled = !undoDisabled,
                                 onClick = { onUndoApplied(proposal) },
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
                                 Icon(Icons.Outlined.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Text(
-                                    text = if (proposal.isCreate) "撤销创建" else "恢复上一版本",
+                                    text = when {
+                                        undoDisabled -> "目标已删除，无法撤销"
+                                        proposal.isCreate -> "撤销创建"
+                                        else -> "恢复上一版本"
+                                    },
                                     modifier = Modifier.padding(start = 6.dp),
                                 )
+                            }
+                        }
+                        if (openHandler != null && !proposal.fileDeletedAfterApply) {
+                            OutlinedButton(
+                                onClick = {
+                                    openHandler(
+                                        WorkspaceOpenRequest(
+                                            requestId = "patch_${proposal.proposalId}",
+                                            ref = WorkspaceFileRef(
+                                                chatId = proposal.chatId,
+                                                rootKey = proposal.targetFile.parent ?: proposal.rootAlias,
+                                                environmentKey = "android",
+                                                relativePath = proposal.targetFile.name,
+                                                proposalId = proposal.proposalId,
+                                            ),
+                                            action = WorkspaceAction.REVEAL,
+                                            originKey = "patch_review",
+                                        ),
+                                    )
+                                },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) {
+                                Icon(Icons.Outlined.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Text("定位文件", modifier = Modifier.padding(start = 6.dp))
                             }
                         }
                     }
@@ -182,6 +241,17 @@ internal fun EnginePatchReviewSection(
             }
         }
     }
+}
+
+private fun patchStateLabel(proposal: PatchProposalRecord): String = when {
+    proposal.fileDeletedAfterApply -> "已应用（后被删除）"
+    proposal.state == PatchProposalState.PENDING_REVIEW -> "待审阅"
+    proposal.state == PatchProposalState.APPLIED -> "已应用"
+    proposal.state == PatchProposalState.REJECTED -> "已拒绝"
+    proposal.state == PatchProposalState.UNDONE -> "已撤销"
+    proposal.state == PatchProposalState.CONFLICT -> "存在冲突"
+    proposal.state == PatchProposalState.EXPIRED -> "已过期"
+    else -> proposal.state.name
 }
 
 /**

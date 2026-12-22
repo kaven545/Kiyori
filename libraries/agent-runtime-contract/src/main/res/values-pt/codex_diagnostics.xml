@@ -6,6 +6,7 @@
     <string name="codex_permission">Sem permissão de conexão. Com o complemento instalado, atualize o Kiyori com o APK de mesma assinatura sem apagar os dados.</string>
     <string name="codex_service">Serviço indisponível. Confira a versão do complemento.</string>
     <string name="codex_bind">Falha na conexão. Verifique as restrições de inicialização e tente novamente.</string>
+    <string name="codex_bind_rejected">O Android negou a permissão de vinculação ao serviço complementar. Verifique as assinaturas dos APKs.</string>
     <string name="codex_disconnected">O complemento desconectou ou não forneceu o serviço. Repita o teste.</string>
     <string name="codex_wait">Tempo de conexão esgotado. Verifique as restrições de inicialização.</string>
     <string name="codex_rejected">O complemento rejeitou a identidade do Kiyori. Confira a assinatura e os apps clonados.</string>

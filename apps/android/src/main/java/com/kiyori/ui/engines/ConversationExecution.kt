@@ -3,6 +3,7 @@ package com.kiyori.ui.engines
 import android.widget.Toast
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.preferences.FunctionConfigMapping
 import com.kiyori.capability.accounts.ConnectionId
@@ -41,51 +42,111 @@ internal class ConversationExecution(
     /** Mutates ONLY the current conversation's next-turn choice. Defaults are edited exclusively in Settings. */
     val applyChoice: (DefaultEnginePreference, () -> Unit) -> Unit,
 ) {
+    /** True if the stored engineId is not one of the known supported runtimes (never silently downgrade to Kiyori). */
+    val unknownEngine: Boolean
+        get() = choice.engineId !in KNOWN_ENGINE_IDS
+
     val engineId: EngineId
         get() = when (choice.engineId) {
             EngineId.CODEX.value -> EngineId.CODEX
             EngineId.DEEPSEEK_HARNESS.value -> EngineId.DEEPSEEK_HARNESS
-            else -> EngineId.KIYORI
+            EngineId.KIYORI.value -> EngineId.KIYORI
+            else -> EngineId(choice.engineId)
         }
 
+    val isKiyori: Boolean get() = engineId == EngineId.KIYORI
     val isCodex: Boolean get() = engineId == EngineId.CODEX
     val isDsh: Boolean get() = engineId == EngineId.DEEPSEEK_HARNESS
-    val external: Boolean get() = bound || engineId != EngineId.KIYORI
+
+    /** True when the conversation already has a persisted external engine binding. */
+    val hasBinding: Boolean get() = bound
+
+    /** True when turns execute via an external/hosted runner rather than Kiyori's built-in loop. */
+    val usesHostedRunner: Boolean get() = bound || engineId != EngineId.KIYORI
+
+    /** True when the conversation bills against a connected account model (ChatGPT Plan, Codex Official, or DSH Host). */
+    val usesAccountModel: Boolean
+        get() = choice.fundingKind in ACCOUNT_FUNDING_KINDS
+
+    /** True when composer submission must freeze engine/account selection state. */
+    val requiresFrozenSelection: Boolean get() = usesHostedRunner || usesAccountModel
+
+    /** Back-compat alias representing hosted external runtime execution (distinct from Kiyori + BuiltInPlan!). */
+    val external: Boolean get() = usesHostedRunner
 
     val engineDisplayName: String
         get() = when (engineId) {
             EngineId.CODEX -> "Codex"
             EngineId.DEEPSEEK_HARNESS -> "DeepSeek Harness"
-            else -> "Kiyori"
+            EngineId.KIYORI -> "Kiyori"
+            else -> choice.engineId
         }
 
     val label: String?
-        get() = if (external) composerModelLabel(engineId, engineDisplayName, choice.modelId, choice.effortId) else null
+        get() = when {
+            usesHostedRunner -> composerModelLabel(
+                engine = engineId,
+                title = engineDisplayName,
+                model = choice.modelId,
+                effort = choice.effortId,
+                serviceTier = if (isCodex) choice.serviceTier else null,
+            )
+            isKiyori && choice.fundingKind == "chatgpt_plan" && !choice.modelId.isNullOrBlank() ->
+                composerModelLabel(
+                    engine = EngineId.KIYORI,
+                    title = "Kiyori",
+                    model = choice.modelId,
+                    effort = choice.effortId,
+                    serviceTier = null,
+                )
+            else -> null
+        }
 
     val mapping: FunctionConfigMapping?
-        get() = choice.configId?.let { FunctionConfigMapping(it, choice.modelIndex) }
+        get() = if (choice.fundingKind == "existing_config") {
+            choice.configId?.let { FunctionConfigMapping(it, choice.modelIndex) }
+        } else {
+            null
+        }
 
     val selection: CodexComposerSelection?
-        get() = if (!isCodex) null else {
-            val regId = choice.registrationId ?: return null
+        get() {
+            if (!isCodex || choice.fundingKind == "codex_managed") return null
+            val model = choice.modelId?.takeIf { it.isNotBlank() } ?: return null
+            val regId = choice.registrationId?.takeIf { it.isNotBlank() } ?: return null
             val epoch = choice.grantEpoch ?: return null
-            val model = choice.modelId ?: return null
-            CodexComposerSelection(
-                FundingRef.ChatGptPlan(ConnectionId(regId), epoch, "ChatGPT"),
-                model,
-                choice.effortId,
+            return CodexComposerSelection(
+                funding = FundingRef.ChatGptPlan(ConnectionId(regId), epoch, "ChatGPT"),
+                modelId = model,
+                effortId = choice.effortId,
             )
         }
 
     val externalSelection: ExternalEngineComposerSelection?
         get() = when (engineId) {
-            EngineId.CODEX -> selection?.let {
-                ExternalEngineComposerSelection(EngineId.CODEX, it.funding, it.modelId, it.effortId)
+            EngineId.CODEX -> {
+                val model = choice.modelId?.takeIf { it.isNotBlank() } ?: return null
+                val funding: FundingRef = when (choice.fundingKind) {
+                    "codex_managed" -> {
+                        val loginId = choice.managedLoginId?.takeIf { it.isNotBlank() } ?: return null
+                        FundingRef.CodexManaged(
+                            partitionId = loginId,
+                            grantEpoch = choice.grantEpoch ?: 1L,
+                            workspaceAlias = choice.managedIdentity ?: "Codex 官方登录",
+                        )
+                    }
+                    else -> {
+                        val regId = choice.registrationId?.takeIf { it.isNotBlank() } ?: return null
+                        val epoch = choice.grantEpoch ?: return null
+                        FundingRef.ChatGptPlan(ConnectionId(regId), epoch, "ChatGPT")
+                    }
+                }
+                ExternalEngineComposerSelection(EngineId.CODEX, funding, model, choice.effortId)
             }
             EngineId.DEEPSEEK_HARNESS -> {
-                val regId = choice.registrationId ?: return null
-                val epoch = choice.grantEpoch ?: 0L
-                val model = choice.modelId?.takeIf { it.isNotBlank() } ?: "deepseek-chat"
+                val regId = choice.registrationId?.takeIf { it.isNotBlank() } ?: return null
+                val epoch = choice.grantEpoch ?: return null
+                val model = choice.modelId?.takeIf { it.isNotBlank() } ?: return null
                 ExternalEngineComposerSelection(
                     engineId = EngineId.DEEPSEEK_HARNESS,
                     funding = FundingRef.HostAccount(RuntimeId.LOCAL_DSH_HOST, ConnectionId(regId), epoch, "DeepSeek Harness"),
@@ -110,7 +171,29 @@ internal class ConversationExecution(
         }
 
     fun native(id: String, index: Int, name: String, close: () -> Unit) {
-        applyChoice(DefaultEnginePreference(configId = id, modelIndex = index, modelId = name), close)
+        applyChoice(
+            DefaultEnginePreference(
+                engineId = EngineId.KIYORI.value,
+                fundingKind = "existing_config",
+                configId = id,
+                modelIndex = index,
+                modelId = name,
+            ),
+            close,
+        )
+    }
+
+    companion object {
+        private val KNOWN_ENGINE_IDS = setOf(
+            EngineId.KIYORI.value,
+            EngineId.CODEX.value,
+            EngineId.DEEPSEEK_HARNESS.value,
+        )
+        private val ACCOUNT_FUNDING_KINDS = setOf(
+            "chatgpt_plan",
+            "codex_managed",
+            "host_account",
+        )
     }
 }
 
@@ -131,24 +214,30 @@ internal fun rememberConversationExecution(
     return key(id, binding?.revision) {
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
-        var choice by remember { mutableStateOf<DefaultEnginePreference?>(null) }
+        val assembly = remember(context) { EngineAssembly.getInstance(context) }
+        val observedChoice by remember(assembly, id) {
+            assembly.bindingRepository.observeChoice(id)
+        }.collectAsStateWithLifecycle(initialValue = null)
+
+        var resolvedChoice by remember { mutableStateOf<DefaultEnginePreference?>(null) }
         var saving by remember { mutableStateOf(false) }
         var failed by remember { mutableStateOf(false) }
         val currentEditable by rememberUpdatedState(editable)
-        LaunchedEffect(id, binding) {
+
+        LaunchedEffect(id, binding, observedChoice) {
             try {
-                choice = withContext(Dispatchers.IO) {
-                    val assembly = EngineAssembly.getInstance(context)
+                resolvedChoice = withContext(Dispatchers.IO) {
                     val codexDefaults = assembly.bindingRepository.codexPreset.value
-                    val saved = assembly.localLinkStore.choice(id)
+                    val saved = observedChoice ?: assembly.localLinkStore.choice(id)
                     val record = assembly.bindingRepository.getResolvedBinding(id)
                     if (record == null) {
-                        // Normal new chats always default to Kiyori; preserve explicit saved choice if present.
                         return@withContext saved ?: codexDefaults.copy(
                             engineId = EngineId.KIYORI.value,
                             fundingKind = "existing_config",
                             registrationId = null,
                             grantEpoch = null,
+                            managedLoginId = null,
+                            managedIdentity = null,
                             modelId = null,
                             effortId = null,
                             revision = 0,
@@ -160,21 +249,29 @@ internal fun rememberConversationExecution(
                     check(!record.corrupted)
                     val boundEngineId = link.engineId
                     val base = when (boundEngineId) {
-                        EngineId.CODEX.value -> codexDefaults.copy(
-                            engineId = EngineId.CODEX.value,
-                            fundingKind = "chatgpt_plan",
-                            registrationId = requireNotNull(link.registrationId),
-                            configId = null,
-                            modelId = link.actualModelId,
-                            effortId = link.effortId,
-                            grantEpoch = requireNotNull(link.grantEpoch),
-                            managedLoginId = link.managedLoginId,
-                            managedIdentity = codexDefaults.managedIdentity?.takeIf { link.managedLoginId != null && link.managedLoginId == codexDefaults.managedLoginId },
-                            firstChatGptPlanConfirmed = true,
-                            revision = 0,
-                            parentChatId = null,
-                            hostGrantId = null,
-                        )
+                        EngineId.CODEX.value -> {
+                            val isManaged = link.fundingKind == "codex_managed" ||
+                                (link.registrationId == null && link.managedLoginId != null)
+                            codexDefaults.copy(
+                                engineId = EngineId.CODEX.value,
+                                fundingKind = if (isManaged) "codex_managed" else "chatgpt_plan",
+                                registrationId = if (isManaged) null else requireNotNull(link.registrationId),
+                                configId = null,
+                                modelId = link.actualModelId,
+                                effortId = link.effortId,
+                                grantEpoch = if (isManaged) null else requireNotNull(link.grantEpoch),
+                                managedLoginId = link.managedLoginId,
+                                managedIdentity = codexDefaults.managedIdentity?.takeIf {
+                                    link.managedLoginId != null && link.managedLoginId == codexDefaults.managedLoginId
+                                } ?: assembly.managedCodexOwner.overview.value.takeIf {
+                                    it.isConnected && it.active?.partitionId == link.managedLoginId
+                                }?.active?.displayLabel,
+                                firstChatGptPlanConfirmed = true,
+                                revision = 0,
+                                parentChatId = null,
+                                hostGrantId = null,
+                            )
+                        }
                         EngineId.DEEPSEEK_HARNESS.value -> DefaultEnginePreference(
                             engineId = EngineId.DEEPSEEK_HARNESS.value,
                             fundingKind = "host_account",
@@ -184,15 +281,21 @@ internal fun rememberConversationExecution(
                             tools = emptySet(),
                             toolsExplicitlyConfigured = true,
                         )
-                        else -> DefaultEnginePreference()
+                        else -> error("UNKNOWN_BOUND_ENGINE:$boundEngineId")
                     }
                     if (saved == null) base else {
-                        check(saved.engineId == base.engineId &&
-                            saved.registrationId == base.registrationId &&
-                            saved.grantEpoch == base.grantEpoch)
+                        val sameIdentity = saved.engineId == base.engineId &&
+                            saved.fundingKind == base.fundingKind &&
+                            if (base.fundingKind == "codex_managed") {
+                                saved.managedLoginId == base.managedLoginId
+                            } else {
+                                saved.registrationId == base.registrationId && saved.grantEpoch == base.grantEpoch
+                            }
+                        check(sameIdentity)
                         saved
                     }
                 }
+                failed = false
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
@@ -200,7 +303,8 @@ internal fun rememberConversationExecution(
                 Toast.makeText(context, R.string.ex_bad_binding, Toast.LENGTH_LONG).show()
             }
         }
-        val value = choice ?: DefaultEnginePreference()
+
+        val value = resolvedChoice ?: DefaultEnginePreference()
         ConversationExecution(
             chatId = id,
             choice = value,
@@ -209,33 +313,43 @@ internal fun rememberConversationExecution(
             bindingRevision = binding?.revision ?: 0L,
             history = history,
             locked = locked,
-            editable = editable && !saving && choice != null,
-            ready = !saving && !failed && choice != null,
+            editable = editable && !saving && resolvedChoice != null && !failed,
+            ready = !saving && !failed && resolvedChoice != null && !value.engineId.isBlank() &&
+                value.engineId in setOf(EngineId.KIYORI.value, EngineId.CODEX.value, EngineId.DEEPSEEK_HARNESS.value),
             workspace = workspace,
             messages = messages,
             branch = branch,
             navigate = navigate,
             titles = titles,
         ) { next, done ->
-            if (currentEditable && !saving && choice != null && !failed) {
+            if (currentEditable && !saving && resolvedChoice != null && !failed) {
                 saving = true
                 scope.launch {
                     try {
-                        choice = withContext(Dispatchers.IO) {
-                            val assembly = EngineAssembly.getInstance(context)
+                        resolvedChoice = withContext(Dispatchers.IO) {
                             val active = assembly.bindingRepository.getResolvedBinding(id)
                             check(active?.entity?.bindingId == binding?.bindingId)
                             if (active != null) {
-                                check(next.engineId == active.entity.engineId && next.registrationId == value.registrationId)
+                                val sameIdentity = next.engineId == active.entity.engineId &&
+                                    next.fundingKind == value.fundingKind &&
+                                    if (value.fundingKind == "codex_managed") {
+                                        next.managedLoginId == value.managedLoginId
+                                    } else {
+                                        next.registrationId == value.registrationId
+                                    }
+                                check(sameIdentity)
                             }
                             if (next.engineId != EngineId.KIYORI.value) {
                                 check(!locked && (!history || active != null))
                             }
-                            val stored = assembly.localLinkStore.select(id, value.revision, next.copy(parentChatId = value.parentChatId))
+                            val stored = assembly.bindingRepository.selectChoice(
+                                chatId = id,
+                                expectedRevision = value.revision,
+                                next = next.copy(parentChatId = value.parentChatId),
+                            )
                             if (value.hostGrantId != null && value.hostGrantId != next.hostGrantId) {
                                 assembly.workspaceGrantStore.revokeGrant(value.hostGrantId)
                             }
-                            // Invalidate cached session approvals if permission preset changed.
                             if (value.permissionPreset != next.permissionPreset) {
                                 assembly.tools.invalidatePendingForChat(id)
                             }
@@ -256,10 +370,14 @@ internal fun rememberConversationExecution(
 }
 
 /** The engine remains explicit in the picker. Keep the compact composer focused on the model. */
-internal fun composerModelLabel(engine: EngineId, title: String, model: String?, effort: String?): String {
+internal fun composerModelLabel(
+    engine: EngineId,
+    title: String,
+    model: String?,
+    effort: String?,
+    serviceTier: String? = null,
+): String {
     val name = model?.trim()?.takeIf { it.isNotEmpty() } ?: return title
-    return when (engine) {
-        EngineId.CODEX -> listOfNotNull(name, effort?.takeIf { it.isNotBlank() }).joinToString(" · ")
-        else -> "$title · $name"
-    }
+    val base = if (engine == EngineId.CODEX && !effort.isNullOrBlank()) "$name · $effort" else name
+    return if (engine == EngineId.CODEX && serviceTier == "fast") "$base · 快速" else base
 }

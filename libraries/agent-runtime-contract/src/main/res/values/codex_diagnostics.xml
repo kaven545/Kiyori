@@ -5,7 +5,8 @@
     <string name="codex_signature">两个应用的签名不一致。请使用同一来源的配套安装包。</string>
     <string name="codex_permission">系统没有授予连接权限。请先确认组件已安装，再用同签名主包覆盖安装 Kiyori，保留应用数据。</string>
     <string name="codex_service">未找到符合要求的 Codex 服务。请核对配套应用版本。</string>
-    <string name="codex_bind">系统未允许连接服务。请检查组件的启动限制，再重试。</string>
+    <string name="codex_bind">未能连接配套服务，尚未检查程序版本。请重新检查，或打开配套组件完成一次本机检查后返回。</string>
+    <string name="codex_bind_rejected">系统拒绝了服务绑定权限。请核对两包签名及组件权限设置。</string>
     <string name="codex_disconnected">组件未返回有效连接或进程已断开。请重新检查。</string>
     <string name="codex_wait">等待服务连接超时。请检查系统对组件的启动限制后重试。</string>
     <string name="codex_rejected">组件拒绝了主应用的身份。请核对安装来源和分身设置。</string>
@@ -19,10 +20,10 @@
     <string name="codex_timeout">Codex 在 8 秒内没有返回版本。请重新检查。</string>
     <string name="codex_exit">Codex 进程提前退出。下方诊断码包含退出值。</string>
     <string name="codex_legacy">组件已连接，但本机启动检查失败。旧版组件无法提供细节，请更新配套包后自检。</string>
-    <string name="codex_self">在组件中自检</string>
+    <string name="codex_self">检查配套程序</string>
     <string name="codex_retry">重新检查</string>
     <string name="codex_back">返回 Kiyori</string>
-    <string name="codex_testing">正在检查本机程序…</string>
-    <string name="codex_local_ok">本机 Codex 可启动。请返回 Kiyori 重新检查服务连接。</string>
+    <string name="codex_testing">正在检查配套程序…</string>
+    <string name="codex_local_ok">程序可以启动，返回 Kiyori 后将检查连接。</string>
     <string name="codex_host_failed">代码执行宿主缺失或无法启动。请覆盖安装完整的 Codex 配套包。</string>
 </resources>

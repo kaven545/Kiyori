@@ -49,7 +49,7 @@ internal fun assistantSettingsCatalog(
                     KiyoriAiAssistantSettingsAction.OPEN_MODEL_CONFIG ->
                         "API Key APIKEY 密钥 接口 模型 地址 token provider 供应商 端点 模型列表 请求参数 连接测试 DeepSeek OpenAI MNN 本地模型 下载 参数 请求头 密钥池 headers protocol"
                     KiyoriAiAssistantSettingsAction.OPEN_ENGINE_MANAGEMENT ->
-                        "engine codex app-server 引擎管理 引擎 默认引擎 代码开发 补丁 隔离 诊断 runtime companion"
+                        "engine runtime codex dsh acp app-server 引擎管理 智能体运行时 运行时 默认引擎 代码开发 补丁 隔离 诊断 快速 工具连接 companion"
                     KiyoriAiAssistantSettingsAction.OPEN_FUNCTIONAL_CONFIG ->
                         "function model 功能模型 分配 对话 总结 记忆 多媒体识别 摘要 嵌入 embedding 视觉 语音"
                     KiyoriAiAssistantSettingsAction.OPEN_MODEL_PROMPTS ->

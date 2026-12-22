@@ -6,6 +6,7 @@
     <string name="codex_permission">연결 권한이 없습니다. 보조 앱을 설치한 상태에서 같은 서명의 APK로 데이터를 유지하며 Kiyori를 업데이트하세요.</string>
     <string name="codex_service">서비스가 없습니다. 보조 앱 버전을 확인하세요.</string>
     <string name="codex_bind">연결 실패. 앱 실행 제한을 확인하고 다시 시도하세요.</string>
+    <string name="codex_bind_rejected">Android에서 보조 서비스 바인딩 권한이 거부되었습니다. 두 APK의 서명이 일치하는지 확인하세요.</string>
     <string name="codex_disconnected">보조 앱이 연결을 끊었거나 서비스를 반환하지 않았습니다. 다시 확인하세요.</string>
     <string name="codex_wait">연결 시간이 초과되었습니다. 실행 제한을 확인하세요.</string>
     <string name="codex_rejected">보조 앱이 Kiyori를 인증하지 못했습니다. 서명과 복제 앱 설정을 확인하세요.</string>

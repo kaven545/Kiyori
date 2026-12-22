@@ -34,6 +34,7 @@ data class PrepareTurnRequest(
     val firstTimeChatGptPlanConfirmed: Boolean = true,
     val switchPlanToApiConfirmed: Boolean = true,
     val workspaceGrantConfirmed: Boolean = true,
+    val managedCodexConnection: com.kiyori.capability.engines.ManagedCodexConnectionSnapshot? = null,
 )
 
 /**
@@ -84,6 +85,7 @@ class PrepareTurnUseCase(
                 currentChoiceRevision = request.currentChoiceRevision,
                 registration = registration,
                 catalog = catalog,
+                managedCodexConnection = request.managedCodexConnection,
                 workspaceGrant = request.workspaceGrant,
                 hasUnsupportedAttachments = request.hasUnsupportedAttachments,
                 hasCharacterCardConflict = request.hasCharacterCardConflict,

@@ -37,6 +37,7 @@ class EngineBindingRepository(
 ) {
     private val dao = database.engineDao()
     private val defaultWriteMutex = Mutex()
+    private val choiceFlows = java.util.concurrent.ConcurrentHashMap<String, MutableStateFlow<DefaultEnginePreference?>>()
     private val _defaultPreference = MutableStateFlow(localLinkStore.readDefaultPreference())
     val defaultPreference: StateFlow<DefaultEnginePreference> = _defaultPreference.asStateFlow()
 
@@ -45,6 +46,28 @@ class EngineBindingRepository(
             ?: _defaultPreference.value.copy(engineId = "codex", fundingKind = "chatgpt_plan"),
     )
     val codexPreset: StateFlow<DefaultEnginePreference> = _codexPreset.asStateFlow()
+
+    /** Shared per-chat next-turn choice observed by header, model panel, and slash commands (Section 5.2 #5). */
+    fun observeChoice(chatId: String): StateFlow<DefaultEnginePreference?> {
+        return choiceFlows.computeIfAbsent(chatId) {
+            MutableStateFlow(runCatching { localLinkStore.choice(chatId) }.getOrNull())
+        }.asStateFlow()
+    }
+
+    fun selectChoice(
+        chatId: String,
+        expectedRevision: Long,
+        next: DefaultEnginePreference,
+    ): DefaultEnginePreference {
+        val stored = localLinkStore.select(chatId, expectedRevision, next)
+        choiceFlows.computeIfAbsent(chatId) { MutableStateFlow(stored) }.value = stored
+        return stored
+    }
+
+    fun clearChoice(chatId: String) {
+        localLinkStore.removeChoice(chatId)
+        choiceFlows[chatId]?.value = null
+    }
 
     fun observeBinding(chatId: String): Flow<EngineBindingEntity?> =
         dao.observeBindingByChatId(chatId)
@@ -100,6 +123,20 @@ class EngineBindingRepository(
         val restoreGen = localLinkStore.currentRestoreGeneration()
         val existingLink = existing?.let { localLinkStore.readBindingLink(BindingId(it.bindingId)) }
 
+        val sameIdentityScope = existingLink != null &&
+            existingLink.engineId == engineId.value &&
+            existingLink.fundingKind == funding.kindId &&
+            when (funding) {
+                is FundingRef.ChatGptPlan ->
+                    existingLink.registrationId == funding.registration.value && existingLink.grantEpoch == funding.grantEpoch
+                is FundingRef.CodexManaged ->
+                    existingLink.registrationId == funding.partitionId && existingLink.grantEpoch == funding.grantEpoch
+                is FundingRef.HostAccount ->
+                    existingLink.registrationId == funding.registration.value && existingLink.grantEpoch == funding.grantEpoch
+                is FundingRef.ExistingConfig ->
+                    existingLink.configId == funding.configId
+            }
+
         val pendingLink = LocalBindingLink(
             bindingId = bindingId,
             revision = nextRevision,
@@ -122,21 +159,16 @@ class EngineBindingRepository(
             configId = (funding as? FundingRef.ExistingConfig)?.configId,
             actualModelId = modelId,
             effortId = effortId,
-            workspaceGrantId = workspaceGrantId ?: existingLink?.workspaceGrantId,
-            remoteThreadId = if (existingLink?.engineId == engineId.value && existingLink.fundingKind == funding.kindId &&
-                ((funding is FundingRef.ChatGptPlan && existingLink.registrationId == funding.registration.value &&
-                    existingLink.grantEpoch == funding.grantEpoch) ||
-                    (funding is FundingRef.CodexManaged && existingLink.managedLoginId == funding.partitionId &&
-                        existingLink.grantEpoch == funding.grantEpoch) ||
-                    (funding is FundingRef.HostAccount && existingLink.registrationId == funding.registration.value &&
-                        existingLink.grantEpoch == funding.grantEpoch))
-            ) {
-                existingLink.remoteThreadId
-            } else {
-                null
+            // R03: Only carry forward workspaceGrantId, remoteThreadId, and initial tool declarations
+            // when identity, funding, and grantEpoch match the previous binding.
+            workspaceGrantId = workspaceGrantId ?: if (sameIdentityScope) existingLink?.workspaceGrantId else null,
+            remoteThreadId = if (sameIdentityScope) existingLink?.remoteThreadId else null,
+            toolDeclarationFingerprint = if (sameIdentityScope) existingLink?.toolDeclarationFingerprint else null,
+            declaredToolIds = if (sameIdentityScope) existingLink?.declaredToolIds else null,
+            managedLoginId = when (funding) {
+                is FundingRef.CodexManaged -> funding.partitionId
+                else -> if (sameIdentityScope) existingLink?.managedLoginId else managedLoginId
             },
-            toolDeclarationFingerprint = existingLink?.toolDeclarationFingerprint,
-            managedLoginId = existingLink?.managedLoginId ?: (funding as? FundingRef.CodexManaged)?.partitionId ?: managedLoginId,
             commitTxnId = txnId,
             committed = false,
         )
@@ -174,14 +206,20 @@ class EngineBindingRepository(
         confirmedModelId: String? = null,
         confirmedEffortId: String? = null,
         toolDeclarationFingerprint: String? = null,
+        declaredToolIds: Set<String>? = null,
     ) {
         val current = localLinkStore.readBindingLink(bindingId) ?: return
+        // R03 / 6.2 #3: Initial remote thread tool declarations & fingerprint are immutable once
+        // written on first thread creation; resume must never overwrite them with local expectations.
+        val immutableFingerprint = current.toolDeclarationFingerprint?.takeIf { it.isNotBlank() }
+            ?: toolDeclarationFingerprint?.takeIf { it.isNotBlank() }
+        val immutableDeclaredIds = current.declaredToolIds ?: declaredToolIds
         val updated = current.copy(
             remoteThreadId = remoteThreadId,
             actualModelId = confirmedModelId?.takeIf { it.isNotBlank() } ?: current.actualModelId,
             effortId = if (confirmedModelId != null) confirmedEffortId else current.effortId,
-            toolDeclarationFingerprint = toolDeclarationFingerprint?.takeIf { it.isNotBlank() }
-                ?: current.toolDeclarationFingerprint,
+            toolDeclarationFingerprint = immutableFingerprint,
+            declaredToolIds = immutableDeclaredIds,
         )
         localLinkStore.saveBindingLink(updated)
         if (!confirmedModelId.isNullOrBlank() && confirmedModelId != current.actualModelId) {
@@ -218,43 +256,21 @@ class EngineBindingRepository(
         transform: (DefaultEnginePreference) -> DefaultEnginePreference,
     ): DefaultEnginePreference = defaultWriteMutex.withLock {
         val current = localLinkStore.readEnginePreset(scopeKey) ?: _codexPreset.value
-        val next = transform(current).copy(
+        val candidate = transform(current)
+        // R08 / 4.2: Preserve explicit `codex_managed` vs `chatgpt_plan` funding kind instead of
+        // forcing `chatgpt_plan`, and NEVER reverse-mirror Codex model/effort/confirm flags into Kiyori defaults.
+        val resolvedFundingKind = when (candidate.fundingKind) {
+            "codex_managed" -> "codex_managed"
+            else -> "chatgpt_plan"
+        }
+        val next = candidate.copy(
             schemaVersion = DefaultEnginePreference.CURRENT_SCHEMA_VERSION,
             engineId = "codex",
-            fundingKind = "chatgpt_plan",
+            fundingKind = resolvedFundingKind,
         )
         val stored = localLinkStore.saveEnginePreset(scopeKey, expectedRevision, next)
         if (scopeKey == CODEX_DEFAULT_SCOPE) {
             _codexPreset.value = stored
-            // Mirror shared settings into defaultPreference while keeping engineId = "kiyori".
-            val rootNext = _defaultPreference.value.copy(
-                schemaVersion = DefaultEnginePreference.CURRENT_SCHEMA_VERSION,
-                registrationId = stored.registrationId,
-                grantEpoch = stored.grantEpoch,
-                modelId = stored.modelId,
-                effortId = stored.effortId,
-                firstChatGptPlanConfirmed = stored.firstChatGptPlanConfirmed || _defaultPreference.value.firstChatGptPlanConfirmed,
-                webSearch = stored.webSearch,
-                tools = stored.tools,
-                toolsExplicitlyConfigured = stored.toolsExplicitlyConfigured,
-                imageConfigId = stored.imageConfigId,
-                imageProviderId = stored.imageProviderId,
-                webSearchProviderId = stored.webSearchProviderId,
-                guidance = stored.guidance,
-                guidanceExplicitlySet = stored.guidanceExplicitlySet,
-                permissionPreset = stored.permissionPreset,
-                reasoningSummary = stored.reasoningSummary,
-                outputVerbosity = stored.outputVerbosity,
-                serviceTier = stored.serviceTier,
-                followUpMode = stored.followUpMode,
-                imageSourceMode = stored.imageSourceMode,
-                codeModeEnabled = stored.codeModeEnabled,
-                showContextUsage = stored.showContextUsage,
-                autoArchiveDays = stored.autoArchiveDays,
-                defaultWorkspaceDir = stored.defaultWorkspaceDir,
-            )
-            localLinkStore.saveDefaultPreference(rootNext)
-            _defaultPreference.value = rootNext
         }
         stored
     }
@@ -270,7 +286,8 @@ class EngineBindingRepository(
 
     suspend fun onChatDeleted(chatId: String) {
         val existing = dao.getBindingByChatId(chatId)
-        localLinkStore.removeChoice(chatId)
+        clearChoice(chatId)
+        choiceFlows.remove(chatId)
         database.withTransaction {
             dao.clearDeletedParentReferences(chatId)
             dao.deleteBindingByChatId(chatId)

@@ -6,7 +6,10 @@ import com.kiyori.capability.engines.EngineTerminalStatus
 import com.kiyori.capability.engines.EngineUsageReport
 import com.kiyori.capability.engines.PendingRequestRef
 import com.kiyori.capability.engines.RunId
+import com.kiyori.platform.engines.dsh.DshJournalCodec
+import com.kiyori.platform.engines.dsh.DshProtocolConflictException
 import com.kiyori.platform.engines.dsh.DshRawEvent
+import com.kiyori.platform.engines.dsh.DshSurfaceOp
 import java.security.MessageDigest
 import org.json.JSONObject
 
@@ -15,9 +18,11 @@ import org.json.JSONObject
  *
  * Guarantees:
  * - Strict sessionId filtering and monotonic sequence number deduplication across reconnects.
- * - Matches `turn/end` against the active turn before declaring `INTERRUPTED` or `COMPLETED`
- *   (so an idle `session/cancel` ack never emits a spurious stop).
- * - Maps host `approval/request` events by `eventId` and clears them on resolution/turn end.
+ * - Detects same-seq different-content protocol conflicts via [DshJournalCodec.verifySeqDigest]
+ *   and fails closed to `EngineTerminalStatus.UNCERTAIN` (`DSH_SEQ_CONTENT_CONFLICT`).
+ * - Handles `surfaceOp` replacement cleanly without losing turn identity.
+ * - Reports `last` and `total` usage fields honestly without duplicating one into the other.
+ * - Matches `turn/end` against the active turn before declaring terminal status.
  */
 class DshEventReducer(
     private val runId: RunId,
@@ -25,10 +30,13 @@ class DshEventReducer(
     private val expectedSessionId: String,
     private val policyRevision: Long,
     private val confirmedModelId: String? = null,
+    private val codec: DshJournalCodec = DshJournalCodec(),
 ) {
     private var lastProcessedSeq: Long = -1L
     private var activeTurnId: String? = null
     private var terminalEmitted: Boolean = false
+    private var terminalStatus: EngineTerminalStatus? = null
+    private var terminalErrorCode: String? = null
     private val pendingApprovalIds = LinkedHashSet<String>()
     private val textBuffer = StringBuilder()
 
@@ -38,11 +46,44 @@ class DshEventReducer(
 
     fun isTerminal(): Boolean = terminalEmitted
 
+    fun terminalStatus(): EngineTerminalStatus? = terminalStatus
+
+    fun terminalErrorCode(): String? = terminalErrorCode
+
+    fun accumulatedText(): String = textBuffer.toString()
+
     fun hasPendingApproval(eventId: String): Boolean = eventId in pendingApprovalIds
+
+    @Synchronized
+    fun applySurfaceOp(op: DshSurfaceOp) {
+        when (op) {
+            DshSurfaceOp.REPLACE, DshSurfaceOp.CLEAR -> {
+                textBuffer.setLength(0)
+            }
+            DshSurfaceOp.APPEND -> Unit
+        }
+    }
 
     @Synchronized
     fun reduce(raw: DshRawEvent): List<EngineEvent> {
         if (raw.sessionId.isNotBlank() && raw.sessionId != expectedSessionId) return emptyList()
+        try {
+            codec.verifySeqDigest(expectedSessionId, raw.seq, raw.type, raw.payload)
+        } catch (conflict: DshProtocolConflictException) {
+            if (terminalEmitted) return emptyList()
+            terminalEmitted = true
+            terminalStatus = EngineTerminalStatus.UNCERTAIN
+            terminalErrorCode = conflict.code
+            pendingApprovalIds.clear()
+            return listOf(
+                EngineEvent.Terminal(
+                    runId = runId,
+                    status = EngineTerminalStatus.UNCERTAIN,
+                    errorCode = conflict.code,
+                    safeMessage = "DSH 会话序列校验冲突，请核对结果",
+                ),
+            )
+        }
         if (raw.seq <= lastProcessedSeq) return emptyList()
         lastProcessedSeq = raw.seq
         if (terminalEmitted) return emptyList()
@@ -112,7 +153,11 @@ class DshEventReducer(
             "tool/end", "tool/completed" -> {
                 val itemId = p.optString("callId").ifBlank { p.optString("toolCallId") }.ifBlank { "dsh_tool_${raw.seq}" }
                 val name = p.optString("tool").ifBlank { p.optString("name") }.ifBlank { "dsh_tool" }
-                val ok = p.optBoolean("ok", !p.optString("status").equals("failed", ignoreCase = true) && !p.optString("status").equals("error", ignoreCase = true))
+                val ok = p.optBoolean(
+                    "ok",
+                    !p.optString("status").equals("failed", ignoreCase = true) &&
+                        !p.optString("status").equals("error", ignoreCase = true),
+                )
                 val output = p.optString("output").ifBlank { p.optString("result") }.take(4000)
                 listOf(
                     EngineEvent.ItemUpsert(
@@ -131,7 +176,8 @@ class DshEventReducer(
                 val eventId = p.optString("eventId").ifBlank { p.optString("id") }
                 if (eventId.isBlank()) return emptyList()
                 pendingApprovalIds += eventId
-                val summary = p.optString("summary").ifBlank { p.optString("reason") }.ifBlank { p.optString("tool").ifBlank { "DSH 审批请求" } }
+                val summary = p.optString("summary").ifBlank { p.optString("reason") }
+                    .ifBlank { p.optString("tool").ifBlank { "DSH 审批请求" } }
                 val digest = sha256Hex("dsh|$expectedSessionId|$eventId|$summary")
                 listOf(
                     EngineEvent.ApprovalRequested(
@@ -166,26 +212,53 @@ class DshEventReducer(
             }
 
             "usage", "token/usage" -> {
-                val input = p.optNullableLong("inputTokens") ?: p.optNullableLong("promptTokens")
-                val output = p.optNullableLong("outputTokens") ?: p.optNullableLong("completionTokens")
-                val cached = p.optNullableLong("cachedInputTokens") ?: p.optNullableLong("cacheReadTokens")
-                val reasoning = p.optNullableLong("reasoningOutputTokens") ?: p.optNullableLong("reasoningTokens")
-                val total = p.optNullableLong("totalTokens")
+                // Honestly distinguish `last` (per-turn) vs `total` (cumulative session) usage instead of duplicating.
+                val lastObj = p.optJSONObject("last") ?: p.optJSONObject("turn")
+                val totalObj = p.optJSONObject("total") ?: p.optJSONObject("session")
+                val scope = p.optString("scope").trim().lowercase()
+                val flatInput = p.optNullableLong("inputTokens") ?: p.optNullableLong("promptTokens")
+                val flatOutput = p.optNullableLong("outputTokens") ?: p.optNullableLong("completionTokens")
+                val flatCached = p.optNullableLong("cachedInputTokens") ?: p.optNullableLong("cacheReadTokens")
+                val flatReasoning = p.optNullableLong("reasoningOutputTokens") ?: p.optNullableLong("reasoningTokens")
+                val flatTotal = p.optNullableLong("totalTokens")
                 val window = p.optNullableLong("contextWindow") ?: p.optNullableLong("modelContextWindow")
+
+                val lastInput = lastObj?.optNullableLong("inputTokens") ?: lastObj?.optNullableLong("promptTokens")
+                    ?: if (lastObj == null && totalObj == null && scope != "total") flatInput else null
+                val lastOutput = lastObj?.optNullableLong("outputTokens") ?: lastObj?.optNullableLong("completionTokens")
+                    ?: if (lastObj == null && totalObj == null && scope != "total") flatOutput else null
+                val lastCached = lastObj?.optNullableLong("cachedInputTokens") ?: lastObj?.optNullableLong("cacheReadTokens")
+                    ?: if (lastObj == null && totalObj == null && scope != "total") flatCached else null
+                val lastReasoning = lastObj?.optNullableLong("reasoningOutputTokens") ?: lastObj?.optNullableLong("reasoningTokens")
+                    ?: if (lastObj == null && totalObj == null && scope != "total") flatReasoning else null
+                val lastTokens = lastObj?.optNullableLong("totalTokens")
+                    ?: if (lastObj == null && totalObj == null && scope != "total") flatTotal else null
+
+                val totalInput = totalObj?.optNullableLong("inputTokens") ?: totalObj?.optNullableLong("promptTokens")
+                    ?: if (lastObj == null && totalObj == null && scope == "total") flatInput else null
+                val totalOutput = totalObj?.optNullableLong("outputTokens") ?: totalObj?.optNullableLong("completionTokens")
+                    ?: if (lastObj == null && totalObj == null && scope == "total") flatOutput else null
+                val totalCached = totalObj?.optNullableLong("cachedInputTokens") ?: totalObj?.optNullableLong("cacheReadTokens")
+                    ?: if (lastObj == null && totalObj == null && scope == "total") flatCached else null
+                val totalReasoning = totalObj?.optNullableLong("reasoningOutputTokens") ?: totalObj?.optNullableLong("reasoningTokens")
+                    ?: if (lastObj == null && totalObj == null && scope == "total") flatReasoning else null
+                val totalTokens = totalObj?.optNullableLong("totalTokens")
+                    ?: if (lastObj == null && totalObj == null && scope == "total") flatTotal else null
+
                 listOf(
                     EngineEvent.UsageObserved(
                         runId = runId,
                         usage = EngineUsageReport(
-                            totalInputTokens = input,
-                            totalOutputTokens = output,
-                            totalCachedInputTokens = cached,
-                            totalReasoningOutputTokens = reasoning,
-                            totalTokens = total,
-                            lastInputTokens = input,
-                            lastOutputTokens = output,
-                            lastCachedInputTokens = cached,
-                            lastReasoningOutputTokens = reasoning,
-                            lastTokens = total,
+                            totalInputTokens = totalInput,
+                            totalOutputTokens = totalOutput,
+                            totalCachedInputTokens = totalCached,
+                            totalReasoningOutputTokens = totalReasoning,
+                            totalTokens = totalTokens,
+                            lastInputTokens = lastInput,
+                            lastOutputTokens = lastOutput,
+                            lastCachedInputTokens = lastCached,
+                            lastReasoningOutputTokens = lastReasoning,
+                            lastTokens = lastTokens,
                             modelContextWindow = window,
                         ),
                     ),
@@ -195,7 +268,6 @@ class DshEventReducer(
             "turn/end", "turn/completed" -> {
                 val eventTurnId = p.optString("turnId").takeIf { it.isNotBlank() }
                 if (activeTurnId != null && eventTurnId != null && eventTurnId != activeTurnId) {
-                    // Ignore stale turn/end belonging to an earlier turn.
                     return emptyList()
                 }
                 val reason = p.optString("status").ifBlank { p.optString("reason") }.lowercase()
@@ -210,6 +282,8 @@ class DshEventReducer(
                 val safeMsg = p.optString("message").takeIf { it.isNotBlank() }
                     ?: p.optJSONObject("error")?.optString("message")?.takeIf { it.isNotBlank() }
                 terminalEmitted = true
+                terminalStatus = status
+                terminalErrorCode = errorCode
                 pendingApprovalIds.clear()
                 listOf(
                     EngineEvent.Terminal(
@@ -224,13 +298,16 @@ class DshEventReducer(
             "error" -> {
                 val fatal = p.optBoolean("fatal", true)
                 if (!fatal) return emptyList()
+                val errCode = p.optString("code").ifBlank { "DSH_HOST_ERROR" }
                 terminalEmitted = true
+                terminalStatus = EngineTerminalStatus.FAILED
+                terminalErrorCode = errCode
                 pendingApprovalIds.clear()
                 listOf(
                     EngineEvent.Terminal(
                         runId = runId,
                         status = EngineTerminalStatus.FAILED,
-                        errorCode = p.optString("code").ifBlank { "DSH_HOST_ERROR" },
+                        errorCode = errCode,
                         safeMessage = p.optString("message").take(240).takeIf { it.isNotBlank() },
                     ),
                 )
@@ -250,8 +327,8 @@ class DshEventReducer(
         }?.takeIf { it >= 0L }
     }
 
-    private fun sha256Hex(value: String): String =
-        MessageDigest.getInstance("SHA-256")
-            .digest(value.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
+    private fun sha256Hex(input: String): String {
+        val bytes = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
+        return bytes.joinToString("") { "%02x".format(it) }
+    }
 }

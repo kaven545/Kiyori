@@ -8,13 +8,16 @@ import com.kiyori.platform.engines.HostCodexProxyRelay
 import com.kiyori.platform.engines.RuntimeConnector
 import java.net.URI
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 data class CodexRateLimitWindow(
@@ -23,12 +26,27 @@ data class CodexRateLimitWindow(
     val resetsAtEpochSeconds: Long?,
 )
 
+data class CodexRateLimitBucket(
+    val limitId: String,
+    val primary: CodexRateLimitWindow?,
+    val secondary: CodexRateLimitWindow?,
+    val ordinaryUsageAllowed: Boolean? = null,
+)
+
 data class CodexRateLimitSnapshot(
     val limitId: String?,
     val primary: CodexRateLimitWindow?,
     val secondary: CodexRateLimitWindow?,
     val creditsBalance: String?,
     val observedAtMillis: Long,
+    val ordinaryUsageAllowed: Boolean? = null,
+    val bucketsByLimitId: Map<String, CodexRateLimitBucket> = emptyMap(),
+)
+
+data class CodexManagedAccountInfo(
+    val displayLabel: String,
+    val planType: String?,
+    val workspaceName: String?,
 )
 
 data class CodexManagedLoginChallenge(
@@ -47,18 +65,29 @@ internal object ManagedCodexLogin {
 
     fun provider(partition: String?) = if (partition == null) "openai_chatgpt_plan" else "openai"
 
-    suspend fun requireAccount(peer: CodexRpcPeer): String {
+    suspend fun readAccountInfo(peer: CodexRpcPeer): CodexManagedAccountInfo {
         val account = peer.request("account/read", JSONObject().put("refreshToken", false)).optJSONObject("account")
         check(account?.optString("type") == "chatgpt") { "CODEX_MANAGED_SIGN_IN_REQUIRED" }
-        val label = IdentityRedactor.maskEmail(account.optString("email")) ?: "ChatGPT"
-        val plan = account.optString("planType").trim().take(32)
-        return if (plan.isNotEmpty()) "$label · $plan" else label
+        val masked = IdentityRedactor.maskEmail(account.optString("email")) ?: "ChatGPT"
+        val plan = account.optString("planType").trim().take(32).takeIf { it.isNotEmpty() }
+        val workspaceName = account.optString("workspaceName").trim().take(64)
+            .takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
+        val label = if (plan != null) "$masked · $plan" else masked
+        return CodexManagedAccountInfo(
+            displayLabel = label,
+            planType = plan,
+            workspaceName = workspaceName,
+        )
     }
 
+    suspend fun requireAccount(peer: CodexRpcPeer): String = readAccountInfo(peer).displayLabel
+
     fun deviceCode(reply: JSONObject): String {
-        check(reply.optString("type") == "chatgptDeviceCode" &&
-            reply.optString("verificationUrl").trimEnd('/') == DEVICE_URL &&
-            reply.optString("loginId").isNotBlank()) { "CODEX_INVALID_CHALLENGE" }
+        check(
+            reply.optString("type") == "chatgptDeviceCode" &&
+                reply.optString("verificationUrl").trimEnd('/') == DEVICE_URL &&
+                reply.optString("loginId").isNotBlank(),
+        ) { "CODEX_INVALID_CHALLENGE" }
         return reply.getString("userCode").also {
             check(it.matches(Regex("[A-Za-z0-9-]{4,32}"))) { "CODEX_INVALID_CHALLENGE" }
         }
@@ -74,25 +103,72 @@ internal object ManagedCodexLogin {
         return rawUrl.trim()
     }
 
+    /**
+     * Parses v2 `GetAccountRateLimitsResponse` including three-state `ordinaryUsageAllowed`,
+     * `rateLimitsByLimitId`, and primary/secondary windows without inventing 0% for missing fields.
+     */
     fun parseRateLimits(response: JSONObject, nowMillis: Long = System.currentTimeMillis()): CodexRateLimitSnapshot {
-        val root = response.optJSONObject("rateLimits") ?: response
         fun parseWindow(obj: JSONObject?): CodexRateLimitWindow? {
             if (obj == null) return null
-            val used = if (obj.has("usedPercent") && !obj.isNull("usedPercent")) obj.optDouble("usedPercent").takeIf { !it.isNaN() } else null
-            val mins = if (obj.has("windowDurationMins") && !obj.isNull("windowDurationMins")) obj.optLong("windowDurationMins").takeIf { it > 0L } else null
-            val resets = if (obj.has("resetsAt") && !obj.isNull("resetsAt")) obj.optLong("resetsAt").takeIf { it > 0L } else null
+            val used = if (obj.has("usedPercent") && !obj.isNull("usedPercent")) {
+                obj.optDouble("usedPercent").takeIf { !it.isNaN() }
+            } else {
+                null
+            }
+            val mins = if (obj.has("windowDurationMins") && !obj.isNull("windowDurationMins")) {
+                obj.optLong("windowDurationMins").takeIf { it > 0L }
+            } else {
+                null
+            }
+            val resets = if (obj.has("resetsAt") && !obj.isNull("resetsAt")) {
+                obj.optLong("resetsAt").takeIf { it > 0L }
+            } else {
+                null
+            }
             if (used == null && mins == null && resets == null) return null
             return CodexRateLimitWindow(used, mins, resets)
         }
+
+        fun parseAllowed(obj: JSONObject?): Boolean? {
+            if (obj == null) return null
+            if (obj.has("ordinaryUsageAllowed") && !obj.isNull("ordinaryUsageAllowed")) {
+                return obj.optBoolean("ordinaryUsageAllowed")
+            }
+            if (obj.has("allowed") && !obj.isNull("allowed")) {
+                return obj.optBoolean("allowed")
+            }
+            return null
+        }
+
+        val root = response.optJSONObject("rateLimits") ?: response
+        val buckets = LinkedHashMap<String, CodexRateLimitBucket>()
+        val byId = response.optJSONObject("rateLimitsByLimitId") ?: root.optJSONObject("rateLimitsByLimitId")
+        if (byId != null) {
+            val keys = byId.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val bucketObj = byId.optJSONObject(key) ?: continue
+                buckets[key] = CodexRateLimitBucket(
+                    limitId = bucketObj.optString("limitId").ifBlank { key },
+                    primary = parseWindow(bucketObj.optJSONObject("primary")),
+                    secondary = parseWindow(bucketObj.optJSONObject("secondary")),
+                    ordinaryUsageAllowed = parseAllowed(bucketObj),
+                )
+            }
+        }
+
         val creditsObj = root.optJSONObject("credits")
         val creditsText = creditsObj?.optString("balance")?.takeIf { it.isNotBlank() && it != "null" }
             ?: if (creditsObj?.optBoolean("unlimited", false) == true) "unlimited" else null
+        val allowed = parseAllowed(response) ?: parseAllowed(root)
         return CodexRateLimitSnapshot(
             limitId = root.optString("limitId").takeIf { it.isNotBlank() && it != "null" },
             primary = parseWindow(root.optJSONObject("primary")),
             secondary = parseWindow(root.optJSONObject("secondary")),
             creditsBalance = creditsText,
             observedAtMillis = nowMillis,
+            ordinaryUsageAllowed = allowed,
+            bucketsByLimitId = buckets,
         )
     }
 
@@ -101,44 +177,107 @@ internal object ManagedCodexLogin {
         return parseRateLimits(resp)
     }
 
-    suspend fun cancelLogin(peer: CodexRpcPeer, loginId: String) {
-        if (loginId.isBlank()) return
-        runCatching {
-            peer.request("account/login/cancel", JSONObject().put("loginId", loginId), timeoutMillis = 6_000L, highPriority = true)
+    /**
+     * Cancels an active login attempt cleanly inside `NonCancellable` with an explicit timeout
+     * so cancellation from a cancelled coroutine scope still reaches the companion.
+     */
+    suspend fun cancelLogin(peer: CodexRpcPeer, loginId: String): Boolean {
+        if (loginId.isBlank()) return false
+        return withContext(NonCancellable) {
+            withTimeoutOrNull(6_000L) {
+                runCatching {
+                    peer.request(
+                        method = "account/login/cancel",
+                        params = JSONObject().put("loginId", loginId),
+                        timeoutMillis = 5_000L,
+                        highPriority = true,
+                    )
+                    true
+                }.getOrDefault(false)
+            } ?: false
         }
     }
 
     /**
-     * Matches `account/login/completed` strictly by `loginId`, buffering notifications that arrive
-     * BEFORE `account/login/start` returns so early completions are never dropped and unrelated
-     * loginIds can never hijack an active login attempt.
+     * Race-free `account/login/completed` matcher (Section 4.4 / G4).
+     *
+     * Protects `expected`, `claimed`, and `early` under one short lock so early notifications
+     * arriving concurrently with `bindExpectedLoginId` can NEVER be lost, caps early buffering at
+     * 8 entries (`LOGIN_EARLY_OVERFLOW`), and always completes the `CompletableDeferred` outside
+     * the lock.
      */
     internal class LoginCompletionMatcher {
-        private val earlyByLoginId = ConcurrentHashMap<String, JSONObject>()
-        @Volatile private var expectedLoginId: String? = null
-        private val deferred = CompletableDeferred<JSONObject>()
+        private val lock = Any()
+        private var expected: String? = null
+        private var claimed = false
+        private val early = LinkedHashMap<String, JSONObject>()
+        private val done = CompletableDeferred<JSONObject>()
+
+        private fun claimLocked(r: Result<JSONObject>): Result<JSONObject>? {
+            if (claimed) return null
+            claimed = true
+            early.clear()
+            return r
+        }
+
+        private fun publish(result: Result<JSONObject>?) {
+            result?.fold(
+                onSuccess = { done.complete(it) },
+                onFailure = { done.completeExceptionally(it) },
+            )
+        }
 
         fun onNotification(params: JSONObject) {
-            val id = params.optString("loginId").trim()
+            val id = (params.opt("loginId") as? String)?.trim().orEmpty()
             if (id.isEmpty()) return
-            val target = expectedLoginId
-            if (target != null) {
-                if (id == target) deferred.complete(params)
-            } else {
-                earlyByLoginId[id] = params
-            }
+            // Retain only minimal safe protocol fields.
+            val sanitized = JSONObject()
+                .put("loginId", id)
+                .put("success", params.optBoolean("success", false))
+                .apply {
+                    val err = params.optString("error").trim()
+                    if (err.isNotEmpty()) put("error", err.take(128))
+                }
+            publish(
+                synchronized(lock) {
+                    when {
+                        claimed -> null
+                        expected == id -> claimLocked(Result.success(sanitized))
+                        expected != null || id in early -> null
+                        early.size >= MAX_EARLY_BUFFER ->
+                            claimLocked(Result.failure(IllegalStateException("LOGIN_EARLY_OVERFLOW")))
+                        else -> {
+                            early[id] = sanitized
+                            null
+                        }
+                    }
+                },
+            )
         }
 
-        fun bindExpectedLoginId(loginId: String) {
-            expectedLoginId = loginId
-            earlyByLoginId.remove(loginId)?.let { deferred.complete(it) }
+        fun bindExpectedLoginId(rawId: String) {
+            val id = rawId.trim()
+            require(id.isNotEmpty()) { "EMPTY_LOGIN_ID" }
+            publish(
+                synchronized(lock) {
+                    check(expected == null) { "LOGIN_ID_ALREADY_BOUND" }
+                    expected = id
+                    val pending = early[id]
+                    early.clear()
+                    pending?.let { claimLocked(Result.success(it)) }
+                },
+            )
         }
 
-        fun fail(error: Throwable) {
-            deferred.completeExceptionally(error)
+        fun fail(cause: Throwable) {
+            publish(synchronized(lock) { claimLocked(Result.failure(cause)) })
         }
 
-        suspend fun await(): JSONObject = deferred.await()
+        suspend fun await(): JSONObject = done.await()
+
+        companion object {
+            const val MAX_EARLY_BUFFER = 8
+        }
     }
 
     suspend fun run(
@@ -147,7 +286,15 @@ internal object ManagedCodexLogin {
         partition: String,
         logout: Boolean,
         onChallenge: suspend (String) -> Unit,
-    ): String {
+    ): String = runDetailed(connector, relayFactory, partition, logout, onChallenge)?.displayLabel.orEmpty()
+
+    suspend fun runDetailed(
+        connector: RuntimeConnector,
+        relayFactory: () -> HostCodexProxyRelay?,
+        partition: String,
+        logout: Boolean,
+        onChallenge: suspend (String) -> Unit,
+    ): CodexManagedAccountInfo? {
         require(UUID.fromString(partition).toString() == partition)
         val bound = connector.bindAndHello().getOrThrow()
         val session = "login_${UUID.randomUUID()}"
@@ -189,34 +336,50 @@ internal object ManagedCodexLogin {
             )
             peer.use {
                 peer.start()
-                peer.request("initialize", JSONObject().put("clientInfo",
-                    JSONObject().put("name", "Kiyori").put("version", "0.1.0")))
+                peer.request(
+                    "initialize",
+                    JSONObject().put(
+                        "clientInfo",
+                        JSONObject().put("name", "Kiyori").put("version", "0.1.0"),
+                    ),
+                )
                 peer.notify("initialized")
                 if (logout) {
                     peer.request("account/logout")
-                    return ""
+                    return null
                 }
                 val challenge = peer.request("account/login/start", JSONObject().put("type", "chatgptDeviceCode"), 30_000)
-                val loginId = challenge.getString("loginId")
+                val loginId = challenge.optString("loginId").trim()
+                val userCode = try {
+                    deviceCode(challenge)
+                } catch (invalid: Throwable) {
+                    if (loginId.isNotEmpty()) cancelLogin(peer, loginId)
+                    throw invalid
+                }
                 matcher.bindExpectedLoginId(loginId)
-                onChallenge(deviceCode(challenge))
+                onChallenge(userCode)
                 val result = try {
                     withTimeout(15 * 60_000L) { matcher.await() }
-                } catch (cancel: kotlinx.coroutines.CancellationException) {
+                } catch (cancel: CancellationException) {
                     cancelLogin(peer, loginId)
                     throw cancel
+                } catch (timeout: Throwable) {
+                    cancelLogin(peer, loginId)
+                    throw timeout
                 }
                 check(result.optString("loginId") == loginId && result.optBoolean("success")) {
                     "CODEX_LOGIN_FAILED"
                 }
-                return requireAccount(peer)
+                return readAccountInfo(peer)
             }
         } finally {
             scope.cancel()
-            runCatching { bound.binder.close(session, bound.hello.hostEpoch) }
-            runCatching { channel?.close() }
-            runCatching { relay?.close() }
-            connector.release(bound)
+            withContext(NonCancellable) {
+                runCatching { bound.binder.close(session, bound.hello.hostEpoch) }
+                runCatching { channel?.close() }
+                runCatching { relay?.close() }
+                connector.release(bound)
+            }
         }
     }
 }

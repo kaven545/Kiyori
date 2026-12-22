@@ -75,4 +75,13 @@ IPC 1.1 沿用 1.0 的 AIDL 与 Parcel 布局，通过 `RuntimeHello.statusCode`
 
 [运行时锁](../../../config/agent-runtimes/codex.lock.json)固定官方 npm Linux ARM64 musl 归档、成员与摘要。准备脚本验证归档 SHA-512、可执行文件 SHA-256 和 ELF 布局。Android 只提取符合原生库命名约定的文件。构建准备时校验原始 CLI 和伴随程序，再按锁内两个固定位置，把 CLI 查找的同目录文件名等长调整为 `libcodexcode_host.so`，不改宿主本体。配套构建复核两个产物，缺失、多余或摘要不符即终止。二进制只进入本机构建目录和配套 APK，随包保留许可与声明。
 
-同一台 ARM64 手机使用同签名的主应用与配套应用。在「引擎管理」检查组件，在「我的账号」授权 ChatGPT 套餐，然后进入空白对话选择 Codex 与模型。握手会运行版本检查。使用 Kiyori 套餐连接时通过一次性管道提供当前访问令牌，子进程按注册隔离目录并使用[受限模型提供方配置](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server)。该通道的认证 CONNECT 中继仅允许 `api.openai.com:443`。可选官方登录要求握手能力 `codex_managed`，使用内置 `openai` 提供方，主应用不传套餐令牌。由配套应用在独立 UID 的免备份目录按随机分区持有官方凭据。此通道的认证中继仅允许 `auth.openai.com`、`chatgpt.com`、`api.openai.com` 的 443 端口。Android 解析地址，子进程校验 TLS。真实设备上的进程执行、系统网络、计费与恢复须单独验收。
+同一台 ARM64 手机使用同签名的主应用与配套应用。在「智能体运行时 → Codex」检查组件，在「我的账号 → ChatGPT」授权 ChatGPT 套餐或完成 Codex 官方设备码登录，然后进入对话选择运行时、账号来源、模型、思考强度与响应速度（标准 / 快速，按轮下发 `serviceTierForTurn`）。握手会运行版本检查。使用 Kiyori 套餐连接时通过一次性管道提供当前访问令牌，子进程按注册隔离目录并使用[受限模型提供方配置](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server)。该通道的认证 CONNECT 中继仅允许 `api.openai.com:443`。可选官方登录要求握手能力 `codex_managed`，使用内置 `openai` 提供方，主应用不传套餐令牌，可独立于 ChatGPT 套餐存在。由配套应用在独立 UID 的免备份目录按随机分区持有官方凭据。此通道的认证中继仅允许 `auth.openai.com`、`chatgpt.com`、`api.openai.com` 的 443 端口。Android 解析地址，子进程校验 TLS。
+
+补充多运行时与交付契约（2026-12-23）：
+
+- **Kiyori 直连 ChatGPT 套餐（`BuiltInPlan`）**：内置 Kiyori 运行时可直接绑定已授权的 ChatGPT 套餐模型，保留 Kiyori 自身工具与记忆链路，不依赖 Codex 配套组件；首次切换须显式确认计费来源，不自动静默放行。
+- **单一状态投影与文件交付**：聊天输入区上方仅保留单一运行状态条（`ConversationStatusProjection`），已完成工具不参与活跃态选取，停滞计时使用单调时钟并在排队、审批和后台时暂停；验证落盘的文件改由助手消息交付条与工作台「变更」页承接，通过单次消费的 `WorkspaceOpenCoordinator` 路由，并经 `WorkspaceMutationCoordinator` 执行 SHA-256 基线校验与 BOM/CRLF 保留。
+- **48 次宿主调用预算与单次终态仲裁**：分段写入按草稿预留 F/Q/E 槽位（`used + reserved + ordinaryRemaining == 48`），终态由 `RunSettlementCoordinator` 与 `RunJournal` 统一仲裁，仅允许经手动对账将 `UNCERTAIN` 推进为确定终态。
+- **页面职责分离**：「我的账号 → ChatGPT」集中管理套餐授权与进程持有的 Codex 官方设备码登录及额度；「智能体运行时」仅作为运行时目录（Kiyori、Codex、DeepSeek Harness）；「Codex 工具连接」仅管理 Kiyori 宿主工具桥接开关，不影响 Codex 原生联网搜索与原生图片生成。
+- **DeepSeek Harness 与 ACP v1**：DSH 对齐原生主机 `models/catalog`、`session/create`、`session/selectModel`、`session/follow`（含缺口回补与同序号内容冲突检测）、`session/prompt`（显式 `accepted`）与日志对账；通用 ACP v1 客户端（`AcpEngineAdapter`）默认关闭发布可见性（`productionVisible = false`）且默认拒绝 `fs/` 与 `terminal/` 反向调用。
+- 真实设备上的进程执行、系统网络、真实账号授权、计费与覆盖升级恢复均保持 `verification_pending`，须单独验收。

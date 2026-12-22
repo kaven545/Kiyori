@@ -48,10 +48,16 @@ class RuntimeCheckActivity : Activity() {
             code.text = ""
             result.setText(ContractR.string.codex_testing)
             scope.launch {
-                val status = withContext(Dispatchers.IO) { supervisor.checkStartup() }
-                result.setText(if (status == "READY") ContractR.string.codex_local_ok else CodexIssue.parse(status).explanation)
-                code.text = "Codex ${BuildConfig.CODEX_LOCK_CLI_VERSION} · $status"
-                check.isEnabled = true
+                try {
+                    val status = withContext(Dispatchers.IO) { supervisor.checkStartup() }
+                    result.setText(if (status == "READY") ContractR.string.codex_local_ok else CodexIssue.parse(status).explanation)
+                    code.text = "Codex ${BuildConfig.CODEX_LOCK_CLI_VERSION} · $status"
+                } catch (_: Throwable) {
+                    result.setText(ContractR.string.codex_start)
+                    code.text = "Codex ${BuildConfig.CODEX_LOCK_CLI_VERSION} · BINARY_START_FAILED"
+                } finally {
+                    check.isEnabled = true
+                }
             }
         }
         check.setOnClickListener { runCheck() }

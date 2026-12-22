@@ -29,7 +29,10 @@ internal class LocalDshClient(private val version: String) : DshAccountRemoteCli
     private val mutex = Mutex()
     @Volatile private var socket: Socket? = null
     @Volatile private var session: String? = null
-    private var generation = 0L
+    @Volatile private var pairingEpoch = 0L
+    @Volatile private var transportEpoch = 0L
+    @Volatile private var accountRevision = 0L
+    @Volatile private var snapshotRevision = 0L
     private var registration = ""
     override val isHostAvailable get() = session != null
     @Volatile override var origin = ""
@@ -62,6 +65,9 @@ internal class LocalDshClient(private val version: String) : DshAccountRemoteCli
         session = null
         socket = null
         origin = ""
+        // Always bump pairingEpoch & transportEpoch on disconnect so in-flight/queued calls fail closed.
+        pairingEpoch += 1L
+        transportEpoch += 1L
         http.connectionPool.evictAll()
     }
 
@@ -101,28 +107,32 @@ internal class LocalDshClient(private val version: String) : DshAccountRemoteCli
 
     private val scopedPluginTransport = object : DshPluginTransport {
         override val isHostAvailable: Boolean get() = this@LocalDshClient.isHostAvailable
-        override val hostEpoch: Long get() = generation
+        override val hostEpoch: Long get() = transportEpoch
         override val supportsParallelCancel: Boolean = false
 
         override suspend fun probePluginCapability(): DshPluginCapabilityProbe {
+            val epochNow = transportEpoch
             if (!this@LocalDshClient.isHostAvailable) {
                 return DshPluginCapabilityProbe(
                     hostPaired = false,
                     readSupported = false,
                     writeSupported = false,
                     supportsParallelCancel = false,
-                    hostEpoch = generation,
+                    hostEpoch = epochNow,
                     diagnosticCode = "HOST_NOT_PAIRED",
                 )
             }
-            val listed = call { rawRpc("plugins/listBundles", JSONObject()) }
+            val listed = call {
+                check(transportEpoch == epochNow) { "DSH_HOST_EPOCH_STALE" }
+                rawRpc("plugins/listBundles", JSONObject())
+            }
             if (listed.isFailure) {
                 return DshPluginCapabilityProbe(
                     hostPaired = true,
                     readSupported = false,
                     writeSupported = false,
                     supportsParallelCancel = false,
-                    hostEpoch = generation,
+                    hostEpoch = transportEpoch,
                     diagnosticCode = "PLUGIN_ENDPOINTS_UNSUPPORTED",
                 )
             }
@@ -130,35 +140,52 @@ internal class LocalDshClient(private val version: String) : DshAccountRemoteCli
                 hostPaired = true,
                 readSupported = true,
                 // Single pinned HTTP/1.1 connection cannot safely multiplex a 30-min install with cancel;
-                // keep host writes gated until Host exposes fast async acceptance + status polling.
+                // keep host writes gated at BOTH capability probe AND inner transport layer (R10).
                 writeSupported = false,
                 supportsParallelCancel = false,
-                hostEpoch = generation,
+                hostEpoch = transportEpoch,
                 diagnosticCode = "READ_ONLY_VERIFIED",
             )
         }
 
         override suspend fun callPluginRpc(method: String, args: JSONObject, expectedHostEpoch: Long): Result<Any?> {
-            if (expectedHostEpoch != generation) {
+            // R10: First-stage fast check + mandatory inner re-check inside mutex right before wire write.
+            if (method !in ALLOWED_PLUGIN_READ_METHODS) {
+                return Result.failure(SecurityException("DSH_PLUGIN_WRITE_DISABLED"))
+            }
+            if (expectedHostEpoch != transportEpoch) {
                 return Result.failure(IllegalStateException("DSH_HOST_EPOCH_STALE"))
             }
-            if (method !in ALLOWED_PLUGIN_METHODS) {
-                return Result.failure(SecurityException("DSH_PLUGIN_METHOD_NOT_ALLOWED"))
+            return call {
+                // Re-verify transport epoch & read-only allowlist AFTER acquiring mutex so delayed requests
+                // can never leak onto a newly paired host or execute write methods.
+                if (method !in ALLOWED_PLUGIN_READ_METHODS) {
+                    throw SecurityException("DSH_PLUGIN_WRITE_DISABLED")
+                }
+                if (expectedHostEpoch != transportEpoch || session == null) {
+                    throw IllegalStateException("DSH_HOST_EPOCH_STALE")
+                }
+                rawRpc(method, args)
             }
-            return call { rawRpc(method, args) }
         }
     }
 
     private val scopedSessionTransport = object : DshSessionTransport {
         override val isHostAvailable: Boolean get() = this@LocalDshClient.isHostAvailable
         override val origin: String get() = this@LocalDshClient.origin
-        override val hostEpoch: Long get() = generation
+        override val hostEpoch: Long get() = transportEpoch
 
         override suspend fun callSessionRpc(method: String, args: JSONObject): Result<Any?> {
+            val capturedEpoch = transportEpoch
             if (method !in ALLOWED_SESSION_METHODS) {
                 return Result.failure(SecurityException("DSH_SESSION_METHOD_NOT_ALLOWED"))
             }
-            return call { rawRpc(method, args) }
+            return call {
+                if (capturedEpoch != transportEpoch || session == null) {
+                    throw IllegalStateException("DSH_HOST_EPOCH_STALE")
+                }
+                rawRpc(method, args)
+            }
         }
 
         override suspend fun probeSessionCapability(): DshSessionCapabilityProbe {
@@ -167,7 +194,7 @@ internal class LocalDshClient(private val version: String) : DshAccountRemoteCli
                     hostPaired = false,
                     accountSignedIn = false,
                     sessionProtocolSupported = false,
-                    hostEpoch = generation,
+                    hostEpoch = transportEpoch,
                     diagnosticCode = "HOST_NOT_PAIRED",
                 )
             }
@@ -184,7 +211,7 @@ internal class LocalDshClient(private val version: String) : DshAccountRemoteCli
                     hostPaired = true,
                     accountSignedIn = signedIn,
                     sessionProtocolSupported = false,
-                    hostEpoch = generation,
+                    hostEpoch = transportEpoch,
                     diagnosticCode = if (signedIn) "SESSION_PROTOCOL_UNSUPPORTED" else "ACCOUNT_SIGNED_OUT",
                 )
             }
@@ -209,7 +236,7 @@ internal class LocalDshClient(private val version: String) : DshAccountRemoteCli
                 accountSignedIn = signedIn,
                 sessionProtocolSupported = true,
                 protocolVersion = protocolVer,
-                hostEpoch = generation,
+                hostEpoch = transportEpoch,
                 availableModels = models,
                 diagnosticCode = if (signedIn) "READY" else "ACCOUNT_SIGNED_OUT",
             )
@@ -274,8 +301,9 @@ internal class LocalDshClient(private val version: String) : DshAccountRemoteCli
             else -> error("DSH_UNKNOWN_PHASE")
         }
         val label = if (stored) profile() else null
+        snapshotRevision += 1L
         return DshAccountHostSnapshot(
-            hostId = "DSH", hostEpoch = ++generation, credentialStored = stored, remoteAccepted = label != null,
+            hostId = "DSH", hostEpoch = transportEpoch, credentialStored = stored, remoteAccepted = label != null,
             registrationId = registration.takeIf { stored }, maskedProfileLabel = label, phase = phase,
             attemptId = attempt?.getString("id"), authorizeUrl = attempt?.optString("authorizeUrl"),
         )
@@ -324,22 +352,25 @@ internal class LocalDshClient(private val version: String) : DshAccountRemoteCli
     companion object {
         private val launchPattern = Regex("""http://127\.0\.0\.1:([1-9][0-9]{3,4})/\?token=([A-Za-z0-9._~-]{12,512})""")
         private val ALLOWED_SESSION_METHODS = setOf(
+            "models/catalog",
             "session/capabilities",
             "session/list",
+            "session/state",
             "session/create",
+            "session/selectModel",
             "session/get",
             "session/prompt",
             "session/cancel",
+            "session/updateQueue",
+            "session/follow",
             "session/watch",
             "session/events",
             "\$events/result",
         )
-        private val ALLOWED_PLUGIN_METHODS = setOf(
+        // R10: Only read-only plugin discovery methods are permitted on the single pinned HTTP transport.
+        private val ALLOWED_PLUGIN_READ_METHODS = setOf(
             "plugins/listBundles",
             "plugins/inspect",
-            "plugins/setBundleEnabled",
-            "plugins/removeBundle",
-            "plugins/waitForInstall",
         )
     }
 }

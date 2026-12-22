@@ -188,6 +188,7 @@ data class TurnPlan(
     val reasoningSummary: CodexReasoningSummary = CodexReasoningSummary.DETAILED,
     val outputVerbosity: CodexOutputVerbosity = CodexOutputVerbosity.HIGH,
     val serviceTier: CodexServiceTier = CodexServiceTier.STANDARD,
+    val resolvedServiceTierForTurn: String = "default",
     val followUpMode: CodexFollowUpMode = CodexFollowUpMode.STEER,
     val imageSourceMode: CodexImageSourceMode = CodexImageSourceMode.DISABLED,
     val imageProviderId: String? = null,

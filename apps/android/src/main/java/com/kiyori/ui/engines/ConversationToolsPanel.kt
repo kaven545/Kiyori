@@ -59,8 +59,11 @@ internal data class ToolAccess(
  *   Android system overlay permissions.
  */
 @Composable
-internal fun ConversationActivity(execution: ConversationExecution?) {
-    if (execution == null || !execution.external) return
+internal fun ConversationActivity(
+    execution: ConversationExecution?,
+    showInputProcessingStatus: Boolean = true,
+) {
+    if (execution == null || !execution.usesHostedRunner) return
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val engine = remember(context) { EngineAssembly.getInstance(context) }
@@ -69,180 +72,95 @@ internal fun ConversationActivity(execution: ConversationExecution?) {
     val run = all[execution.chatId]
     val proposals by engine.patchProposalRepository.allProposals.collectAsStateWithLifecycle()
     val pendingPatchCount = proposals.count { it.chatId == execution.chatId && it.state == PatchProposalState.PENDING_REVIEW }
-    val recentSavedProposals = remember(proposals, execution.chatId, run?.runId) {
-        proposals.filter {
-            it.chatId == execution.chatId &&
-                it.state == PatchProposalState.APPLIED &&
-                (run == null || it.runId == run.runId)
-        }.take(2)
-    }
 
     var activeProtocolApproval by remember { mutableStateOf<PendingRequestRef?>(null) }
     val pendingProtocol = run?.pendingApproval
-
-    // 1. Live compact status strip: NEVER pick already-completed/failed tools as active!
-    val activeNonMessageItems = run?.items.orEmpty().filter { item ->
-        item.kind != EngineItemKind.AGENT_MESSAGE && !item.isTerminalState
-    }
-    val latestActiveItem = activeNonMessageItems.lastOrNull()
-    val isLive = run != null && !run.phase.isTerminal
     val hostConfirmationForChat = confirmation?.takeIf { it.chatId == execution.chatId }
 
-    // Monotonic elapsed seconds since last meaningful progress (only while actively waiting on model/tool).
-    var elapsedSeconds by remember(run?.runId, run?.lastMeaningfulProgressAtMillis, isLive) { mutableIntStateOf(0) }
+    var isForeground by remember { mutableStateOf(true) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        isForeground = true
+        onPauseOrDispose { isForeground = false }
+    }
+
+    var nowMonotonicMillis by remember(run?.runId) {
+        mutableLongStateOf(android.os.SystemClock.elapsedRealtime())
+    }
     var checkingStatus by remember(run?.runId) { mutableStateOf(false) }
     var reconcileNote by remember(run?.runId) { mutableStateOf<String?>(null) }
-    LaunchedEffect(run?.runId, run?.lastMeaningfulProgressAtMillis, isLive, run?.queued, run?.phase, hostConfirmationForChat?.id) {
-        if (!isLive || run == null || run.queued || run.phase == EngineRunPhase.WAITING_APPROVAL || hostConfirmationForChat != null) {
-            elapsedSeconds = 0
-            return@LaunchedEffect
-        }
+
+    val initialProjection = ConversationStatusProjection.project(
+        run = run,
+        hostConfirmation = hostConfirmationForChat,
+        pendingPatchCount = pendingPatchCount,
+        showInputProcessingStatus = showInputProcessingStatus,
+        nowMonotonicMillis = nowMonotonicMillis,
+        isForeground = isForeground,
+        reconcileNote = reconcileNote,
+    )
+
+    LaunchedEffect(
+        run?.runId,
+        run?.lastMeaningfulProgressAtMillis,
+        initialProjection.shouldTickStallClock,
+    ) {
+        if (!initialProjection.shouldTickStallClock) return@LaunchedEffect
         while (true) {
-            val delta = ((System.currentTimeMillis() - run.lastMeaningfulProgressAtMillis).coerceAtLeast(0L) / 1000L).toInt()
-            elapsedSeconds = delta
+            nowMonotonicMillis = android.os.SystemClock.elapsedRealtime()
             kotlinx.coroutines.delay(1_000L)
         }
     }
 
-    val statusText = when {
-        // Priority 1: Stopping / Uncertain / Failed
-        run?.stopping == true -> "正在停止，已保存的文件会保留"
-        run?.stoppingOutcome == "VERIFY_REQUIRED" -> "停止结果待核对"
-        run?.phase == EngineRunPhase.UNCERTAIN -> "连接中断 · 写入结果待核对"
-        // Priority 2: Approval (host confirmation or Codex protocol approval)
-        hostConfirmationForChat != null -> "等待你确认 · ${hostConfirmationForChat.title}"
-        run?.phase == EngineRunPhase.WAITING_APPROVAL || pendingProtocol != null -> "等待你审批 Codex 请求"
-        // Priority 3: Queued
-        run?.queued == true -> "正在等待另一场 Codex 任务结束"
-        // Priority 4: Active non-terminal tools
-        isLive && latestActiveItem != null -> {
-            val base = when (latestActiveItem.kind) {
-                EngineItemKind.IMAGE_GENERATION -> "正在生成图片"
-                EngineItemKind.IMAGE_VIEW -> "正在查看图片"
-                EngineItemKind.WEB_SEARCH -> "联网搜索 · ${latestActiveItem.summary}"
-                EngineItemKind.COMMAND_EXECUTION -> "代码执行 · ${latestActiveItem.summary}"
-                EngineItemKind.DYNAMIC_TOOL -> when (latestActiveItem.toolName) {
-                    "kiyori_fs_write", "kiyori_fs_edit", "kiyori_fs_write_commit" -> "正在保存文件"
-                    "kiyori_fs_write_begin" -> "正在准备分段写入"
-                    "kiyori_fs_write_chunk" -> "正在分段暂存文件"
-                    "kiyori_fs_read", "kiyori_fs_list", "kiyori_fs_search" -> "正在读取工作区"
-                    "kiyori_fs_view_image" -> "正在读取图片"
-                    "kiyori_terminal_exec" -> "正在执行终端命令"
-                    "kiyori_plan_update" -> "正在更新任务计划"
-                    else -> "正在执行 · ${latestActiveItem.toolName ?: latestActiveItem.summary}"
-                }
-                EngineItemKind.AUTO_APPROVAL_REVIEW -> "智能审阅 · ${latestActiveItem.summary}"
-                EngineItemKind.REASONING_SUMMARY -> "深度思考中…"
-                else -> "Codex · ${latestActiveItem.summary}"
+    val errorLimitText = stringResource(R.string.ex_limit)
+    val errorHostUpdateText = stringResource(R.string.ex_host_update)
+    val errorManagedLoginText = stringResource(R.string.codex_managed_login_required)
+    val errorModelMissingText = stringResource(R.string.ex_model_missing)
+    val errorEngineHintText = stringResource(R.string.ex_engine_hint)
+    val errorAccountText = stringResource(R.string.ex_account)
+    val errorUnavailableText = stringResource(R.string.ex_unavailable)
+    val errorFailedText = stringResource(R.string.engine_failed)
+    val pendingPatchesText = if (pendingPatchCount > 0) stringResource(R.string.ex_pending, pendingPatchCount) else ""
+
+    val projection = ConversationStatusProjection.project(
+        run = run,
+        hostConfirmation = hostConfirmationForChat,
+        pendingPatchCount = pendingPatchCount,
+        showInputProcessingStatus = showInputProcessingStatus,
+        nowMonotonicMillis = nowMonotonicMillis,
+        isForeground = isForeground,
+        reconcileNote = reconcileNote,
+        errorTextResolver = { code ->
+            when (code) {
+                "USAGE_LIMIT" -> errorLimitText
+                "CODE_HOST_FAILED" -> errorHostUpdateText
+                "CODEX_MANAGED_SIGN_IN_REQUIRED" -> errorManagedLoginText
+                "CODEX_MODEL_CHANGED" -> errorModelMissingText
+                "CODEX_UPDATE_REQUIRED" -> errorEngineHintText
+                "CODEX_AUTH_FAILED" -> errorAccountText
+                "USAGE_STORAGE_FAILED" -> errorUnavailableText
+                "CODEX_PIPE_DISCONNECTED", "TOOL_REPLY_FLUSH_FAILED" -> "连接中断 · 写入结果待核对"
+                "CODEX_RUNTIME_BUSY" -> "另一场运行时任务正在执行，请稍候"
+                "TOOL_DECLARATION_CHANGED" -> "当前对话的工具连接声明已变化，请新建对话后再使用新增工具。"
+                else -> "$errorFailedText ($code)"
             }
-            if (activeNonMessageItems.size > 1) "$base · 另有 ${activeNonMessageItems.size - 1} 项" else base
-        }
-        // Priority 5: Active text streaming (no active tool)
-        isLive && run?.hasAgentTextDelta == true -> "正在回答…"
-        // Priority 6: No active tool, waiting for Codex next step (honestly distinguish saved file!)
-        isLive && !run?.lastSavedFileName.isNullOrBlank() -> "${run?.lastSavedFileName} 已保存 · 等待 Codex 继续"
-        isLive && run?.reasoningPreview?.isNotBlank() == true -> "思考中 · ${run.reasoningPreview.lineSequence().lastOrNull().orEmpty().take(48)}"
-        isLive -> "等待 Codex 继续"
-        // Terminal error states
-        run?.errorCode == "USAGE_LIMIT" -> stringResource(R.string.ex_limit)
-        run?.errorCode == "CODE_HOST_FAILED" -> stringResource(R.string.ex_host_update)
-        run?.errorCode == "CODEX_MANAGED_SIGN_IN_REQUIRED" -> stringResource(R.string.codex_managed_login_required)
-        run?.errorCode == "CODEX_MODEL_CHANGED" -> stringResource(R.string.ex_model_missing)
-        run?.errorCode == "CODEX_UPDATE_REQUIRED" -> stringResource(R.string.ex_engine_hint)
-        run?.errorCode == "CODEX_AUTH_FAILED" -> stringResource(R.string.ex_account)
-        run?.errorCode == "USAGE_STORAGE_FAILED" -> stringResource(R.string.ex_unavailable)
-        run?.errorCode == "CODEX_PIPE_DISCONNECTED" || run?.errorCode == "TOOL_REPLY_FLUSH_FAILED" -> "连接中断 · 写入结果待核对"
-        run?.errorCode == "CODEX_RUNTIME_BUSY" -> "另一场 Codex 任务正在运行，请稍候"
-        run?.errorCode != null -> "${stringResource(R.string.engine_failed)} (${run.errorCode})"
-        pendingPatchCount > 0 -> stringResource(R.string.ex_pending, pendingPatchCount)
-        else -> null
-    }
-    val secondaryProgressText = when {
-        reconcileNote != null -> reconcileNote
-        isLive && !run.queued && run.phase != EngineRunPhase.WAITING_APPROVAL && hostConfirmationForChat == null && elapsedSeconds >= 15 ->
-            "上次进展 ${elapsedSeconds} 秒前"
-        else -> null
-    }
-    val showCheckStatus = (isLive && elapsedSeconds >= 45) ||
-        run?.phase == EngineRunPhase.UNCERTAIN ||
-        run?.stoppingOutcome == "VERIFY_REQUIRED"
-    val showStalledStop = isLive && !run.stopping && !run.queued && elapsedSeconds >= 90
+        },
+        pendingPatchTextResolver = { pendingPatchesText },
+    )
+    val strip = projection.strip
 
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        // Verified File Delivery Cards: let the user inspect or undo already-saved files even while waiting for Codex.
-        recentSavedProposals.forEach { saved ->
-            key("delivery_${saved.proposalId}") {
-                var undoing by remember { mutableStateOf(false) }
-                Surface(
-                    shape = KiyoriUiShapes.card,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.CheckCircle,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = saved.relativePath.substringAfterLast('/'),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = "已保存 · ${saved.targetBytes.size} B · +${saved.addedLines}/-${saved.removedLines}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        TextButton(
-                            enabled = !undoing,
-                            onClick = {
-                                undoing = true
-                                scope.launch {
-                                    val res = engine.patchProposalRepository.undoApplied(saved.proposalId)
-                                    undoing = false
-                                    Toast.makeText(
-                                        context,
-                                        if (res is WritebackResult.Applied) R.string.ex_done else R.string.ex_conflict,
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
-                                }
-                            },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                            modifier = Modifier.heightIn(min = 36.dp),
-                        ) {
-                            Text(
-                                text = if (saved.isCreate) "撤销创建" else "恢复",
-                                style = MaterialTheme.typography.labelSmall,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        if (statusText != null && hostConfirmationForChat == null && pendingProtocol == null) {
-            val isError = (run?.errorCode != null && !isLive) || run?.phase == EngineRunPhase.UNCERTAIN
+        // Single unified status row above the composer (delivered files live on assistant messages & workbench/changes).
+        if (strip != null) {
+            val isError = strip.isError
             Surface(
                 shape = KiyoriUiShapes.control,
-                color = when {
-                    isError -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f)
-                    run?.phase == EngineRunPhase.WAITING_APPROVAL -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f)
-                    else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                color = when (strip.tone) {
+                    StatusStripTone.ERROR -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f)
+                    StatusStripTone.WARNING -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f)
+                    StatusStripTone.ACTIVE, StatusStripTone.NEUTRAL -> MaterialTheme.colorScheme.surfaceContainerHigh
                 },
                 border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
                 modifier = Modifier.fillMaxWidth(),
@@ -255,9 +173,9 @@ internal fun ConversationActivity(execution: ConversationExecution?) {
                     Icon(
                         imageVector = when {
                             isError -> Icons.Outlined.ErrorOutline
-                            run?.queued == true -> Icons.Outlined.HourglassTop
-                            run?.phase == EngineRunPhase.WAITING_APPROVAL -> Icons.Outlined.GppMaybe
-                            isLive -> Icons.Outlined.Terminal
+                            strip.isQueued -> Icons.Outlined.HourglassTop
+                            strip.isApprovalWaiting -> Icons.Outlined.GppMaybe
+                            strip.isLive -> Icons.Outlined.Terminal
                             else -> Icons.Outlined.CheckCircle
                         },
                         contentDescription = null,
@@ -266,15 +184,15 @@ internal fun ConversationActivity(execution: ConversationExecution?) {
                     )
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = statusText,
+                            text = strip.primaryText,
                             style = MaterialTheme.typography.labelMedium,
                             color = if (isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (secondaryProgressText != null) {
+                        if (strip.secondaryText != null) {
                             Text(
-                                text = secondaryProgressText,
+                                text = strip.secondaryText,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (isError) MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -282,21 +200,26 @@ internal fun ConversationActivity(execution: ConversationExecution?) {
                             )
                         }
                     }
-                    if (run != null && run.steerCount > 0 && isLive) {
+                    if (strip.steerCount > 0 && strip.isLive) {
                         Text(
-                            text = "已引导 ${run.steerCount}",
+                            text = "已引导 ${strip.steerCount}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }
-                    if (showCheckStatus && !checkingStatus) {
+                    if (strip.showCheckStatus && !checkingStatus) {
                         TextButton(
                             onClick = {
                                 checkingStatus = true
                                 scope.launch {
                                     val res = engine.reconcileChatStatus(execution.chatId)
+                                    val label = when (run?.engineId) {
+                                        "deepseek-harness" -> "DeepSeek Harness"
+                                        "codex", null, "" -> "Codex"
+                                        else -> run.engineId
+                                    }
                                     reconcileNote = when (res?.status) {
-                                        com.kiyori.capability.engines.ReconcileStatus.STILL_RUNNING -> "Codex 仍在运行中"
+                                        com.kiyori.capability.engines.ReconcileStatus.STILL_RUNNING -> "$label 仍在运行中"
                                         com.kiyori.capability.engines.ReconcileStatus.COMPLETED_RECONCILED -> "远端回合已结束"
                                         com.kiyori.capability.engines.ReconcileStatus.INTERRUPTED_RECONCILED -> "远端回合已中断"
                                         com.kiyori.capability.engines.ReconcileStatus.FAILED_RECONCILED -> "远端回合失败 (${res.terminalCode ?: "FAILED"})"
@@ -311,7 +234,7 @@ internal fun ConversationActivity(execution: ConversationExecution?) {
                             Text("检查状态", style = MaterialTheme.typography.labelSmall)
                         }
                     }
-                    if (run?.queued == true || showStalledStop) {
+                    if (strip.showStopAction) {
                         TextButton(
                             onClick = {
                                 scope.launch { engine.externalTurnRunner.interrupt(execution.chatId, expectedRun = run?.runId) }
@@ -320,9 +243,9 @@ internal fun ConversationActivity(execution: ConversationExecution?) {
                             modifier = Modifier.heightIn(min = 36.dp),
                         ) {
                             Icon(Icons.Outlined.Stop, null, Modifier.size(14.dp))
-                            Text(if (run?.queued == true) "取消" else "停止", Modifier.padding(start = 2.dp), style = MaterialTheme.typography.labelSmall)
+                            Text(strip.stopActionLabel, Modifier.padding(start = 2.dp), style = MaterialTheme.typography.labelSmall)
                         }
-                    } else if (isError && run?.phase != EngineRunPhase.UNCERTAIN) {
+                    } else if (strip.showDismissAction) {
                         IconButton(
                             onClick = { engine.externalTurnRunner.dismissTerminalActivity(execution.chatId) },
                             modifier = Modifier.size(36.dp),

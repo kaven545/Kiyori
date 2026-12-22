@@ -1636,7 +1636,11 @@ internal fun AgentModelSelectorDrawer(
         ) {
             if (controls != null) {
                 EngineTabs(controls, tabEngine, { tabEngine = it }, dismissDrawer)
-                if (tabEngine != com.kiyori.capability.engines.EngineId.KIYORI || controls.bound) return@KiyoriDrawerScaffold
+                val usingKiyoriBuiltInPlan = tabEngine == com.kiyori.capability.engines.EngineId.KIYORI &&
+                    controls.isKiyori && controls.choice.fundingKind == "chatgpt_plan"
+                if (tabEngine != com.kiyori.capability.engines.EngineId.KIYORI || controls.bound || usingKiyoriBuiltInPlan) {
+                    return@KiyoriDrawerScaffold
+                }
             }
             // 当前模型与上下文概览条（单行紧凑排版：模型名 + 上下文窗口徽标）
             if (currentModelName.isNotBlank() || maxContextLengthInK > 0f) {

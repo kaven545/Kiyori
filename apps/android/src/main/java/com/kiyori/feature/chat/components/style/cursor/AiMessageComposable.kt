@@ -238,6 +238,10 @@ fun AiMessageComposable(
                 }
             }
         }
+        com.kiyori.ui.engines.MessageArtifactDeliveryStrip(
+            messageTimestamp = message.timestamp,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
     }
 
         // 链接预览弹窗 - 仅在启用弹窗时显示

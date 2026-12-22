@@ -43,6 +43,7 @@ data class PatchProposalRecord(
     val updatedAtMillis: Long,
     val isCreate: Boolean = false,
     val diffTruncated: Boolean = false,
+    val fileDeletedAfterApply: Boolean = false,
 ) {
     fun toSummary(): PatchProposalSummary =
         PatchProposalSummary(
@@ -79,7 +80,6 @@ class PatchProposalRepository(
     private val clockMillis: () -> Long = System::currentTimeMillis,
 ) {
     private val proposals = ConcurrentHashMap<String, PatchProposalRecord>()
-    private val fileLocks = ConcurrentHashMap<String, Mutex>()
     private val _allProposals = MutableStateFlow<List<PatchProposalRecord>>(emptyList())
     val allProposals: StateFlow<List<PatchProposalRecord>> = _allProposals.asStateFlow()
 
@@ -191,7 +191,7 @@ class PatchProposalRepository(
     ): WritebackResult = withContext(Dispatchers.IO) {
         val initial = proposals[proposalId]
             ?: return@withContext WritebackResult.Rejected(proposalId, "PROPOSAL_NOT_FOUND")
-        val mutex = fileLocks.computeIfAbsent(initial.targetFile.absolutePath) { Mutex() }
+        val mutex = WorkspaceMutationCoordinator.lockFor(initial.targetFile)
         mutex.withLock {
             val current = proposals[proposalId]
                 ?: return@withLock WritebackResult.Rejected(proposalId, "PROPOSAL_NOT_FOUND")
@@ -289,12 +289,15 @@ class PatchProposalRepository(
     suspend fun undoApplied(proposalId: String): WritebackResult = withContext(Dispatchers.IO) {
         val initial = proposals[proposalId]
             ?: return@withContext WritebackResult.Rejected(proposalId, "PROPOSAL_NOT_FOUND")
-        val mutex = fileLocks.computeIfAbsent(initial.targetFile.absolutePath) { Mutex() }
+        val mutex = WorkspaceMutationCoordinator.lockFor(initial.targetFile)
         mutex.withLock {
             val current = proposals[proposalId]
                 ?: return@withLock WritebackResult.Rejected(proposalId, "PROPOSAL_NOT_FOUND")
             if (current.state != PatchProposalState.APPLIED) {
                 return@withLock WritebackResult.Rejected(proposalId, "NOT_APPLIED")
+            }
+            if (current.fileDeletedAfterApply) {
+                return@withLock WritebackResult.Rejected(proposalId, "UNDO_TARGET_DELETED")
             }
             val grant = grantStore.getValidGrant(current.grantId)
             if (grant == null || grant.chatId != current.chatId || grant.grantEpoch != current.grantEpoch) {
@@ -434,6 +437,24 @@ class PatchProposalRepository(
         }
     }
 
+    fun invalidateUndoForDeletedTarget(chatId: String, canonicalFile: File) {
+        val targetKey = runCatching { canonicalFile.canonicalFile.absolutePath }.getOrElse { canonicalFile.absolutePath }
+        var changed = false
+        proposals.values.forEach { record ->
+            if (record.chatId == chatId && record.state == PatchProposalState.APPLIED && !record.fileDeletedAfterApply) {
+                val recKey = runCatching { record.targetFile.canonicalFile.absolutePath }.getOrElse { record.targetFile.absolutePath }
+                if (recKey == targetKey) {
+                    proposals[record.proposalId] = record.copy(
+                        fileDeletedAfterApply = true,
+                        updatedAtMillis = clockMillis(),
+                    )
+                    changed = true
+                }
+            }
+        }
+        if (changed) publishSnapshot()
+    }
+
     fun expireForChat(chatId: String) {
         proposals.values
             .filter { it.chatId == chatId && it.state == PatchProposalState.PENDING_REVIEW }
@@ -443,7 +464,24 @@ class PatchProposalRepository(
 
     private fun updateState(record: PatchProposalRecord, next: PatchProposalState) {
         proposals[record.proposalId] = record.copy(state = next, updatedAtMillis = clockMillis())
+        evictOldSettledPayloads()
         publishSnapshot()
+    }
+
+    private fun evictOldSettledPayloads() {
+        if (proposals.size <= MAX_RETAINED_PROPOSALS) return
+        val settled = proposals.values
+            .filter { it.state != PatchProposalState.PENDING_REVIEW && it.state != PatchProposalState.APPROVED }
+            .sortedBy { it.updatedAtMillis }
+        val excess = (proposals.size - MAX_RETAINED_PROPOSALS).coerceAtLeast(0)
+        settled.take(excess).forEach { old ->
+            proposals[old.proposalId] = old.copy(
+                baseBytes = ByteArray(0),
+                targetBytes = ByteArray(0),
+                unifiedDiff = "",
+                diffTruncated = true,
+            )
+        }
     }
 
     private fun publishSnapshot() {
@@ -528,5 +566,6 @@ class PatchProposalRepository(
         private const val MAX_DIFF_LINES = 6000
         private const val MAX_DIFF_LINE_CHARS = 16_384
         private const val MAX_DIFF_CHARS = 256 * 1024
+        private const val MAX_RETAINED_PROPOSALS = 128
     }
 }

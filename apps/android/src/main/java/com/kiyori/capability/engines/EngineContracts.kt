@@ -207,6 +207,11 @@ interface EngineSession {
 
     suspend fun decide(request: PendingRequestRef, decision: UserDecision)
 
+    suspend fun decideConfirmed(request: PendingRequestRef, decision: UserDecision): DecideOutcome {
+        decide(request, decision)
+        return DecideOutcome.CONFIRMED
+    }
+
     suspend fun steer(run: RunId, text: String): Boolean = false
 
     suspend fun compactThread(): Boolean = false

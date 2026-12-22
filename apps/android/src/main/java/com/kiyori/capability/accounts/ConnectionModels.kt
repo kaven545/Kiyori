@@ -78,7 +78,11 @@ data class AccountModelEntry(
     val supportsWebSearch: Boolean = false,
     val visionDeclared: Boolean = false,
     val searchDeclared: Boolean = false,
-)
+    val serviceTiers: List<String> = emptyList(),
+) {
+    val supportsPriorityTier: Boolean
+        get() = serviceTiers.any { it.equals("priority", ignoreCase = true) || it.equals("fast", ignoreCase = true) }
+}
 
 data class AccountModelCatalog(
     val connectionId: ConnectionId,

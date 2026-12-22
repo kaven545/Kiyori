@@ -30,6 +30,7 @@ data class TurnPlanInput(
     val currentChoiceRevision: Long? = null,
     val registration: ConnectionRegistrationSummary?,
     val catalog: AccountModelCatalog?,
+    val managedCodexConnection: ManagedCodexConnectionSnapshot? = null,
     val workspaceGrant: WorkspaceGrantSummary?,
     val hasUnsupportedAttachments: Boolean = false,
     val hasCharacterCardConflict: Boolean = false,
@@ -211,6 +212,28 @@ object ResolveTurnPlan {
                         reason = BlockCode.GRANT_REQUIRED,
                         action = NextAction.CONNECT_ACCOUNT,
                     )
+                }
+                val managed = input.managedCodexConnection
+                if (managed != null) {
+                    if (managed.partitionId != funding.partitionId || managed.grantEpoch != funding.grantEpoch) {
+                        return PlanDecision.Blocked(
+                            reason = BlockCode.BINDING_STALE,
+                            action = NextAction.REVIEW_SELECTION,
+                        )
+                    }
+                    if (!managed.ready) {
+                        return PlanDecision.Blocked(
+                            reason = BlockCode.GRANT_REVOKED,
+                            action = NextAction.CONNECT_ACCOUNT,
+                        )
+                    }
+                    if (managed.modelIds.isNotEmpty() && input.requestedModelId !in managed.modelIds) {
+                        return PlanDecision.Blocked(
+                            reason = BlockCode.MODEL_UNAVAILABLE,
+                            action = NextAction.SELECT_MODEL,
+                            allowSingleCatalogRefresh = true,
+                        )
+                    }
                 }
                 if (input.requestedModelId.isBlank()) {
                     return PlanDecision.Blocked(

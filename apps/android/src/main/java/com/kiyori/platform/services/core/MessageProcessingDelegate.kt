@@ -444,6 +444,7 @@ class MessageProcessingDelegate(
         val turnOptions: ChatTurnOptions,
         val chatRuntime: ChatRuntime,
         val receipt: ChatTurnSubmissionReceipt,
+        val frozenBuiltInPlanRoute: com.kiyori.capability.engines.ExecutionRoute.BuiltInPlan? = null,
     ) {
         val turnId: Long = receipt.turnId
         val activeChatId: String = chatId
@@ -1124,7 +1125,8 @@ class MessageProcessingDelegate(
             suppressUserMessageInHistory: Boolean = false,
             isGroupOrchestrationTurn: Boolean = false,
             groupParticipantNamesText: String? = null,
-            turnOptions: ChatTurnOptions = ChatTurnOptions()
+            turnOptions: ChatTurnOptions = ChatTurnOptions(),
+            frozenBuiltInPlanRoute: com.kiyori.capability.engines.ExecutionRoute.BuiltInPlan? = null,
     ): ChatTurnSubmissionResult {
         require(persistedGroupInput == null || suppressUserMessageInHistory) {
             "Persisted user input requires suppressUserMessageInHistory=true"
@@ -1184,6 +1186,7 @@ class MessageProcessingDelegate(
                     turnOptions = turnOptions,
                     chatRuntime = chatRuntime,
                     receipt = receipt,
+                    frozenBuiltInPlanRoute = frozenBuiltInPlanRoute,
                 )
             }
             chatRuntime.sendJob = sendJob
@@ -1347,6 +1350,7 @@ class MessageProcessingDelegate(
         turnOptions: ChatTurnOptions,
         chatRuntime: ChatRuntime,
         receipt: ChatTurnSubmissionReceipt,
+        frozenBuiltInPlanRoute: com.kiyori.capability.engines.ExecutionRoute.BuiltInPlan? = null,
     ) {
             var effectiveEnableThinking = enableThinking
             var effectiveChatModelConfigIdOverride = chatModelConfigIdOverride
@@ -1405,6 +1409,7 @@ class MessageProcessingDelegate(
                     turnOptions = turnOptions,
                     chatRuntime = chatRuntime,
                     receipt = receipt,
+                    frozenBuiltInPlanRoute = frozenBuiltInPlanRoute,
                 )
             state.sendUserMessageStartTime = messageTimingNow()
             try {
@@ -2135,6 +2140,7 @@ class MessageProcessingDelegate(
                 disableWarning = state.turnOptions.disableWarning,
                 providerRequestContext = providerRequestContext,
                 operationId = state.turnId,
+                frozenBuiltInPlanRoute = state.frozenBuiltInPlanRoute,
             )
         state.providerExecutionStarted = true
         if (state.effectivePersistTurn) {

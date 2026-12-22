@@ -98,40 +98,80 @@ internal object RuntimePolicy {
     }
 
     fun loadManagedPlugins(partitionRoot: File): List<ManagedPluginPolicyEntry> {
-        val file = File(partitionRoot, "managed_plugins.conf")
-        if (!file.isFile) return emptyList()
+        val primary = File(partitionRoot, "managed_plugins.conf")
+        val backup = File(partitionRoot, "managed_plugins.conf.bak")
+        parseManagedPluginsFile(primary)?.let { return it }
+        parseManagedPluginsFile(backup)?.let { return it }
+        return emptyList()
+    }
+
+    private fun parseManagedPluginsFile(file: File): List<ManagedPluginPolicyEntry>? {
+        if (!file.isFile) return null
         return runCatching {
-            file.readLines(Charsets.UTF_8).mapNotNull { line ->
+            val entries = mutableListOf<ManagedPluginPolicyEntry>()
+            for (line in file.readLines(Charsets.UTF_8)) {
                 val trimmed = line.trim()
-                if (trimmed.isEmpty() || trimmed.startsWith("#")) return@mapNotNull null
+                if (trimmed.isEmpty() || trimmed.startsWith("#")) continue
                 val eq = trimmed.indexOf('=')
-                if (eq <= 0) return@mapNotNull null
+                if (eq <= 0) return null
                 val id = trimmed.substring(0, eq).trim()
                 val rawVal = trimmed.substring(eq + 1).trim()
-                if (!safeIdRegex.matches(id)) return@mapNotNull null
+                if (!safeIdRegex.matches(id)) return null
                 val enabled = when (rawVal) {
                     "true" -> true
                     "false" -> false
-                    else -> return@mapNotNull null
+                    else -> return null
                 }
-                ManagedPluginPolicyEntry(id, enabled)
-            }.distinctBy { it.pluginId }
-        }.getOrDefault(emptyList())
+                entries += ManagedPluginPolicyEntry(id, enabled)
+            }
+            entries.distinctBy { it.pluginId }
+        }.getOrNull()
     }
 
-    fun saveManagedPlugins(partitionRoot: File, entries: List<ManagedPluginPolicyEntry>) {
+    fun saveManagedPlugins(partitionRoot: File, entries: List<ManagedPluginPolicyEntry>): Boolean {
         partitionRoot.mkdirs()
         val encoded = entries
             .filter { safeIdRegex.matches(it.pluginId) }
             .distinctBy { it.pluginId }
             .sortedBy { it.pluginId }
             .joinToString("\n") { "${it.pluginId}=${it.enabled}" }
+        val payload = (if (encoded.isEmpty()) "" else "$encoded\n").toByteArray(Charsets.UTF_8)
         val target = File(partitionRoot, "managed_plugins.conf")
+        val backup = File(partitionRoot, "managed_plugins.conf.bak")
         val tmp = File(partitionRoot, "managed_plugins.conf.tmp")
-        tmp.writeText(if (encoded.isEmpty()) "" else "$encoded\n", Charsets.UTF_8)
-        if (!tmp.renameTo(target)) {
-            target.writeText(if (encoded.isEmpty()) "" else "$encoded\n", Charsets.UTF_8)
-            tmp.delete()
+        return try {
+            java.io.FileOutputStream(tmp).use { out ->
+                out.write(payload)
+                out.fd.sync()
+            }
+            if (target.isFile) {
+                runCatching {
+                    java.nio.file.Files.copy(
+                        target.toPath(),
+                        backup.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    )
+                }
+            }
+            try {
+                java.nio.file.Files.move(
+                    tmp.toPath(),
+                    target.toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                )
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                java.nio.file.Files.move(
+                    tmp.toPath(),
+                    target.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                )
+            }
+            // Read back to confirm persisted allowlist integrity.
+            parseManagedPluginsFile(target) != null
+        } catch (_: Exception) {
+            runCatching { tmp.delete() }
+            false
         }
     }
 

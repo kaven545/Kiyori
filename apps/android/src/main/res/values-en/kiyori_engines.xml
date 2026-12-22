@@ -1,7 +1,7 @@
 <resources>
-    <string name="kiyori_ai_settings_engines">Engine Management</string>
-    <string name="kiyori_ai_settings_engines_desc">Manage Codex, ChatGPT access and tool permissions</string>
-    <string name="kiyori_engines_title">Engine Management</string>
+    <string name="kiyori_ai_settings_engines">Agent Runtimes</string>
+    <string name="kiyori_ai_settings_engines_desc">Manage Kiyori, Codex, DeepSeek Harness and host tool connections</string>
+    <string name="kiyori_engines_title">Agent Runtimes</string>
     <string name="kiyori_engines_default_card_title">Default Engine for New Chats</string>
     <string name="kiyori_engines_default_card_desc">Defaults apply only to future new conversations and never alter existing chats, funding sources, or role bindings.</string>
     <string name="kiyori_engines_question_who">Handled by: %1$s</string>
@@ -96,10 +96,10 @@
     <string name="codex_stage_bind">Service</string>
     <string name="codex_stage_hello">Handshake</string>
     <string name="codex_stage_binary">Launch</string>
-    <string name="ex_title">Models and engines</string>
+    <string name="ex_title">Models and runtimes</string>
     <string name="ex_bad_binding">Cannot read the conversation settings. Check your account or start a new chat.</string>
     <string name="ex_saved">Use for future chats</string>
-    <string name="codex_connection_title">Codex engine connection</string>
+    <string name="codex_connection_title">Codex tool connection</string>
     <string name="ex_locked">This character or chat mode requires Kiyori.</string>
     <string name="ex_busy">Wait for the current task and queue to finish</string>
     <string name="ex_account">Authorize a ChatGPT plan under My accounts</string>

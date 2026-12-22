@@ -6,6 +6,7 @@
     <string name="codex_permission">Tiada kebenaran sambungan. Selepas memasang pendamping, kemas kini Kiyori dengan APK bertandatangan sama tanpa memadam data.</string>
     <string name="codex_service">Perkhidmatan tidak tersedia. Semak versi pendamping.</string>
     <string name="codex_bind">Sambungan gagal. Semak sekatan pelancaran dan cuba lagi.</string>
+    <string name="codex_bind_rejected">Android menolak kebenaran ikatan perkhidmatan pendamping. Semak kesesuaian tandatangan APK.</string>
     <string name="codex_disconnected">Pendamping terputus atau tidak memberikan perkhidmatan. Semak lagi.</string>
     <string name="codex_wait">Masa sambungan tamat. Semak sekatan pelancaran.</string>
     <string name="codex_rejected">Identiti Kiyori ditolak. Semak tandatangan dan aplikasi klon.</string>

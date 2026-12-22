@@ -580,6 +580,9 @@ fun BubbleAiMessageComposable(
                     )
                 }
             }
+            com.kiyori.ui.engines.MessageArtifactDeliveryStrip(
+                messageTimestamp = message.timestamp,
+            )
         }
         }
     }
