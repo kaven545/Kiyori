@@ -3,6 +3,8 @@ package com.kiyori.feature.chat.components.style.input.agent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import com.kiyori.feature.chat.components.style.input.common.EngineTabs
+import com.kiyori.feature.chat.components.style.input.common.LocalConversationExecution
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -405,6 +407,7 @@ fun AgentChatInputSection(
             modelConfigManager.configSummariesFlow.collectAsState(initial = emptyList())
     val activeProfileId by userPreferencesManager.activeMemorySpaceIdFlow.collectAsState(initial = "default")
     var preferenceProfiles by remember { mutableStateOf<List<MemorySpace>>(emptyList()) }
+    val execution = LocalConversationExecution.current
     val currentConfigMapping =
         configMappingWithIndex[FunctionType.CHAT]
             ?: FunctionConfigMapping(FunctionalConfigManager.DEFAULT_CONFIG_ID, 0)
@@ -417,7 +420,7 @@ fun AgentChatInputSection(
                 characterCardBoundChatModelIndex.coerceAtLeast(0),
             )
         } else {
-            currentConfigMapping
+            execution?.mapping ?: currentConfigMapping
         }
     val effectiveProfileId =
         if (isMemorySelectionLockedByCharacterCard) {
@@ -580,7 +583,7 @@ fun AgentChatInputSection(
             isDarkTheme -> MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
             else -> MaterialTheme.colorScheme.surface
         }
-    val modelLabel =
+    val modelLabel = execution?.label ?:
         if (displayModelName.isBlank()) {
             localizedResources.getString(R.string.model_config)
         } else {
@@ -605,6 +608,9 @@ fun AgentChatInputSection(
                 showModelSelectorPopup.value = false
                 showCharacterCardBindingSwitchConfirm = true
             }
+        } else if (execution != null) {
+            val name = configSummaries.firstOrNull { it.id == selectedId }?.let { getModelByIndex(it.modelName, modelIndex) }
+            if (name != null) execution.native(selectedId, modelIndex, name) { showModelSelectorPopup.value = false }
         } else {
             scope.launch {
                 functionalConfigManager.setConfigForFunction(
@@ -1546,16 +1552,18 @@ internal fun AgentModelSelectorDrawer(
         }
     }
 
+    val controls = LocalConversationExecution.current
+    var external by remember(controls?.chatId) { mutableStateOf(controls?.external == true) }
     KiyoriModalBottomDrawer(
         onDismissRequest = onDismiss,
     ) { dismissDrawer ->
         KiyoriDrawerScaffold(
-            title = stringResource(R.string.input_drawer_model_title),
+            title = stringResource(R.string.ex_title),
             onClose = dismissDrawer,
             compact = true,
             showScrollHandle = true,
             footer = {
-                FilledTonalButton(
+                if (!external && controls?.bound != true) FilledTonalButton(
                     onClick = {
                         dismissDrawer()
                         onManageModels()
@@ -1573,6 +1581,10 @@ internal fun AgentModelSelectorDrawer(
                 }
             },
         ) {
+            if (controls != null) {
+                EngineTabs(controls, external, { external = it }, dismissDrawer)
+                if (external || controls.bound) return@KiyoriDrawerScaffold
+            }
             // 当前模型与上下文概览条（单行紧凑排版：模型名 + 上下文窗口徽标）
             if (currentModelName.isNotBlank() || maxContextLengthInK > 0f) {
                 Surface(

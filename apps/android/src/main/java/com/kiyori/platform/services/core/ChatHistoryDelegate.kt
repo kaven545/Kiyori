@@ -44,6 +44,7 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -1072,6 +1073,15 @@ class ChatHistoryDelegate(
             setAsCurrentChat = false,
             projectId = projectId,
         )
+
+        if (setAsCurrentChat && characterGroupId.isNullOrBlank() && resolvedCard?.chatModelConfigId.isNullOrBlank() &&
+            resolvedCard?.openingStatement.isNullOrBlank() && characterCardName == null) {
+            withContext(Dispatchers.IO) {
+                val engine = com.kiyori.integration.ai.engines.EngineAssembly.getInstance(context)
+                val preferred = engine.bindingRepository.defaultPreference.value
+                if (preferred.modelId != null) engine.localLinkStore.select(newChat.id, 0, preferred)
+            }
+        }
 
         // --- 新增：检查并添加开场白（群组模式跳过） ---
         if (characterGroupId.isNullOrBlank() && characterCardName == null && resolvedCard != null && resolvedCard.openingStatement.isNotBlank()) {

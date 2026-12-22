@@ -162,6 +162,7 @@ class EngineBindingRepository(
 
     suspend fun onChatDeleted(chatId: String) {
         val existing = dao.getBindingByChatId(chatId)
+        localLinkStore.removeChoice(chatId)
         database.withTransaction {
             dao.clearDeletedParentReferences(chatId)
             dao.deleteBindingByChatId(chatId)

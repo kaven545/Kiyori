@@ -107,6 +107,7 @@ data class FrozenComposerSubmission(
     val replyToMessage: ChatMessage? = null,
     val consumeComposerDraftOnAccept: Boolean = true,
     val codex: CodexComposerSelection? = null,
+    val execution: com.kiyori.platform.engines.DefaultEnginePreference? = null,
     val selectionStamp: com.kiyori.capability.engines.SelectionStamp? = null,
     val entryOrigin: com.kiyori.capability.engines.EntryOrigin =
         com.kiyori.capability.engines.EntryOrigin.LEGACY_UNSPECIFIED,
@@ -565,7 +566,12 @@ class MessageCoordinationDelegate(
     /** 图片等输入端的能力预检必须使用发送时同一角色绑定，不能只检查全局 CHAT 映射。 */
     suspend fun resolveInputModelConfig(chatId: String?, roleCardIdOverride: String? = null): com.ai.assistance.operit.data.model.ModelConfigData {
         val roleCardId = resolveRoleCardId(chatId, roleCardIdOverride)
-        val (configId, modelIndex) = resolveRoleCardChatModelOverrides(roleCardId)
+        val role = resolveRoleCardChatModelOverrides(roleCardId)
+        val local = chatId?.let { withContext(Dispatchers.IO) {
+            com.kiyori.integration.ai.engines.EngineAssembly.getInstance(context).localLinkStore.choice(it)
+        } }
+        val (configId, modelIndex) = if (role.first == null && local?.configId != null)
+            local.configId to local.modelIndex else role
         val service = if (chatId != null) EnhancedAIService.getChatInstance(context, chatId) else EnhancedAIService.getInstance(context)
         return service.getModelConfigForFunction(FunctionType.CHAT, configId, modelIndex)
     }
@@ -1113,6 +1119,38 @@ class MessageCoordinationDelegate(
             )
             return
         }
+        val localChoice = try {
+            withContext(Dispatchers.IO) {
+                com.kiyori.integration.ai.engines.EngineAssembly.getInstance(context).localLinkStore.choice(chatId)
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            val reason = context.getString(R.string.ex_bad_binding)
+            uiStateDelegate.showToast(reason)
+            submissionDeferred?.complete(ChatTurnSubmissionResult.Rejected(chatId, reason))
+            return
+        }
+        if (((input.execution != null || input.entryOrigin == com.kiyori.capability.engines.EntryOrigin.FOREGROUND_COMPOSER) && localChoice != input.execution) ||
+            (localChoice?.engineId == "codex" && input.codex == null && input.selectionStamp == null)) {
+            val reason = context.getString(R.string.chat_draft_changed_before_send)
+            uiStateDelegate.showToast(reason)
+            submissionDeferred?.complete(ChatTurnSubmissionResult.Rejected(chatId, reason))
+            return
+        }
+        if (localChoice?.configId != null && localChoice.engineId == "kiyori" && !isAutoContinuation &&
+            chatModelConfigIdOverride.isNullOrBlank() && promptFunctionType == PromptFunctionType.CHAT) {
+            val config = withContext(Dispatchers.IO) {
+                ModelConfigManager(context).getModelConfig(localChoice.configId)
+            }
+            val models = config?.let { com.ai.assistance.operit.data.model.getModelList(it.modelName) }
+            if (models == null || models.getOrNull(localChoice.modelIndex) != localChoice.modelId) {
+                val reason = context.getString(R.string.ex_model_missing)
+                uiStateDelegate.showToast(reason)
+                submissionDeferred?.complete(ChatTurnSubmissionResult.Rejected(chatId, reason))
+                return
+            }
+        }
         // An existing binding also guards background, queue and legacy callers. Never charge a
         // different provider when the local registration, runtime or foreground selection is missing.
         val binding = com.ai.assistance.operit.data.db.AppDatabase.getDatabase(context).engineDao()
@@ -1302,6 +1340,10 @@ class MessageCoordinationDelegate(
                         }
                         isAutoContinuation -> {
                             Pair(currentChatModelConfigIdOverride, currentChatModelIndexOverride)
+                        }
+                        roleCardBindings?.chatModelConfigId == null && localChoice?.configId != null &&
+                            localChoice.engineId == "kiyori" && !isGroupChatSession(chatId) -> {
+                            Pair(localChoice.configId, localChoice.modelIndex)
                         }
                         else -> {
                             Pair(roleCardBindings?.chatModelConfigId, roleCardBindings?.chatModelIndex)

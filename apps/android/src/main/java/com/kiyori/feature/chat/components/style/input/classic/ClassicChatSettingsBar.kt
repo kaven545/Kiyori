@@ -1,5 +1,7 @@
 package com.kiyori.feature.chat.components.style.input.classic
 
+import com.kiyori.feature.chat.components.style.input.common.EngineTabs
+import com.kiyori.feature.chat.components.style.input.common.LocalConversationExecution
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -166,6 +168,7 @@ fun ClassicChatSettingsBar(
             functionalConfigManager.functionConfigMappingWithIndexFlow.collectAsState(initial = emptyMap())
     val configSummaries by
             modelConfigManager.configSummariesFlow.collectAsState(initial = emptyList())
+    val execution = LocalConversationExecution.current
     val currentConfigMapping =
             configMappingWithIndex[FunctionType.CHAT] ?: FunctionConfigMapping(FunctionalConfigManager.DEFAULT_CONFIG_ID, 0)
     val isModelSelectionLockedByCharacterCard = !characterCardBoundChatModelConfigId.isNullOrBlank()
@@ -177,7 +180,7 @@ fun ClassicChatSettingsBar(
                         characterCardBoundChatModelIndex.coerceAtLeast(0)
                 )
             } else {
-                currentConfigMapping
+                execution?.mapping ?: currentConfigMapping
             }
     
     // 获取上下文长度设置，用于显示在 MaxMode 描述中
@@ -267,6 +270,9 @@ fun ClassicChatSettingsBar(
                 showModelDropdown = false
                 showCharacterCardBindingSwitchConfirm = true
             }
+        } else if (execution != null) {
+            val name = configSummaries.firstOrNull { it.id == selectedId }?.let { getModelByIndex(it.modelName, modelIndex) }
+            if (name != null) execution.native(selectedId, modelIndex, name) { showMenu = false }
         } else {
             scope.launch {
                 functionalConfigManager.setConfigForFunction(FunctionType.CHAT, selectedId, modelIndex)
@@ -524,7 +530,7 @@ fun ClassicChatSettingsBar(
 
                             ClassicSettingsFoldSection(
                                 title = stringResource(R.string.model),
-                                value = currentModelName,
+                                value = execution?.label ?: currentModelName,
                                 icon = Icons.Outlined.DataObject,
                                 expanded = showModelSection,
                                 onExpandedChange = {
@@ -535,6 +541,9 @@ fun ClassicChatSettingsBar(
                                     }
                                 }
                             ) {
+                            var external by remember(execution?.chatId) { mutableStateOf(execution?.external == true) }
+                            if (execution != null) EngineTabs(execution, external, { external = it }) { showMenu = false }
+                            if (!external && execution?.bound != true) {
                             ModelSelectorItem(
                                 configSummaries = configSummaries,
                                 currentConfigMapping = effectiveCurrentConfigMapping,
@@ -597,6 +606,7 @@ fun ClassicChatSettingsBar(
                                 }
                             )
 
+                            }
                             }
 
                             ClassicSettingsFoldSection(

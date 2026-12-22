@@ -32,6 +32,8 @@ import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import com.kiyori.feature.chat.components.style.input.common.LocalConversationExecution
+import com.kiyori.feature.chat.components.style.input.common.rememberConversationExecution
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -2389,13 +2391,19 @@ private fun ChatInputBottomBar(
                 .observeBindingByChatId(currentChatId.orEmpty())
         }.collectAsState(initial = null)
     }
-    var codexSelection by remember(currentChatId) {
-        mutableStateOf<com.kiyori.platform.services.core.CodexComposerSelection?>(null)
-    }
-    val externalChat = engineBinding != null || codexSelection != null
+    val chatMessages by actualViewModel.chatHistory.collectAsState()
+    val historiesForEngine by actualViewModel.chatHistories.collectAsState()
+    val execution = rememberConversationExecution(
+        currentChatId, engineBinding, chatMessages.isNotEmpty(),
+        isWaifuModeEnabled || characterCardBoundChatModelConfigId != null ||
+            historiesForEngine.any { it.id == currentChatId && !it.characterGroupId.isNullOrBlank() },
+        !isLoading && submitHookJob?.isActive != true && pendingQueueMessages.isEmpty(),
+    )
+    val externalChat = execution?.external == true || engineBinding != null
+    val executionNow by rememberUpdatedState(execution)
 
     fun enqueueDraftToPendingQueue() {
-        if (externalChat) {
+        if (externalChat || execution?.ready != true) {
             actualViewModel.showToast(observableResources.getString(R.string.engine_blocked))
             return
         }
@@ -2430,14 +2438,18 @@ private fun ChatInputBottomBar(
         actualViewModel.showToast(observableResources.getString(R.string.chat_queue_added))
     }
 
-    val chatMessages by actualViewModel.chatHistory.collectAsState()
     val sendMessage: () -> Unit = send@{
         // 插件可以挂起提交。期间的重复点击不能再次调用插件，旧结果也不能修改新草稿。
         if (submitHookJob?.isActive == true) return@send
         val submittedChatId = actualViewModel.currentChatId.value
         if (submittedChatId != currentChatId) return@send
         val submittedBinding = engineBinding
-        val submittedSelection = codexSelection
+        val frozenExecution = execution
+        if (frozenExecution?.ready != true || (frozenExecution.external && frozenExecution.locked)) {
+            actualViewModel.showToast(observableResources.getString(R.string.ex_changed))
+            return@send
+        }
+        val submittedSelection = frozenExecution.selection
         val submittedDraft = actualViewModel.userMessage.value.text
         val submittedAttachments = actualViewModel.attachments.value.toList()
         val submittedReply = actualViewModel.replyToMessage.value
@@ -2450,7 +2462,7 @@ private fun ChatInputBottomBar(
                 return@launch
             }
 
-            fun stillCurrent() = engineBinding == submittedBinding && codexSelection == submittedSelection &&
+            fun stillCurrent() = engineBinding == submittedBinding && executionNow?.choice == frozenExecution.choice && executionNow?.ready == true &&
                 actualViewModel.matchesComposerSnapshot(
                 submittedChatId, submittedDraft, submittedAttachments, submittedReply,
             )
@@ -2536,7 +2548,8 @@ private fun ChatInputBottomBar(
                 attachments = submittedAttachments,
                 replyToMessage = submittedReply,
                 consumeComposerDraftOnAccept = true,
-                codex = if (submittedBinding == null) submittedSelection else null,
+                codex = submittedSelection,
+                execution = frozenExecution.choice.takeIf { it.revision > 0 },
                 entryOrigin = com.kiyori.capability.engines.EntryOrigin.FOREGROUND_COMPOSER,
                 selectionStamp = submittedBinding?.let {
                     com.kiyori.capability.engines.SelectionStamp(
@@ -2565,19 +2578,7 @@ private fun ChatInputBottomBar(
         }
     }
 
-    Column {
-        if (!currentChatId.isNullOrBlank() &&
-            (externalChat || (chatMessages.isEmpty() && !isWaifuModeEnabled && characterCardBoundChatModelConfigId == null))
-        ) {
-            key(currentChatId) {
-                CodexComposerControl(
-                    binding = engineBinding,
-                    selection = codexSelection,
-                    enabled = !isLoading && submitHookJob?.isActive != true && pendingQueueMessages.isEmpty(),
-                    onSelection = { codexSelection = it },
-                )
-            }
-        }
+    CompositionLocalProvider(LocalConversationExecution provides execution) {
     if (inputStyle == UserPreferencesManager.INPUT_STYLE_AGENT) {
         AgentChatInputSection(
                 actualViewModel = actualViewModel,

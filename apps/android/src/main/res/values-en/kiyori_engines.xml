@@ -97,4 +97,21 @@
     <string name="codex_stage_bind">Service</string>
     <string name="codex_stage_hello">Handshake</string>
     <string name="codex_stage_binary">Launch</string>
+    <string name="ex_title">Models and engines</string>
+    <string name="ex_bad_binding">Cannot read the conversation settings. Check your account or start a new chat.</string>
+    <string name="ex_saved">Use for future chats</string>
+    <string name="ex_apply">Apply to this chat</string>
+    <string name="ex_bound">This thread is bound to its engine. Create a branch to switch.</string>
+    <string name="ex_locked">This character or chat mode requires Kiyori.</string>
+    <string name="ex_busy">Wait for the current task and queue to finish</string>
+    <string name="ex_account">Authorize a ChatGPT plan under My accounts</string>
+    <string name="ex_refresh">Refresh models</string>
+    <string name="ex_auto">Auto</string>
+    <string name="ex_native">This chat uses a Kiyori model configuration</string>
+    <string name="ex_plan">Using ChatGPT plan</string>
+    <string name="ex_changed">Settings changed. Choose again.</string>
+    <string name="ex_model_missing">The selected model is no longer available. Choose again.</string>
+    <string name="ex_select">Choose a model</string>
+    <string name="ex_default">Set as default for new chats</string>
+    <string name="ex_current">Current chat</string>
 </resources>

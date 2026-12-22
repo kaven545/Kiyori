@@ -121,7 +121,6 @@ class EngineAssembly private constructor(
 ) {
     suspend fun prepareCodex(input: com.kiyori.platform.services.core.FrozenComposerSubmission): TurnPlan {
         val current = bindingRepository.getResolvedBinding(input.chatId)
-        val account = requireNotNull(connectionDirectory.chatGpt.value.activeRegistration)
         val selected = if (current == null) {
             check(input.selectionStamp == null)
             requireNotNull(input.codex)
@@ -133,11 +132,18 @@ class EngineAssembly private constructor(
             com.kiyori.platform.services.core.CodexComposerSelection(
                 com.kiyori.capability.engines.FundingRef.ChatGptPlan(
                     com.kiyori.capability.accounts.ConnectionId(requireNotNull(link.registrationId)),
-                    requireNotNull(link.grantEpoch), account.workspaceLabel.orEmpty(),
+                    requireNotNull(link.grantEpoch), "ChatGPT",
                 ),
                 link.actualModelId, link.effortId,
-            )
+            ).let { original ->
+                input.codex?.also {
+                    check(it.funding.registration == original.funding.registration &&
+                        it.funding.grantEpoch == original.funding.grantEpoch)
+                } ?: original
+            }
         }
+        val account = requireNotNull(connectionDirectory.chatGpt.value.registrations
+            .firstOrNull { it.connectionId == selected.funding.registration }) { "ACCOUNT_MISSING" }
         check(account.hasInferenceGrant && account.connectionId == selected.funding.registration &&
             account.grantEpoch == selected.funding.grantEpoch)
         val cached = connectionDirectory.cachedCatalog(account.connectionId)

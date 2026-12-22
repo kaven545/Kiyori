@@ -52,6 +52,13 @@ data class DefaultEnginePreference(
     val modelId: String? = null,
     val effortId: String? = null,
     val firstChatGptPlanConfirmed: Boolean = false,
+    val grantEpoch: Long? = null,
+    val modelIndex: Int = 0,
+    val webSearch: String = "disabled",
+    val revision: Long = 0,
+    val parentChatId: String? = null,
+    val tools: Set<String> = emptySet(),
+    val guidance: String = "",
 )
 
 /**
@@ -146,6 +153,33 @@ class LocalEngineLinkStore(
         File(File(rootDir, "runs"), "${sanitize(runId.value)}.enc").delete()
     }
 
+    // Hash IDs so restored or externally supplied chat IDs never become paths. Bind the ciphertext
+    // to the current restore generation. Broken records must not silently switch the billing path.
+    private fun choiceKey(chatId: String) = UUID.nameUUIDFromBytes(
+        "${currentRestoreGeneration()}:$chatId".toByteArray(Charsets.UTF_8),
+    ).toString()
+
+    @Synchronized
+    fun choice(chatId: String): DefaultEnginePreference? {
+        val key = choiceKey(chatId)
+        val file = File(rootDir, "choice_$key.enc")
+        if (!file.isFile) return null
+        val raw = cipher.decrypt(aad("choice", key), file.readBytes())
+        return json.decodeFromString<DefaultEnginePreference>(String(raw, Charsets.UTF_8))
+    }
+
+    @Synchronized
+    fun select(chatId: String, expectedRevision: Long, next: DefaultEnginePreference): DefaultEnginePreference {
+        require(chatId.isNotBlank())
+        val previous = choice(chatId)
+        check((previous?.revision ?: 0) == expectedRevision) { "SELECTION_CHANGED" }
+        val key = choiceKey(chatId)
+        val value = next.copy(revision = expectedRevision + 1)
+        val encoded = json.encodeToString(value).toByteArray(Charsets.UTF_8)
+        writeEncryptedAtomic(File(rootDir, "choice_$key.enc"), aad("choice", key), encoded)
+        return value
+    }
+
     @Synchronized
     fun readDefaultPreference(): DefaultEnginePreference {
         val file = File(rootDir, "default_pref.enc")
@@ -154,6 +188,12 @@ class LocalEngineLinkStore(
             val raw = cipher.decrypt(aad("meta", "default_pref"), file.readBytes())
             json.decodeFromString<DefaultEnginePreference>(String(raw, Charsets.UTF_8))
         }.getOrDefault(DefaultEnginePreference())
+    }
+
+    @Synchronized
+    fun removeChoice(chatId: String) {
+        val key = choiceKey(chatId)
+        java.nio.file.Files.deleteIfExists(File(rootDir, "choice_$key.enc").toPath())
     }
 
     @Synchronized
