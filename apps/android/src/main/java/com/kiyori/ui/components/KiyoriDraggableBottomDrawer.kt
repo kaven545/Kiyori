@@ -325,9 +325,15 @@ internal fun kiyoriBottomDrawerDragDirection(distancePx: Float, velocityPxPerSec
 internal fun resolveKiyoriBottomDrawerPartialFraction(
     widthDp: Float,
     heightDp: Float,
+    fontScale: Float = 1f,
 ): Float {
     require(widthDp > 0f) { "widthDp must be positive" }
     require(heightDp > 0f) { "heightDp must be positive" }
+    // Unified full-height promotion when ultra-short landscape or very large font cannot fit
+    // header + action area + at least one content row at partial height.
+    if (heightDp < 400f || (fontScale >= 1.8f && heightDp < 620f)) {
+        return 1f
+    }
     return when {
         widthDp < 600f -> if (widthDp > heightDp) 0.78f else 0.64f
         widthDp < 840f -> 0.68f

@@ -116,7 +116,6 @@ fun MessageInfoDialog(
 
     KiyoriModalBottomDrawer(
         onDismissRequest = onDismiss,
-        partialVisibleFraction = 0.62f,
     ) { dismissDrawer ->
         KiyoriDrawerScaffold(
             title = stringResource(R.string.message_info_title),

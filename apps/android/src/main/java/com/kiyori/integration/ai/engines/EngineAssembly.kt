@@ -44,7 +44,13 @@ import com.kiyori.platform.engines.RuntimeConnector
 import com.kiyori.platform.storage.KiyoriArtifactStoragePolicy
 import com.kiyori.platform.services.core.ExternalEngineTurnRunner
 import com.kiyori.platform.services.core.PrepareTurnUseCase
+import com.kiyori.platform.engines.dsh.DshSessionClient
+import com.kiyori.runtime.engines.codex.CodexCompactionCoordinator
 import com.kiyori.runtime.engines.codex.CodexEngineAdapter
+import com.kiyori.runtime.engines.codex.CompactionPhase
+import com.kiyori.runtime.engines.codex.CompactionRecord
+import com.kiyori.runtime.engines.codex.CompactionTransportOutcome
+import com.kiyori.runtime.engines.dsh.DeepSeekHarnessAdapter
 import com.kiyori.runtime.engines.tools.EngineToolBroker
 import java.util.concurrent.ConcurrentHashMap
 import org.json.JSONObject
@@ -138,6 +144,7 @@ class EngineAssembly private constructor(
     val toolBroker: EngineToolBroker,
     val tools: ConversationTools,
     val runtimeConnector: RuntimeConnector,
+    val compactionCoordinator: CodexCompactionCoordinator,
     val prepareTurnUseCase: PrepareTurnUseCase,
     val externalTurnRunner: ExternalEngineTurnRunner,
 ) {
@@ -269,19 +276,117 @@ class EngineAssembly private constructor(
     suspend fun resolveWorkspaceRoots(chatId: String, defaultWorkspaceDir: String = ""): List<String> =
         resolveWorkspaceBindings(chatId, defaultWorkspaceDir).map { it.hostPath }
 
-    suspend fun compactCodexChat(chatId: String): Boolean {
-        if (externalTurnRunner.compactActiveThread(chatId)) return true
-        val binding = bindingRepository.getResolvedBinding(chatId) ?: return false
-        val link = binding.localLink ?: return false
-        val threadId = link.remoteThreadId?.takeIf { it.isNotBlank() } ?: return false
-        val regId = link.registrationId?.takeIf { it.isNotBlank() } ?: return false
-        val epoch = link.grantEpoch ?: return false
-        val adapter = registry.get(EngineId.CODEX) as? CodexEngineAdapter ?: return false
-        return adapter.executeThreadMaintenance(
-            funding = FundingRef.ChatGptPlan(com.kiyori.capability.accounts.ConnectionId(regId), epoch, "ChatGPT"),
-            method = "thread/compact/start",
-            params = JSONObject().put("threadId", threadId),
+    suspend fun compactCodexChatDetailed(chatId: String): CompactionRecord? {
+        val binding = bindingRepository.getResolvedBinding(chatId) ?: return null
+        val link = binding.localLink ?: return null
+        if (binding.corrupted || link.engineId != EngineId.CODEX.value) return null
+        val threadId = link.remoteThreadId?.takeIf { it.isNotBlank() } ?: return null
+        val regId = link.registrationId?.takeIf { it.isNotBlank() } ?: return null
+        val epoch = link.grantEpoch ?: return null
+        if (externalTurnRunner.hasActiveRun(chatId)) {
+            return CompactionRecord(
+                chatId = chatId,
+                bindingId = link.bindingId,
+                operationId = "busy",
+                phase = CompactionPhase.REJECTED,
+                origin = com.kiyori.capability.engines.EngineCompactionOrigin.MANUAL,
+                startedAtMillis = System.currentTimeMillis(),
+                updatedAtMillis = System.currentTimeMillis(),
+                detail = "当前对话正在生成中，生成结束后方可手动压缩",
+            )
+        }
+        val adapter = registry.get(EngineId.CODEX) as? CodexEngineAdapter ?: return null
+        val choice = runCatching { localLinkStore.choice(chatId) }.getOrNull()
+        val preset = CodexPermissionPreset.parse(choice?.permissionPreset ?: bindingRepository.codexPreset.value.permissionPreset)
+        val webSearch = choice?.webSearch ?: bindingRepository.codexPreset.value.webSearch
+        val funding = FundingRef.ChatGptPlan(com.kiyori.capability.accounts.ConnectionId(regId), epoch, "ChatGPT")
+        return compactionCoordinator.requestManualCompaction(
+            chatId = chatId,
+            bindingId = com.kiyori.capability.engines.BindingId(link.bindingId),
+            usageBefore = link.usage,
+            execute = { _, onPhase ->
+                adapter.executeThreadCompaction(
+                    funding = funding,
+                    threadId = threadId,
+                    modelId = link.actualModelId,
+                    permissionPreset = preset,
+                    webSearch = webSearch,
+                    onPhase = onPhase,
+                )
+            },
+            onCompleted = { origin, doneAt ->
+                bindingRepository.markCompacted(com.kiyori.capability.engines.BindingId(link.bindingId), origin.name, doneAt)
+            },
         )
+    }
+
+    suspend fun compactCodexChat(chatId: String): Boolean {
+        val rec = compactCodexChatDetailed(chatId) ?: return false
+        return rec.phase == CompactionPhase.COMPLETED
+    }
+
+    suspend fun prepareExternalTurn(input: com.kiyori.platform.services.core.FrozenComposerSubmission): TurnPlan {
+        val current = bindingRepository.getResolvedBinding(input.chatId)
+        val targetEngine = current?.entity?.engineId?.let(::EngineId)
+            ?: input.resolvedExternalSelection?.engineId
+            ?: EngineId.CODEX
+        return when (targetEngine) {
+            EngineId.CODEX -> prepareCodex(input)
+            EngineId.DEEPSEEK_HARNESS -> prepareDsh(input)
+            else -> error("UNSUPPORTED_EXTERNAL_ENGINE")
+        }
+    }
+
+    suspend fun prepareDsh(input: com.kiyori.platform.services.core.FrozenComposerSubmission): TurnPlan {
+        val current = bindingRepository.getResolvedBinding(input.chatId)
+        val extSel = input.resolvedExternalSelection
+        val funding: FundingRef.HostAccount
+        val requestedModelId: String
+        if (current == null) {
+            check(input.selectionStamp == null)
+            requireNotNull(extSel)
+            funding = extSel.funding as? FundingRef.HostAccount ?: error("FUNDING_COMBINATION_UNSUPPORTED")
+            requestedModelId = extSel.modelId.ifBlank { "deepseek-chat" }
+        } else {
+            val link = requireNotNull(current.localLink)
+            check(!current.corrupted && current.entity.engineId == EngineId.DEEPSEEK_HARNESS.value &&
+                link.fundingKind == "host_account" &&
+                input.selectionStamp?.bindingId?.value == link.bindingId) { "BINDING_STALE" }
+            funding = FundingRef.HostAccount(
+                runtime = RuntimeId.LOCAL_DSH_HOST,
+                registration = com.kiyori.capability.accounts.ConnectionId(requireNotNull(link.registrationId)),
+                grantEpoch = requireNotNull(link.grantEpoch),
+                displayAlias = "DeepSeek Harness",
+            )
+            requestedModelId = extSel?.modelId?.takeIf { it.isNotBlank() }
+                ?: input.execution?.modelId?.takeIf { it.isNotBlank() }
+                ?: link.actualModelId
+        }
+        val dshAdapter = registry.get(EngineId.DEEPSEEK_HARNESS) as? DeepSeekHarnessAdapter
+        if (dshAdapter?.hasPendingCancel(input.chatId) == true) error("DSH_CANCEL_PENDING")
+        check(input.text.toByteArray().size <= 128 * 1024) { "PROMPT_LIMIT" }
+        val decision = prepareTurnUseCase.prepare(
+            com.kiyori.platform.services.core.PrepareTurnRequest(
+                chatId = input.chatId,
+                origin = input.entryOrigin,
+                requestedEngine = EngineId.DEEPSEEK_HARNESS,
+                requestedFunding = funding,
+                requestedModelId = requestedModelId,
+                requestedEffortId = null,
+                hasHistory = current != null,
+                expectedSelectionStamp = input.selectionStamp,
+                currentChoiceRevision = input.execution?.revision,
+                hasUnsupportedAttachments = input.attachments.isNotEmpty(),
+            ),
+        )
+        return when (decision) {
+            is com.kiyori.capability.engines.PlanDecision.Ready -> decision.plan.copy(
+                parentChatId = input.execution?.parentChatId,
+                enabledTools = emptySet(),
+            )
+            is com.kiyori.capability.engines.PlanDecision.Blocked -> error(decision.reason.name)
+            is com.kiyori.capability.engines.PlanDecision.NeedsConfirmation -> error("CONFIRMATION_REQUIRED")
+        }
     }
 
     suspend fun syncThreadLifecycle(chatId: String, method: String, extraParams: JSONObject? = null): Boolean {
@@ -301,6 +406,7 @@ class EngineAssembly private constructor(
 
     suspend fun prepareCodex(input: com.kiyori.platform.services.core.FrozenComposerSubmission): TurnPlan {
         val current = bindingRepository.getResolvedBinding(input.chatId)
+        val access = input.execution
         val selected = if (current == null) {
             check(input.selectionStamp == null)
             requireNotNull(input.codex)
@@ -308,18 +414,27 @@ class EngineAssembly private constructor(
             val link = requireNotNull(current.localLink)
             check(!current.corrupted && current.entity.engineId == EngineId.CODEX.value &&
                 link.fundingKind == "chatgpt_plan" && link.workspaceGrantId == null &&
-                input.selectionStamp?.bindingId?.value == link.bindingId)
-            com.kiyori.platform.services.core.CodexComposerSelection(
-                com.kiyori.capability.engines.FundingRef.ChatGptPlan(
-                    com.kiyori.capability.accounts.ConnectionId(requireNotNull(link.registrationId)),
-                    requireNotNull(link.grantEpoch), "ChatGPT",
-                ),
-                link.actualModelId, link.effortId,
-            ).let { original ->
-                input.codex?.also {
-                    check(it.funding.registration == original.funding.registration &&
-                        it.funding.grantEpoch == original.funding.grantEpoch)
-                } ?: original
+                input.selectionStamp?.bindingId?.value == link.bindingId) { "BINDING_STALE" }
+            val lockedFunding = FundingRef.ChatGptPlan(
+                com.kiyori.capability.accounts.ConnectionId(requireNotNull(link.registrationId)),
+                requireNotNull(link.grantEpoch),
+                "ChatGPT",
+            )
+            // Binding locks engine, account identity, funding kind & thread ownership —
+            // NOT the next turn's model or effort! Honor the user's latest choice first.
+            val explicitSelection = input.codex
+            if (explicitSelection != null) {
+                check(
+                    explicitSelection.funding.registration == lockedFunding.registration &&
+                        explicitSelection.funding.grantEpoch == lockedFunding.grantEpoch,
+                ) { "BINDING_STALE" }
+                explicitSelection
+            } else {
+                com.kiyori.platform.services.core.CodexComposerSelection(
+                    funding = lockedFunding,
+                    modelId = access?.modelId?.takeIf { it.isNotBlank() } ?: link.actualModelId,
+                    effortId = if (access?.modelId != null) access.effortId else link.effortId,
+                )
             }
         }
         val account = requireNotNull(connectionDirectory.chatGpt.value.registrations
@@ -332,15 +447,67 @@ class EngineAssembly private constructor(
         } else cached
         val model = catalog.models.singleOrNull { it.slug == selected.modelId } ?: error("MODEL_UNAVAILABLE")
         check(selected.effortId == null || selected.effortId in model.supportedEfforts) { "MODEL_UNAVAILABLE" }
-        val defaults = bindingRepository.defaultPreference.value
-        val access = input.execution
+
+        val defaults = bindingRepository.codexPreset.value
+        val preset = CodexPermissionPreset.parse(access?.permissionPreset ?: defaults.permissionPreset)
         val mode = access?.webSearch ?: defaults.webSearch
         val effectiveWebSearch = if (mode != "disabled" && (model.supportsWebSearch || !model.searchDeclared) && mode in setOf("cached", "live")) {
             mode
         } else {
             "disabled"
         }
-        val effectiveTools = if (model.supportsTools) (access?.tools ?: defaults.tools) else emptySet()
+        val imageSourceMode = CodexImageSourceMode.parse(access?.imageSourceMode ?: defaults.imageSourceMode)
+        val imageConfigId = access?.imageConfigId ?: defaults.imageConfigId
+        val imageProviderId = access?.imageProviderId ?: defaults.imageProviderId
+        val webSearchProviderId = access?.webSearchProviderId ?: defaults.webSearchProviderId
+
+        // Resolve host diagnostics & character projection BEFORE pure TurnPlan evaluation.
+        val webSearchDiag = if (effectiveWebSearch == "disabled" && !webSearchProviderId.isNullOrBlank()) {
+            tools.diagnoseSearchProviders().firstOrNull {
+                it.providerId == webSearchProviderId || it.toolName == webSearchProviderId
+            }
+        } else null
+        val imageDiag = if (imageSourceMode == CodexImageSourceMode.KIYORI_EXTENSION && !imageProviderId.isNullOrBlank()) {
+            tools.diagnoseImageProviders().firstOrNull {
+                it.providerId == imageProviderId || it.toolName == imageProviderId
+            }
+        } else null
+        val hasValidOpenAiImageConfig = if (imageSourceMode == CodexImageSourceMode.OPENAI_API && !imageConfigId.isNullOrBlank()) {
+            val cfg = runCatching { com.kiyori.data.preferences.ModelConfigManager(appContext).getModelConfig(imageConfigId) }.getOrNull()
+            cfg != null && tools.images.accepts(
+                com.kiyori.platform.engines.CodexImageGeneration.Credentials(
+                    cfg.apiProviderType.name, cfg.apiEndpoint, cfg.apiKey, cfg.useMultipleApiKeys,
+                ),
+            )
+        } else false
+
+        // Consented character style projection (never elevated to host control instructions).
+        val charCardId = access?.characterCardId?.takeIf { it.isNotBlank() }
+        val charProjection = if (charCardId != null && access.characterStyleConsented) {
+            runCatching {
+                val card = com.kiyori.data.preferences.CharacterCardManager.getInstance(appContext)
+                    .getCharacterCard(charCardId)
+                EngineCharacterProjector.project(card)
+            }.getOrNull()
+        } else null
+
+        val requestedTools = when {
+            access != null -> access.tools // Respect explicit empty set; NEVER repopulate defaults!
+            else -> defaults.tools
+        }
+        val toolCatalog = EngineToolCatalog.resolveSnapshot(
+            engineId = EngineId.CODEX,
+            modelSupportsTools = model.supportsTools,
+            requestedGroups = requestedTools,
+            permissionPreset = preset,
+            officialWebSearchMode = effectiveWebSearch,
+            imageSourceMode = imageSourceMode,
+            webSearchProvider = webSearchDiag,
+            imageProvider = imageDiag,
+            hasExplicitOpenAiImageConfig = hasValidOpenAiImageConfig,
+            supportsReverseHostTools = true,
+        )
+        val effectiveTools = toolCatalog.effectiveGroups
         val workspaceBindings = resolveWorkspaceBindings(
             chatId = input.chatId,
             defaultWorkspaceDir = access?.defaultWorkspaceDir?.ifBlank { defaults.defaultWorkspaceDir } ?: defaults.defaultWorkspaceDir,
@@ -360,28 +527,50 @@ class EngineAssembly private constructor(
         }
         check(input.text.toByteArray().size <= 128 * 1024) { "PROMPT_LIMIT" }
         val decision = prepareTurnUseCase.prepare(com.kiyori.platform.services.core.PrepareTurnRequest(
-            chatId = input.chatId, origin = input.entryOrigin, requestedEngine = EngineId.CODEX,
-            requestedFunding = selected.funding, requestedModelId = model.slug, requestedEffortId = selected.effortId,
-            hasHistory = current != null, expectedSelectionStamp = input.selectionStamp,
+            chatId = input.chatId,
+            origin = input.entryOrigin,
+            requestedEngine = EngineId.CODEX,
+            requestedFunding = selected.funding,
+            requestedModelId = model.slug,
+            requestedEffortId = selected.effortId,
+            hasHistory = current != null,
+            expectedSelectionStamp = input.selectionStamp,
+            currentChoiceRevision = access?.revision,
+            firstTimeChatGptPlanConfirmed = (access?.firstChatGptPlanConfirmed == true) ||
+                defaults.firstChatGptPlanConfirmed ||
+                current != null,
         ))
+        // Distinguish explicit blank guidance from inherited defaults (never ifBlank back to default!).
+        val resolvedGuidance = when {
+            access != null && access.guidanceExplicitlySet -> access.guidance
+            access != null && access.guidance.isNotBlank() -> access.guidance
+            else -> defaults.guidance
+        }
         return when (decision) {
             is com.kiyori.capability.engines.PlanDecision.Ready -> decision.plan.copy(
-                guidance = access?.guidance?.ifBlank { defaults.guidance } ?: defaults.guidance,
+                guidance = resolvedGuidance,
+                guidanceExplicitlySet = access?.guidanceExplicitlySet == true,
                 webSearch = effectiveWebSearch,
                 images = images,
                 enabledTools = effectiveTools,
                 hostGrantId = access?.hostGrantId,
-                imageConfigId = access?.imageConfigId ?: defaults.imageConfigId,
+                imageConfigId = imageConfigId,
+                imageProviderId = imageProviderId,
+                webSearchProviderId = webSearchProviderId,
                 parentChatId = access?.parentChatId,
-                permissionPreset = CodexPermissionPreset.parse(access?.permissionPreset ?: defaults.permissionPreset),
+                permissionPreset = preset,
                 reasoningSummary = CodexReasoningSummary.parse(access?.reasoningSummary ?: defaults.reasoningSummary),
                 outputVerbosity = CodexOutputVerbosity.parse(access?.outputVerbosity ?: defaults.outputVerbosity),
                 serviceTier = CodexServiceTier.parse(access?.serviceTier ?: defaults.serviceTier),
                 followUpMode = CodexFollowUpMode.parse(access?.followUpMode ?: defaults.followUpMode),
-                imageSourceMode = CodexImageSourceMode.parse(access?.imageSourceMode ?: defaults.imageSourceMode),
+                imageSourceMode = imageSourceMode,
                 workspaceRoots = workspaceRoots,
                 workspaceBindings = workspaceBindings,
                 codeModeEnabled = access?.codeModeEnabled ?: defaults.codeModeEnabled,
+                toolDeclarationFingerprint = toolCatalog.declarationFingerprint,
+                characterCardId = charProjection?.cardId,
+                characterCardRevision = charProjection?.cardRevision ?: 0L,
+                characterStylePrompt = charProjection?.stylePrompt.orEmpty(),
             )
             is com.kiyori.capability.engines.PlanDecision.Blocked -> error(decision.reason.name)
             is com.kiyori.capability.engines.PlanDecision.NeedsConfirmation -> error("CONFIRMATION_REQUIRED")
@@ -410,6 +599,8 @@ class EngineAssembly private constructor(
                         }
                     }
                     val connector = RuntimeConnector(appCtx)
+                    val compactionCoordinator = CodexCompactionCoordinator()
+                    val dshClient = DshSessionClient { directory.deepSeekBridge.sessionTransport() }
                     val registry = TrustedEngineRegistry().apply {
                         register(BuiltInKiyoriEngineAdapter())
                         register(
@@ -420,6 +611,7 @@ class EngineAssembly private constructor(
                                 proxyRelayFactory = { HostCodexProxyRelay(appCtx) },
                             ),
                         )
+                        register(DeepSeekHarnessAdapter(sessionClient = dshClient))
                     }
                     val prepareUseCase = PrepareTurnUseCase(
                         adapterResolver = registry::get,
@@ -434,14 +626,24 @@ class EngineAssembly private constructor(
                         runRepository = runRepo,
                         saveUsage = { plan, usage, time ->
                             linkStore.saveUsage(plan.bindingId, plan.revision, usage, time)
+                            compactionCoordinator.recordPostCompactionUsage(plan.chatId, usage)
                             val ref = plan.funding as? com.kiyori.capability.engines.FundingRef.ChatGptPlan
                             if (ref != null && usage.lastInputTokens != null && usage.lastOutputTokens != null) {
                                 directory.chatGptOwner.recordLastReportedUsage(
                                     ref.registration, ref.grantEpoch,
                                     appCtx.getString(com.ai.assistance.operit.R.string.ex_account_usage,
-                                        usage.lastInputTokens, usage.lastOutputTokens),
+                                        usage.lastInputTokens.toInt(), usage.lastOutputTokens.toInt()),
                                 )
                             }
+                        },
+                        onCompactionObserved = { chatId, bindingId, origin, summary, usageBefore ->
+                            compactionCoordinator.recordObservedAutoCompaction(
+                                chatId = chatId,
+                                bindingId = bindingId,
+                                origin = origin,
+                                summary = summary,
+                                usageBefore = usageBefore,
+                            )
                         },
                         onPlanUpdated = { chatId, steps ->
                             val drafts = steps.mapNotNull { step ->
@@ -503,6 +705,7 @@ class EngineAssembly private constructor(
                         toolBroker = broker,
                         tools = tools,
                         runtimeConnector = connector,
+                        compactionCoordinator = compactionCoordinator,
                         prepareTurnUseCase = prepareUseCase,
                         externalTurnRunner = runner,
                     ).also { instance = it }

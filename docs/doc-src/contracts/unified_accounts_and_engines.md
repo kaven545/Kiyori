@@ -26,14 +26,14 @@
 - **Room 35 增量表**：`MIGRATION_34_35` 新增 `engine_bindings`、`engine_runs`、`engine_items`、`engine_actions` 四张非秘密表，外键级联挂接 `chats(id)`；旧聊天零回填。
 - **本机映射与恢复失效**：`LocalEngineLinkStore` 在 `noBackupFilesDir/engine_links/v1/` 加密保存 `bindingId -> registrationId/remoteThreadId/workspaceGrantId` 映射；`RoomDatabaseRestoreManager` 完成数据库恢复后立即调用 `rotateRestoreGeneration()`，确保恢复的旧快照不会误连先前活动线程或复用过期授权。
 
-在普通对话左下角点击模型胶囊。两种输入布局共用会话选择，切换到 Codex 后选择 ChatGPT 工作区、模型、推理强度、联网模式和补充指令。应用只影响本对话，显式设为默认时仅影响之后创建的合适对话。已绑定角色模型、群组、自动发送与语音入口不会自动转交 Codex。
+在普通对话左下角点击模型胶囊。两种输入布局共用会话选择，支持在 Kiyori、Codex 与 DeepSeek Harness（DSH）之间切换；普通新对话默认始终由 Kiyori 执行。Codex 下在面板内直接列出该账号所有可选模型与选中模型的合法思考强度，应用仅修改当前对话的下一轮意图，持久默认值只在「设置 → AI 助手 → 引擎管理」编辑。已绑定角色模型、群组、自动发送与语音入口不会自动转交外部引擎；顶栏第二行中间始终保留角色卡头像、名称与选择器，外部引擎仅发送用户明确同意的角色风格字段（绝不导出高级系统提示词、开场白、语音参数、私有记忆或凭据）。
 
-- Kiyori 管理草稿、消息历史、账号、文件授权和最终展示。Codex 在配套应用内维护自己的线程，接收本轮输入，决定是否请求工具。Kiyori 不会把所有本地记忆、项目、密钥或系统工具交给 Codex。
-- 受理前检查加密选择修订、账号授权代次、会话绑定、模型目录和安装签名。运行时再执行真实握手。首次发送建立绑定，续聊使用同一注册和原线程。运行时一次执行一个会话，其他任务按顺序排队，可从抽屉切换和停止。排队期间不取得临时令牌。无法确认是否受理的请求不会自动重发。
-- 旧对话切换引擎时创建独立分支。可从空白、最近可见消息、用户提问摘录开始。预览可编辑，最多 12000 字符，保留为草稿等待用户发送。文件选择、工具开关和远端线程不会继承。
-- 账号显示实际归属，最近一轮和累计用量来自线程 Token 事件。套餐剩余额度和重置时间以[官方用量页](https://chatgpt.com/settings/usage)为准。当前凭据方式无法可靠读取额度百分比。断开连接、账号变化或模型不匹配时需要用户处理。
-- 联网搜索与图片生成在 Codex 引擎下默认采用 Codex 官方能力（默认 `web_search = "live"` 与官方 `imageGeneration`），官方生图返回的 Base64 图像由主应用解码保存至会话私有目录并在聊天气泡中内联展示；如需补位，可在 Codex 设置或控制抽屉中显式启用 Kiyori 浏览器网页工具、OpenAI 独立生图 API（单密钥独立计费，每次确认）或已安装的绘图扩展包。图片输入经附件暂存、解码、缩小、去元数据和 JPEG 重编码后传入当前轮次，最多 4 张，每张原始文件 12 MiB，合计编码后 3 MiB。
-- 权限模式支持「请求批准 (`on-request` + `user`) / 帮我批准 (`on-request` + `auto_review`) / 完全访问权限 (`never` + `danger-full-access`) / 仅只读 (`read-only`)」四档，支持推理摘要（`auto`/`concise`/`detailed`/`none`）、输出详细程度（`low`/`medium`/`high`）、运行速度（`standard`/`fast`）与运行中后续消息处理方式（实时引导 `turn/steer` / 排队）。Codex 的思考摘要、联网搜索、V8 代码执行、自动审阅、动态工具与生成图统一流式投影至对话时间线（`ExecutionTracePanel`）并写入对话审计账本。
+- Kiyori 管理草稿、消息历史、账号、文件授权和最终展示。Codex 在配套应用内维护隔离线程，DSH 通过本机可信配对的 DSH Host（`127.0.0.1`）维护原生会话（`session/create` → `session/watch` 确认订阅 → 稳定 `requestId` 提交 `session/prompt`，断线按序列号去重并严格匹配活动回合的 `session/cancel`）。Kiyori 不会把所有本地记忆、项目、密钥或系统工具交给外部引擎；DSH 第一期不暴露 Kiyori 反向执行工具。
+- 受理前检查加密选择修订（含 `choiceRevision`）、账号授权代次、会话绑定、模型目录和安装签名；已绑定对话锁定引擎、账号身份、资金来源与线程归属，下一轮发送以最新合法 `choice` 为准，仅在服务端回执后更新 `LocalBindingLink.actualModelId` / `effortId`。运行时再执行真实握手。首次发送建立绑定，续聊使用同一注册和原线程。运行时一次执行一个 Codex 会话，其他任务按顺序排队，可从抽屉切换和停止。排队期间不取得临时令牌。无法确认是否受理的请求不会自动重发。
+- 旧对话切换引擎或向已有 Codex 线程新增动态工具声明时创建独立分支（缩权则原地立即拒绝旧调用）。可从空白、最近可见消息、用户提问摘录开始，正文提取复用代码围栏感知的 `VisualAnswerTextExtractor`；预览可编辑，最多 12000 字符，保留为草稿等待用户发送。文件选择、工具开关和远端线程不会继承。
+- 账号显示实际归属，最近一轮和累计用量完整解析 Codex v2 `ThreadTokenUsage`（可空 `Long` 保留 `total`/`last` 及 `modelContextWindow`）。统计抽屉分四块展示（最近一次上下文估算、最近一次请求、线程累计服务端快照、压缩记录与官方用量链接），分母缺失不画环，压缩后旧值标记「压缩前」直到新快照到达。套餐剩余额度和重置时间以[官方用量页](https://chatgpt.com/settings/usage)为准。
+- 联网搜索与图片生成分离呈现：当前 Sign in with ChatGPT 经 `api.openai.com/v1` 套餐通道支持合适模型的图像输入，但**不含原生托管生图**；联网搜索区分「官方实时 / 官方缓存 / 已连接的 Kiyori 搜索 / 关闭」（同一轮互斥）与独立授权的「读取指定网页（`web_open`）」。所有宿主能力可见范围、显式绘图提供方（明确指定绘图扩展或官方 OpenAI 单密钥独立 API，每次必人工确认、严禁按包名猜测或自动跨来源切换）和显式宿主搜索提供方统一在「扩展 → 引擎工具连接」配置，`EngineToolCatalog` 产出唯一可见集合与声明指纹。图片成功必须经 MIME、像素尺寸与可读性校验并原子落盘至会话图库。图片输入经附件暂存、解码、缩小、去元数据和 JPEG 重编码后传入当前轮次，最多 4 张，每张原始文件 12 MiB，合计编码后 3 MiB。
+- 权限策略采用精简四档单选抽屉 `CodexPermissionDrawer`（只读 `read_only` / 按需询问 `ask` 默认 / 自动审查 `auto_review` / 完全访问 `full_access` 需二次确认），只改当前对话下一轮；只读模式在所有分发之前强制拦截，付费操作每次逐次确认且不复用会话批准。手动压缩由 `CodexCompactionCoordinator` 按 `bindingId` 排他调度，经 `singleSessionGate` 连接后先挂通知监听、再 `thread/resume` 加载线程与提交 `thread/compact/start` 并等待 v2 `contextCompaction` 终态（断线或超时标 `UNVERIFIED`），区分手动与自动触发，Codex 下隐藏 Kiyori 本地摘要阈值控件。
 - 统一网络代理路由：主进程账号 OAuth（`OkHttpChatGptOAuthClient`）、模型目录（`ChatGptCatalogClient`）、OIDC JWKS 公钥验签（`OidcSignatures`）与独立生图（`CodexImageGeneration`）均接入 `KiyoriNetworkProxyManager.applyDynamicRoute`；隔离 UID 配套应用通过一次性管道传入的主进程认证 CONNECT 中继（`HostCodexProxyRelay`）动态查询 `KiyoriNetworkProxyManager`，优先走唯一内置 Mihomo 代理并在外部系统 VPN/PAC 接管时自动切换，不在配套应用启动第二个 Mihomo；ChatGPT 登录授权与用量页在内置代理活跃时默认使用 Kiyori 共享浏览器打开，并保留外部浏览器切换入口。
 
 ## 3. ChatGPT 套餐直连 Responses 合同
@@ -49,8 +49,8 @@
 
 - **模块边界**：`:agent-runtime-contract`（Android Library，含 AIDL、有界 Parcelable 和两端共用的诊断码及说明）被 `:app` 与 `:codex-runtime`（独立 `applicationId = com.kiyori.codexruntime`、独立 UID、`allowBackup = false`）共同依赖。
 - **双向身份认证**：`CodexRuntimeService` 在每个 Binder 入口核验 `Binder.getCallingUid()`、预期宿主包名及真实 APK 签名证书 SHA-256 交集；`RuntimeConnector` 在绑定前核对安装状态、当前签名、签名权限和明确的服务组件，握手后校验契约主版本、运行时标识、CLI 版本和协议摘要。
-- **协议与能力桥接**。RPC 使用 4 MiB 上限的 UTF-8 JSONL 帧，优先处理中断、`turn/steer` 实时引导和审批。配套应用按一次性认证管道下发的受限策略运行 `codex app-server` 与伴随 V8 代码宿主，不直接获得 Android 外部存储或原始 Shell。创建线程时仅按当前已启用能力组向 `kiyori` 命名空间声明对应动态工具（避免暴露未启用工具），并通过 `PRootMountMapping` 统一打通 Android 目录、内置 Ubuntu Linux 工作区（`/root/...`、`/workspace`）以及未绑定项目时自动跟随的 `KiyoriArtifactStoragePolicy` 统一默认工作区（文件读写工具与 Ubuntu 终端会话共用同一绝对工作目录）；联网搜索补位路由至 Kiyori 已启用搜索插件或内置 `various_search:search_web`，绘图补位自动激活已启用 `*_draw` 扩展包；所有调用在主应用内经四档权限模式、`ToolPermissionSystem` 显式 `FORBID` 底线及敏感路径白名单把关，文件写入自动记录基线快照并支持 Diff 审查与单文件撤销；`ExternalEngineTurnRunner` 串行化事件汇聚与 `CodexMessageProjector` 同步渲染以消除并发修改竞争。
-- **独立设置与对话全链路适配**。提供独立「Codex 配置」设置页（含生效 `config.toml` 只读检视），在 Agent 与 Classic 两种输入布局下均通过 `Tune` 按钮打开专属 `CodexControlCenterDrawer`（内含全宽四档权限选择卡、工作区与代理概览、Codex 官方参数与 Kiyori 能力桥接，避免窄屏输入栏拥挤）；聊天顶栏自适应展示 Codex 权限胶囊、真实 Token 用量与一键 `thread/compact/start` 上下文压缩；左抽屉「最近 / 项目 / 归档」展示 `Codex` 徽标、引擎筛选与删除/改名双向同步；右上角详情「工作台」展示 Codex 运行态、工作区环境与代理路由。
+- **协议与能力桥接**。RPC 使用 4 MiB 上限的 UTF-8 JSONL 帧，优先处理中断、`turn/steer` 实时引导和审批。配套应用按一次性认证管道下发的受限策略运行 `codex app-server` 与伴随 V8 代码宿主，不直接获得 Android 外部存储或原始 Shell。创建线程时由 `EngineToolCatalog` 产出唯一可见集合并仅声明允许的 `kiyori` 命名空间动态工具（支持可选参数 schema 校验与 `kiyori_list_extensions` 分页目录查询），空工具集合保持为空绝不重开默认；通过 `PRootMountMapping` 统一打通 Android 目录、内置 Ubuntu Linux 工作区（`/root/...`、`/workspace`）以及 `KiyoriArtifactStoragePolicy` 统一默认工作区；`ConversationTools` 移除跨审批与 I/O 的全局大锁，改为按 `(runId, callId, argsDigest)` 幂等去重、同文件互斥锁与独立审批队列，文件写入自动记录基线快照并支持 Diff 审查与单文件撤销；`ExternalEngineTurnRunner` 串行化事件汇聚并在 `finalize` 时如实区分未完成工具的中断/未知态而非一律写 `success`。
+- **引擎管理、设置与对话交互统一**。「设置 → AI 助手 → 引擎管理」固定 Kiyori 首行（「内置 · 默认 · 始终开启」），随后展示 Codex 与 DeepSeek Harness（配对 / 登录 / 会话协议三段独立探测）；「扩展中心 → 插件」顶部提供内置「引擎工具连接」管理页；对话内精简为三张主面板（模型与思考强度 / 权限与执行策略 / 上下文与统计），共用统一分档抽屉高度；斜杠菜单在既有 `MentionSuggestionPanel` 中双分组呈现（`Kiyori · 工具与技能` + 当前外部引擎指令）；执行详情抽屉由 `AIChatScreen` 稳定层 `ChatTraceDrawerHost` 托管单 Dialog，配合固定高度等宽统计栏、`callId` 稳定行键与「有新步骤」提示胶囊根除流式跳动。
 
 ### 组件自检与故障定位
 

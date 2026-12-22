@@ -418,13 +418,14 @@ fun ClassicChatSettingsBar(
             }
         }
 
-        if (showMenu && execution != null && execution.external) {
-            com.kiyori.ui.engines.CodexControlCenterDrawer(
+        if (showMenu && execution != null && execution.isCodex) {
+            com.kiyori.ui.engines.CodexPermissionDrawer(
                 visible = true,
                 execution = execution,
-                onOpenFullCodexSettings = openCodexSettings,
                 onDismiss = { showMenu = false },
             )
+        } else if (showMenu && execution != null && execution.external) {
+            showMenu = false
         } else if (showMenu) {
             Popup(
                 alignment = Alignment.TopEnd,

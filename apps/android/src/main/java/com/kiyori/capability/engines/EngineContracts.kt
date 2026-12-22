@@ -29,6 +29,7 @@ value class RuntimeId(val value: String) {
     companion object {
         val BUILTIN_KIYORI = RuntimeId("builtin:kiyori")
         val COMPANION_CODEX = RuntimeId("companion:codex-app-server")
+        val LOCAL_DSH_HOST = RuntimeId("local:dsh-host")
     }
 }
 
@@ -67,12 +68,27 @@ enum class EvidenceSource {
     VERIFIED_TURN,
 }
 
+enum class CapabilityStatus {
+    UNKNOWN,
+    NEEDS_AUTH,
+    AVAILABLE,
+    UNSUPPORTED,
+    POLICY_DISABLED,
+    TRANSIENT_FAILURE,
+}
+
 data class CapabilityEvidence(
     val supported: Boolean,
     val source: EvidenceSource,
     val observedAtMillis: Long,
     val stale: Boolean = false,
     val blockReason: BlockCode? = null,
+    val status: CapabilityStatus = when {
+        supported -> CapabilityStatus.AVAILABLE
+        blockReason == BlockCode.GRANT_REQUIRED || blockReason == BlockCode.GRANT_REVOKED -> CapabilityStatus.NEEDS_AUTH
+        blockReason != null -> CapabilityStatus.POLICY_DISABLED
+        else -> CapabilityStatus.UNSUPPORTED
+    },
 )
 
 data class CapabilitySnapshot(

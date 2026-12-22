@@ -1,26 +1,28 @@
 package com.kiyori.feature.chat.components.part
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.FirstPage
 import androidx.compose.material.icons.rounded.VerticalAlignBottom
 import androidx.compose.material3.CircularProgressIndicator
@@ -37,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -45,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -68,7 +72,6 @@ internal class TraceReader(
     val failed = LazyListState()
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TraceTimelineDrawer(
     reader: TraceReader,
@@ -80,12 +83,21 @@ internal fun TraceTimelineDrawer(
     val colors = MaterialTheme.colorScheme
     val successColor = kiyoriSemanticAccentColor(KiyoriSemanticTone.GREEN)
     val scope = rememberCoroutineScope()
+    val fontScale = LocalDensity.current.fontScale
+
+    // Cancel pending one-shot cold-load positioning if the user scrolls or filters first.
+    val userInteractedWithList = reader.all.isScrollInProgress || reader.failedOnly
+    LaunchedEffect(reader, userInteractedWithList) {
+        if (userInteractedWithList && reader.pendingInitialJump) {
+            reader.pendingInitialJump = false
+        }
+    }
 
     // Only land on the latest step once if the drawer opened while timeline was still cold-loading.
     // Never hijack scroll on subsequent streaming appends.
     val timelineLoaded = timeline != null
     LaunchedEffect(reader, timelineLoaded) {
-        if (reader.pendingInitialJump && timeline != null) {
+        if (reader.pendingInitialJump && timeline != null && !reader.all.isScrollInProgress && !reader.failedOnly) {
             reader.pendingInitialJump = false
             val lastIndex = timeline.entries.lastIndex
             if (lastIndex > 0) {
@@ -96,7 +108,6 @@ internal fun TraceTimelineDrawer(
 
     KiyoriModalBottomDrawer(
         onDismissRequest = onDismiss,
-        partialVisibleFraction = 0.85f,
     ) { dismiss ->
         KiyoriDrawerScaffold(
             title = stringResource(R.string.execution_timeline_details),
@@ -114,60 +125,69 @@ internal fun TraceTimelineDrawer(
             val canJumpLatest by remember(state) { derivedStateOf { state.canScrollForward } }
             val hasRunningBelow = canJumpLatest && (summary?.runningCount ?: 0) > 0
 
-            // Compact telemetry strip: one glance answers total, status breakdown, and cumulative duration.
-            if (timeline != null && totalCount > 0) {
-                Surface(
+            // Track unseen steps arriving while user is reading earlier steps away from bottom.
+            var lastSeenRowCount by remember(reader, failedOnly) { mutableIntStateOf(rows.size) }
+            var hasUnreadNewSteps by remember(reader, failedOnly) { mutableStateOf(false) }
+            LaunchedEffect(rows.size, canJumpLatest) {
+                if (!canJumpLatest) {
+                    lastSeenRowCount = rows.size
+                    hasUnreadNewSteps = false
+                } else if (rows.size > lastSeenRowCount) {
+                    hasUnreadNewSteps = true
+                }
+            }
+
+            // Fixed-height pre-allocated telemetry strip: always reserves the exact same height
+            // with zero values preserved and tabular numerals, preventing vertical reflow jitter.
+            val telemetryStripHeight = (34f * fontScale.coerceIn(1f, 1.6f)).dp
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 2.dp)
+                    .height(telemetryStripHeight),
+                shape = KiyoriUiShapes.small,
+                color = colors.surfaceContainerLow,
+                border = BorderStroke(0.5.dp, colors.outlineVariant.copy(alpha = 0.45f)),
+            ) {
+                val successCount = timeline?.successCount ?: 0
+                val runningCount = summary?.runningCount ?: 0
+                val pendingCount = timeline?.pendingCount ?: 0
+                val durationText = summary?.totalDurationMs?.takeIf { it > 0L }?.let(::formatToolDuration) ?: "—"
+                Row(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 2.dp),
-                    shape = KiyoriUiShapes.small,
-                    color = colors.surfaceContainerLow,
-                    border = BorderStroke(0.5.dp, colors.outlineVariant.copy(alpha = 0.45f)),
+                        .fillMaxSize()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    FlowRow(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        if (timeline.successCount > 0) {
-                            TraceMetricBadge(
-                                icon = Icons.Outlined.CheckCircle,
-                                text = stringResource(R.string.execution_timeline_success, timeline.successCount),
-                                tint = successColor,
-                            )
-                        }
-                        if (failureCount > 0) {
-                            TraceMetricBadge(
-                                icon = Icons.Outlined.ErrorOutline,
-                                text = stringResource(R.string.trace_page_failed_only, failureCount),
-                                tint = colors.error,
-                            )
-                        }
-                        if (summary != null && summary.runningCount > 0) {
-                            TraceMetricBadge(
-                                icon = Icons.Outlined.Schedule,
-                                text = stringResource(R.string.execution_timeline_running_count, summary.runningCount),
-                                tint = colors.primary,
-                            )
-                        }
-                        if (timeline.pendingCount > 0) {
-                            TraceMetricBadge(
-                                icon = Icons.AutoMirrored.Outlined.HelpOutline,
-                                text = stringResource(R.string.execution_timeline_pending_count, timeline.pendingCount),
-                                tint = colors.onSurfaceVariant,
-                            )
-                        }
-                        if (summary != null && summary.totalDurationMs > 0L) {
-                            Text(
-                                text = stringResource(
-                                    R.string.execution_timeline_duration,
-                                    formatToolDuration(summary.totalDurationMs),
-                                ),
-                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                color = colors.onSurfaceVariant,
-                            )
-                        }
-                    }
+                    TraceMetricBadge(
+                        icon = Icons.Outlined.CheckCircle,
+                        text = stringResource(R.string.execution_timeline_success, successCount),
+                        tint = if (successCount > 0) successColor else colors.onSurfaceVariant.copy(alpha = 0.65f),
+                    )
+                    TraceMetricBadge(
+                        icon = Icons.Outlined.ErrorOutline,
+                        text = stringResource(R.string.trace_page_failed_only, failureCount),
+                        tint = if (failureCount > 0) colors.error else colors.onSurfaceVariant.copy(alpha = 0.65f),
+                    )
+                    TraceMetricBadge(
+                        icon = Icons.Outlined.Schedule,
+                        text = stringResource(R.string.execution_timeline_running_count, runningCount),
+                        tint = if (runningCount > 0) colors.primary else colors.onSurfaceVariant.copy(alpha = 0.65f),
+                    )
+                    TraceMetricBadge(
+                        icon = Icons.AutoMirrored.Outlined.HelpOutline,
+                        text = stringResource(R.string.execution_timeline_pending_count, pendingCount),
+                        tint = colors.onSurfaceVariant.copy(alpha = if (pendingCount > 0) 1f else 0.65f),
+                    )
+                    Text(
+                        text = stringResource(R.string.execution_timeline_duration, durationText),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
                 }
             }
 
@@ -341,6 +361,48 @@ internal fun TraceTimelineDrawer(
                         listState = state,
                         modifier = Modifier.fillMaxSize().padding(vertical = 4.dp),
                     )
+                    if (hasUnreadNewSteps && canJumpLatest) {
+                        Surface(
+                            onClick = {
+                                hasUnreadNewSteps = false
+                                lastSeenRowCount = rows.size
+                                val target = rows.lastIndex
+                                if (target >= 0) {
+                                    scope.launch {
+                                        if (reducedMotion || target - state.firstVisibleItemIndex > 24) {
+                                            state.scrollToItem(target)
+                                        } else {
+                                            state.animateScrollToItem(target)
+                                        }
+                                    }
+                                }
+                            },
+                            shape = KiyoriUiShapes.pill,
+                            color = colors.primaryContainer,
+                            tonalElevation = 2.dp,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 12.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = "有新步骤",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.onPrimaryContainer,
+                                )
+                                Icon(
+                                    imageVector = Icons.Rounded.ArrowDownward,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp),
+                                    tint = colors.onPrimaryContainer,
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -368,6 +430,8 @@ private fun TraceMetricBadge(
             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
             fontWeight = FontWeight.Medium,
             color = tint,
+            maxLines = 1,
+            softWrap = false,
         )
     }
 }

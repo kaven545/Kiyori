@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -177,5 +178,97 @@ class CodexRpcTranscriptTest {
         peer.close()
         responder.cancel()
         scope.cancel()
+    }
+
+    @Test
+    fun `parses full Long token usage with context window and deduplicates v2 contextCompaction with legacy notification`() {
+        val reducer = CodexEventReducer(
+            runId = RunId("run_usage"),
+            hostEpoch = 1L,
+            expectedThreadId = "thr_u",
+            policyRevision = 1L,
+        )
+        reducer.reduceNotification(
+            CodexInboundMessage.Notification(
+                "turn/started",
+                JSONObject("""{"threadId":"thr_u","turn":{"id":"trn_u","status":"inProgress"}}"""),
+            ),
+        )
+        val hugeTotal = 3_000_000_000L
+        val usageEvents = reducer.reduceNotification(
+            CodexInboundMessage.Notification(
+                "thread/tokenUsage/updated",
+                JSONObject(
+                    """{
+                        "threadId":"thr_u",
+                        "turnId":"trn_u",
+                        "tokenUsage":{
+                            "total":{"totalTokens":$hugeTotal,"inputTokens":2500000000,"cachedInputTokens":1200000000,"outputTokens":500000000,"reasoningOutputTokens":100000000},
+                            "last":{"totalTokens":64000,"inputTokens":50000,"cachedInputTokens":30000,"outputTokens":14000,"reasoningOutputTokens":4000},
+                            "modelContextWindow":200000
+                        }
+                    }""",
+                ),
+            ),
+        )
+        val usage = (usageEvents.single() as EngineEvent.UsageObserved).usage
+        assertEquals(hugeTotal, usage.totalTokens)
+        assertEquals(200_000L, usage.modelContextWindow)
+        assertEquals(64_000L, usage.effectiveLastContextTokens)
+        assertEquals(4_000L, usage.lastReasoningOutputTokens)
+
+        // Canonical v2 contextCompaction emits ContextCompacted(AUTO); immediate legacy thread/compacted is deduplicated.
+        val compactItem = reducer.reduceNotification(
+            CodexInboundMessage.Notification(
+                "item/completed",
+                JSONObject("""{"threadId":"thr_u","item":{"id":"cmp_1","type":"contextCompaction","status":"completed"}}"""),
+            ),
+        )
+        assertEquals(2, compactItem.size)
+        val compacted = compactItem[1] as EngineEvent.ContextCompacted
+        assertEquals(com.kiyori.capability.engines.EngineCompactionOrigin.AUTO, compacted.origin)
+
+        val dupLegacy = reducer.reduceNotification(
+            CodexInboundMessage.Notification(
+                "thread/compacted",
+                JSONObject("""{"threadId":"thr_u","summary":"compacted"}"""),
+            ),
+        )
+        assertTrue(dupLegacy.isEmpty())
+    }
+
+    @Test
+    fun `compaction coordinator enforces per-binding exclusivity and tracks unverified state`() = runBlocking {
+        val coordinator = CodexCompactionCoordinator()
+        assertTrue(
+            coordinator.canCompact(
+                chatId = "chat_1",
+                hasBoundThread = true,
+                hasValidGrantAndRuntime = true,
+                isGeneratingOrQueued = false,
+                hasPendingApproval = false,
+            ),
+        )
+        assertFalse(
+            coordinator.canCompact(
+                chatId = "chat_1",
+                hasBoundThread = true,
+                hasValidGrantAndRuntime = true,
+                isGeneratingOrQueued = true,
+                hasPendingApproval = false,
+            ),
+        )
+        val rec = coordinator.requestManualCompaction(
+            chatId = "chat_1",
+            bindingId = com.kiyori.capability.engines.BindingId("bind_1"),
+            usageBefore = null,
+            execute = { _, onPhase ->
+                onPhase(CompactionPhase.REQUESTING, "已提交")
+                onPhase(CompactionPhase.COMPACTING, "压缩中")
+                CompactionTransportOutcome.Unverified("TIMEOUT", "等待超时")
+            },
+        )
+        assertEquals(CompactionPhase.UNVERIFIED, rec.phase)
+        assertEquals(CompactionPhase.UNVERIFIED, coordinator.currentRecord("chat_1")?.phase)
     }
 }

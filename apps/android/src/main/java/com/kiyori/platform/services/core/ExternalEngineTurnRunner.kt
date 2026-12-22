@@ -155,7 +155,7 @@ internal class CodexMessageProjector {
     }
 
     @Synchronized
-    fun render(finalize: Boolean): String = buildString {
+    fun render(finalize: Boolean, terminalStatus: EngineTerminalStatus? = null): String = buildString {
         segments.values.forEach { seg ->
             when (seg) {
                 is Segment.Think -> {
@@ -178,14 +178,25 @@ internal class CodexMessageProjector {
                         append("</param>")
                     }
                     append("</tool>\n")
-                    val isDone = finalize || seg.state == "COMPLETED" || seg.state == "FAILED"
+                    val explicitlyDone = seg.state == "COMPLETED" || seg.state == "FAILED"
+                    val isDone = finalize || explicitlyDone
+                    // Never fabricate status="success" for an unfinished tool when the turn finalizes!
                     val statusAttr = when {
                         seg.state == "FAILED" -> """status="error""""
-                        isDone -> """status="success""""
+                        seg.state == "COMPLETED" -> """status="success""""
+                        finalize && terminalStatus == EngineTerminalStatus.INTERRUPTED -> """status="cancelled""""
+                        finalize && terminalStatus == EngineTerminalStatus.FAILED -> """status="error""""
+                        finalize -> """status="unknown""""
                         else -> """provider_result_terminal="false""""
                     }
                     val resultBody = seg.output.toString().ifBlank {
-                        if (!isDone) "Running..." else if (seg.state == "FAILED") "Failed" else "Completed"
+                        when {
+                            !isDone -> "Running..."
+                            seg.state == "FAILED" -> "Failed"
+                            seg.state == "COMPLETED" -> "Completed"
+                            terminalStatus == EngineTerminalStatus.INTERRUPTED -> "Interrupted before completion"
+                            else -> "Result unknown"
+                        }
                     }
                     append("""<tool_result name="$safeName" provider_call_id="$safeCallId" $statusAttr><content>""")
                     append(escapeXmlBody(resultBody.take(MAX_TOOL_OUTPUT_CHARS)))
@@ -208,6 +219,33 @@ internal class CodexMessageProjector {
                         append(seg.text)
                     }
                 }
+            }
+        }
+    }.trim()
+
+    /**
+     * Clean user-facing answer projection (agentMessage body + confirmed images only,
+     * excluding tool call parameters/results and thinking XML).
+     */
+    @Synchronized
+    fun renderUserReadableAnswer(): String = buildString {
+        segments.values.forEach { seg ->
+            when (seg) {
+                is Segment.Text -> {
+                    val body = seg.text.toString().trim()
+                    if (body.isNotEmpty()) {
+                        if (isNotEmpty()) append("\n\n")
+                        append(body)
+                    }
+                }
+                is Segment.Tool -> {
+                    seg.imagePath?.takeIf { it.isNotBlank() }?.let { imgPath ->
+                        val uri = if (imgPath.startsWith("file://") || imgPath.startsWith("content://")) imgPath else "file://$imgPath"
+                        if (isNotEmpty()) append("\n\n")
+                        append("![Generated Image]($uri)")
+                    }
+                }
+                else -> Unit
             }
         }
     }.trim()
@@ -241,6 +279,7 @@ class ExternalEngineTurnRunner(
     private val onPlanUpdated: suspend (String, List<EnginePlanStep>) -> Unit = { _, _ -> },
     private val onAuditEvent: suspend (String, String, String, String?, String?) -> Unit = { _, _, _, _, _ -> },
     private val saveGeneratedImage: suspend (String, String) -> String? = { _, _ -> null },
+    private val onCompactionObserved: suspend (String, String?, com.kiyori.capability.engines.EngineCompactionOrigin, String?, EngineUsageReport?) -> Unit = { _, _, _, _, _ -> },
 ) {
     // A single companion owns a partition at a time. Wait before acquiring a lease or sending
     // any RPC, and keep the queue cancellable using the original per-chat admission job.
@@ -455,15 +494,26 @@ class ExternalEngineTurnRunner(
                 when (event) {
                     is EngineEvent.Started -> {
                         currentPhase = EngineRunPhase.RUNNING
-                        bindingRepository?.attachRemoteThread(plan.bindingId, event.threadId)
+                        bindingRepository?.attachRemoteThread(
+                            bindingId = plan.bindingId,
+                            remoteThreadId = event.threadId,
+                            confirmedModelId = event.confirmedModelId ?: plan.modelId,
+                            confirmedEffortId = event.confirmedEffortId ?: plan.effortId,
+                            toolDeclarationFingerprint = plan.toolDeclarationFingerprint.takeIf { it.isNotBlank() },
+                        )
                         runRepository?.markRunning(runId, event.threadId, event.remoteTurnId, event.hostEpoch)
                         updateActivity(plan.chatId) { it.copy(phase = EngineRunPhase.RUNNING, lastEventAtMillis = eventNow) }
                         runCatching {
+                            val engineLabel = when (plan.engine) {
+                                com.kiyori.capability.engines.EngineId.DEEPSEEK_HARNESS -> "DeepSeek Harness"
+                                com.kiyori.capability.engines.EngineId.CODEX -> "Codex"
+                                else -> plan.engine.value
+                            }
                             onAuditEvent(
                                 plan.chatId,
                                 "PROVIDER",
-                                "Codex 开始回合 · ${plan.modelId} (${plan.permissionPreset.id})",
-                                """{"engine":"${plan.engine.value}","model":"${plan.modelId}","permission":"${plan.permissionPreset.id}","webSearch":"${plan.webSearch}","effort":"${plan.effortId.orEmpty()}"}""",
+                                "$engineLabel 开始回合 · ${event.confirmedModelId ?: plan.modelId} (${plan.permissionPreset.id})",
+                                """{"engine":"${plan.engine.value}","model":"${event.confirmedModelId ?: plan.modelId}","permission":"${plan.permissionPreset.id}","webSearch":"${plan.webSearch}","effort":"${(event.confirmedEffortId ?: plan.effortId).orEmpty()}"}""",
                                 null,
                             )
                         }
@@ -561,10 +611,9 @@ class ExternalEngineTurnRunner(
                                 }
                             }
                             EngineItemKind.CONTEXT_COMPACTION -> {
-                                if (event.state == "COMPLETED") {
-                                    projector.appendNote(event.itemId, "> ♻️ 上下文已完成自动压缩")
-                                    checkpointMessage(force = true)
-                                }
+                                // Canonical completion & note emission is handled by EngineEvent.ContextCompacted
+                                // to avoid writing duplicate notes when legacy thread/compacted also arrives.
+                                Unit
                             }
                             else -> Unit
                         }
@@ -591,9 +640,24 @@ class ExternalEngineTurnRunner(
                     }
 
                     is EngineEvent.ContextCompacted -> {
-                        projector.appendNote("compact_$eventNow", "> ♻️ ${event.summary}")
+                        val noteKey = event.itemId?.takeIf { it.isNotBlank() } ?: "compact_$eventNow"
+                        val label = when (event.origin) {
+                            com.kiyori.capability.engines.EngineCompactionOrigin.MANUAL -> "手动压缩上下文已完成"
+                            com.kiyori.capability.engines.EngineCompactionOrigin.AUTO -> "引擎自动压缩上下文已完成"
+                            com.kiyori.capability.engines.EngineCompactionOrigin.UNKNOWN -> event.summary.ifBlank { "上下文压缩已完成" }
+                        }
+                        projector.appendNote(noteKey, "> ♻️ $label")
                         checkpointMessage(force = true)
-                        runCatching { onAuditEvent(plan.chatId, "COMPACTION", event.summary, null, "COMPLETED") }
+                        val usageBefore = _activityByChat.value[plan.chatId]?.usage
+                        updateActivity(plan.chatId) { current ->
+                            current.copy(
+                                usage = current.usage?.copy(isPreCompaction = true),
+                                lastEventAtMillis = eventNow,
+                            )
+                        }
+                        runCatching { bindingRepository?.markCompacted(plan.bindingId, event.origin.name, eventNow) }
+                        runCatching { onCompactionObserved(plan.chatId, plan.bindingId.value, event.origin, label, usageBefore) }
+                        runCatching { onAuditEvent(plan.chatId, "COMPACTION", label, null, "COMPLETED") }
                     }
 
                     is EngineEvent.ApprovalRequested -> {
@@ -714,7 +778,7 @@ class ExternalEngineTurnRunner(
                 }
             }
             sinkMutex.withLock {
-                val finalText = projector.render(finalize = true)
+                val finalText = projector.render(finalize = true, terminalStatus = terminalStatus)
                 assistantMessage = assistantMessage.copy(content = finalText)
                 if (finalText.isNotEmpty()) {
                     publicationPort.updateAssistantMessage(plan.chatId, assistantMessage.also { published = it })

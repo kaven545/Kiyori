@@ -727,7 +727,6 @@ private fun PhoneAutomationLiveStepsDrawer(
 
     KiyoriModalBottomDrawer(
         onDismissRequest = onDismiss,
-        partialVisibleFraction = 0.62f,
     ) { dismissDrawer ->
         KiyoriDrawerScaffold(
             title = "$appTitle · ${if (snapshot.isHostedDisplay) "小窗" else "主屏"}",

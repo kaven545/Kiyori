@@ -93,6 +93,7 @@ fun MentionSuggestionPanel(
     viewModel: ChatViewModel,
     onFileSelected: (String) -> Unit,
     onPackageSelected: (String) -> Unit,
+    onEngineSlashCommandSelected: ((com.kiyori.feature.chat.components.style.input.common.EngineSlashCommand) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val localizedResources = LocalResources.current
@@ -100,7 +101,33 @@ fun MentionSuggestionPanel(
     val currentChatId by viewModel.currentChatId.collectAsState()
     val searchQuery by viewModel.mentionSearchQuery.collectAsState()
     val suggestionTriggerChar by viewModel.mentionSuggestionTriggerChar.collectAsState()
-    val showFileSuggestions = suggestionTriggerChar != '/'
+    val isSlashTrigger = suggestionTriggerChar == '/'
+    val showFileSuggestions = !isSlashTrigger
+    val isGenerating by viewModel.isLoading.collectAsState()
+    val execution = com.kiyori.ui.engines.LocalConversationExecution.current
+    val engineAssembly = remember(context) { com.kiyori.integration.ai.engines.EngineAssembly.getInstance(context) }
+    val activeEngineId = execution?.engineId ?: com.kiyori.capability.engines.EngineId.KIYORI
+    val engineSlashCommands = remember(activeEngineId, searchQuery, isSlashTrigger, isGenerating, execution?.bound, currentChatId) {
+        if (!isSlashTrigger || activeEngineId == com.kiyori.capability.engines.EngineId.KIYORI) {
+            emptyList()
+        } else {
+            val canCompact = currentChatId != null && activeEngineId == com.kiyori.capability.engines.EngineId.CODEX &&
+                engineAssembly.compactionCoordinator.canCompact(
+                    chatId = currentChatId!!,
+                    hasBoundThread = execution?.bound == true,
+                    hasValidGrantAndRuntime = true,
+                    isGeneratingOrQueued = isGenerating,
+                    hasPendingApproval = false,
+                )
+            com.kiyori.feature.chat.components.style.input.common.EngineSlashCommands.resolveForEngine(
+                engineId = activeEngineId,
+                query = searchQuery,
+                canCompact = canCompact,
+                isGenerating = isGenerating,
+                isBound = execution?.bound == true,
+            )
+        }
+    }
     val currentChat = chatHistories.find { it.id == currentChatId }
     val workspacePath = currentChat?.workspace
     val workspaceDir = remember(workspacePath) { workspacePath?.let(::File) }
@@ -203,6 +230,43 @@ fun MentionSuggestionPanel(
                             )
                         }
                     }
+            }
+
+            if (isSlashTrigger && activeEngineId != com.kiyori.capability.engines.EngineId.KIYORI) {
+                item(key = "engine_slash_divider") {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 4.dp),
+                        color = colors.outlineVariant.copy(alpha = 0.32f),
+                    )
+                }
+                item(key = "engine_slash_header") {
+                    val groupTitle = when (activeEngineId) {
+                        com.kiyori.capability.engines.EngineId.CODEX -> "Codex · 当前对话"
+                        com.kiyori.capability.engines.EngineId.DEEPSEEK_HARNESS -> "DeepSeek Harness · 当前对话"
+                        else -> "引擎命令"
+                    }
+                    MentionSuggestionSectionHeader(title = groupTitle)
+                }
+                if (engineSlashCommands.isEmpty()) {
+                    item(key = "engine_slash_empty") {
+                        MentionSuggestionEmptyRow(text = "没有匹配的命令")
+                    }
+                } else {
+                    items(items = engineSlashCommands, key = { it.id }) { cmd ->
+                        val subtitle = if (cmd.enabled) cmd.title else "${cmd.title} · ${cmd.disabledReason ?: "当前不可用"}"
+                        MentionSuggestionPackageRow(
+                            icon = Icons.Default.AutoAwesome,
+                            iconTint = if (cmd.enabled) colors.primary else colors.onSurfaceVariant.copy(alpha = 0.45f),
+                            title = cmd.command,
+                            subtitle = subtitle,
+                            onClick = {
+                                if (cmd.enabled) {
+                                    onEngineSlashCommandSelected?.invoke(cmd)
+                                }
+                            },
+                        )
+                    }
+                }
             }
 
             if (showFileSuggestions) {

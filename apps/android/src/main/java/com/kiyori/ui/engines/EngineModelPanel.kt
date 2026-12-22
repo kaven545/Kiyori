@@ -1,8 +1,6 @@
 package com.kiyori.ui.engines
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
@@ -12,327 +10,477 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ai.assistance.operit.R
 import com.kiyori.capability.accounts.AccountModelCatalog
+import com.kiyori.capability.engines.EngineId
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.integration.ai.accounts.DefaultConnectionDirectory
+import com.kiyori.integration.ai.engines.EngineAssembly
+import com.kiyori.platform.accounts.deepseek.DshSessionCapabilityProbe
 import com.kiyori.platform.engines.DefaultEnginePreference
 import com.kiyori.ui.components.KiyoriSearchField
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import com.kiyori.integration.ai.engines.EngineAssembly
-import com.kiyori.ui.components.KiyoriDrawerScaffold
-import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import kotlinx.coroutines.withContext
 
+/**
+ * Focused Engine + Model & Effort selector shared by Agent and Classic input bars.
+ *
+ * Strictly scoped to:
+ * - Engine tab selection (Kiyori / Codex / DeepSeek Harness)
+ * - Under Codex: direct full model list (no click-to-expand / no 264dp nested scroll) +
+ *   radio effort group restricted to the selected model's valid efforts + Apply button.
+ * - Account management, web search, images, usage, guidance, and default checkboxes are removed.
+ */
 @Composable
 internal fun EngineTabs(
-    execution: ConversationExecution, codex: Boolean, onTab: (Boolean) -> Unit, close: () -> Unit,
-) {
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        listOf("Kiyori", "Codex").forEachIndexed { i, title ->
-            SegmentedButton(
-                selected = codex == (i == 1), onClick = { onTab(i == 1) },
-                shape = SegmentedButtonDefaults.itemShape(i, 2),
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) { Text(title) }
-        }
-    }
-    if (!execution.editable) Text(stringResource(R.string.ex_busy), style = MaterialTheme.typography.bodySmall)
-    RunningChats(execution, close)
-    if (execution.bound && !codex) {
-        BranchButton(execution, DefaultEnginePreference(), close)
-    } else if (codex && execution.locked) {
-        Text(stringResource(R.string.ex_locked))
-    } else if (codex) {
-        CodexOptions(execution, close)
-    } else if (execution.choice.configId != null) {
-        TextButton(enabled = execution.editable, onClick = { execution.apply(execution.choice, true, close) }) {
-            Text(stringResource(R.string.ex_default))
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun CodexOptions(execution: ConversationExecution, close: () -> Unit, defaults: Boolean = false) {
-    val context = LocalContext.current
-    val directory = remember(context) { DefaultConnectionDirectory.getInstance(context) }
-    val overview by directory.chatGpt.collectAsStateWithLifecycle()
-    val choice = execution.choice
-    var chosen by remember(choice) { mutableStateOf(choice.registrationId) }
-    val registration = chosen ?: overview.activeRegistration?.connectionId?.value
-    val account = overview.registrations.firstOrNull { it.connectionId.value == registration }
-    Text(stringResource(R.string.ex_plan), style = MaterialTheme.typography.titleSmall)
-    if (!execution.bound && (overview.registrations.size > 1 || account == null)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            overview.registrations.forEach { item ->
-                FilterChip(selected = registration == item.connectionId.value,
-                    onClick = { chosen = item.connectionId.value },
-                    label = { Text(item.workspaceLabel ?: item.maskedIdentity ?: item.displayLabel) })
-            }
-        }
-    } else if (account != null) {
-        Text(listOfNotNull(account.workspaceLabel, account.maskedIdentity).joinToString(" · "),
-            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-    }
-    if (account == null || !account.hasInferenceGrant ||
-        execution.bound && choice.grantEpoch != account.grantEpoch) {
-        Text(stringResource(R.string.ex_account), color = MaterialTheme.colorScheme.error)
-        return
-    }
-    if (!defaults && execution.external) UsageDetails(execution.chatId)
-    UsageLink()
-    key(account.connectionId, account.grantEpoch) {
-        CodexModelOptions(execution, account, directory, defaults, close)
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun CodexModelOptions(
     execution: ConversationExecution,
-    account: com.kiyori.capability.accounts.ConnectionRegistrationSummary,
-    directory: DefaultConnectionDirectory,
-    defaults: Boolean,
+    selectedEngine: EngineId,
+    onSelectEngine: (EngineId) -> Unit,
     close: () -> Unit,
 ) {
-    val registration = account.connectionId.value
+    val tabs = listOf(
+        EngineId.KIYORI to "Kiyori",
+        EngineId.CODEX to "Codex",
+        EngineId.DEEPSEEK_HARNESS to "DSH",
+    )
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        tabs.forEachIndexed { i, (engineId, title) ->
+            SegmentedButton(
+                selected = selectedEngine == engineId,
+                onClick = { onSelectEngine(engineId) },
+                shape = SegmentedButtonDefaults.itemShape(i, tabs.size),
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text(title, maxLines = 1) }
+        }
+    }
+    if (!execution.editable) {
+        Text(
+            text = stringResource(R.string.ex_busy),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    RunningChats(execution, close)
+
+    when {
+        execution.bound && selectedEngine != execution.engineId -> {
+            val targetPref = when (selectedEngine) {
+                EngineId.KIYORI -> DefaultEnginePreference()
+                EngineId.CODEX -> DefaultEnginePreference(engineId = EngineId.CODEX.value, fundingKind = "chatgpt_plan")
+                EngineId.DEEPSEEK_HARNESS -> DefaultEnginePreference(
+                    engineId = EngineId.DEEPSEEK_HARNESS.value,
+                    fundingKind = "host_account",
+                    tools = emptySet(),
+                    toolsExplicitlyConfigured = true,
+                )
+                else -> DefaultEnginePreference()
+            }
+            BranchButton(execution, targetPref, close)
+        }
+        selectedEngine != EngineId.KIYORI && execution.locked -> {
+            Text(
+                text = stringResource(R.string.ex_locked),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        selectedEngine == EngineId.CODEX -> {
+            CodexModelAndEffortPanel(execution, close)
+        }
+        selectedEngine == EngineId.DEEPSEEK_HARNESS -> {
+            DshModelPanel(execution, close)
+        }
+    }
+}
+
+/** Compatibility overload for existing callers passing Boolean codex tab state. */
+@Composable
+internal fun EngineTabs(
+    execution: ConversationExecution,
+    codex: Boolean,
+    onTab: (Boolean) -> Unit,
+    close: () -> Unit,
+) {
+    var selectedEngine by remember(execution.chatId, codex) {
+        mutableStateOf(
+            when {
+                codex -> if (execution.isDsh) EngineId.DEEPSEEK_HARNESS else EngineId.CODEX
+                else -> EngineId.KIYORI
+            },
+        )
+    }
+    EngineTabs(
+        execution = execution,
+        selectedEngine = selectedEngine,
+        onSelectEngine = { next ->
+            selectedEngine = next
+            onTab(next != EngineId.KIYORI)
+        },
+        close = close,
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CodexModelAndEffortPanel(
+    execution: ConversationExecution,
+    close: () -> Unit,
+) {
+    val context = LocalContext.current
+    val directory = remember(context) { DefaultConnectionDirectory.getInstance(context) }
+    val assembly = remember(context) { EngineAssembly.getInstance(context) }
+    val overview by directory.chatGpt.collectAsStateWithLifecycle()
+    val codexPreset by assembly.bindingRepository.codexPreset.collectAsStateWithLifecycle()
+
     val choice = execution.choice
-    var refresh by remember { mutableIntStateOf(0) }
-    var catalog by remember { mutableStateOf<AccountModelCatalog?>(null) }
-    var loading by remember { mutableStateOf(true) }
-    LaunchedEffect(refresh) {
+    val registration = choice.registrationId ?: codexPreset.registrationId ?: overview.activeRegistration?.connectionId?.value
+    val account = overview.registrations.firstOrNull { it.connectionId.value == registration }
+        ?: overview.activeRegistration
+
+    if (account == null || !account.hasInferenceGrant ||
+        (execution.bound && choice.grantEpoch != account.grantEpoch)
+    ) {
+        Surface(
+            shape = KiyoriUiShapes.card,
+            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = stringResource(R.string.ex_account),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+                Text(
+                    text = "请前往「设置 → 我的账号 → ChatGPT」连接并授权套餐后使用 Codex。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        return
+    }
+
+    var refreshTick by remember { mutableIntStateOf(0) }
+    var catalog by remember(account.connectionId, account.grantEpoch) {
+        mutableStateOf(directory.cachedCatalog(account.connectionId)?.takeIf { it.grantEpoch == account.grantEpoch })
+    }
+    var loading by remember(account.connectionId, account.grantEpoch) { mutableStateOf(catalog == null) }
+
+    LaunchedEffect(account.connectionId, account.grantEpoch, refreshTick) {
+        val expectedId = account.connectionId
+        val expectedEpoch = account.grantEpoch
         loading = true
-        catalog = withContext(Dispatchers.IO) {
-            val cached = directory.cachedCatalog(account.connectionId)
-            if (refresh == 0 && cached != null && !cached.isExpired(System.currentTimeMillis()) &&
-                cached.grantEpoch == account.grantEpoch) cached
-            else directory.chatGptOwner.refreshCatalog(account.connectionId).getOrNull()
-        }?.takeIf { it.grantEpoch == account.grantEpoch && it.connectionId == account.connectionId }
+        val fetched = withContext(Dispatchers.IO) {
+            val cached = directory.cachedCatalog(expectedId)
+            if (refreshTick == 0 && cached != null && !cached.isExpired(System.currentTimeMillis()) &&
+                cached.grantEpoch == expectedEpoch
+            ) cached
+            else directory.chatGptOwner.refreshCatalog(expectedId).getOrNull()
+        }
+        if (fetched != null && fetched.connectionId == expectedId && fetched.grantEpoch == expectedEpoch) {
+            catalog = fetched
+        }
         loading = false
     }
+
+    val models = catalog?.models.orEmpty()
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.ex_select), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-        TextButton(enabled = !loading, onClick = { refresh++ }) { Text(stringResource(R.string.ex_refresh)) }
+        Text(
+            text = "Codex 模型与思考强度",
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+        )
+        TextButton(enabled = !loading, onClick = { refreshTick++ }) {
+            Text(stringResource(R.string.ex_refresh))
+        }
     }
+    if (loading) {
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
+    if (models.isEmpty()) {
+        if (!loading) {
+            Text(
+                text = stringResource(R.string.account_catalog_failed),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        return
+    }
+
+    var query by remember { mutableStateOf("") }
+    var draftSlug by remember(account.connectionId, choice.modelId, models) {
+        mutableStateOf(
+            choice.modelId?.takeIf { choice.registrationId == account.connectionId.value && models.any { m -> m.slug == it } }
+                ?: codexPreset.modelId?.takeIf { models.any { m -> m.slug == it } }
+                ?: models.first().slug,
+        )
+    }
+    val selectedModel = models.firstOrNull { it.slug == draftSlug }
+    var draftEffort by remember(account.connectionId, choice.effortId) {
+        mutableStateOf(choice.effortId ?: codexPreset.effortId)
+    }
+    // Keep draft effort only if valid for the newly selected model; otherwise reset to auto (null).
+    LaunchedEffect(selectedModel?.slug) {
+        val allowed = selectedModel?.supportedEfforts.orEmpty()
+        if (draftEffort != null && draftEffort !in allowed) {
+            draftEffort = null
+        }
+    }
+
+    if (models.size > 6) {
+        KiyoriSearchField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = stringResource(R.string.kiyori_engines_selector_search_hint),
+        )
+    }
+
+    val trimmed = query.trim()
+    val visibleModels = remember(models, trimmed) {
+        if (trimmed.isEmpty()) models
+        else models.filter { it.displayName.contains(trimmed, true) || it.slug.contains(trimmed, true) }
+    }
+
+    // Continuous single-level list showing ALL models directly without click-to-expand or nested 264dp scroll.
+    Column(
+        modifier = Modifier.fillMaxWidth().selectableGroup(),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        visibleModels.forEach { model ->
+            val checked = model.slug == draftSlug
+            Surface(
+                shape = KiyoriUiShapes.control,
+                color = if (checked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .selectable(
+                        selected = checked,
+                        enabled = !loading,
+                        role = Role.RadioButton,
+                    ) {
+                        draftSlug = model.slug
+                    },
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = checked, onClick = null, enabled = !loading)
+                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                        Text(
+                            text = model.displayName,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                        if (model.slug != model.displayName) {
+                            Text(
+                                text = model.slug,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (visibleModels.isEmpty()) {
+        Text(stringResource(R.string.mnn_no_search_results), style = MaterialTheme.typography.bodyMedium)
+    }
+
+    if (selectedModel == null) {
+        Text(stringResource(R.string.ex_model_missing), color = MaterialTheme.colorScheme.error)
+        return
+    }
+
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+    // Reasoning effort radio group restricted strictly to the selected model's valid levels.
+    Text(
+        text = stringResource(R.string.kiyori_engines_selector_effort_step),
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+    )
+    if (selectedModel.supportedEfforts.isEmpty()) {
+        Text(
+            text = "由模型决定",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    } else {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            (listOf<String?>(null) + selectedModel.supportedEfforts).forEach { level ->
+                val isSelected = draftEffort == level
+                FilterChip(
+                    selected = isSelected,
+                    onClick = { draftEffort = level },
+                    label = { Text(level ?: stringResource(R.string.ex_auto)) },
+                    modifier = Modifier.heightIn(min = 40.dp),
+                )
+            }
+        }
+    }
+
+    val baseChoice = if (choice.engineId == EngineId.CODEX.value) {
+        choice
+    } else {
+        codexPreset.copy(
+            revision = choice.revision,
+            parentChatId = choice.parentChatId,
+        )
+    }
+    val needsFirstPlanConfirm = !baseChoice.firstChatGptPlanConfirmed && !codexPreset.firstChatGptPlanConfirmed && !execution.bound
+    val next = baseChoice.copy(
+        engineId = EngineId.CODEX.value,
+        fundingKind = "chatgpt_plan",
+        registrationId = account.connectionId.value,
+        modelId = selectedModel.slug,
+        effortId = draftEffort?.takeIf { it in selectedModel.supportedEfforts },
+        grantEpoch = account.grantEpoch,
+        firstChatGptPlanConfirmed = true, // User explicitly clicks Apply (with plan notice shown below when first time).
+    )
+
+    if (execution.history && !execution.bound) {
+        BranchButton(execution, next, close)
+        return
+    }
+
+    if (needsFirstPlanConfirm) {
+        Text(
+            text = "点击应用即确认使用当前 ChatGPT 套餐账号运行本次 Codex 对话。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+
+    var submitting by remember { mutableStateOf(false) }
+    Button(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        enabled = execution.editable && !loading && !submitting,
+        onClick = {
+            submitting = true
+            execution.applyChoice(next) {
+                submitting = false
+                close()
+            }
+        },
+    ) {
+        Text(stringResource(R.string.ex_apply))
+    }
+}
+
+@Composable
+private fun DshModelPanel(
+    execution: ConversationExecution,
+    close: () -> Unit,
+) {
+    val context = LocalContext.current
+    val directory = remember(context) { DefaultConnectionDirectory.getInstance(context) }
+    val deepSeekOverview by directory.deepSeek.collectAsStateWithLifecycle()
+    var probe by remember { mutableStateOf<DshSessionCapabilityProbe?>(null) }
+    var loading by remember { mutableStateOf(true) }
+
+    LaunchedEffect(deepSeekOverview.activeRegistration?.grantEpoch) {
+        loading = true
+        probe = withContext(Dispatchers.IO) {
+            directory.deepSeekBridge.probeSessionCapability()
+        }
+        loading = false
+    }
+
+    Text(
+        text = "DeepSeek Harness（本机 DSH Host）",
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+    )
     if (loading) {
         LinearProgressIndicator(Modifier.fillMaxWidth())
         return
     }
-    val models = catalog?.models.orEmpty()
-    if (models.isEmpty()) {
-        Text(stringResource(R.string.account_catalog_failed), color = MaterialTheme.colorScheme.error)
+    val currentProbe = probe
+    val activeReg = deepSeekOverview.activeRegistration
+    if (currentProbe == null || !currentProbe.hostPaired) {
+        Text(
+            text = "尚未配对本机 DSH Host。请前往「设置 → 我的账号 → DeepSeek」输入 dsh web 启动链接完成配对。",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         return
     }
-    var query by remember { mutableStateOf("") }
-    var slug by remember(models) { mutableStateOf(
-        choice.modelId?.takeIf { choice.registrationId == registration } ?: models.first().slug) }
-    val visible = models.filter { it.displayName.contains(query.trim(), true) || it.slug.contains(query.trim(), true) }
-    val selected = models.singleOrNull { it.slug == slug }
-    var effort by remember(slug) { mutableStateOf(choice.effortId?.takeIf { choice.modelId == slug }) }
-    var choosing by remember(models) { mutableStateOf(selected == null || choice.modelId == null) }
-    if (!choosing && selected != null) {
-        Surface(onClick = { choosing = true }, modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer) {
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(selected.displayName, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.ex_change), style = MaterialTheme.typography.labelLarge)
-            }
-        }
-    } else {
-    if (models.size > 5) KiyoriSearchField(value = query, onValueChange = { query = it },
-        placeholder = stringResource(R.string.kiyori_engines_selector_search_hint))
-    Column(Modifier.fillMaxWidth().heightIn(max = 264.dp)
-        .verticalScroll(rememberScrollState()).selectableGroup()) {
-        visible.forEach { model ->
-            val checked = model == selected
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                .selectable(checked, role = Role.RadioButton) {
-                    slug = model.slug
-                    choosing = false
-                    query = ""
-                }.padding(vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                RadioButton(selected = checked, onClick = null)
-                Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text(model.displayName, style = MaterialTheme.typography.bodyLarge)
-                    if (model.slug != model.displayName) Text(model.slug, style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (!currentProbe.accountSignedIn || activeReg == null) {
+        Text(
+            text = "本机 DSH Host 已配对，但 DeepSeek 账号尚未登录。",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+        )
+        return
+    }
+    if (!currentProbe.sessionProtocolSupported) {
+        Text(
+            text = "已登录，但当前本机 DSH Host 不支持会话协议，无法发送对话。",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+        )
+        return
+    }
+
+    val models = currentProbe.availableModels.ifEmpty { listOf("deepseek-chat") }
+    var draftModel by remember(models, execution.choice.modelId) {
+        mutableStateOf(execution.choice.modelId?.takeIf { it in models } ?: models.first())
+    }
+    Column(modifier = Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        models.forEach { modelId ->
+            val checked = modelId == draftModel
+            Surface(
+                shape = KiyoriUiShapes.control,
+                color = if (checked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .selectable(selected = checked, role = Role.RadioButton) { draftModel = modelId },
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = checked, onClick = null)
+                    Text(modelId, modifier = Modifier.padding(start = 10.dp), style = MaterialTheme.typography.bodyLarge)
                 }
             }
         }
     }
-    if (visible.isEmpty()) Text(stringResource(R.string.mnn_no_search_results))
-    if (selected == null) Text(stringResource(R.string.ex_model_missing), color = MaterialTheme.colorScheme.error)
-    if (selected != null) Text(stringResource(R.string.ex_selected, selected.displayName),
-        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-    }
-    if (selected == null) return
-    if (selected.supportedEfforts.isNotEmpty()) {
-        Text(stringResource(R.string.kiyori_engines_selector_effort_step), style = MaterialTheme.typography.titleSmall)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            (listOf<String?>(null) + selected.supportedEfforts).forEach { level ->
-                FilterChip(selected = effort == level, onClick = { effort = level },
-                    label = { Text(level ?: stringResource(R.string.ex_auto)) })
-            }
-        }
-    }
-    var search by remember(slug) { mutableStateOf(
-        if (selected.supportsWebSearch || !selected.searchDeclared) choice.webSearch else "disabled") }
-    Text(stringResource(R.string.ex_search), style = MaterialTheme.typography.titleSmall)
-    if (selected.supportsWebSearch || !selected.searchDeclared) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("disabled" to R.string.ex_off, "cached" to R.string.ex_cache,
-                "live" to R.string.ex_live).forEach { (id, label) ->
-                FilterChip(selected = search == id, onClick = { search = id },
-                    label = { Text(stringResource(label)) })
-            }
-        }
-    } else Text(stringResource(R.string.ex_no_search), style = MaterialTheme.typography.bodySmall)
-    if (!selected.searchDeclared || !selected.visionDeclared)
-        Text(stringResource(R.string.ex_unknown), style = MaterialTheme.typography.bodySmall)
-    Text(stringResource(if (selected.supportsVision || !selected.visionDeclared) R.string.ex_vision else R.string.ex_text),
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    var access by remember(choice, registration) { mutableStateOf(
-        if (registration == choice.registrationId && account.grantEpoch == choice.grantEpoch)
-            ToolAccess(choice.tools, choice.hostGrantId, choice.imageConfigId) else ToolAccess()
-    ) }
-    if (!defaults && selected.supportsTools && (execution.bound || !execution.history)) {
-        ToolAccessPanel(execution, account.grantEpoch, access) { access = it }
-    }
-    var guidance by remember(choice) { mutableStateOf(choice.guidance) }
-    OutlinedTextField(guidance, { if (it.length <= 2000) guidance = it }, Modifier.fillMaxWidth(),
-        label = { Text(stringResource(R.string.ex_guide)) },
-        placeholder = { Text(stringResource(R.string.ex_guide_hint)) }, maxLines = 5)
-    val panelContext = LocalContext.current
-    val globalDefaults = remember(panelContext) { EngineAssembly.getInstance(panelContext).bindingRepository.defaultPreference.value }
-    val baseChoice = if (choice.engineId == "codex") {
-        choice
-    } else {
-        globalDefaults.copy(
-            revision = choice.revision,
-            parentChatId = choice.parentChatId,
-            tools = globalDefaults.tools.ifEmpty { DefaultEnginePreference.DEFAULT_CODEX_TOOL_GROUPS },
-        )
-    }
-    val next = baseChoice.copy(
-        engineId = "codex",
-        fundingKind = "chatgpt_plan",
-        registrationId = account.connectionId.value,
-        modelId = selected.slug,
-        effortId = effort?.takeIf { it in selected.supportedEfforts },
-        grantEpoch = account.grantEpoch,
-        firstChatGptPlanConfirmed = true,
-        guidance = guidance.trim().ifBlank { baseChoice.guidance },
-        webSearch = search,
-        tools = if (selected.supportsTools && !defaults) baseChoice.tools.ifEmpty { DefaultEnginePreference.DEFAULT_CODEX_TOOL_GROUPS } else baseChoice.tools,
-        imageConfigId = access.config ?: baseChoice.imageConfigId,
-        hostGrantId = access.grant,
+
+    val next = DefaultEnginePreference(
+        engineId = EngineId.DEEPSEEK_HARNESS.value,
+        fundingKind = "host_account",
+        registrationId = activeReg.connectionId.value,
+        grantEpoch = activeReg.grantEpoch,
+        modelId = draftModel,
+        revision = execution.choice.revision,
+        parentChatId = execution.choice.parentChatId,
+        tools = emptySet(),
+        toolsExplicitlyConfigured = true,
     )
-    if (!defaults && execution.history && !execution.bound) {
+    if (execution.history && !execution.bound) {
         BranchButton(execution, next, close)
         return
     }
-    var default by remember { mutableStateOf(defaults) }
-    if (!defaults) Row(verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(checked = default, onCheckedChange = { default = it })
-        Text(stringResource(R.string.ex_saved), style = MaterialTheme.typography.bodyMedium)
-    }
-    Button(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        enabled = execution.editable, onClick = {
-            execution.apply(next, default, close)
-        }) { Text(stringResource(if (defaults) R.string.ex_default else R.string.ex_apply)) }
-    if (!defaults && execution.bound) BranchButton(execution, next, close)
-}
-
-@Composable
-private fun UsageLink() {
-    val context = LocalContext.current
-    val openInAppBrowser = com.kiyori.app.ai.navigation.LocalOpenUrlInBrowser.current
-    Text(stringResource(R.string.ex_official), style = MaterialTheme.typography.bodySmall)
-    TextButton(onClick = {
-        val url = "https://chatgpt.com/settings/usage"
-        if (openInAppBrowser != null && com.kiyori.platform.engines.HostCodexProxyRelay.isEmbeddedProxyPreferredForBrowser(context)) {
-            openInAppBrowser(url)
-        } else {
-            val link = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
-            try {
-                context.startActivity(link)
-            } catch (_: android.content.ActivityNotFoundException) {
-                android.widget.Toast.makeText(context, R.string.account_no_browser, android.widget.Toast.LENGTH_SHORT).show()
-            }
-        }
-    }) { Text(stringResource(R.string.kiyori_account_detail_usage_portal)) }
-}
-
-@Composable
-private fun UsageDetails(chatId: String) {
-    val context = LocalContext.current
-    val engine = remember(context) { EngineAssembly.getInstance(context) }
-    val all by engine.externalTurnRunner.activityByChat.collectAsStateWithLifecycle()
-    val activity = all[chatId]
-    val stored by produceState<com.kiyori.capability.engines.EngineUsageReport?>(null, chatId) {
-        value = withContext(Dispatchers.IO) { engine.bindingRepository.getResolvedBinding(chatId)?.localLink?.usage }
-    }
-    (activity?.usage ?: stored)?.let { usage ->
-        @Composable fun row(label: Int, input: Int?, output: Int?, cached: Int?) {
-            Text(stringResource(R.string.ex_tokens, stringResource(label), input?.toString() ?: "—",
-                output?.toString() ?: "—", cached?.toString() ?: "—"), style = MaterialTheme.typography.bodySmall)
-        }
-        Text("Tokens", style = MaterialTheme.typography.labelLarge)
-        row(R.string.ex_last, usage.lastInputTokens, usage.lastOutputTokens, usage.lastCachedInputTokens)
-        row(R.string.ex_total, usage.totalInputTokens, usage.totalOutputTokens, usage.totalCachedInputTokens)
-    }
-    val message = when (activity?.errorCode) {
-        null -> null
-        "USAGE_LIMIT" -> R.string.ex_limit
-        "USAGE_UNAVAILABLE", "USAGE_STORAGE_FAILED" -> R.string.ex_unavailable
-        else -> R.string.ex_engine_hint
-    }
-    if (message != null) Text(stringResource(message), color = MaterialTheme.colorScheme.error)
-}
-
-@Composable
-internal fun CodexDefaultsDrawer(close: () -> Unit) {
-    val context = LocalContext.current
-    val repo = remember(context) { EngineAssembly.getInstance(context).bindingRepository }
-    val choice by repo.defaultPreference.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
-    var saving by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
-    fun save(value: DefaultEnginePreference) {
-        if (saving) return
-        saving = true
-        scope.launch {
-            try {
-                withContext(Dispatchers.IO) {
-                    repo.updateDefaultPreference {
-                        value.copy(tools = value.tools.ifEmpty { DefaultEnginePreference.DEFAULT_CODEX_TOOL_GROUPS })
-                    }
-                }
-                close()
-            } catch (cancel: kotlinx.coroutines.CancellationException) {
-                throw cancel
-            } catch (_: Exception) {
-                failed = true
-            } finally {
-                saving = false
-            }
-        }
-    }
-    KiyoriModalBottomDrawer(onDismissRequest = close) { dismiss ->
-        KiyoriDrawerScaffold(title = stringResource(R.string.ex_settings), onClose = dismiss, compact = true) {
-            Text(stringResource(R.string.ex_defaults), style = MaterialTheme.typography.titleMedium)
-            Text(listOfNotNull(if (choice.engineId == "codex") "Codex" else "Kiyori", choice.modelId).joinToString(" · "))
-            if (failed) Text(stringResource(R.string.ex_changed), color = MaterialTheme.colorScheme.error)
-            CodexOptions(ConversationExecution("", choice, false, false, false, !saving, true) { value, _, _ ->
-                save(value)
-            }, dismiss, defaults = true)
-            TextButton(onClick = { save(DefaultEnginePreference()) }, enabled = !saving) {
-                Text(stringResource(R.string.ex_clear_default))
-            }
-        }
+    Button(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        enabled = execution.editable,
+        onClick = { execution.applyChoice(next, close) },
+    ) {
+        Text(stringResource(R.string.ex_apply))
     }
 }

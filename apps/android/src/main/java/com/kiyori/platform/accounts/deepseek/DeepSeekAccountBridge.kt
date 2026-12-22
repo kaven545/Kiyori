@@ -45,6 +45,29 @@ data class DshAccountHostSnapshot(
  * Per official DSH contract, credentials stay strictly inside the Host; this interface only
  * receives redacted account state, profiles, and balances.
  */
+data class DshSessionCapabilityProbe(
+    val hostPaired: Boolean,
+    val accountSignedIn: Boolean,
+    val sessionProtocolSupported: Boolean,
+    val protocolVersion: String? = null,
+    val hostEpoch: Long = 0L,
+    val availableModels: List<String> = emptyList(),
+    val diagnosticCode: String = "OK",
+)
+
+/**
+ * Tightly scoped transport granted by [LocalDshClient] to [DshSessionClient].
+ * Only allowlisted session RPC methods can be invoked over the pinned loopback pairing;
+ * credentials and launch tokens are never exposed.
+ */
+interface DshSessionTransport {
+    val isHostAvailable: Boolean
+    val origin: String
+    val hostEpoch: Long
+    suspend fun callSessionRpc(method: String, args: org.json.JSONObject): Result<Any?>
+    suspend fun probeSessionCapability(): DshSessionCapabilityProbe
+}
+
 interface DshAccountRemoteClient {
     val origin: String
     suspend fun checkPairing(): Result<Unit> = getState().map { Unit }
@@ -57,6 +80,7 @@ interface DshAccountRemoteClient {
     suspend fun getProfile(): Result<String>
     suspend fun getBalance(): Result<DeepSeekBalanceSnapshot>
     suspend fun signOut(): Result<Unit>
+    fun sessionTransport(): DshSessionTransport? = null
 }
 
 object UnavailableDshHostClient : DshAccountRemoteClient {
@@ -92,6 +116,17 @@ class DeepSeekAccountBridge(
     private var latestHostEpoch: Long = 0L
     private var latestAttemptId: String? = null
     private var apiConfigCount: Int = 0
+
+    fun sessionTransport(): DshSessionTransport? = remoteClient.sessionTransport()
+
+    suspend fun probeSessionCapability(): DshSessionCapabilityProbe =
+        remoteClient.sessionTransport()?.probeSessionCapability()
+            ?: DshSessionCapabilityProbe(
+                hostPaired = remoteClient.isHostAvailable,
+                accountSignedIn = _overview.value.activeRegistration?.hasInferenceGrant == true,
+                sessionProtocolSupported = false,
+                diagnosticCode = if (remoteClient.isHostAvailable) "SESSION_PROTOCOL_UNSUPPORTED" else "HOST_NOT_PAIRED",
+            )
 
     suspend fun pair(launch: String): Result<Unit> =
         remoteClient.pair(launch).map { applySnapshot(it) }.onFailure { _overview.value = buildUnavailableOverview() }

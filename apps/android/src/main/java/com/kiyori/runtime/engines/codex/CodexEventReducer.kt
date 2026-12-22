@@ -1,5 +1,6 @@
 package com.kiyori.runtime.engines.codex
 
+import com.kiyori.capability.engines.EngineCompactionOrigin
 import com.kiyori.capability.engines.EngineEvent
 import com.kiyori.capability.engines.EngineItemKind
 import com.kiyori.capability.engines.EnginePlanStep
@@ -24,10 +25,25 @@ class CodexEventReducer(
 ) {
     private val itemBuffers = LinkedHashMap<String, StringBuilder>()
     private val completedItems = HashSet<String>()
+    private val emittedCompactionItemIds = HashSet<String>()
+    private var lastCompactionAtSequence: Int = -1
+    private var eventSequence: Int = 0
     @Volatile
     private var activeTurnId: String? = null
     @Volatile
+    private var confirmedModelId: String? = null
+    @Volatile
+    private var confirmedEffortId: String? = null
+    @Volatile
+    private var confirmedProviderId: String? = null
+    @Volatile
     private var unknownNotificationCount: Int = 0
+
+    fun setConfirmedThreadMetadata(modelId: String?, effortId: String?, providerId: String?) {
+        confirmedModelId = modelId
+        confirmedEffortId = effortId
+        confirmedProviderId = providerId
+    }
 
     fun currentTurnId(): String? = activeTurnId
 
@@ -66,6 +82,9 @@ class CodexEventReducer(
                         threadId = expectedThreadId.ifBlank { msgThreadId },
                         remoteTurnId = turnId,
                         hostEpoch = hostEpoch,
+                        confirmedModelId = confirmedModelId,
+                        confirmedEffortId = confirmedEffortId,
+                        confirmedProviderId = confirmedProviderId,
                     ),
                 )
             }
@@ -140,7 +159,8 @@ class CodexEventReducer(
                     itemBuffers[itemId] = StringBuilder(finalText)
                 }
                 val completedState = resolveCompletedItemState(type, item)
-                listOf(
+                eventSequence++
+                val events = mutableListOf<EngineEvent>(
                     EngineEvent.ItemUpsert(
                         runId = runId,
                         itemId = itemId,
@@ -155,6 +175,17 @@ class CodexEventReducer(
                         imageBase64 = extractItemImageBase64(type, item),
                     ),
                 )
+                if (kind == EngineItemKind.CONTEXT_COMPACTION && completedState == "COMPLETED" && emittedCompactionItemIds.add(itemId)) {
+                    lastCompactionAtSequence = eventSequence
+                    val origin = if (activeTurnId != null) EngineCompactionOrigin.AUTO else EngineCompactionOrigin.UNKNOWN
+                    events += EngineEvent.ContextCompacted(
+                        runId = runId,
+                        summary = if (origin == EngineCompactionOrigin.AUTO) "引擎自动压缩上下文已完成" else "上下文压缩已完成",
+                        origin = origin,
+                        itemId = itemId,
+                    )
+                }
+                events
             }
 
             "item/autoApprovalReview/started" -> {
@@ -205,8 +236,15 @@ class CodexEventReducer(
             }
 
             "thread/compacted" -> {
-                val summary = params.optString("summary").ifBlank { "会话上下文已完成压缩" }.take(240)
-                listOf(EngineEvent.ContextCompacted(runId = runId, summary = summary))
+                // Legacy notification: deduplicate when canonical v2 contextCompaction item already fired right before.
+                eventSequence++
+                if (lastCompactionAtSequence >= 0 && eventSequence - lastCompactionAtSequence <= 2) {
+                    emptyList()
+                } else {
+                    val summary = params.optString("summary").ifBlank { "上下文压缩已完成" }.take(240)
+                    val origin = if (activeTurnId != null) EngineCompactionOrigin.AUTO else EngineCompactionOrigin.UNKNOWN
+                    listOf(EngineEvent.ContextCompacted(runId = runId, summary = summary, origin = origin))
+                }
             }
 
             "turn/plan/updated" -> {
@@ -224,16 +262,24 @@ class CodexEventReducer(
                 val usageObj = params.optJSONObject("tokenUsage") ?: params
                 val total = usageObj.optJSONObject("total")
                 val last = usageObj.optJSONObject("last")
+                val window = usageObj.optNullableLong("modelContextWindow")
+                    ?.takeIf { it > 0L }
                 listOf(
                     EngineEvent.UsageObserved(
                         runId = runId,
                         usage = EngineUsageReport(
-                            totalInputTokens = total?.optNullableInt("inputTokens"),
-                            totalOutputTokens = total?.optNullableInt("outputTokens"),
-                            totalCachedInputTokens = total?.optNullableInt("cachedInputTokens"),
-                            lastInputTokens = last?.optNullableInt("inputTokens"),
-                            lastOutputTokens = last?.optNullableInt("outputTokens"),
-                            lastCachedInputTokens = last?.optNullableInt("cachedInputTokens"),
+                            totalInputTokens = total?.optNullableLong("inputTokens"),
+                            totalOutputTokens = total?.optNullableLong("outputTokens"),
+                            totalCachedInputTokens = total?.optNullableLong("cachedInputTokens"),
+                            totalReasoningOutputTokens = total?.optNullableLong("reasoningOutputTokens"),
+                            totalTokens = total?.optNullableLong("totalTokens"),
+                            lastInputTokens = last?.optNullableLong("inputTokens"),
+                            lastOutputTokens = last?.optNullableLong("outputTokens"),
+                            lastCachedInputTokens = last?.optNullableLong("cachedInputTokens"),
+                            lastReasoningOutputTokens = last?.optNullableLong("reasoningOutputTokens"),
+                            lastTokens = last?.optNullableLong("totalTokens"),
+                            modelContextWindow = window,
+                            isPreCompaction = false,
                         ),
                     ),
                 )
@@ -520,8 +566,16 @@ class CodexEventReducer(
             .distinct()
             .toList()
 
-    private fun JSONObject.optNullableInt(key: String): Int? =
-        opt(key)?.toString()?.toIntOrNull()?.takeIf { it >= 0 }
+    private fun JSONObject.optNullableLong(key: String): Long? {
+        if (!has(key) || isNull(key)) return null
+        val raw = opt(key) ?: return null
+        val parsed = when (raw) {
+            is Number -> raw.toLong()
+            is String -> raw.trim().toLongOrNull()
+            else -> null
+        }
+        return parsed?.takeIf { it >= 0L }
+    }
 
     private fun sha256Hex(value: String): String =
         MessageDigest.getInstance("SHA-256")

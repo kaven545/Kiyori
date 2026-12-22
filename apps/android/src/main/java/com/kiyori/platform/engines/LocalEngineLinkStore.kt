@@ -32,6 +32,10 @@ data class LocalBindingLink(
     val committed: Boolean = true,
     val usage: com.kiyori.capability.engines.EngineUsageReport? = null,
     val usageAtMillis: Long? = null,
+    val toolDeclarationFingerprint: String? = null,
+    val lastCompactionAtMillis: Long? = null,
+    val lastCompactionOrigin: String? = null,
+    val usagePreCompaction: Boolean = false,
 )
 
 @Serializable
@@ -68,21 +72,31 @@ data class DefaultEnginePreference(
     val outputVerbosity: String = "high",
     val serviceTier: String = "standard",
     val followUpMode: String = "steer",
-    val imageSourceMode: String = "codex_official",
+    val imageSourceMode: String = "disabled",
     val codeModeEnabled: Boolean = true,
     val showContextUsage: Boolean = true,
     val autoArchiveDays: Int = 0,
     val defaultWorkspaceDir: String = "",
+    val schemaVersion: Int = CURRENT_SCHEMA_VERSION,
+    val toolsExplicitlyConfigured: Boolean = false,
+    val imageProviderId: String? = null,
+    val webSearchProviderId: String? = null,
+    val guidanceExplicitlySet: Boolean = false,
+    val characterCardId: String? = null,
+    val characterStyleConsented: Boolean = false,
+    val characterCardRevision: Long = 0L,
+    val runtimeScopeKey: String? = null,
 ) {
     companion object {
-        // Web search and image generation default to Codex's own official capabilities;
-        // "web" and "image" remain opt-in Kiyori host supplements.
+        const val CURRENT_SCHEMA_VERSION = 2
+
+        /**
+         * Minimal safe default tool visibility for brand-new connections.
+         * Explicit empty tool sets (`toolsExplicitlyConfigured = true`) are NEVER repopulated.
+         */
         val DEFAULT_CODEX_TOOL_GROUPS: Set<String> = setOf(
             "files",
-            "terminal",
-            "memory",
             "plan",
-            "extensions",
         )
     }
 }
@@ -157,7 +171,31 @@ class LocalEngineLinkStore(
     ) {
         val link = readBindingLink(bindingId) ?: return
         if (link.committed && link.revision == revision && link.restoreGeneration == currentRestoreGeneration()) {
-            saveBindingLink(link.copy(usage = usage, usageAtMillis = now))
+            val prevTime = link.usageAtMillis ?: 0L
+            if (now >= prevTime) {
+                saveBindingLink(
+                    link.copy(
+                        usage = usage.copy(isPreCompaction = false),
+                        usageAtMillis = now,
+                        usagePreCompaction = false,
+                    ),
+                )
+            }
+        }
+    }
+
+    @Synchronized
+    fun markCompacted(bindingId: BindingId, origin: String, now: Long) {
+        val link = readBindingLink(bindingId) ?: return
+        if (link.committed && link.restoreGeneration == currentRestoreGeneration()) {
+            saveBindingLink(
+                link.copy(
+                    lastCompactionAtMillis = now,
+                    lastCompactionOrigin = origin,
+                    usagePreCompaction = true,
+                    usage = link.usage?.copy(isPreCompaction = true),
+                ),
+            )
         }
     }
 
@@ -220,10 +258,112 @@ class LocalEngineLinkStore(
     fun readDefaultPreference(): DefaultEnginePreference {
         val file = File(rootDir, "default_pref.enc")
         if (!file.isFile) return DefaultEnginePreference()
-        return runCatching {
+        val parsed = runCatching {
             val raw = cipher.decrypt(aad("meta", "default_pref"), file.readBytes())
             json.decodeFromString<DefaultEnginePreference>(String(raw, Charsets.UTF_8))
-        }.getOrDefault(DefaultEnginePreference())
+        }.getOrNull() ?: return DefaultEnginePreference()
+        return migrateDefaultIfNeeded(file, parsed)
+    }
+
+    private fun migrateDefaultIfNeeded(
+        sourceFile: File,
+        loaded: DefaultEnginePreference,
+    ): DefaultEnginePreference {
+        if (loaded.schemaVersion >= DefaultEnginePreference.CURRENT_SCHEMA_VERSION) {
+            return loaded
+        }
+        // Preserve recoverable encrypted backup before migrating v1 -> v2.
+        val backupFile = File(rootDir, "default_pref.v1.bak.enc")
+        if (!backupFile.isFile) {
+            runCatching {
+                val backupBytes = sourceFile.readBytes()
+                writeRawAtomic(backupFile, backupBytes)
+            }
+        }
+        // Preserve explicit empty tool sets and never fabricate an image provider for legacy modes.
+        val migratedImageMode = when (loaded.imageSourceMode) {
+            "codex_official" -> "codex_official" // Kept decodable, surfaced as unavailable on ChatGPT Plan
+            "local_nightmare" -> if (!loaded.imageProviderId.isNullOrBlank()) "kiyori_extension" else "local_nightmare"
+            else -> loaded.imageSourceMode
+        }
+        val migratedCodexPreset = loaded.copy(
+            schemaVersion = DefaultEnginePreference.CURRENT_SCHEMA_VERSION,
+            engineId = "codex",
+            fundingKind = "chatgpt_plan",
+            toolsExplicitlyConfigured = true,
+            guidanceExplicitlySet = loaded.guidance.isNotBlank(),
+            imageSourceMode = migratedImageMode,
+        )
+        // Normal new chats always start on Kiyori; legacy engineId=="codex" becomes the Codex new-session preset.
+        val migratedRoot = migratedCodexPreset.copy(
+            engineId = "kiyori",
+            fundingKind = "existing_config",
+        )
+        return runCatching {
+            saveEnginePresetUnchecked("codex:default", migratedCodexPreset)
+            saveDefaultPreference(migratedRoot)
+            val verify = cipher.decrypt(aad("meta", "default_pref"), sourceFile.readBytes())
+            json.decodeFromString<DefaultEnginePreference>(String(verify, Charsets.UTF_8))
+        }.getOrElse { loaded }
+    }
+
+    private fun presetKey(scopeKey: String): String =
+        UUID.nameUUIDFromBytes("preset:$scopeKey".toByteArray(Charsets.UTF_8)).toString()
+
+    @Synchronized
+    fun readEnginePreset(scopeKey: String): DefaultEnginePreference? {
+        val key = presetKey(scopeKey)
+        val file = File(File(rootDir, "presets"), "preset_$key.enc")
+        if (!file.isFile) return null
+        return runCatching {
+            val raw = cipher.decrypt(aad("preset", key), file.readBytes())
+            json.decodeFromString<DefaultEnginePreference>(String(raw, Charsets.UTF_8))
+        }.getOrNull()
+    }
+
+    @Synchronized
+    fun saveEnginePreset(
+        scopeKey: String,
+        expectedRevision: Long?,
+        next: DefaultEnginePreference,
+    ): DefaultEnginePreference {
+        val current = readEnginePreset(scopeKey)
+        if (expectedRevision != null) {
+            check((current?.revision ?: 0L) == expectedRevision) { "PRESET_CONFLICT" }
+        }
+        val nextRev = (current?.revision ?: 0L) + 1L
+        val stamped = next.copy(
+            schemaVersion = DefaultEnginePreference.CURRENT_SCHEMA_VERSION,
+            revision = nextRev,
+            runtimeScopeKey = scopeKey,
+        )
+        saveEnginePresetUnchecked(scopeKey, stamped)
+        return stamped
+    }
+
+    private fun saveEnginePresetUnchecked(scopeKey: String, pref: DefaultEnginePreference) {
+        val dir = File(rootDir, "presets").apply { mkdirs() }
+        val key = presetKey(scopeKey)
+        writeEncryptedAtomic(
+            File(dir, "preset_$key.enc"),
+            aad("preset", key),
+            json.encodeToString(pref).toByteArray(Charsets.UTF_8),
+        )
+    }
+
+    private fun writeRawAtomic(target: File, bytes: ByteArray) {
+        target.parentFile?.mkdirs()
+        val tmp = File(target.parentFile, "${target.name}.tmp")
+        FileOutputStream(tmp).use { fos ->
+            fos.write(bytes)
+            fos.fd.sync()
+        }
+        java.nio.file.Files.move(
+            tmp.toPath(),
+            target.toPath(),
+            java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+            java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+        )
     }
 
     @Synchronized

@@ -259,7 +259,12 @@ internal class ThinkToolsXmlNodeGrouper(
         )
         var manual by remember(session, storeKey) { mutableStateOf(TraceGroupExpansionStore.get(storeKey)) }
         val expanded = traceExpanded(streaming, manual)
-        val reader = session.reader.value?.takeIf { it.groupKey == storeKey }
+        val stableHost = LocalChatTraceDrawerHost.current
+        val hostChatId = LocalXmlRenderHostContext.current?.chatId
+        if (stableHost != null) {
+            stableHost.updateActiveGroup(storeKey, timeline, renderStep)
+        }
+        val reader = if (stableHost == null) session.reader.value?.takeIf { it.groupKey == storeKey } else null
         fun setExpanded(value: Boolean) {
             session.interacted.add(group.stableKey)
             manual = value
@@ -275,11 +280,22 @@ internal class ThinkToolsXmlNodeGrouper(
                     // Pin a provisional single-tool group while inspecting it, without writing an
                     // explicit expand/collapse override that would block automatic end-of-turn collapse.
                     session.interacted.add(group.stableKey)
-                    session.reader.value = TraceReader(
-                        groupKey = storeKey,
-                        initialIndex = timeline?.entries?.lastIndex ?: 0,
-                        pendingInitialJump = timeline == null,
-                    )
+                    if (stableHost != null) {
+                        stableHost.openTrace(
+                            TraceDrawerOpenRequest(
+                                chatId = hostChatId,
+                                groupKey = storeKey,
+                                timeline = timeline,
+                                renderStep = renderStep,
+                            ),
+                        )
+                    } else {
+                        session.reader.value = TraceReader(
+                            groupKey = storeKey,
+                            initialIndex = timeline?.entries?.lastIndex ?: 0,
+                            pendingInitialJump = timeline == null,
+                        )
+                    }
                 }
             } else null,
         )

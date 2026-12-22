@@ -678,18 +678,26 @@ internal fun ChatStatisticsButton(
     enableSummary: Boolean = false,
     summaryTokenThreshold: Float = 0.85f,
     canCompress: Boolean = false,
+    externalEngineId: String? = null,
+    externalUsage: com.kiyori.capability.engines.EngineUsageReport? = null,
+    compactionRecord: com.kiyori.runtime.engines.codex.CompactionRecord? = null,
     onToggleSummary: (() -> Unit)? = null,
     onUpdateSummaryThreshold: ((Float) -> Unit)? = null,
     onCompressConversation: (() -> Unit)? = null,
 ) {
     // 会话变化时关闭旧面板，避免把前一个会话的可见状态带到新会话。
     var expanded by rememberSaveable(chatId) { mutableStateOf(false) }
-    val ratio = ChatStatisticsFormatter.contextUsageRatio(currentTokens, maxTokens)
-    val compactPercentage = ChatStatisticsFormatter.formatContextUsageCompact(currentTokens, maxTokens)
+    val hasTrustedRatio = maxTokens > 0L && (externalEngineId == null || (currentTokens > 0L && externalUsage?.isPreCompaction != true))
+    val ratio = if (hasTrustedRatio) ChatStatisticsFormatter.contextUsageRatio(currentTokens, maxTokens) else null
+    val compactPercentage = if (hasTrustedRatio) ChatStatisticsFormatter.formatContextUsageCompact(currentTokens, maxTokens) else null
     val description = stringResource(
         R.string.chat_stats_open,
-        ChatStatisticsFormatter.formatContextUsage(currentTokens, maxTokens)
-            ?: stringResource(R.string.chat_stats_unavailable)
+        if (hasTrustedRatio) {
+            ChatStatisticsFormatter.formatContextUsage(currentTokens, maxTokens)
+                ?: stringResource(R.string.chat_stats_unavailable)
+        } else {
+            stringResource(R.string.chat_stats_unavailable)
+        }
     )
     val reducedMotion = rememberKiyoriReducedMotion()
     val progress by animateFloatAsState(
@@ -706,13 +714,15 @@ internal fun ChatStatisticsButton(
         },
     ) {
         Box(modifier = Modifier.size(28.dp), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(
-                progress = { progress },
-                modifier = Modifier.fillMaxSize(),
-                color = tone,
-                strokeWidth = 2.5.dp,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
-            )
+            if (ratio != null) {
+                CircularProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.fillMaxSize(),
+                    color = tone,
+                    strokeWidth = 2.5.dp,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                )
+            }
             if (compactPercentage != null) {
                 Text(
                     text = compactPercentage,
@@ -729,32 +739,211 @@ internal fun ChatStatisticsButton(
                 Icon(
                     Icons.Outlined.BarChart,
                     contentDescription = null,
-                    modifier = Modifier.size(15.dp),
+                    modifier = Modifier.size(16.dp),
                     tint = tone,
                 )
             }
         }
     }
     if (expanded) {
-        // 速度每个流分片都可能更新；仅打开面板时订阅，避免持续重组整个聊天栏。
-        val speed by speedFlow.collectAsState()
-        ChatStatisticsSheet(
-            chatId = chatId,
-            currentTokens = currentTokens,
-            maxTokens = maxTokens,
-            cumulativeUsage = usage,
-            speed = speed,
-            enableSummary = enableSummary,
-            summaryTokenThreshold = summaryTokenThreshold,
-            canCompress = canCompress,
-            onToggleSummary = onToggleSummary,
-            onUpdateSummaryThreshold = onUpdateSummaryThreshold,
-            onCompressConversation = {
-                expanded = false
-                onCompressConversation?.invoke()
+        if (externalEngineId != null) {
+            ExternalEngineStatisticsSheet(
+                engineId = externalEngineId,
+                usage = externalUsage,
+                compactionRecord = compactionRecord,
+                canCompress = canCompress,
+                onCompressConversation = onCompressConversation,
+                onDismiss = { expanded = false },
+            )
+        } else {
+            // 速度每个流分片都可能更新；仅打开面板时订阅，避免持续重组整个聊天栏。
+            val speed by speedFlow.collectAsState()
+            ChatStatisticsSheet(
+                chatId = chatId,
+                currentTokens = currentTokens,
+                maxTokens = maxTokens,
+                cumulativeUsage = usage,
+                speed = speed,
+                enableSummary = enableSummary,
+                summaryTokenThreshold = summaryTokenThreshold,
+                canCompress = canCompress,
+                onToggleSummary = onToggleSummary,
+                onUpdateSummaryThreshold = onUpdateSummaryThreshold,
+                onCompressConversation = {
+                    expanded = false
+                    onCompressConversation?.invoke()
+                },
+                onDismiss = { expanded = false },
+            )
+        }
+    }
+}
+
+/**
+ * Dedicated 4-block Context & Statistics sheet for external engines (Codex / DeepSeek Harness):
+ * 1. 最近一次上下文估算（last.totalTokens / modelContextWindow；分母缺失不画环，压缩后标「压缩前」）
+ * 2. 最近一次请求（输入 / 缓存子集 / 输出 / 推理子集）
+ * 3. 线程累计（直接取服务快照，不对事件重复累加）
+ * 4. 压缩记录、引擎自动压缩说明、官方用量链接与唯一「立即压缩」按钮（保持状态原地可见）
+ */
+@Composable
+private fun ExternalEngineStatisticsSheet(
+    engineId: String,
+    usage: com.kiyori.capability.engines.EngineUsageReport?,
+    compactionRecord: com.kiyori.runtime.engines.codex.CompactionRecord?,
+    canCompress: Boolean,
+    onCompressConversation: (() -> Unit)?,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
+    val numberFormat = remember(locale) { NumberFormat.getIntegerInstance(locale) }
+    val openInAppBrowser = com.kiyori.app.ai.navigation.LocalOpenUrlInBrowser.current
+    val isCodex = engineId == com.kiyori.capability.engines.EngineId.CODEX.value
+    val engineTitle = if (isCodex) "Codex" else "DeepSeek Harness"
+    fun fmt(v: Long?): String = v?.let(numberFormat::format) ?: "暂无数据"
+
+    val lastTotal = usage?.effectiveLastContextTokens
+    val contextWindow = usage?.modelContextWindow?.takeIf { it > 0L }
+    val hasEstimate = lastTotal != null && contextWindow != null && contextWindow > 0L
+    val estimateRatio = if (hasEstimate) (lastTotal!!.toDouble() / contextWindow!!.toDouble()).coerceIn(0.0, 1.0) else null
+    val preTag = if (usage?.isPreCompaction == true) "（压缩前，等待下一次统计）" else ""
+
+    KiyoriModalBottomDrawer(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.semantics { paneTitle = "上下文与统计" },
+    ) { dismissDrawer ->
+        KiyoriDrawerScaffold(
+            title = "上下文与统计",
+            onClose = dismissDrawer,
+            compact = true,
+            footer = {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (isCodex) {
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = {
+                                val url = "https://chatgpt.com/settings/usage"
+                                if (openInAppBrowser != null && com.kiyori.platform.engines.HostCodexProxyRelay.isEmbeddedProxyPreferredForBrowser(context)) {
+                                    openInAppBrowser(url)
+                                } else {
+                                    runCatching {
+                                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+                                    }
+                                }
+                            },
+                            modifier = Modifier.heightIn(min = 44.dp),
+                        ) {
+                            Text("查看套餐用量")
+                        }
+                    }
+                    if (onCompressConversation != null) {
+                        val isInFlight = compactionRecord?.isInFlight == true
+                        FilledTonalButton(
+                            onClick = onCompressConversation,
+                            enabled = canCompress && !isInFlight,
+                            shape = KiyoriUiShapes.control,
+                            modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                        ) {
+                            Icon(Icons.Outlined.Compress, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (isInFlight) "压缩中…" else "立即压缩", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
             },
-            onDismiss = { expanded = false },
-        )
+        ) {
+            // 1. 最近一次上下文估算
+            StatisticsSectionCard {
+                Text("最近一次上下文估算$preTag", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                if (hasEstimate) {
+                    val ratioVal = estimateRatio ?: 0.0
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(formatPercent1Decimal(ratioVal * 100.0), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text("${formatContextCountZh(lastTotal!!)} / ${formatContextCountZh(contextWindow!!)}", style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace)
+                    }
+                    LinearProgressIndicator(
+                        progress = { ratioVal.toFloat() },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    Text(
+                        text = if (lastTotal != null) "最近占用约 ${formatContextCountZh(lastTotal)}（窗口上限暂无数据）" else "暂无数据",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(
+                    text = if (isCodex) "仅反映最近一次引擎上报的上下文估算；自动压缩由 Codex 引擎管理，不使用 Kiyori 本地摘要阈值。" else "由本机 $engineTitle 主机上报。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            // 2. 最近一次请求
+            StatisticsSectionCard {
+                Text("最近一次请求", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                ExternalStatRow("输入", fmt(usage?.lastInputTokens))
+                ExternalStatRow("缓存命中（输入子集）", fmt(usage?.lastCachedInputTokens))
+                ExternalStatRow("输出", fmt(usage?.lastOutputTokens))
+                ExternalStatRow("推理（输出子集）", fmt(usage?.lastReasoningOutputTokens))
+            }
+
+            // 3. 线程累计
+            StatisticsSectionCard {
+                Text("线程累计（服务端快照）", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                ExternalStatRow("总计", fmt(usage?.totalTokens))
+                ExternalStatRow("输入", fmt(usage?.totalInputTokens))
+                ExternalStatRow("缓存命中（输入子集）", fmt(usage?.totalCachedInputTokens))
+                ExternalStatRow("输出", fmt(usage?.totalOutputTokens))
+                ExternalStatRow("推理（输出子集）", fmt(usage?.totalReasoningOutputTokens))
+            }
+
+            // 4. 压缩记录
+            if (isCodex) {
+                StatisticsSectionCard {
+                    Text("压缩记录", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    if (compactionRecord == null) {
+                        Text("本会话尚未记录压缩操作。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        val originLabel = when (compactionRecord.origin) {
+                            com.kiyori.capability.engines.EngineCompactionOrigin.MANUAL -> "手动触发"
+                            com.kiyori.capability.engines.EngineCompactionOrigin.AUTO -> "引擎自动"
+                            com.kiyori.capability.engines.EngineCompactionOrigin.UNKNOWN -> "上下文压缩"
+                        }
+                        val phaseLabel = when (compactionRecord.phase) {
+                            com.kiyori.runtime.engines.codex.CompactionPhase.PREPARING -> "准备连接"
+                            com.kiyori.runtime.engines.codex.CompactionPhase.REQUESTING -> "请求中"
+                            com.kiyori.runtime.engines.codex.CompactionPhase.COMPACTING -> "压缩中"
+                            com.kiyori.runtime.engines.codex.CompactionPhase.COMPLETED -> "已完成"
+                            com.kiyori.runtime.engines.codex.CompactionPhase.REJECTED -> "已拒绝"
+                            com.kiyori.runtime.engines.codex.CompactionPhase.FAILED -> "失败"
+                            com.kiyori.runtime.engines.codex.CompactionPhase.UNVERIFIED -> "状态待核对"
+                            com.kiyori.runtime.engines.codex.CompactionPhase.IDLE -> "空闲"
+                        }
+                        ExternalStatRow("来源 · 状态", "$originLabel · $phaseLabel")
+                        compactionRecord.detail?.takeIf { it.isNotBlank() }?.let { detail ->
+                            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExternalStatRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace)
     }
 }
 

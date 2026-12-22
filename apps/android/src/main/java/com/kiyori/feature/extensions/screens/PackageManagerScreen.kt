@@ -132,6 +132,7 @@ fun PackageManagerScreen(
     onNavigateToArtifactMarket: (PublishArtifactType) -> Unit = {},
     onStartPluginCreation: (PluginCreationIntent) -> Unit = {},
     onOpenToolPkgPluginConfig: (String, String, String, Boolean) -> Unit = { _, _, _, _ -> },
+    onOpenEngineToolConnections: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -844,6 +845,49 @@ fun PackageManagerScreen(
                     when (pageTab) {
                         PackageTab.PLUGINS -> {
                             Column(modifier = Modifier.fillMaxSize()) {
+                                // Built-in Engine Tool Connection entry at top of Plugins tab (no extra tab needed).
+                                Surface(
+                                    onClick = onOpenEngineToolConnections,
+                                    shape = KiyoriUiShapes.card,
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    border = androidx.compose.foundation.BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Build,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "引擎工具连接",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                            Text(
+                                                text = "管理 Codex 对 Kiyori 文件、终端、搜索、绘图与扩展的可见范围",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        Icon(
+                                            imageVector = Icons.Default.ChevronRight,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
                                 val enabledPluginCount = remember(pluginContainers.value, visibleImportedPackages.value) {
                                     val enabledSet = visibleImportedPackages.value.toSet()
                                     pluginContainers.value.keys.count { it in enabledSet }

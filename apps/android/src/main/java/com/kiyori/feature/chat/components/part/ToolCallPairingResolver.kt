@@ -156,6 +156,13 @@ object ToolCallPairingResolver {
         private val byId = mutableMapOf<String, Int>()
         private val ambiguous = mutableSetOf<String>()
         private val byName = mutableMapOf<String, LinkedHashSet<Int>>()
+        private val assignedKeyCounts = mutableMapOf<String, Int>()
+
+        private fun allocateStableKey(baseKey: String): String {
+            val count = assignedKeyCounts[baseKey] ?: 0
+            assignedKeyCounts[baseKey] = count + 1
+            return if (count == 0) baseKey else "$baseKey#$count"
+        }
 
         private fun stepAt(index: Int) = entries[index] as ExecutionTraceEntry.PairedToolStep
 
@@ -176,6 +183,7 @@ object ToolCallPairingResolver {
             preview.entries.addAll(entries)
             preview.byId.putAll(byId)
             preview.ambiguous.addAll(ambiguous)
+            preview.assignedKeyCounts.putAll(assignedKeyCounts)
             byName.forEach { (name, indices) ->
                 if (indices.isNotEmpty()) preview.byName[name] = LinkedHashSet(indices)
             }
@@ -191,7 +199,7 @@ object ToolCallPairingResolver {
                 "think", "thinking" -> {
                     entries +=
                         ExecutionTraceEntry.ThinkingStep(
-                            stableKey = "think-${node.stableId}-$localIdx",
+                            stableKey = allocateStableKey("think-${node.stableId}"),
                             nodeIndex = absoluteIdx,
                             rawXml = rawXml,
                             isStreaming = isStreaming || !isXmlNodeClosed(rawXml, rawTag),
@@ -211,9 +219,14 @@ object ToolCallPairingResolver {
                         buildRedactedConciseSummary(identifiers, "")
                     } else buildRedactedConciseSummary(parsedParams, normalizedParams)
 
+                    val stableIdentity = if (callId != null) {
+                        allocateStableKey("tool-call-$callId")
+                    } else {
+                        allocateStableKey("tool-node-${node.stableId}")
+                    }
                     val step =
                         ExecutionTraceEntry.PairedToolStep(
-                            stableKey = "tool-${callId ?: node.stableId}-$localIdx",
+                            stableKey = stableIdentity,
                             toolNodeIndex = absoluteIdx,
                             resultNodeIndex = null,
                             callId = callId,
@@ -306,9 +319,14 @@ object ToolCallPairingResolver {
                         if (isTerminal) indexNames(matchedEntryPos, false)
                     } else {
                         if (!conflicting && callId != null) byId[callId] = entries.size
+                        val orphanStableIdentity = if (callId != null && !conflicting) {
+                            allocateStableKey("tool-call-$callId")
+                        } else {
+                            allocateStableKey("tool-node-${node.stableId}")
+                        }
                         entries +=
                             ExecutionTraceEntry.PairedToolStep(
-                                stableKey = "orphan-result-${callId ?: node.stableId}-$localIdx",
+                                stableKey = orphanStableIdentity,
                                 toolNodeIndex = null,
                                 resultNodeIndex = absoluteIdx,
                                 callId = callId,

@@ -6,7 +6,28 @@ last_updated: 2026-12-22
 
 # 统一账号与智能体引擎融合专项
 
-本专项实施 Kiyori 的统一账号目录（仅新增 Google、ChatGPT、DeepSeek 三项连接，保留既有五账号与原数据）与双执行引擎架构（内置 Kiyori 引擎 + 独立 UID 配套应用内运行真实 `codex app-server` 的 Codex 引擎）。长期契约见 [统一账号与智能体引擎契约](../../doc-src/contracts/unified_accounts_and_engines.md)。
+本专项实施 Kiyori 的统一账号目录（仅新增 Google、ChatGPT、DeepSeek 三项连接，保留既有五账号与原数据）与多执行引擎架构（内置 Kiyori 引擎 + 独立 UID 配套应用 Codex 引擎 + 本机可信配对 DeepSeek Harness 引擎）。长期契约见 [统一账号与智能体引擎契约](../../doc-src/contracts/unified_accounts_and_engines.md)。
+
+## 2026-12-22 多引擎对话全面重构（模型事实、工具目录、压缩状态机、防跳动宿主与 DSH 闭环）
+
+起点 `60d555552`。对照《Kiyori 多引擎对话重构方案》与 `dsh-Go`、`codex-rs`（`rust-v0.178.0`）源码完成五批次端到端重构（`:app` 与 `:codex-runtime` 版本保持 `0.1.0 (1)`）：
+
+1. **会话事实、模型错配修复与安全配置迁移**：`EngineAssembly.prepareCodex` 严格分离「设置默认预设」「当前对话下一轮意图（`choice`）」「最近服务端确认事实（`LocalBindingLink.actualModelId`/`effortId`）」，修复已绑定会话切换模型/强度不生效问题；`SelectionStamp` 补齐 `choiceRevision`、`policyRevision`、`characterRevision`、`grantEpoch`、`declarationFingerprint`；`LocalEngineLinkStore` 实现 schema v1→v2 原子备份迁移（旧 `engineId=codex` 拆分为 Codex 预设、普通新对话恢复默认 Kiyori，显式空工具集合与显式空白补充指令均严格保留）；移除所有 `tools.ifEmpty` 静默重开路径与聊天内 `makeDefault` 写入。
+2. **统一工具目录、权限底线与生图/搜索闭环**：新增 `EngineToolCatalog` 与内置「扩展 → 引擎工具连接」管理页 `EngineToolConnectionPage`，统一可见集合、声明指纹、`web_search` 与 `web_open` 权限分离及分页过滤通用扩展目录；关闭 ChatGPT 套餐通道的虚假原生生图宣称，改为显式选择绘图扩展或单密钥 OpenAI 独立 API（每次逐次确认、禁止猜包名、严验 MIME/像素后原子入库）；`ConversationTools` 拆除跨审批与 I/O 全局大锁，改为 `(runId, callId, argsDigest)` 幂等账本、单文件互斥锁与前置 `READ_ONLY` 硬拦截，并输出搜索/绘图包的四段诊断。
+3. **手动/自动压缩状态机、完整 Long 用量与正文清洁**：新增 `CodexCompactionCoordinator` 按 `bindingId` 排他调度，`CodexEngineAdapter.executeThreadCompaction` 经 `singleSessionGate` 先挂通知、再 `thread/resume` 加载线程并等待 v2 `contextCompaction` 终态（断线/超时标 `UNVERIFIED`）；`EngineUsageReport` 与 `CodexEventReducer` 完整保留可空 `Long` 的 `last`/`total` 及 `modelContextWindow`；`ChatStatisticsSheet` 新增四块外置引擎视图并移除 Codex 下 Kiyori 摘要阈值控件；`CodexMessageProjector` 在 `finalize` 时不再把未终结工具误写 `status="success"`，`ExecutionBranches` 复用 `VisualAnswerTextExtractor` 保护代码围栏。
+4. **防跳动执行详情宿主、统一抽屉高度、角色卡与斜杠菜单**：新增 `ChatTraceDrawerHost` 提升至 `AIChatScreen` 稳定层（消除流转静态/滚动回收重建 Dialog）；`TraceTimelineDrawer` 改为固定高度等宽统计条 + 「有新步骤」胶囊；`ToolCallPairingResolver` 移除 `callId` 键中的 `localIdx` 消除锚点跳动；统一 8 处 AI 对话抽屉使用共享分档高度；淘汰 `CodexControlCenterDrawer` 与 `CodexDefaultsDrawer`，以精简 `CodexPermissionDrawer`、直展全量模型的 `EngineModelPanel` 与 dsh-Go 风格 `EngineManagementPage` / `CodexSettingsPage` 替代（待审查提案与图库移至工作台卡片保留）；`ChatScreenHeader` 恢复角色卡头像与选择器并新增只读风格投影 `EngineCharacterProjection`；新增 `EngineSlashCommands` 接入 `MentionSuggestionPanel` 双分组。
+5. **DeepSeek Harness（DSH）本机原生会话最小闭环**：`LocalDshClient` 暴露受限白名单 `DshSessionTransport` 与配对/登录/会话协议三段独立探测；新增 `DshSessionClient`、`DshEventReducer`、`DeepSeekHarnessAdapter` 注册至 `TrustedEngineRegistry`，通过 `prepareExternalTurn` 接入同一发送链，支持文本流式、会话恢复、按 `eventId` 审批与严格匹配活动回合的 `session/cancel`。
+
+### 本轮验证与候选包
+
+- 定向单元测试：`.\gradlew.bat :codex-runtime:testDebugUnitTest --tests "*RuntimePolicyTest" --no-daemon --console=plain && .\gradlew.bat :app:testDebugUnitTest --tests "*ResolveTurnPlanTest" --tests "*CodexDynamicToolsTest" --tests "*CodexRpcTranscriptTest" --tests "*ExternalEngineTurnRunnerTest" --tests "*EngineWorkspacePatchTest" --tests "*CodexImageInputTest" --tests "*ConversationChoiceTest" --tests "*EngineToolCatalogTest" --tests "*DshEventReducerTest" --tests "*ExecutionTimelineTest" --tests "*ExecutionTracePanelUiTest" --tests "*ToolCallPairingResolverTest" --no-daemon --console=plain` 全部通过（0 失败、0 错误、0 跳过）。
+- 文档与正式准备检查：`check_documentation.py`（802 文件、0 问题）与 `check_formal_readiness.py --repository . --require-main` 均通过。
+- 串行双包构建：`:codex-runtime:assembleDebug` 与 `:app:assembleDebug --no-daemon --console=plain` 均通过；真机现场验收（覆盖安装、真实 ChatGPT 账号切模型/强度、真实绘图扩展与独立 API 计费、官方/宿主搜索、长会话自动/手动压缩、360dp/大字体/TalkBack 抽屉几何及真实本机 DSH Host 会话）保留 `verification_pending`。
+
+| 2026-12-22 多引擎重构 Debug 包 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| app-debug.apk | 563707687 | `dafb72226c0067901781ce99a647b6c20f880d9413c80577813abf7974e86d16` |
+| codex-runtime-debug.apk | 162875170 | `b0459d2fca3faf74d687907a899110dc6042041c7804722f43dbbcd5d5b0f884` |
 
 ## 2026-12-22 并发崩溃修复、统一默认工作区对齐与稳定性加固
 

@@ -27,6 +27,7 @@ data class TurnPlanInput(
     val capability: CapabilitySnapshot,
     val existingBinding: ExistingChatBindingSnapshot?,
     val expectedSelectionStamp: SelectionStamp?,
+    val currentChoiceRevision: Long? = null,
     val registration: ConnectionRegistrationSummary?,
     val catalog: AccountModelCatalog?,
     val workspaceGrant: WorkspaceGrantSummary?,
@@ -71,6 +72,14 @@ object ResolveTurnPlan {
                     action = NextAction.REVIEW_SELECTION,
                 )
             }
+        }
+        if (stamp != null && input.currentChoiceRevision != null &&
+            stamp.choiceRevision > 0L && stamp.choiceRevision != input.currentChoiceRevision
+        ) {
+            return PlanDecision.Blocked(
+                reason = BlockCode.BINDING_STALE,
+                action = NextAction.REVIEW_SELECTION,
+            )
         }
 
         val usesNewRoute = input.requestedEngine != EngineId.KIYORI ||

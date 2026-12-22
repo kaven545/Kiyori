@@ -54,11 +54,13 @@ internal fun KiyoriModalBottomDrawer(
         KiyoriDialogOwnsScrim()
 
         BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+            val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
             val resolvedPartialVisibleFraction =
                 partialVisibleFraction
                     ?: resolveKiyoriBottomDrawerPartialFraction(
                         widthDp = maxWidth.value,
                         heightDp = maxHeight.value,
+                        fontScale = fontScale,
                     )
             KiyoriDraggableBottomDrawer(
                 isVisible = isVisible,

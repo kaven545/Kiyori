@@ -84,17 +84,22 @@ class ConversationTools internal constructor(
     private class Pending(val prompt: ToolConfirmation, val decision: CompletableDeferred<ToolDecisionChoice>)
 
     private val appContext = context.applicationContext
-    private val lock = Mutex()
+    private val approvalMutex = Mutex()
+    private val fileLocks = ConcurrentHashMap<String, Mutex>()
+    private val executedCalls = ConcurrentHashMap<String, JSONObject>()
     private val outstanding = MutableStateFlow<ToolConfirmation?>(null)
     val confirmation = outstanding.asStateFlow()
     @Volatile private var pending: Pending? = null
     private val sessionApprovals = ConcurrentHashMap<String, MutableSet<String>>()
+    private val sessionPolicyEpoch = ConcurrentHashMap<String, Long>()
 
     val images = CodexImageGeneration(appContext)
     private val configs by lazy { ModelConfigManager(appContext) }
     private val toolHandler by lazy { AIToolHandler.getInstance(appContext) }
     private val permissionSystem by lazy { ToolPermissionSystem.getInstance(appContext) }
     private val workspaceRepo by lazy { ConversationWorkspaceRepository(AppDatabase.getDatabase(appContext)) }
+    private val envPreferences by lazy { com.kiyori.data.preferences.EnvPreferences.getInstance(appContext) }
+    private val toolPkgEnvRepo by lazy { com.kiyori.data.preferences.ToolPkgHostEnvironmentRepository.getInstance(appContext) }
 
     fun decide(id: String, allow: Boolean) {
         decideChoice(id, if (allow) ToolDecisionChoice.ALLOW_ONCE else ToolDecisionChoice.DENY)
@@ -106,51 +111,86 @@ class ConversationTools internal constructor(
 
     fun clearSessionApprovals(chatId: String) {
         sessionApprovals.remove(chatId)
+        sessionPolicyEpoch.compute(chatId) { _, prev -> (prev ?: 0L) + 1L }
+        pending?.takeIf { it.prompt.chatId == chatId }?.decision?.complete(ToolDecisionChoice.DENY)
     }
 
-    override suspend fun invoke(run: AdmittedRun, callId: String, name: String, args: JSONObject): JSONObject =
-        lock.withLock {
-            val plan = run.plan
-            val source = plan.funding as? FundingRef.ChatGptPlan ?: return denied()
-            if (!authorized(source) || !CodexDynamicTools.allowed(name, args, plan.enabledTools)) {
-                return denied()
-            }
-            // Legacy selection-scoped broker tools (backward compatibility).
-            if (name in EngineToolBroker.ALLOWED_TOOLS) {
-                val grant = plan.hostGrantId?.let(grants::getValidGrant) ?: return denied()
-                if (grant.chatId != run.chatId || grant.grantEpoch != source.grantEpoch) return denied()
-                val result = broker.invoke(run.chatId, run.runId, grant.grantId, callId, name, args)
-                return CodexDynamicTools.result(
-                    result.ok,
-                    if (result.ok) result.payload.toString()
-                    else result.errorCode?.takeIf { it.matches(Regex("[A-Z_]+")) } ?: "WORKSPACE_DENIED",
-                )
-            }
+    fun invalidatePendingForChat(chatId: String) {
+        clearSessionApprovals(chatId)
+    }
 
-            // Hard READ_ONLY guard: reject any mutating / terminal call.
-            if (plan.permissionPreset == CodexPermissionPreset.READ_ONLY && name in MUTATING_OR_EXEC_TOOLS) {
-                return CodexDynamicTools.result(false, "READ_ONLY_MODE_FORBIDS_MUTATION")
-            }
+    override suspend fun invoke(run: AdmittedRun, callId: String, name: String, args: JSONObject): JSONObject {
+        val plan = run.plan
+        val source = plan.funding as? FundingRef.ChatGptPlan ?: return denied()
+        if (!authorized(source) || !CodexDynamicTools.allowed(name, args, plan.enabledTools)) {
+            return denied()
+        }
+        // Character card or policy explicit tool denial check.
+        if (name.lowercase() in plan.characterForbiddenTools) {
+            return CodexDynamicTools.result(false, "TOOL_FORBIDDEN_BY_CHARACTER_POLICY")
+        }
 
-            return when (name) {
-                "kiyori_fs_list" -> handleFsList(run, args)
-                "kiyori_fs_read" -> handleFsRead(run, args)
-                "kiyori_fs_search" -> handleFsSearch(run, args)
-                "kiyori_fs_edit" -> handleFsEdit(run, source, args)
-                "kiyori_fs_write" -> handleFsWrite(run, source, args)
-                "kiyori_fs_delete" -> handleFsDelete(run, source, args)
-                "kiyori_terminal_exec" -> handleTerminalExec(run, source, args)
-                "kiyori_web_search" -> handleWebSearch(run, source, args)
-                "kiyori_visit_web" -> handleVisitWeb(run, source, args)
-                "kiyori_memory" -> handleMemorySearch(run, source, args)
-                "kiyori_memory_save" -> handleMemorySave(run, source, args)
-                "kiyori_plan_update" -> handlePlanUpdate(run, args)
-                "kiyori_image" -> handleImageGenerate(run, source, args)
-                "kiyori_list_extensions" -> handleListExtensions(args)
-                "kiyori_call_extension" -> handleCallExtension(run, source, args)
-                else -> denied()
+        // Per-call idempotency key: repeated callbacks for the same (runId, callId, argsDigest)
+        // return the original terminal result instead of executing side effects twice.
+        val callKey = "${run.runId.value}:$callId:${sha256Short("$name|${args}")}"
+        executedCalls[callKey]?.let { return it }
+
+        // Hard READ_ONLY guard BEFORE all dispatches (covering legacy broker, fs, terminal, memory, plan, image, extensions).
+        if (plan.permissionPreset == CodexPermissionPreset.READ_ONLY && name in MUTATING_OR_EXEC_TOOLS) {
+            return CodexDynamicTools.result(false, "READ_ONLY_MODE_FORBIDS_MUTATION").also {
+                rememberCallOutcome(callKey, it)
             }
         }
+
+        // Legacy selection-scoped broker tools (backward compatibility).
+        if (name in EngineToolBroker.ALLOWED_TOOLS) {
+            val grant = plan.hostGrantId?.let(grants::getValidGrant) ?: return denied()
+            if (grant.chatId != run.chatId || grant.grantEpoch != source.grantEpoch) return denied()
+            val result = broker.invoke(run.chatId, run.runId, grant.grantId, callId, name, args)
+            return CodexDynamicTools.result(
+                result.ok,
+                if (result.ok) result.payload.toString()
+                else result.errorCode?.takeIf { it.matches(Regex("[A-Z_]+")) } ?: "WORKSPACE_DENIED",
+            ).also { rememberCallOutcome(callKey, it) }
+        }
+
+        val outcome = when (name) {
+            "kiyori_fs_list" -> handleFsList(run, args)
+            "kiyori_fs_read" -> handleFsRead(run, args)
+            "kiyori_fs_search" -> handleFsSearch(run, args)
+            "kiyori_fs_edit" -> handleFsEdit(run, source, args)
+            "kiyori_fs_write" -> handleFsWrite(run, source, args)
+            "kiyori_fs_delete" -> handleFsDelete(run, source, args)
+            "kiyori_terminal_exec" -> handleTerminalExec(run, source, args)
+            "kiyori_web_search" -> handleWebSearch(run, source, args)
+            "kiyori_visit_web" -> handleVisitWeb(run, source, args)
+            "kiyori_memory" -> handleMemorySearch(run, source, args)
+            "kiyori_memory_save" -> handleMemorySave(run, source, args)
+            "kiyori_plan_update" -> handlePlanUpdate(run, args)
+            "kiyori_image" -> handleImageGenerate(run, source, args)
+            "kiyori_list_extensions" -> handleListExtensions(run, args)
+            "kiyori_call_extension" -> handleCallExtension(run, source, args)
+            else -> denied()
+        }
+        rememberCallOutcome(callKey, outcome)
+        return outcome
+    }
+
+    private fun rememberCallOutcome(key: String, outcome: JSONObject) {
+        if (executedCalls.size > 512) {
+            executedCalls.clear()
+        }
+        executedCalls.putIfAbsent(key, outcome)
+    }
+
+    private fun fileMutexFor(canonicalPath: String): Mutex =
+        fileLocks.computeIfAbsent(canonicalPath) { Mutex() }
+
+    private fun sha256Short(raw: String): String =
+        java.security.MessageDigest.getInstance("SHA-256")
+            .digest(raw.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+            .take(16)
 
     // region Workspace & File Operations
 
@@ -327,82 +367,83 @@ class ConversationTools internal constructor(
         )
         if (!approved) return denied()
 
-        return withContext(Dispatchers.IO) {
-            target.parentFile?.mkdirs()
-            val canonicalRoot = roots.firstOrNull { root ->
-                target.canonicalFile.path == root.hostDir.path ||
-                    target.canonicalFile.path.startsWith(root.hostDir.path + File.separator)
-            }?.hostDir ?: roots.first().hostDir
-            val relativeForGrant = target.canonicalFile.relativeTo(canonicalRoot).path.replace('\\', '/')
-            var createdPlaceholder = false
-            if (isCreate && !target.exists()) {
-                createdPlaceholder = runCatching { target.writeText("", Charsets.UTF_8); true }.getOrDefault(false)
-            }
-            val grant = runCatching {
-                grants.createGrant(
-                    chatId = run.chatId,
-                    rootDirectory = canonicalRoot,
-                    rootAlias = canonicalRoot.name,
-                    selectedRelativePaths = listOf(relativeForGrant),
-                    grantEpoch = source.grantEpoch,
-                    workspaceRevision = run.plan.policyRevision,
-                )
-            }.getOrNull()
-            val entry = grant?.files?.firstOrNull()
-            if (grant != null && entry != null) {
-                val proposal = patchProposals.createProposal(
-                    chatId = run.chatId,
-                    runId = run.runId,
-                    grantId = grant.grantId,
-                    fileRef = entry.fileRef,
-                    expectedBaseDigest = entry.sha256,
-                    proposedContent = updated,
-                    explanation = explanation,
-                ).getOrNull()
-                if (proposal != null) {
-                    val writeback = patchProposals.approveAndApply(
-                        proposalId = proposal.proposalId,
-                        expectedBaseDigest = proposal.baseDigest,
-                        expectedTargetDigest = proposal.targetDigest,
-                        expectedGrantEpoch = source.grantEpoch,
+        val canonicalTargetPath = runCatching { target.canonicalPath }.getOrDefault(target.absolutePath)
+        return fileMutexFor(canonicalTargetPath).withLock {
+            withContext(Dispatchers.IO) {
+                target.parentFile?.mkdirs()
+                val canonicalRoot = roots.firstOrNull { root ->
+                    target.canonicalFile.path == root.hostDir.path ||
+                        target.canonicalFile.path.startsWith(root.hostDir.path + File.separator)
+                }?.hostDir ?: roots.first().hostDir
+                val relativeForGrant = target.canonicalFile.relativeTo(canonicalRoot).path.replace('\\', '/')
+                var createdPlaceholder = false
+                if (isCreate && !target.exists()) {
+                    createdPlaceholder = runCatching { target.writeText("", Charsets.UTF_8); true }.getOrDefault(false)
+                }
+                val grant = runCatching {
+                    grants.createGrant(
+                        chatId = run.chatId,
+                        rootDirectory = canonicalRoot,
+                        rootAlias = canonicalRoot.name,
+                        selectedRelativePaths = listOf(relativeForGrant),
+                        grantEpoch = source.grantEpoch,
+                        workspaceRevision = run.plan.policyRevision,
                     )
-                    if (writeback is WritebackResult.Applied) {
-                        return@withContext CodexDynamicTools.result(
-                            true,
-                            JSONObject()
-                                .put("written", true)
-                                .put("path", relPath)
-                                .put("absolutePath", target.canonicalPath)
-                                .put("proposalId", proposal.proposalId)
-                                .put("addedLines", proposal.addedLines)
-                                .put("removedLines", proposal.removedLines)
-                                .put("undoAvailable", true)
-                                .toString(),
+                }.getOrNull()
+                val entry = grant?.files?.firstOrNull()
+                if (grant != null && entry != null) {
+                    val proposal = patchProposals.createProposal(
+                        chatId = run.chatId,
+                        runId = run.runId,
+                        grantId = grant.grantId,
+                        fileRef = entry.fileRef,
+                        expectedBaseDigest = entry.sha256,
+                        proposedContent = updated,
+                        explanation = explanation,
+                    ).getOrNull()
+                    if (proposal != null) {
+                        val writeback = patchProposals.approveAndApply(
+                            proposalId = proposal.proposalId,
+                            expectedBaseDigest = proposal.baseDigest,
+                            expectedTargetDigest = proposal.targetDigest,
+                            expectedGrantEpoch = source.grantEpoch,
                         )
+                        if (writeback is WritebackResult.Applied) {
+                            return@withContext CodexDynamicTools.result(
+                                true,
+                                JSONObject()
+                                    .put("written", true)
+                                    .put("path", relPath)
+                                    .put("absolutePath", target.canonicalPath)
+                                    .put("proposalId", proposal.proposalId)
+                                    .put("addedLines", proposal.addedLines)
+                                    .put("removedLines", proposal.removedLines)
+                                    .put("undoAvailable", true)
+                                    .toString(),
+                            )
+                        }
                     }
                 }
-            }
-            // Direct atomic write in the same directory when PatchProposal writeback cannot apply
-            // (for example on storage mounts where rename/grant verification rejects empty placeholder).
-            val tmp = File(target.parentFile, ".kiyori_codex_${UUID.randomUUID()}.tmp")
-            try {
-                tmp.writeText(updated, Charsets.UTF_8)
-                if (!tmp.renameTo(target)) {
-                    target.writeText(updated, Charsets.UTF_8)
+                val tmp = File(target.parentFile, ".kiyori_codex_${UUID.randomUUID()}.tmp")
+                try {
+                    tmp.writeText(updated, Charsets.UTF_8)
+                    if (!tmp.renameTo(target)) {
+                        target.writeText(updated, Charsets.UTF_8)
+                    }
+                    CodexDynamicTools.result(
+                        true,
+                        JSONObject()
+                            .put("written", true)
+                            .put("path", relPath)
+                            .put("absolutePath", target.canonicalPath)
+                            .toString(),
+                    )
+                } catch (error: Exception) {
+                    if (createdPlaceholder) runCatching { target.delete() }
+                    CodexDynamicTools.result(false, "FILE_WRITE_FAILED: ${error.message ?: error.javaClass.simpleName}")
+                } finally {
+                    tmp.delete()
                 }
-                CodexDynamicTools.result(
-                    true,
-                    JSONObject()
-                        .put("written", true)
-                        .put("path", relPath)
-                        .put("absolutePath", target.canonicalPath)
-                        .toString(),
-                )
-            } catch (error: Exception) {
-                if (createdPlaceholder) runCatching { target.delete() }
-                CodexDynamicTools.result(false, "FILE_WRITE_FAILED: ${error.message ?: error.javaClass.simpleName}")
-            } finally {
-                tmp.delete()
             }
         }
     }
@@ -493,48 +534,133 @@ class ConversationTools internal constructor(
         }
     }
 
+    suspend fun diagnoseSearchProviders(): List<HostProviderDiagnostic> = withContext(Dispatchers.IO) {
+        ensureDefaultToolsRegistered()
+        val candidates = listOf(
+            Triple("openai_web_search", "openai_web_search:openai_search", "OpenAI 搜索扩展"),
+            Triple("deepseek_web_search", "deepseek_web_search:deepseek_search", "DeepSeek 搜索扩展"),
+            Triple("various_search", "various_search:search_web", "多引擎聚合搜索（various_search）"),
+        )
+        candidates.map { (pkg, tool, title) -> diagnosePackageTool(pkg, tool, title) }
+    }
+
+    suspend fun diagnoseImageProviders(): List<HostProviderDiagnostic> = withContext(Dispatchers.IO) {
+        ensureDefaultToolsRegistered()
+        val pm = runCatching { toolHandler.getOrCreatePackageManager() }.getOrNull()
+        val available = runCatching { pm?.getAvailablePackages(false).orEmpty() }.getOrDefault(emptyMap())
+        val drawPackages = available.entries
+            .filter { (pkgName, pkg) ->
+                pkg.tools.any { it.name == "draw_image" } || pkgName.endsWith("_draw")
+            }
+            .sortedBy { it.key }
+        drawPackages.map { (pkgName, pkg) ->
+            val toolName = pkg.tools.firstOrNull { it.name == "draw_image" }?.let { "$pkgName:${it.name}" }
+                ?: "$pkgName:draw_image"
+            val title = runCatching { pkg.description.resolve(appContext).takeIf { it.isNotBlank() } }.getOrNull()
+                ?.let { "$pkgName · ${it.take(28)}" } ?: pkgName
+            diagnosePackageTool(pkgName, toolName, title)
+        }
+    }
+
+    suspend fun diagnosePackageTool(
+        packageName: String,
+        toolName: String,
+        displayName: String = packageName,
+    ): HostProviderDiagnostic = withContext(Dispatchers.IO) {
+        ensureDefaultToolsRegistered()
+        val pm = runCatching { toolHandler.getOrCreatePackageManager() }.getOrNull()
+        val available = runCatching { pm?.getAvailablePackages(false).orEmpty() }.getOrDefault(emptyMap())
+        val pkg = available[packageName]
+        val packaged = pkg != null
+        val enabled = runCatching { pm?.getEnabledPackageNames().orEmpty().contains(packageName) }.getOrDefault(false)
+        val missingEnv = if (pkg != null) {
+            pkg.env.filter { it.required }.mapNotNull { envVar ->
+                val name = envVar.name.trim()
+                if (name.isEmpty()) return@mapNotNull null
+                val raw = runCatching {
+                    when (envVar.scope) {
+                        com.ai.assistance.operit.core.tools.EnvVarScope.GLOBAL -> envPreferences.getEnv(name)
+                        else -> toolPkgEnvRepo.getValue(containerPackageName = packageName, variableName = name)
+                    }
+                }.getOrNull()
+                if (raw.isNullOrBlank()) name else null
+            }
+        } else {
+            emptyList()
+        }
+        val envOk = missingEnv.isEmpty()
+        val forbidden = isExplicitlyForbidden(toolName) || isExplicitlyForbidden(packageName)
+        // Read-only metadata diagnosis: never activate disabled or misconfigured packages during discovery.
+        val callable = packaged && enabled && envOk && !forbidden &&
+            (toolHandler.getAllToolNames().contains(toolName) || runCatching { pm != null }.getOrDefault(false))
+        val (code, message) = when {
+            !packaged -> "PACKAGE_NOT_INSTALLED" to "未安装扩展包 $packageName"
+            !enabled -> "PACKAGE_DISABLED" to "扩展包 $packageName 尚未启用"
+            !envOk -> "PACKAGE_ENV_MISSING" to "缺少必要配置：${missingEnv.joinToString(", ")}"
+            forbidden -> "TOOL_FORBIDDEN_BY_POLICY" to "工具 $toolName 已被权限策略禁用"
+            !callable -> "TOOL_NOT_CALLABLE" to "工具 $toolName 当前不可调用"
+            else -> "AVAILABLE" to "已就绪"
+        }
+        HostProviderDiagnostic(
+            providerId = packageName,
+            toolName = toolName,
+            displayName = displayName,
+            packagedInAssets = packaged,
+            userEnabled = enabled,
+            envConfigured = envOk,
+            missingEnvVars = missingEnv,
+            forbiddenByPolicy = forbidden,
+            callable = callable,
+            diagnosticCode = code,
+            diagnosticMessage = message,
+        )
+    }
+
     private suspend fun handleWebSearch(run: AdmittedRun, source: FundingRef.ChatGptPlan, args: JSONObject): JSONObject {
         val query = args.optString("query").trim()
+        val selectedProviderId = run.plan.webSearchProviderId?.trim()?.takeIf { it.isNotEmpty() }
+            ?: return CodexDynamicTools.result(
+                false,
+                "KIYORI_WEB_SEARCH_NOT_CONFIGURED: 未在「扩展 → 引擎工具连接」中指定 Kiyori 搜索提供方（本次未发起网络请求）。",
+            )
+        val diag = diagnoseSearchProviders().firstOrNull {
+            it.providerId == selectedProviderId || it.toolName == selectedProviderId
+        } ?: diagnosePackageTool(selectedProviderId.substringBefore(':'), selectedProviderId)
+        if (!diag.callable) {
+            return CodexDynamicTools.result(
+                false,
+                "KIYORI_WEB_SEARCH_UNAVAILABLE [${diag.diagnosticCode}]: ${diag.diagnosticMessage}（本次未发起网络请求）",
+            )
+        }
         val approved = requireApprovalIfNeeded(
             run = run,
             source = source,
             toolName = "kiyori_web_search",
-            category = "web",
-            title = "使用 Kiyori 联网搜索",
-            preview = query,
+            category = "web_search",
+            title = "使用 Kiyori 联网搜索（${diag.displayName}）",
+            preview = "关键词：$query\n提供方：${diag.toolName}",
             autoApproveInAutoReview = true,
-            autoApproveInAsk = true,
+            autoApproveInAsk = false,
         )
         if (!approved) return denied()
 
         return withContext(Dispatchers.IO) {
             ensureDefaultToolsRegistered()
-            val enabledPackages = runCatching {
-                toolHandler.getOrCreatePackageManager().getEnabledPackageNames().toSet()
-            }.getOrDefault(emptySet())
-            // Prefer user-enabled hosted search plugins first, then Kiyori's built-in multi-engine
-            // `various_search:search_web` package. Never fall back to `visit_web(visit_key=query)`
-            // which requires both `visit_key` and `link_number` or a full `url`.
-            val candidates = buildList {
-                if ("openai_web_search" in enabledPackages) add("openai_web_search:openai_search")
-                if ("deepseek_web_search" in enabledPackages) add("deepseek_web_search:deepseek_search")
-                add("various_search:search_web")
+            if (isExplicitlyForbidden(diag.toolName)) {
+                return@withContext CodexDynamicTools.result(false, "TOOL_FORBIDDEN_BY_POLICY")
             }
-            val preferredTool = candidates.firstOrNull { candidate ->
-                !isExplicitlyForbidden(candidate) && toolHandler.getToolExecutorOrActivate(candidate) != null
-            } ?: return@withContext CodexDynamicTools.result(
-                false,
-                "KIYORI_WEB_SEARCH_UNAVAILABLE: 未找到可用的 Kiyori 联网搜索工具，请在扩展设置中启用搜索插件或使用 Codex 官方联网搜索。",
-            )
-            val params = if (preferredTool == "various_search:search_web") {
-                listOf(
-                    ToolParameter("query", query),
-                    ToolParameter("includeLinks", "true"),
+            if (toolHandler.getToolExecutorOrActivate(diag.toolName) == null) {
+                return@withContext CodexDynamicTools.result(
+                    false,
+                    "KIYORI_WEB_SEARCH_UNAVAILABLE [ACTIVATION_FAILED]: 无法激活 ${diag.toolName}（请检查扩展状态与环境变量）",
                 )
+            }
+            val params = if (diag.toolName == "various_search:search_web") {
+                listOf(ToolParameter("query", query), ToolParameter("includeLinks", "true"))
             } else {
                 listOf(ToolParameter("query", query))
             }
-            val res = toolHandler.executeTool(AITool(name = preferredTool, parameters = params))
+            val res = toolHandler.executeTool(AITool(name = diag.toolName, parameters = params))
             val text = if (res.success) res.result.toString() else (res.error ?: res.result.toString())
             CodexDynamicTools.result(res.success, text)
         }
@@ -550,9 +676,9 @@ class ConversationTools internal constructor(
             run = run,
             source = source,
             toolName = "kiyori_visit_web",
-            category = "web",
-            title = "访问网页（经 Kiyori 共享浏览器与内置代理）",
-            preview = url,
+            category = "web_open",
+            title = "读取指定网页（经 Kiyori 共享浏览器）",
+            preview = "目标 URL：$url\n仅读取此页面，不开启关键词搜索外发",
             autoApproveInAutoReview = true,
             autoApproveInAsk = true,
         )
@@ -664,125 +790,222 @@ class ConversationTools internal constructor(
 
     private suspend fun handleImageGenerate(run: AdmittedRun, source: FundingRef.ChatGptPlan, args: JSONObject): JSONObject {
         val prompt = args.optString("prompt").trim()
+        val requestedSize = args.optString("size").trim().takeIf { it.isNotEmpty() }
+        val requestedRatio = args.optString("aspect_ratio").trim().takeIf { it.isNotEmpty() }
+        val requestedQuality = args.optString("quality").trim().takeIf { it.isNotEmpty() }
         val mode = run.plan.imageSourceMode
-        if (mode == CodexImageSourceMode.DISABLED || mode == CodexImageSourceMode.CODEX_OFFICIAL) {
-            return CodexDynamicTools.result(
-                false,
-                if (mode == CodexImageSourceMode.CODEX_OFFICIAL) "USE_CODEX_OFFICIAL_IMAGE_GENERATION"
-                else "IMAGE_GENERATION_DISABLED",
-            )
-        }
-        // Check if an OpenAI API config is selected OR configured draw_image package is available.
-        if (mode == CodexImageSourceMode.OPENAI_API) {
-            val config = configs.getModelConfig(run.plan.imageConfigId ?: return CodexDynamicTools.result(false, "IMAGE_API_CONFIGURATION_REQUIRED"))
-                ?.takeIf { images.accepts(it.credentials()) }
-                ?: return CodexDynamicTools.result(false, "IMAGE_API_CONFIGURATION_REQUIRED")
-            val approved = requireApprovalIfNeeded(
-                run = run,
-                source = source,
-                toolName = "kiyori_image",
-                category = "image_paid",
-                title = "使用 OpenAI 生图 API（独立计费）",
-                preview = prompt,
-                billing = config.name,
-                autoApproveInAutoReview = false,
-                alwaysAskEvenFullAccess = true,
-            )
-            if (!approved) return denied()
-            if (configs.getModelConfig(config.id) != config) return denied()
-            val savedFile = withContext(Dispatchers.IO) { images.generate(run.chatId, config.credentials(), prompt) }
-            return CodexDynamicTools.result(
-                success = true,
-                text = "Image generated and rendered inline in Kiyori (${savedFile.name}).",
-                imagePath = savedFile.absolutePath,
-            )
-        }
-        // Local / Kiyori draw tool channel: check already-registered draw tools AND user-enabled
-        // *_draw packages (auto-activating via AIToolHandler) before falling back to OpenAI API key.
-        val drawTool = withContext(Dispatchers.IO) {
-            ensureDefaultToolsRegistered()
-            val registered = toolHandler.getAllToolNames().firstOrNull {
-                (it.endsWith(":draw_image") || it == "draw_image") && !isExplicitlyForbidden(it)
+        when (mode) {
+            CodexImageSourceMode.DISABLED ->
+                return CodexDynamicTools.result(false, "IMAGE_GENERATION_DISABLED: 当前未启用绘图服务。")
+            CodexImageSourceMode.CODEX_OFFICIAL ->
+                return CodexDynamicTools.result(
+                    false,
+                    "CHATGPT_PLAN_NO_NATIVE_IMAGE: 当前 ChatGPT 套餐通道不含原生绘图。请前往「扩展 → 引擎工具连接 → 绘图」明确选择绘图扩展或独立 API。",
+                )
+            CodexImageSourceMode.LOCAL_NIGHTMARE ->
+                return CodexDynamicTools.result(
+                    false,
+                    "IMAGE_PROVIDER_UNSPECIFIED: 旧绘图配置未指定具体绘图扩展，请前往「扩展 → 引擎工具连接 → 绘图」明确选择提供方。",
+                )
+            CodexImageSourceMode.OPENAI_API -> {
+                val configId = run.plan.imageConfigId?.takeIf { it.isNotBlank() }
+                    ?: return CodexDynamicTools.result(false, "IMAGE_API_CONFIGURATION_REQUIRED: 未选择官方 OpenAI 单密钥配置。")
+                val config = configs.getModelConfig(configId)?.takeIf { images.accepts(it.credentials()) }
+                    ?: return CodexDynamicTools.result(false, "IMAGE_API_CREDENTIALS_INVALID: 所选 OpenAI 生图配置不可用或缺少单密钥。")
+                val effectiveSize = CodexImageGeneration.resolveApiSize(requestedSize ?: requestedRatio) ?: "auto（服务端默认）"
+                val sizeNote = if (requestedRatio == "16:9" && effectiveSize == "1536x1024") {
+                    "实际输出为近似横屏 1536×1024（单张 PNG）"
+                } else {
+                    "输出尺寸：$effectiveSize（单张 PNG）"
+                }
+                // Paid API ALWAYS confirms every single invocation; never reuses session approval.
+                val approved = requireApprovalIfNeeded(
+                    run = run,
+                    source = source,
+                    toolName = "kiyori_image",
+                    category = "image_paid_${UUID.randomUUID()}",
+                    title = "使用 OpenAI 独立生图 API（另计费）",
+                    preview = "提供方：${config.name} (${CodexImageGeneration.MODEL})\n$sizeNote\n内容：$prompt",
+                    billing = config.name,
+                    autoApproveInAutoReview = false,
+                    alwaysAskEvenFullAccess = true,
+                    forcePerCallConfirmation = true,
+                )
+                if (!approved) return denied()
+                if (configs.getModelConfig(config.id) != config) {
+                    return CodexDynamicTools.result(false, "IMAGE_API_CONFIG_CHANGED")
+                }
+                return try {
+                    val artifact = withContext(Dispatchers.IO) {
+                        images.generateArtifact(
+                            chatId = run.chatId,
+                            config = config.credentials(),
+                            prompt = prompt,
+                            size = requestedSize ?: requestedRatio,
+                            quality = requestedQuality,
+                        )
+                    }
+                    CodexDynamicTools.result(
+                        success = true,
+                        text = JSONObject()
+                            .put("status", "generated")
+                            .put("provider", config.name)
+                            .put("width", artifact.width)
+                            .put("height", artifact.height)
+                            .put("mimeType", artifact.mimeType)
+                            .put("bytes", artifact.sizeBytes)
+                            .toString(),
+                        imagePath = artifact.file.absolutePath,
+                        imageWidth = artifact.width,
+                        imageHeight = artifact.height,
+                        imageMimeType = artifact.mimeType,
+                    )
+                } catch (timeout: java.net.SocketTimeoutException) {
+                    CodexDynamicTools.result(
+                        false,
+                        "IMAGE_RESULT_UNCERTAIN_TIMEOUT: 请求超时，服务端可能已完成计费；已禁止自动重试，请核对结果后再操作。",
+                    )
+                } catch (error: Exception) {
+                    CodexDynamicTools.result(false, "IMAGE_GENERATION_FAILED: ${error.message ?: error.javaClass.simpleName}")
+                }
             }
-            if (registered != null) return@withContext registered
-            val enabledDrawCandidates = runCatching {
-                toolHandler.getOrCreatePackageManager().getEnabledPackageNames()
-            }.getOrDefault(emptyList())
-                .filter { it.endsWith("_draw") || it.contains("draw", ignoreCase = true) || it.contains("image", ignoreCase = true) }
-                .map { "$it:draw_image" }
-            enabledDrawCandidates.firstOrNull { candidate ->
-                !isExplicitlyForbidden(candidate) && toolHandler.getToolExecutorOrActivate(candidate) != null
+            CodexImageSourceMode.KIYORI_EXTENSION -> {
+                val providerId = run.plan.imageProviderId?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: return CodexDynamicTools.result(
+                        false,
+                        "IMAGE_PROVIDER_UNSPECIFIED: 请在「扩展 → 引擎工具连接 → 绘图」明确选择一个已启用的绘图扩展。",
+                    )
+                val diag = diagnoseImageProviders().firstOrNull {
+                    it.providerId == providerId || it.toolName == providerId
+                } ?: diagnosePackageTool(providerId.substringBefore(':'), if (':' in providerId) providerId else "$providerId:draw_image")
+                if (!diag.callable) {
+                    return CodexDynamicTools.result(
+                        false,
+                        "IMAGE_PROVIDER_UNAVAILABLE [${diag.diagnosticCode}]: ${diag.diagnosticMessage}",
+                    )
+                }
+                val sizeSummary = listOfNotNull(requestedSize, requestedRatio).joinToString(" / ").ifBlank { "默认尺寸" }
+                val approved = requireApprovalIfNeeded(
+                    run = run,
+                    source = source,
+                    toolName = "kiyori_image",
+                    category = "image_ext_${diag.providerId}",
+                    title = "使用绘图扩展 · ${diag.displayName}",
+                    preview = "提供方：${diag.toolName}\n尺寸/比例：$sizeSummary（1 张）\n提示词：$prompt",
+                    autoApproveInAutoReview = false,
+                    alwaysAskEvenFullAccess = false,
+                    forcePerCallConfirmation = true,
+                )
+                if (!approved) return denied()
+                val res = withContext(Dispatchers.IO) {
+                    ensureDefaultToolsRegistered()
+                    if (toolHandler.getToolExecutorOrActivate(diag.toolName) == null) {
+                        return@withContext null
+                    }
+                    val params = buildList {
+                        add(ToolParameter("prompt", prompt))
+                        requestedSize?.let { add(ToolParameter("size", it)) }
+                        requestedRatio?.let { add(ToolParameter("aspect_ratio", it)) }
+                    }
+                    toolHandler.executeTool(AITool(name = diag.toolName, parameters = params))
+                } ?: return CodexDynamicTools.result(false, "IMAGE_EXTENSION_ACTIVATION_FAILED: 无法激活 ${diag.toolName}")
+                val rawText = if (res.success) res.result.toString() else (res.error ?: res.result.toString())
+                if (!res.success) {
+                    return CodexDynamicTools.result(false, "IMAGE_EXTENSION_FAILED: ${rawText.take(500)}")
+                }
+                // Strict structured/verified image validation: never report success without a readable verified image file.
+                val candidateFile = extractVerifiedImageFile(rawText)
+                    ?: return CodexDynamicTools.result(
+                        false,
+                        "IMAGE_OUTPUT_UNVERIFIED: 绘图扩展未返回可读的本地图片文件，无法确认生成成功。",
+                    )
+                val artifact = withContext(Dispatchers.IO) { images.importVerifiedImage(run.chatId, candidateFile) }
+                    ?: return CodexDynamicTools.result(
+                        false,
+                        "IMAGE_OUTPUT_INVALID: 返回的图片文件校验失败（MIME/尺寸/字节数不可读）。",
+                    )
+                return CodexDynamicTools.result(
+                    success = true,
+                    text = JSONObject()
+                        .put("status", "generated")
+                        .put("provider", diag.providerId)
+                        .put("width", artifact.width)
+                        .put("height", artifact.height)
+                        .put("mimeType", artifact.mimeType)
+                        .put("bytes", artifact.sizeBytes)
+                        .toString(),
+                    imagePath = artifact.file.absolutePath,
+                    imageWidth = artifact.width,
+                    imageHeight = artifact.height,
+                    imageMimeType = artifact.mimeType,
+                )
             }
         }
-        if (drawTool != null) {
-            val approved = requireApprovalIfNeeded(
-                run = run,
-                source = source,
-                toolName = "kiyori_image",
-                category = "image_local",
-                title = "使用 Kiyori 绘图工具生成图片",
-                preview = prompt,
-                autoApproveInAutoReview = true,
-            )
-            if (!approved) return denied()
-            val res = withContext(Dispatchers.IO) {
-                toolHandler.executeTool(AITool(name = drawTool, parameters = listOf(ToolParameter("prompt", prompt))))
-            }
-            val text = if (res.success) res.result.toString() else (res.error ?: res.result.toString())
-            val extractedPath = extractImagePathFromToolOutput(text)
-            return CodexDynamicTools.result(res.success, text, imagePath = extractedPath)
-        }
-        // Fallback if user also configured an OpenAI image API key in session.
-        val fallbackConfig = run.plan.imageConfigId?.let { configs.getModelConfig(it) }
-            ?.takeIf { images.accepts(it.credentials()) }
-        if (fallbackConfig != null) {
-            val approved = requireApprovalIfNeeded(
-                run = run,
-                source = source,
-                toolName = "kiyori_image",
-                category = "image_paid",
-                title = "使用 OpenAI 生图 API（独立计费）",
-                preview = prompt,
-                billing = fallbackConfig.name,
-                autoApproveInAutoReview = false,
-                alwaysAskEvenFullAccess = true,
-            )
-            if (!approved) return denied()
-            val savedFile = withContext(Dispatchers.IO) { images.generate(run.chatId, fallbackConfig.credentials(), prompt) }
-            return CodexDynamicTools.result(
-                success = true,
-                text = "Image generated and rendered inline in Kiyori (${savedFile.name}).",
-                imagePath = savedFile.absolutePath,
-            )
-        }
-        return CodexDynamicTools.result(
-            false,
-            "LOCAL_IMAGE_TOOL_NOT_CONFIGURED: 请在 Codex 设置中配置 OpenAI 生图密钥，或启用 Kiyori 绘图扩展包 / 在工具箱打开本地图片生成。",
-        )
     }
 
-    private suspend fun handleListExtensions(args: JSONObject): JSONObject = withContext(Dispatchers.IO) {
+    private suspend fun handleListExtensions(run: AdmittedRun, args: JSONObject): JSONObject = withContext(Dispatchers.IO) {
         ensureDefaultToolsRegistered()
         val filter = args.optString("filter").trim().lowercase()
+        val cursor = args.optInt("cursor", 0).coerceAtLeast(0)
+        val limit = args.optInt("limit", 25).coerceIn(1, 50)
         val allNames = toolHandler.getAllToolNames()
+        val forbidden = allNames.filter { isExplicitlyForbidden(it) }.toSet() + run.plan.characterForbiddenTools
+        val visible = EngineToolCatalog.filterVisibleExtensionNames(
+            allToolNames = allNames,
+            permissionPreset = run.plan.permissionPreset,
+            forbiddenTools = forbidden,
+            enabledGroups = run.plan.enabledTools,
+        ).filter { name ->
+            filter.isEmpty() || name.lowercase().contains(filter)
+        }
+        val page = visible.drop(cursor).take(limit)
         val arr = JSONArray()
-        for (name in allNames) {
-            if (isExplicitlyForbidden(name)) continue
-            if (filter.isNotEmpty() && !name.lowercase().contains(filter)) continue
-            if (arr.length() >= 120) break
+        for (name in page) {
             arr.put(
                 JSONObject()
-                    .put("name", name)
-                    .put("description", runCatching { toolHandler.getToolDescription(name) }.getOrDefault(name).take(160)),
+                    .put("toolId", name)
+                    .put("source", if (':' in name) name.substringBefore(':') else "kiyori_builtin")
+                    .put("summary", runCatching { toolHandler.getToolDescription(name) }.getOrDefault(name).take(120)),
             )
         }
-        CodexDynamicTools.result(true, JSONObject().put("tools", arr).put("count", arr.length()).toString())
+        val nextCursor = cursor + page.size
+        val hasMore = nextCursor < visible.size
+        CodexDynamicTools.result(
+            true,
+            JSONObject()
+                .put("tools", arr)
+                .put("returned", page.size)
+                .put("totalVisible", visible.size)
+                .put("hasMore", hasMore)
+                .apply { if (hasMore) put("nextCursor", nextCursor) }
+                .toString(),
+        )
     }
 
     private suspend fun handleCallExtension(run: AdmittedRun, source: FundingRef.ChatGptPlan, args: JSONObject): JSONObject {
         val targetTool = args.optString("toolName").trim()
         if (targetTool.isEmpty()) return CodexDynamicTools.result(false, "MISSING_TOOL_NAME")
-        if (isExplicitlyForbidden(targetTool)) return CodexDynamicTools.result(false, "TOOL_FORBIDDEN_BY_POLICY")
+        if (isExplicitlyForbidden(targetTool) || targetTool.lowercase() in run.plan.characterForbiddenTools) {
+            return CodexDynamicTools.result(false, "TOOL_FORBIDDEN_BY_POLICY")
+        }
+        // Listing and execution share the exact same catalog visibility rule: never bypass disabled groups.
+        val visibleNow = withContext(Dispatchers.IO) {
+            ensureDefaultToolsRegistered()
+            val allNames = toolHandler.getAllToolNames()
+            val forbidden = allNames.filter { isExplicitlyForbidden(it) }.toSet() + run.plan.characterForbiddenTools
+            EngineToolCatalog.filterVisibleExtensionNames(
+                allToolNames = allNames,
+                permissionPreset = run.plan.permissionPreset,
+                forbiddenTools = forbidden,
+                enabledGroups = run.plan.enabledTools,
+            )
+        }
+        if (targetTool !in visibleNow) {
+            return CodexDynamicTools.result(
+                false,
+                "EXTENSION_NOT_IN_VISIBLE_CATALOG: 工具 $targetTool 未在当前会话可见目录中，不能经通用入口绕过权限调用。",
+            )
+        }
         val paramsJson = args.optString("paramsJson").trim()
         val params = buildList {
             if (paramsJson.isNotEmpty()) {
@@ -791,7 +1014,14 @@ class ConversationTools internal constructor(
                 val keys = obj.keys()
                 while (keys.hasNext()) {
                     val k = keys.next()
-                    add(ToolParameter(k, obj.opt(k)?.toString().orEmpty()))
+                    val rawVal = obj.opt(k)
+                    val encoded = when (rawVal) {
+                        null, JSONObject.NULL -> ""
+                        is JSONArray -> rawVal.toString()
+                        is JSONObject -> rawVal.toString()
+                        else -> rawVal.toString()
+                    }
+                    add(ToolParameter(k, encoded))
                 }
             }
         }
@@ -808,6 +1038,9 @@ class ConversationTools internal constructor(
 
         return withContext(Dispatchers.IO) {
             ensureDefaultToolsRegistered()
+            if (isExplicitlyForbidden(targetTool)) {
+                return@withContext CodexDynamicTools.result(false, "TOOL_FORBIDDEN_BY_POLICY")
+            }
             val res = toolHandler.executeTool(AITool(name = targetTool, parameters = params))
             val text = if (res.success) res.result.toString() else (res.error ?: res.result.toString())
             CodexDynamicTools.result(res.success, text)
@@ -833,12 +1066,15 @@ class ConversationTools internal constructor(
         autoApproveInAutoReview: Boolean = false,
         autoApproveInAsk: Boolean = false,
         alwaysAskEvenFullAccess: Boolean = false,
+        forcePerCallConfirmation: Boolean = false,
     ): Boolean {
         val preset = run.plan.permissionPreset
+        val isBilled = billing != null || forcePerCallConfirmation
         val approvedSet = sessionApprovals[run.chatId]
-        val sessionAlreadyApproved = approvedSet != null && category in approvedSet
+        val sessionAlreadyApproved = !isBilled && approvedSet != null && category in approvedSet
 
         val needsPrompt = when {
+            isBilled -> true
             alwaysAskEvenFullAccess && !sessionAlreadyApproved -> true
             preset == CodexPermissionPreset.FULL_ACCESS -> false
             sessionAlreadyApproved -> false
@@ -848,35 +1084,42 @@ class ConversationTools internal constructor(
         }
         if (!needsPrompt) return authorized(source)
 
-        val prompt = ToolConfirmation(
-            id = UUID.randomUUID().toString(),
-            chatId = run.chatId,
-            name = toolName,
-            title = title,
-            category = category,
-            preview = preview,
-            targetPath = targetPath,
-            billing = billing,
-            allowSessionApprove = billing == null,
-        )
-        val wait = Pending(prompt, CompletableDeferred())
-        pending = wait
-        outstanding.value = prompt
-        val decision = try {
-            withTimeoutOrNull(120_000L) { wait.decision.await() } ?: ToolDecisionChoice.DENY
-        } finally {
-            outstanding.value = null
-            pending = null
-        }
-        currentCoroutineContext().ensureActive()
-        if (!authorized(source)) return false
-        return when (decision) {
-            ToolDecisionChoice.ALLOW_ONCE -> true
-            ToolDecisionChoice.ALLOW_SESSION -> {
-                sessionApprovals.getOrPut(run.chatId) { ConcurrentHashMap.newKeySet() }.add(category)
-                true
+        val epochBefore = sessionPolicyEpoch[run.chatId] ?: 0L
+        return approvalMutex.withLock {
+            if ((sessionPolicyEpoch[run.chatId] ?: 0L) != epochBefore) return@withLock false
+            val prompt = ToolConfirmation(
+                id = UUID.randomUUID().toString(),
+                chatId = run.chatId,
+                name = toolName,
+                title = title,
+                category = category,
+                preview = preview,
+                targetPath = targetPath,
+                billing = billing,
+                allowSessionApprove = !isBilled,
+            )
+            val wait = Pending(prompt, CompletableDeferred())
+            pending = wait
+            outstanding.value = prompt
+            val decision = try {
+                withTimeoutOrNull(120_000L) { wait.decision.await() } ?: ToolDecisionChoice.DENY
+            } finally {
+                outstanding.value = null
+                pending = null
             }
-            ToolDecisionChoice.DENY -> false
+            currentCoroutineContext().ensureActive()
+            if (!authorized(source)) return@withLock false
+            if ((sessionPolicyEpoch[run.chatId] ?: 0L) != epochBefore) return@withLock false
+            when (decision) {
+                ToolDecisionChoice.ALLOW_ONCE -> true
+                ToolDecisionChoice.ALLOW_SESSION -> {
+                    if (!isBilled) {
+                        sessionApprovals.getOrPut(run.chatId) { ConcurrentHashMap.newKeySet() }.add(category)
+                    }
+                    true
+                }
+                ToolDecisionChoice.DENY -> false
+            }
         }
     }
 
@@ -963,12 +1206,20 @@ class ConversationTools internal constructor(
 
     private fun isBenignReadOnlyCommand(command: String): Boolean {
         val trimmed = command.trim()
-        if (trimmed.any { it in setOf(';', '&', '|', '>', '<', '`', '$', '\n') }) return false
-        val first = trimmed.split(Regex("\\s+")).firstOrNull()?.lowercase() ?: return false
-        return first in setOf("ls", "pwd", "cat", "head", "tail", "wc", "find", "rg", "grep", "git", "python", "python3", "node", "uname", "which", "echo") &&
-            !trimmed.contains("git push", ignoreCase = true) &&
-            !trimmed.contains("git reset", ignoreCase = true) &&
-            !trimmed.contains("git clean", ignoreCase = true)
+        if (trimmed.isEmpty()) return false
+        if (trimmed.any { it in setOf(';', '&', '|', '>', '<', '`', '$', '\n', '\r') }) return false
+        val tokens = trimmed.split(Regex("\\s+"))
+        val first = tokens.firstOrNull()?.lowercase() ?: return false
+        return when (first) {
+            "ls", "pwd", "cat", "head", "tail", "wc", "rg", "grep", "uname", "which", "echo" -> true
+            "find" -> tokens.none { it.equals("-exec", true) || it.equals("-execdir", true) || it.equals("-delete", true) || it.equals("-ok", true) }
+            "git" -> {
+                val sub = tokens.getOrNull(1)?.lowercase()
+                sub in setOf("status", "log", "diff", "show", "branch", "rev-parse", "ls-files") &&
+                    tokens.none { it == "-D" || it == "-d" || it == "-f" || it == "--force" }
+            }
+            else -> false
+        }
     }
 
     private fun ensureDefaultToolsRegistered() {
@@ -981,9 +1232,33 @@ class ConversationTools internal constructor(
         Regex("""session[_\s-]*id["':=\s]+([A-Za-z0-9._-]+)""", RegexOption.IGNORE_CASE)
             .find(output)?.groupValues?.getOrNull(1)
 
-    private fun extractImagePathFromToolOutput(output: String): String? =
-        Regex("""(/[^\s"'<>]+\.(?:png|jpg|jpeg|webp))""", RegexOption.IGNORE_CASE)
-            .find(output)?.groupValues?.getOrNull(1)?.takeIf { File(it).isFile }
+    private fun extractVerifiedImageFile(output: String): File? {
+        // 1. Prefer structured JSON output contract (`filePath` / `file_path` / `localPath` / `path`).
+        runCatching {
+            val trimmed = output.trim()
+            if (trimmed.startsWith("{")) {
+                val obj = JSONObject(trimmed)
+                val candidates = listOf("filePath", "file_path", "localPath", "local_path", "imagePath", "path")
+                for (key in candidates) {
+                    val path = obj.optString(key).trim()
+                    if (path.isNotEmpty()) {
+                        val file = File(path.removePrefix("file://"))
+                        if (file.isFile && !isSensitivePath(file)) return file
+                    }
+                }
+            }
+        }
+        // 2. Fallback for legacy extensions that return markdown `![...](file:///...)` or absolute path inside safe storage.
+        val mdMatch = Regex("""!\[[^\]]*]\((?:file://)?(/[^)\s]+)\)""", RegexOption.IGNORE_CASE).find(output)
+            ?.groupValues?.getOrNull(1)
+        if (mdMatch != null) {
+            val file = File(mdMatch)
+            if (file.isFile && !isSensitivePath(file)) return file
+        }
+        val pathMatch = Regex("""(/[^\s"'<>]+\.(?:png|jpg|jpeg|webp))""", RegexOption.IGNORE_CASE)
+            .find(output)?.groupValues?.getOrNull(1)
+        return pathMatch?.let(::File)?.takeIf { it.isFile && !isSensitivePath(it) }
+    }
 
     private fun com.ai.assistance.operit.data.model.ModelConfigData.credentials() =
         CodexImageGeneration.Credentials(apiProviderType.name, apiEndpoint, apiKey, useMultipleApiKeys)
@@ -994,18 +1269,19 @@ class ConversationTools internal constructor(
         private const val MAX_READ_FILE_BYTES = 2 * 1024 * 1024L
         private val IGNORED_DIRS = setOf(".git", ".gradle", "build", "node_modules", ".cxx", ".venv", "__pycache__")
         private val MUTATING_OR_EXEC_TOOLS = setOf(
+            "kiyori_propose_patch",
             "kiyori_fs_edit",
             "kiyori_fs_write",
             "kiyori_fs_delete",
             "kiyori_terminal_exec",
             "kiyori_memory_save",
+            "kiyori_plan_update",
+            "kiyori_image",
             "kiyori_call_extension",
         )
         private val AUTO_REVIEW_SAFE_EXTENSIONS = setOf(
-            "use_package",
             "list_subagent_models",
             "check_subagent",
-            "manage_conversation_plan",
             "weather_service",
         )
     }

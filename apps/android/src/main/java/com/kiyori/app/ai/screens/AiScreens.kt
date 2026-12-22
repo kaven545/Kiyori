@@ -57,6 +57,7 @@ import com.kiyori.feature.extensions.market.MarketStatsType
 import com.kiyori.feature.extensions.market.PluginCreationIntent
 import com.kiyori.feature.extensions.screens.ArtifactPublishScreen
 import com.kiyori.feature.extensions.screens.MarketHomeTab
+import com.kiyori.feature.extensions.screens.EngineToolConnectionPage
 import com.kiyori.feature.extensions.screens.PackageManagerScreen
 import com.kiyori.feature.extensions.screens.RepoMarketPublishScreen
 import com.kiyori.feature.extensions.screens.UnifiedMarketAuthorScreen
@@ -257,7 +258,8 @@ sealed class Screen(
                             keepAlive = keepAlive
                         )
                     )
-                }
+                },
+                onOpenEngineToolConnections = { navigateTo(EngineToolConnection) },
             )
         }
     }
@@ -837,6 +839,7 @@ sealed class Screen(
                 onOpenAccounts = { navigateTo(AccountConnectionsSettings) },
                 onOpenToolPermissions = { navigateTo(ToolPermission) },
                 onOpenCodexSettings = { navigateTo(CodexSettings) },
+                onOpenDeepSeekAccount = { navigateTo(DeepSeekAccount) },
             )
         }
     }
@@ -860,6 +863,30 @@ sealed class Screen(
         ) {
             CodexSettingsPage(
                 onOpenAccounts = { navigateTo(ChatGptAccount) },
+                onOpenToolPermissions = { navigateTo(ToolPermission) },
+                onOpenEngineToolConnections = { navigateTo(EngineToolConnection) },
+            )
+        }
+    }
+
+    data object EngineToolConnection :
+            Screen(
+                navItem = NavItem.Settings,
+                titleRes = R.string.kiyori_engines_title,
+                participatesInCrossfadeTransition = false,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            EngineToolConnectionPage(
                 onOpenToolPermissions = { navigateTo(ToolPermission) },
             )
         }

@@ -39,12 +39,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kiyori.capability.engines.CodexPermissionPreset
 import com.kiyori.capability.engines.CodexWorkspaceRoot
+import com.kiyori.capability.engines.PatchProposalState
+import com.kiyori.data.engines.WritebackResult
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.integration.ai.engines.EngineAssembly
 import com.kiyori.platform.engines.HostCodexProxyRelay
+import com.kiyori.runtime.engines.codex.CompactionPhase
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
+import com.kiyori.ui.engines.ToolAccessPanel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -70,7 +74,10 @@ internal fun CodexWorkbenchRuntimeCard(
     val scope = rememberCoroutineScope()
     val assembly = remember(context) { EngineAssembly.getInstance(context) }
     val activities by assembly.externalTurnRunner.activityByChat.collectAsState()
+    val compactions by assembly.compactionCoordinator.stateByChat.collectAsState()
+    val proposals by assembly.patchProposalRepository.allProposals.collectAsState()
     val liveRun = activities[chatId]
+    val compactionState = compactions[chatId]
     val openCodexSettings = com.kiyori.app.ai.navigation.LocalOpenCodexSettings.current
     val proxySummary = remember(context) { HostCodexProxyRelay.currentProxySummary(context) }
 
@@ -83,7 +90,8 @@ internal fun CodexWorkbenchRuntimeCard(
             val link = binding?.localLink
             val usage = liveRun?.usage ?: link?.usage
             val usageText = usage?.let {
-                "上轮 ${it.lastInputTokens ?: 0}/${it.lastOutputTokens ?: 0} · 累计 ${it.totalInputTokens ?: 0}/${it.totalOutputTokens ?: 0}"
+                val preTag = if (it.isPreCompaction) "（压缩前）" else ""
+                "最近 ${it.lastInputTokens ?: "—"} / ${it.lastOutputTokens ?: "—"} · 累计 ${it.totalInputTokens ?: "—"} / ${it.totalOutputTokens ?: "—"}$preTag"
             }
             val defaults = assembly.bindingRepository.defaultPreference.value
             val bindings = assembly.resolveWorkspaceBindings(
@@ -189,30 +197,87 @@ internal fun CodexWorkbenchRuntimeCard(
                 )
             }
 
+            compactionState?.let { rec ->
+                Text(
+                    text = "上下文压缩 · ${rec.detail ?: rec.phase.name}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+
+            // Pending patch proposals & generated image gallery preserved cleanly inside Workbench
+            val chatProposals = remember(proposals, chatId) {
+                proposals.filter { it.chatId == chatId && it.state in setOf(PatchProposalState.PENDING_REVIEW, PatchProposalState.APPLIED) }
+            }
+            if (chatProposals.isNotEmpty()) {
+                Text(
+                    text = "工作区变更提案（${chatProposals.size}）",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                chatProposals.take(5).forEach { proposal ->
+                    val isApplied = proposal.state == PatchProposalState.APPLIED
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "${proposal.relativePath} (+${proposal.addedLines}/-${proposal.removedLines})",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                            modifier = Modifier.weight(1f),
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    val res = withContext(Dispatchers.IO) {
+                                        if (isApplied) assembly.patchProposalRepository.undoApplied(proposal.proposalId)
+                                        else assembly.patchProposalRepository.approveAndApply(
+                                            proposal.proposalId, proposal.baseDigest, proposal.targetDigest, proposal.grantEpoch,
+                                        )
+                                    }
+                                    Toast.makeText(
+                                        context,
+                                        if (res is WritebackResult.Applied) "操作已完成" else "文件已变化，无法操作",
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            },
+                        ) {
+                            Text(if (isApplied) "撤销" else "应用")
+                        }
+                    }
+                }
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (info.remoteThreadId != null) {
+                    val isBusy = compacting || compactionState?.isInFlight == true || (liveRun != null && !liveRun.phase.isTerminal)
                     FilledTonalButton(
-                        enabled = !compacting,
+                        enabled = !isBusy,
                         onClick = {
                             compacting = true
                             scope.launch {
-                                val ok = withContext(Dispatchers.IO) { assembly.compactCodexChat(chatId) }
+                                val rec = withContext(Dispatchers.IO) { assembly.compactCodexChatDetailed(chatId) }
                                 compacting = false
-                                Toast.makeText(
-                                    context,
-                                    if (ok) "已向 Codex 发起上下文压缩" else "当前无法压缩，请稍后重试",
-                                    Toast.LENGTH_SHORT,
-                                ).show()
+                                val msg = when (rec?.phase) {
+                                    CompactionPhase.COMPLETED -> "上下文压缩已完成"
+                                    CompactionPhase.UNVERIFIED -> "压缩状态待核对"
+                                    CompactionPhase.REJECTED, CompactionPhase.FAILED -> rec.detail ?: "当前无法压缩"
+                                    else -> "当前无法压缩，请稍后重试"
+                                }
+                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                             }
                         },
                         modifier = Modifier.weight(1f).heightIn(min = 42.dp),
                     ) {
                         Icon(Icons.Outlined.Compress, null, Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (compacting) "压缩中…" else "压缩上下文")
+                        Text(if (compacting || compactionState?.isInFlight == true) "压缩中…" else "立即压缩")
                     }
                 }
                 if (openCodexSettings != null) {

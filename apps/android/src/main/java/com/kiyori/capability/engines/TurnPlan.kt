@@ -55,6 +55,11 @@ data class SelectionStamp(
     val fundingKind: String,
     val modelId: String,
     val workspaceRevision: Long = 0L,
+    val choiceRevision: Long = 0L,
+    val policyRevision: Long = 1L,
+    val characterRevision: Long = 0L,
+    val grantEpoch: Long? = null,
+    val declarationFingerprint: String? = null,
 )
 
 enum class CodexPermissionPreset(
@@ -123,15 +128,19 @@ enum class CodexFollowUpMode(val id: String) {
 }
 
 enum class CodexImageSourceMode(val id: String) {
+    /** Legacy value kept for decoding existing configs; unsupported on ChatGPT Plan channel. */
     CODEX_OFFICIAL("codex_official"),
+    /** Explicit Kiyori drawing extension selected in Engine Tool Connections. */
+    KIYORI_EXTENSION("kiyori_extension"),
     OPENAI_API("openai_api"),
+    /** Legacy value kept for decoding; never guesses an extension automatically. */
     LOCAL_NIGHTMARE("local_nightmare"),
     DISABLED("disabled"),
     ;
 
     companion object {
         fun parse(raw: String?): CodexImageSourceMode =
-            entries.firstOrNull { it.id.equals(raw?.trim(), ignoreCase = true) } ?: CODEX_OFFICIAL
+            entries.firstOrNull { it.id.equals(raw?.trim(), ignoreCase = true) } ?: DISABLED
     }
 }
 
@@ -168,10 +177,18 @@ data class TurnPlan(
     val outputVerbosity: CodexOutputVerbosity = CodexOutputVerbosity.HIGH,
     val serviceTier: CodexServiceTier = CodexServiceTier.STANDARD,
     val followUpMode: CodexFollowUpMode = CodexFollowUpMode.STEER,
-    val imageSourceMode: CodexImageSourceMode = CodexImageSourceMode.CODEX_OFFICIAL,
+    val imageSourceMode: CodexImageSourceMode = CodexImageSourceMode.DISABLED,
+    val imageProviderId: String? = null,
+    val webSearchProviderId: String? = null,
     val workspaceRoots: List<String> = emptyList(),
     val workspaceBindings: List<CodexWorkspaceRoot> = emptyList(),
     val codeModeEnabled: Boolean = true,
+    val toolDeclarationFingerprint: String = "",
+    val characterCardId: String? = null,
+    val characterCardRevision: Long = 0L,
+    val characterStylePrompt: String = "",
+    val characterForbiddenTools: Set<String> = emptySet(),
+    val guidanceExplicitlySet: Boolean = false,
 ) {
     val isExternalEngine: Boolean
         get() = engine != EngineId.KIYORI
@@ -197,6 +214,8 @@ enum class BlockCode {
     SUBMISSION_UNCERTAIN,
     FUNDING_COMBINATION_UNSUPPORTED,
     CHARACTER_BINDING_CONFLICT,
+    TOOL_DECLARATION_CHANGED,
+    HOST_SESSION_UNSUPPORTED,
 }
 
 enum class NextAction {

@@ -42,8 +42,55 @@ class CodexImageGeneration(context: Context) {
         official(config.apiProviderType, config.apiEndpoint)
 
     private fun folder(chatId: String) = File(root, UUID.nameUUIDFromBytes(chatId.toByteArray()).toString())
+    data class GeneratedImageArtifact(
+        val file: File,
+        val width: Int,
+        val height: Int,
+        val mimeType: String,
+        val sizeBytes: Long,
+        val effectiveSizeLabel: String,
+    )
+
     fun gallery(chatId: String): List<File> = folder(chatId).listFiles().orEmpty()
-        .filter { it.extension == "png" }.sortedByDescending(File::lastModified)
+        .filter { it.extension.lowercase() in setOf("png", "jpg", "jpeg", "webp") }
+        .sortedByDescending(File::lastModified)
+
+    /** Verifies an existing local image file and copies it atomically into the chat's controlled gallery. */
+    fun importVerifiedImage(chatId: String, sourceFile: File): GeneratedImageArtifact? = runCatching {
+        if (!sourceFile.isFile || !sourceFile.canRead()) return null
+        val size = sourceFile.length()
+        if (size <= 0L || size > 24L * 1024L * 1024L) return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(sourceFile.absolutePath, bounds)
+        val mime = bounds.outMimeType ?: return null
+        if (mime !in setOf("image/png", "image/jpeg", "image/webp")) return null
+        if (bounds.outWidth !in 1..8192 || bounds.outHeight !in 1..8192) return null
+        val ext = when (mime) {
+            "image/jpeg" -> "jpg"
+            "image/webp" -> "webp"
+            else -> "png"
+        }
+        val dir = folder(chatId).apply { mkdirs() }
+        val temp = File.createTempFile("ext_img_", ".tmp", dir)
+        val dest = File(dir, "${UUID.randomUUID()}.$ext")
+        try {
+            sourceFile.inputStream().use { input ->
+                temp.outputStream().use { output -> input.copyTo(output) }
+            }
+            check(temp.renameTo(dest))
+            changes.update { it + 1 }
+            GeneratedImageArtifact(
+                file = dest,
+                width = bounds.outWidth,
+                height = bounds.outHeight,
+                mimeType = mime,
+                sizeBytes = dest.length(),
+                effectiveSizeLabel = "${bounds.outWidth}x${bounds.outHeight}",
+            )
+        } finally {
+            temp.delete()
+        }
+    }.getOrNull()
 
     /** Persists a Codex official `imageGeneration` base64 payload into the chat's private image gallery. */
     fun saveBase64Image(chatId: String, rawBase64: String): File? = runCatching {
@@ -71,9 +118,33 @@ class CodexImageGeneration(context: Context) {
         }
     }.getOrNull()
 
-    internal fun generate(chatId: String, config: Credentials, prompt: String): File {
+    internal fun generate(
+        chatId: String,
+        config: Credentials,
+        prompt: String,
+        size: String? = null,
+        quality: String? = null,
+    ): File = generateArtifact(chatId, config, prompt, size, quality).file
+
+    internal fun generateArtifact(
+        chatId: String,
+        config: Credentials,
+        prompt: String,
+        size: String? = null,
+        quality: String? = null,
+    ): GeneratedImageArtifact {
         require(accepts(config) && prompt.length in 1..4000)
-        val body = JSONObject().put("model", MODEL).put("prompt", prompt).put("n", 1).put("output_format", "png")
+        val effectiveSize = resolveApiSize(size)
+        val body = JSONObject()
+            .put("model", MODEL)
+            .put("prompt", prompt)
+            .put("n", 1)
+            .put("output_format", "png")
+            .apply {
+                if (effectiveSize != null && effectiveSize != "auto") put("size", effectiveSize)
+                val q = quality?.trim()?.lowercase()
+                if (q in setOf("low", "medium", "high")) put("quality", q)
+            }
         val req = Request.Builder().url("https://api.openai.com/v1/images/generations")
             .header("Authorization", "Bearer " + config.apiKey.trim())
             .post(body.toString().toRequestBody("application/json".toMediaType())).build()
@@ -100,12 +171,26 @@ class CodexImageGeneration(context: Context) {
             temp.writeBytes(bytes)
             check(temp.renameTo(dest))
             changes.update { it + 1 }
-            return dest
+            return GeneratedImageArtifact(
+                file = dest,
+                width = bounds.outWidth,
+                height = bounds.outHeight,
+                mimeType = "image/png",
+                sizeBytes = dest.length(),
+                effectiveSizeLabel = "${bounds.outWidth}x${bounds.outHeight}",
+            )
         } finally { temp.delete() }
     }
 
     companion object {
         const val MODEL = "gpt-image-2.5-sunburst"
+        fun resolveApiSize(rawSizeOrRatio: String?): String? = when (rawSizeOrRatio?.trim()?.lowercase()) {
+            "1024x1024", "1:1" -> "1024x1024"
+            "1536x1024", "16:9", "3:2", "4:3" -> "1536x1024"
+            "1024x1536", "9:16", "2:3", "3:4" -> "1024x1536"
+            "auto", null, "" -> null
+            else -> null
+        }
         fun official(type: String, endpoint: String) = type in setOf("OPENAI", "OPENAI_RESPONSES") &&
             endpoint.trimEnd('/') in setOf("https://api.openai.com/v1", "https://api.openai.com/v1/chat/completions",
                 "https://api.openai.com/v1/responses", "https://api.openai.com/v1/images/generations")

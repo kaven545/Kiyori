@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class ResolvedChatBinding(
     val entity: EngineBindingEntity,
@@ -34,8 +36,15 @@ class EngineBindingRepository(
     private val clockMillis: () -> Long = System::currentTimeMillis,
 ) {
     private val dao = database.engineDao()
+    private val defaultWriteMutex = Mutex()
     private val _defaultPreference = MutableStateFlow(localLinkStore.readDefaultPreference())
     val defaultPreference: StateFlow<DefaultEnginePreference> = _defaultPreference.asStateFlow()
+
+    private val _codexPreset = MutableStateFlow(
+        localLinkStore.readEnginePreset(CODEX_DEFAULT_SCOPE)
+            ?: _defaultPreference.value.copy(engineId = "codex", fundingKind = "chatgpt_plan"),
+    )
+    val codexPreset: StateFlow<DefaultEnginePreference> = _codexPreset.asStateFlow()
 
     fun observeBinding(chatId: String): Flow<EngineBindingEntity?> =
         dao.observeBindingByChatId(chatId)
@@ -112,12 +121,16 @@ class EngineBindingRepository(
             effortId = effortId,
             workspaceGrantId = workspaceGrantId ?: existingLink?.workspaceGrantId,
             remoteThreadId = if (existingLink?.engineId == engineId.value && existingLink.fundingKind == funding.kindId &&
-                funding is FundingRef.ChatGptPlan && existingLink.registrationId == funding.registration.value &&
-                existingLink.grantEpoch == funding.grantEpoch) {
+                ((funding is FundingRef.ChatGptPlan && existingLink.registrationId == funding.registration.value &&
+                    existingLink.grantEpoch == funding.grantEpoch) ||
+                    (funding is FundingRef.HostAccount && existingLink.registrationId == funding.registration.value &&
+                        existingLink.grantEpoch == funding.grantEpoch))
+            ) {
                 existingLink.remoteThreadId
             } else {
                 null
             },
+            toolDeclarationFingerprint = existingLink?.toolDeclarationFingerprint,
             commitTxnId = txnId,
             committed = false,
         )
@@ -149,15 +162,104 @@ class EngineBindingRepository(
         return ResolvedChatBinding(entity = entity, localLink = committedLink, corrupted = false)
     }
 
-    suspend fun attachRemoteThread(bindingId: BindingId, remoteThreadId: String) {
+    suspend fun attachRemoteThread(
+        bindingId: BindingId,
+        remoteThreadId: String,
+        confirmedModelId: String? = null,
+        confirmedEffortId: String? = null,
+        toolDeclarationFingerprint: String? = null,
+    ) {
         val current = localLinkStore.readBindingLink(bindingId) ?: return
-        localLinkStore.saveBindingLink(current.copy(remoteThreadId = remoteThreadId))
+        val updated = current.copy(
+            remoteThreadId = remoteThreadId,
+            actualModelId = confirmedModelId?.takeIf { it.isNotBlank() } ?: current.actualModelId,
+            effortId = if (confirmedModelId != null) confirmedEffortId else current.effortId,
+            toolDeclarationFingerprint = toolDeclarationFingerprint?.takeIf { it.isNotBlank() }
+                ?: current.toolDeclarationFingerprint,
+        )
+        localLinkStore.saveBindingLink(updated)
+        if (!confirmedModelId.isNullOrBlank() && confirmedModelId != current.actualModelId) {
+            runCatching {
+                val entity = dao.getBindingById(bindingId.value)
+                if (entity != null) {
+                    dao.updateBinding(entity.copy(modelLabel = confirmedModelId, updatedAt = clockMillis()))
+                }
+            }
+        }
+    }
+
+    suspend fun markCompacted(bindingId: BindingId, origin: String, now: Long = clockMillis()) {
+        localLinkStore.markCompacted(bindingId, origin, now)
     }
 
     suspend fun updateDefaultPreference(transform: (DefaultEnginePreference) -> DefaultEnginePreference) {
-        val next = transform(_defaultPreference.value)
-        localLinkStore.saveDefaultPreference(next)
-        _defaultPreference.value = next
+        defaultWriteMutex.withLock {
+            val current = _defaultPreference.value
+            val next = transform(current).copy(
+                schemaVersion = DefaultEnginePreference.CURRENT_SCHEMA_VERSION,
+                // Normal new chats always default to Kiyori; external engines keep their own preset.
+                engineId = "kiyori",
+                fundingKind = "existing_config",
+            )
+            localLinkStore.saveDefaultPreference(next)
+            _defaultPreference.value = next
+        }
+    }
+
+    suspend fun updateCodexPreset(
+        scopeKey: String = CODEX_DEFAULT_SCOPE,
+        expectedRevision: Long? = null,
+        transform: (DefaultEnginePreference) -> DefaultEnginePreference,
+    ): DefaultEnginePreference = defaultWriteMutex.withLock {
+        val current = localLinkStore.readEnginePreset(scopeKey) ?: _codexPreset.value
+        val next = transform(current).copy(
+            schemaVersion = DefaultEnginePreference.CURRENT_SCHEMA_VERSION,
+            engineId = "codex",
+            fundingKind = "chatgpt_plan",
+        )
+        val stored = localLinkStore.saveEnginePreset(scopeKey, expectedRevision, next)
+        if (scopeKey == CODEX_DEFAULT_SCOPE) {
+            _codexPreset.value = stored
+            // Mirror shared settings into defaultPreference while keeping engineId = "kiyori".
+            val rootNext = _defaultPreference.value.copy(
+                schemaVersion = DefaultEnginePreference.CURRENT_SCHEMA_VERSION,
+                registrationId = stored.registrationId,
+                grantEpoch = stored.grantEpoch,
+                modelId = stored.modelId,
+                effortId = stored.effortId,
+                firstChatGptPlanConfirmed = stored.firstChatGptPlanConfirmed || _defaultPreference.value.firstChatGptPlanConfirmed,
+                webSearch = stored.webSearch,
+                tools = stored.tools,
+                toolsExplicitlyConfigured = stored.toolsExplicitlyConfigured,
+                imageConfigId = stored.imageConfigId,
+                imageProviderId = stored.imageProviderId,
+                webSearchProviderId = stored.webSearchProviderId,
+                guidance = stored.guidance,
+                guidanceExplicitlySet = stored.guidanceExplicitlySet,
+                permissionPreset = stored.permissionPreset,
+                reasoningSummary = stored.reasoningSummary,
+                outputVerbosity = stored.outputVerbosity,
+                serviceTier = stored.serviceTier,
+                followUpMode = stored.followUpMode,
+                imageSourceMode = stored.imageSourceMode,
+                codeModeEnabled = stored.codeModeEnabled,
+                showContextUsage = stored.showContextUsage,
+                autoArchiveDays = stored.autoArchiveDays,
+                defaultWorkspaceDir = stored.defaultWorkspaceDir,
+            )
+            localLinkStore.saveDefaultPreference(rootNext)
+            _defaultPreference.value = rootNext
+        }
+        stored
+    }
+
+    fun readScopedPreset(scopeKey: String): DefaultEnginePreference? =
+        localLinkStore.readEnginePreset(scopeKey)
+
+    companion object {
+        const val CODEX_DEFAULT_SCOPE = "codex:default"
+        fun codexAccountScope(registrationId: String): String = "codex:account:$registrationId"
+        fun dshHostScope(registrationId: String): String = "dsh:host:$registrationId"
     }
 
     suspend fun onChatDeleted(chatId: String) {

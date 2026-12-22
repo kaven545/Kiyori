@@ -1,0 +1,185 @@
+package com.kiyori.integration.ai.engines
+
+import com.ai.assistance.operit.data.model.CharacterCard
+import com.ai.assistance.operit.data.model.CharacterCardChatModelBindingMode
+import com.ai.assistance.operit.data.model.CharacterCardMemoryProfileBindingMode
+import com.ai.assistance.operit.data.model.CharacterCardToolAccessConfig
+import com.kiyori.capability.engines.CodexImageSourceMode
+import com.kiyori.capability.engines.CodexPermissionPreset
+import com.kiyori.capability.engines.EngineId
+import com.kiyori.feature.chat.components.style.input.common.EngineSlashActionKind
+import com.kiyori.feature.chat.components.style.input.common.EngineSlashCommands
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class EngineToolCatalogTest {
+    private fun readyProvider(id: String, tool: String) = HostProviderDiagnostic(
+        providerId = id,
+        toolName = tool,
+        displayName = id,
+        packagedInAssets = true,
+        userEnabled = true,
+        envConfigured = true,
+        missingEnvVars = emptyList(),
+        forbiddenByPolicy = false,
+        callable = true,
+        diagnosticCode = "AVAILABLE",
+        diagnosticMessage = "已就绪",
+    )
+
+    @Test
+    fun `explicit empty tool set stays empty and never repopulates defaults`() {
+        val snap = EngineToolCatalog.resolveSnapshot(
+            engineId = EngineId.CODEX,
+            modelSupportsTools = true,
+            requestedGroups = emptySet(),
+            permissionPreset = CodexPermissionPreset.ASK,
+            officialWebSearchMode = "disabled",
+            imageSourceMode = CodexImageSourceMode.DISABLED,
+        )
+        assertTrue(snap.effectiveGroups.isEmpty())
+        assertTrue(snap.visibleToolIds.isEmpty())
+        assertEquals("disabled", snap.webSearchRoute)
+    }
+
+    @Test
+    fun `official web search excludes host keyword search while preserving separated web_open`() {
+        val snap = EngineToolCatalog.resolveSnapshot(
+            engineId = EngineId.CODEX,
+            modelSupportsTools = true,
+            requestedGroups = setOf(EngineToolCatalog.GROUP_WEB_SEARCH, EngineToolCatalog.GROUP_WEB_OPEN),
+            permissionPreset = CodexPermissionPreset.ASK,
+            officialWebSearchMode = "live",
+            imageSourceMode = CodexImageSourceMode.DISABLED,
+            webSearchProvider = readyProvider("various_search", "various_search:search_web"),
+        )
+        assertEquals("official_live", snap.webSearchRoute)
+        assertFalse("kiyori_web_search" in snap.visibleToolIds)
+        assertTrue("kiyori_visit_web" in snap.visibleToolIds)
+    }
+
+    @Test
+    fun `chatgpt plan codex_official and legacy local_nightmare never declare kiyori_image`() {
+        for (legacyMode in listOf(CodexImageSourceMode.CODEX_OFFICIAL, CodexImageSourceMode.LOCAL_NIGHTMARE)) {
+            val snap = EngineToolCatalog.resolveSnapshot(
+                engineId = EngineId.CODEX,
+                modelSupportsTools = true,
+                requestedGroups = setOf(EngineToolCatalog.GROUP_IMAGE),
+                permissionPreset = CodexPermissionPreset.ASK,
+                officialWebSearchMode = "disabled",
+                imageSourceMode = legacyMode,
+                imageProvider = readyProvider("openai_draw", "openai_draw:draw_image"),
+            )
+            assertFalse("kiyori_image" in snap.visibleToolIds)
+        }
+
+        val explicitExt = EngineToolCatalog.resolveSnapshot(
+            engineId = EngineId.CODEX,
+            modelSupportsTools = true,
+            requestedGroups = setOf(EngineToolCatalog.GROUP_IMAGE),
+            permissionPreset = CodexPermissionPreset.ASK,
+            officialWebSearchMode = "disabled",
+            imageSourceMode = CodexImageSourceMode.KIYORI_EXTENSION,
+            imageProvider = readyProvider("openai_draw", "openai_draw:draw_image"),
+        )
+        assertTrue("kiyori_image" in explicitExt.visibleToolIds)
+    }
+
+    @Test
+    fun `read_only mode blocks all mutating tools and generic extension catalog hides disabled capabilities`() {
+        val snap = EngineToolCatalog.resolveSnapshot(
+            engineId = EngineId.CODEX,
+            modelSupportsTools = true,
+            requestedGroups = setOf("files", "terminal", "memory", "plan", "extensions"),
+            permissionPreset = CodexPermissionPreset.READ_ONLY,
+            officialWebSearchMode = "disabled",
+            imageSourceMode = CodexImageSourceMode.DISABLED,
+        )
+        assertTrue("kiyori_fs_read" in snap.visibleToolIds)
+        assertTrue("kiyori_fs_list" in snap.visibleToolIds)
+        assertFalse("kiyori_fs_write" in snap.visibleToolIds)
+        assertFalse("kiyori_fs_edit" in snap.visibleToolIds)
+        assertFalse("kiyori_terminal_exec" in snap.visibleToolIds)
+        assertFalse("kiyori_propose_patch" in snap.visibleToolIds)
+        assertFalse("kiyori_plan_update" in snap.visibleToolIds)
+        assertFalse("kiyori_call_extension" in snap.visibleToolIds)
+
+        val filtered = EngineToolCatalog.filterVisibleExtensionNames(
+            allToolNames = listOf(
+                "openai_draw:draw_image",
+                "various_search:search_web",
+                "visit_web",
+                "weather_service",
+                "kiyori_call_extension",
+                "write_file",
+                "forbidden_tool",
+            ),
+            permissionPreset = CodexPermissionPreset.READ_ONLY,
+            forbiddenTools = setOf("forbidden_tool"),
+            enabledGroups = setOf("extensions"),
+        )
+        assertEquals(listOf("weather_service"), filtered)
+    }
+
+    @Test
+    fun `branch detection allows shrinking permissions in-place but flags new tool additions`() {
+        val initial = setOf("kiyori_fs_read", "kiyori_fs_write")
+        assertFalse(EngineToolCatalog.requiresNewBranchForTools(initial, setOf("kiyori_fs_read")))
+        assertTrue(EngineToolCatalog.requiresNewBranchForTools(initial, setOf("kiyori_fs_read", "kiyori_image")))
+    }
+
+    @Test
+    fun `character projector exports only consented style fields and excludes private prompts or bindings`() {
+        val card = CharacterCard(
+            id = "card_1",
+            name = "Kiyori",
+            description = "冷静简洁的工程师助手",
+            characterSetting = "优先给出清晰结论",
+            openingStatement = "你好！欢迎回来",
+            otherContentChat = "中文回答",
+            otherContentVoice = "pitch=1.2",
+            advancedCustomPrompt = "SECRET_SYSTEM_OVERRIDE",
+            chatModelBindingMode = CharacterCardChatModelBindingMode.FIXED_CONFIG,
+            chatModelConfigId = "cfg_fixed",
+            memoryProfileBindingMode = CharacterCardMemoryProfileBindingMode.FIXED_PROFILE,
+            memoryProfileId = "mem_private",
+            toolAccessConfig = CharacterCardToolAccessConfig(enabled = true, allowedBuiltinTools = listOf("read_file")),
+        )
+        val projection = EngineCharacterProjector.project(card)
+        assertTrue(projection.hasFixedModelBinding)
+        assertTrue(projection.hasFixedMemoryBinding)
+        assertTrue(projection.toolAccessRestricted)
+        assertTrue(projection.stylePrompt.contains("Kiyori"))
+        assertTrue(projection.stylePrompt.contains("冷静简洁的工程师助手"))
+        assertFalse(projection.stylePrompt.contains("SECRET_SYSTEM_OVERRIDE"))
+        assertFalse(projection.stylePrompt.contains("你好！欢迎回来"))
+        assertFalse(projection.stylePrompt.contains("pitch=1.2"))
+        assertFalse(projection.stylePrompt.contains("cfg_fixed"))
+        assertFalse(projection.stylePrompt.contains("mem_private"))
+    }
+
+    @Test
+    fun `slash commands filter by engine, aliases, boundaries, and consume only slash fragment`() {
+        assertTrue(EngineSlashCommands.resolveForEngine(EngineId.KIYORI, "", true, false, false).isEmpty())
+
+        val codexAll = EngineSlashCommands.resolveForEngine(EngineId.CODEX, "", canCompact = false, isGenerating = false, isBound = true)
+        assertEquals(4, codexAll.size)
+        val compact = codexAll.first { it.action == EngineSlashActionKind.COMPACT_THREAD }
+        assertFalse(compact.enabled)
+
+        val matchedZh = EngineSlashCommands.resolveForEngine(EngineId.CODEX, "权限", canCompact = true, isGenerating = false, isBound = true)
+        assertEquals(listOf("/permissions"), matchedZh.map { it.command })
+
+        assertTrue(EngineSlashCommands.isValidSlashTrigger("/model", 0))
+        assertTrue(EngineSlashCommands.isValidSlashTrigger("hello /compact", 6))
+        assertFalse(EngineSlashCommands.isValidSlashTrigger("https://example.com/a", 19))
+        assertFalse(EngineSlashCommands.isValidSlashTrigger("2026/12/22", 4))
+        assertFalse(EngineSlashCommands.isValidSlashTrigger("```\n/model\n```", 4))
+
+        val (after, cursor) = EngineSlashCommands.consumeSlashToken("请帮我分析 /model 这段代码", 12)
+        assertEquals("请帮我分析 这段代码", after)
+        assertEquals(6, cursor)
+    }
+}

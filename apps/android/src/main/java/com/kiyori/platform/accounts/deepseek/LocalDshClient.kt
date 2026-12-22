@@ -95,8 +95,79 @@ internal class LocalDshClient(private val version: String) : DshAccountRemoteCli
         }
     }
 
-    private fun rpc(action: String, args: JSONObject = JSONObject()): Any? {
-        val method = "account/$action"
+    override fun sessionTransport(): DshSessionTransport = scopedSessionTransport
+
+    private val scopedSessionTransport = object : DshSessionTransport {
+        override val isHostAvailable: Boolean get() = this@LocalDshClient.isHostAvailable
+        override val origin: String get() = this@LocalDshClient.origin
+        override val hostEpoch: Long get() = generation
+
+        override suspend fun callSessionRpc(method: String, args: JSONObject): Result<Any?> {
+            if (method !in ALLOWED_SESSION_METHODS) {
+                return Result.failure(SecurityException("DSH_SESSION_METHOD_NOT_ALLOWED"))
+            }
+            return call { rawRpc(method, args) }
+        }
+
+        override suspend fun probeSessionCapability(): DshSessionCapabilityProbe {
+            if (!this@LocalDshClient.isHostAvailable) {
+                return DshSessionCapabilityProbe(
+                    hostPaired = false,
+                    accountSignedIn = false,
+                    sessionProtocolSupported = false,
+                    hostEpoch = generation,
+                    diagnosticCode = "HOST_NOT_PAIRED",
+                )
+            }
+            val accountState = getState().getOrNull()
+            val signedIn = accountState?.credentialStored == true && accountState.remoteAccepted
+            val capResult = call { rawRpc("session/capabilities", JSONObject()) }
+            val sessionListFallback = if (capResult.isFailure) {
+                call { rawRpc("session/list", JSONObject().put("limit", 1)) }
+            } else {
+                capResult
+            }
+            if (sessionListFallback.isFailure) {
+                return DshSessionCapabilityProbe(
+                    hostPaired = true,
+                    accountSignedIn = signedIn,
+                    sessionProtocolSupported = false,
+                    hostEpoch = generation,
+                    diagnosticCode = if (signedIn) "SESSION_PROTOCOL_UNSUPPORTED" else "ACCOUNT_SIGNED_OUT",
+                )
+            }
+            val capObj = capResult.getOrNull() as? JSONObject
+            val protocolVer = capObj?.optString("protocolVersion")?.takeIf { it.isNotBlank() } ?: "v1"
+            val models = buildList {
+                val arr = capObj?.optJSONArray("models")
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        val item = arr.opt(i)
+                        val id = when (item) {
+                            is String -> item.trim()
+                            is JSONObject -> item.optString("id").ifBlank { item.optString("model") }.trim()
+                            else -> ""
+                        }
+                        if (id.isNotEmpty()) add(id)
+                    }
+                }
+            }
+            return DshSessionCapabilityProbe(
+                hostPaired = true,
+                accountSignedIn = signedIn,
+                sessionProtocolSupported = true,
+                protocolVersion = protocolVer,
+                hostEpoch = generation,
+                availableModels = models,
+                diagnosticCode = if (signedIn) "READY" else "ACCOUNT_SIGNED_OUT",
+            )
+        }
+    }
+
+    private fun rpc(action: String, args: JSONObject = JSONObject()): Any? =
+        rawRpc("account/$action", args)
+
+    private fun rawRpc(method: String, args: JSONObject = JSONObject()): Any? {
         val id = UUID.randomUUID().toString()
         val envelope = JSONObject().put("type", "client-request").put("method", method).put("rpcId", id)
             .put("payload", JSONObject().put("args", args))
@@ -104,15 +175,17 @@ internal class LocalDshClient(private val version: String) : DshAccountRemoteCli
             .header("Cookie", requireNotNull(session))
             .post(envelope.toString().toRequestBody("application/json".toMediaType())).build()
         return http.newCall(request).execute().use { response ->
-            if (response.code != 200) throw IOException("DSH_UNAVAILABLE")
-            val body = response.peekBody(131073).bytes()
-            require(body.size <= 131072)
+            if (response.code != 200) throw IOException("DSH_UNAVAILABLE_${response.code}")
+            val body = response.peekBody(524289).bytes()
+            require(body.size <= 524288)
             val message = JSONObject(body.toString(Charsets.UTF_8))
             if (message.getString("type") != "server-response" || message.getString("rpcId") != id) {
                 throw SecurityException("DSH_RESPONSE_MISMATCH")
             }
             val result = message.getJSONObject("result")
-            check(result.getBoolean("ok"))
+            check(result.getBoolean("ok")) {
+                result.optJSONObject("error")?.optString("code")?.takeIf { it.isNotBlank() } ?: "DSH_RPC_ERROR"
+            }
             result.opt("value")
         }
     }
@@ -198,5 +271,16 @@ internal class LocalDshClient(private val version: String) : DshAccountRemoteCli
 
     companion object {
         private val launchPattern = Regex("""http://127\.0\.0\.1:([1-9][0-9]{3,4})/\?token=([A-Za-z0-9._~-]{12,512})""")
+        private val ALLOWED_SESSION_METHODS = setOf(
+            "session/capabilities",
+            "session/list",
+            "session/create",
+            "session/get",
+            "session/prompt",
+            "session/cancel",
+            "session/watch",
+            "session/events",
+            "\$events/result",
+        )
     }
 }

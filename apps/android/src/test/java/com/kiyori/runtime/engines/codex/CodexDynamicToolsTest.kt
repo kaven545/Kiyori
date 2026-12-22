@@ -42,6 +42,42 @@ class CodexDynamicToolsTest {
                 setOf("files"),
             ),
         )
+
+        // Optional fields on kiyori_image and kiyori_list_extensions must validate without requiring all optional keys.
+        assertTrue(CodexDynamicTools.allowed("kiyori_image", JSONObject().put("prompt", "wallpaper"), setOf("image")))
+        assertTrue(
+            CodexDynamicTools.allowed(
+                "kiyori_image",
+                JSONObject().put("prompt", "wallpaper").put("aspect_ratio", "16:9").put("size", "1536x1024"),
+                setOf("image"),
+            ),
+        )
+        assertFalse(
+            CodexDynamicTools.allowed(
+                "kiyori_image",
+                JSONObject().put("prompt", "wallpaper").put("aspect_ratio", "4K_FAKE"),
+                setOf("image"),
+            ),
+        )
+        assertTrue(
+            CodexDynamicTools.allowed(
+                "kiyori_list_extensions",
+                JSONObject().put("filter", "").put("cursor", 0).put("limit", 25),
+                setOf("extensions"),
+            ),
+        )
+    }
+
+    @Test fun projectorNeverMarksUnfinishedToolAsSuccessOnFinalize() {
+        val projector = CodexMessageProjector()
+        projector.upsertTool("call_unfinished", "kiyori_web_search", "query", "test", null, "IN_PROGRESS")
+        val interrupted = projector.render(finalize = true, terminalStatus = com.kiyori.capability.engines.EngineTerminalStatus.INTERRUPTED)
+        assertTrue("""status="cancelled"""" in interrupted)
+        assertFalse("""status="success"""" in interrupted)
+
+        val uncertain = projector.render(finalize = true, terminalStatus = com.kiyori.capability.engines.EngineTerminalStatus.UNCERTAIN)
+        assertTrue("""status="unknown"""" in uncertain)
+        assertFalse("""status="success"""" in uncertain)
     }
 
     @Test fun imageApiRequiresExactOfficialRoute() {

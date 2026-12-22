@@ -155,6 +155,7 @@ import com.kiyori.ui.components.CustomScaffold
 import com.kiyori.ui.components.ErrorDialog
 import com.kiyori.ui.components.KiyoriActionRole
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriToolbarAction
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import java.io.File
@@ -196,23 +197,27 @@ fun AIChatScreen(
         onGestureConsumed: (Boolean) -> Unit = {}
 ) {
     // 同一聊天宿主覆盖输入面板及其在外层挂载的角色、记忆等弹窗，避免分支重新回到灰色。
+    // 同时将执行轨迹详情抽屉宿主提升到 AIChatScreen 稳定层，避免流转静态或滚动回收重建 Dialog。
+    val traceDrawerHostState = com.kiyori.feature.chat.components.part.rememberChatTraceDrawerHostState()
     CompositionLocalProvider(
         com.kiyori.design.theme.LocalKiyoriPopupContainerColor provides MaterialTheme.colorScheme.background,
     ) {
-        AIChatScreenContent(
-            padding = padding,
-            viewModel = viewModel,
-            isFloatingMode = isFloatingMode,
-            onLoading = onLoading,
-            onError = onError,
-            hasBackgroundImage = hasBackgroundImage,
-            onNavigateToSettings = onNavigateToSettings,
-            onNavigateToUserPreferences = onNavigateToUserPreferences,
-            onNavigateToModelConfig = onNavigateToModelConfig,
-            onNavigateToModelPrompts = onNavigateToModelPrompts,
-            onNavigateToPackageManager = onNavigateToPackageManager,
-            onGestureConsumed = onGestureConsumed,
-        )
+        com.kiyori.feature.chat.components.part.ChatTraceDrawerHostProvider(state = traceDrawerHostState) {
+            AIChatScreenContent(
+                padding = padding,
+                viewModel = viewModel,
+                isFloatingMode = isFloatingMode,
+                onLoading = onLoading,
+                onError = onError,
+                hasBackgroundImage = hasBackgroundImage,
+                onNavigateToSettings = onNavigateToSettings,
+                onNavigateToUserPreferences = onNavigateToUserPreferences,
+                onNavigateToModelConfig = onNavigateToModelConfig,
+                onNavigateToModelPrompts = onNavigateToModelPrompts,
+                onNavigateToPackageManager = onNavigateToPackageManager,
+                onGestureConsumed = onGestureConsumed,
+            )
+        }
     }
 }
 
@@ -243,6 +248,11 @@ private fun AIChatScreenContent(
     val screenFocusManager = LocalFocusManager.current
     val screenKeyboardController = LocalSoftwareKeyboardController.current
     val actualViewModel = viewModel ?: mainChatViewModel()
+    val stableTraceHost = com.kiyori.feature.chat.components.part.LocalChatTraceDrawerHost.current
+    val observedCurrentChatIdForTrace by actualViewModel.currentChatId.collectAsState()
+    LaunchedEffect(observedCurrentChatIdForTrace) {
+        stableTraceHost?.closeIfChatChanged(observedCurrentChatIdForTrace)
+    }
 
     val chatOpenRequest = com.kiyori.integration.ai.navigation.LocalChatOpenRequest.current
     val consumeChatOpenRequest = com.kiyori.integration.ai.navigation.LocalConsumeChatOpenRequest.current
@@ -2453,6 +2463,7 @@ private fun ChatInputBottomBar(
             return@send
         }
         val submittedSelection = frozenExecution.selection
+        val submittedExternalSelection = frozenExecution.externalSelection
         val submittedDraft = actualViewModel.userMessage.value.text
         val submittedAttachments = actualViewModel.attachments.value.toList()
         val submittedReply = actualViewModel.replyToMessage.value
@@ -2552,12 +2563,18 @@ private fun ChatInputBottomBar(
                 replyToMessage = submittedReply,
                 consumeComposerDraftOnAccept = true,
                 codex = submittedSelection,
+                externalSelection = submittedExternalSelection,
                 execution = frozenExecution.choice.takeIf { it.revision > 0 },
                 entryOrigin = com.kiyori.capability.engines.EntryOrigin.FOREGROUND_COMPOSER,
                 selectionStamp = submittedBinding?.let {
                     com.kiyori.capability.engines.SelectionStamp(
-                        com.kiyori.capability.engines.BindingId(it.bindingId), it.revision,
-                        com.kiyori.capability.engines.EngineId(it.engineId), it.fundingKind, it.modelLabel,
+                        bindingId = com.kiyori.capability.engines.BindingId(it.bindingId),
+                        revision = it.revision,
+                        engineId = com.kiyori.capability.engines.EngineId(it.engineId),
+                        fundingKind = it.fundingKind,
+                        modelId = frozenExecution.choice.modelId ?: it.modelLabel,
+                        choiceRevision = frozenExecution.choice.revision,
+                        grantEpoch = frozenExecution.choice.grantEpoch,
                     )
                 },
             )
@@ -2770,16 +2787,72 @@ private fun MentionSuggestionOverlay(
     bottomBarHeightPx: Int,
     inputBarTranslationYPx: Float,
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val reducedMotion = rememberKiyoriReducedMotion()
     val showMentionSuggestionPanel by actualViewModel.showMentionSuggestionPanel.collectAsState()
+    val currentChatId by actualViewModel.currentChatId.collectAsState()
+    val chatMessages by actualViewModel.chatHistory.collectAsState()
+    val chatHistories by actualViewModel.chatHistories.collectAsState()
+    val isLoading by actualViewModel.isLoading.collectAsState()
     val bottomPaddingForSelector = with(density) { bottomBarHeightPx.toDp() }
+    val engineAssembly = remember(context) { com.kiyori.integration.ai.engines.EngineAssembly.getInstance(context) }
+
+    val binding by remember(currentChatId, context) {
+        if (currentChatId.isNullOrBlank()) flowOf(null)
+        else com.ai.assistance.operit.data.db.AppDatabase.getDatabase(context).engineDao()
+            .observeBindingByChatId(currentChatId!!)
+    }.collectAsState(initial = null)
+    val slashExecution = com.kiyori.ui.engines.rememberConversationExecution(
+        chatId = currentChatId,
+        binding = binding,
+        history = chatMessages.isNotEmpty(),
+        locked = false,
+        editable = !isLoading,
+        workspace = chatHistories.firstOrNull { it.id == currentChatId }?.workspace,
+        messages = chatMessages,
+        branch = { choice, draft -> currentChatId?.let { actualViewModel.createExecutionBranch(it, choice, draft) } },
+        navigate = actualViewModel::switchChat,
+        titles = remember(chatHistories) { chatHistories.associate { it.id to it.title } },
+    )
+
+    var showSlashPermissionDrawer by remember { mutableStateOf(false) }
+    var showSlashModelDrawer by remember { mutableStateOf(false) }
+
+    if (showSlashPermissionDrawer && slashExecution != null && slashExecution.isCodex) {
+        com.kiyori.ui.engines.CodexPermissionDrawer(
+            visible = true,
+            execution = slashExecution,
+            onDismiss = { showSlashPermissionDrawer = false },
+        )
+    }
+    if (showSlashModelDrawer && slashExecution != null) {
+        var tabEngine by remember(slashExecution.chatId) { mutableStateOf(slashExecution.engineId) }
+        com.kiyori.ui.components.KiyoriModalBottomDrawer(
+            onDismissRequest = { showSlashModelDrawer = false },
+        ) { dismissDrawer ->
+            KiyoriDrawerScaffold(
+                title = stringResource(R.string.ex_title),
+                onClose = dismissDrawer,
+                compact = true,
+            ) {
+                com.kiyori.ui.engines.EngineTabs(
+                    execution = slashExecution,
+                    selectedEngine = tabEngine,
+                    onSelectEngine = { tabEngine = it },
+                    close = dismissDrawer,
+                )
+            }
+        }
+    }
 
     AnimatedVisibility(
         visible = showMentionSuggestionPanel,
         enter = fadeIn(animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion)),
         exit = fadeOut(animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion)),
     ) {
+        CompositionLocalProvider(com.kiyori.ui.engines.LocalConversationExecution provides slashExecution) {
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.BottomCenter,
@@ -2818,7 +2891,50 @@ private fun MentionSuggestionOverlay(
                     actualViewModel.selectMentionWorkspaceEntry(relativePath)
                 },
                 onPackageSelected = actualViewModel::selectMentionPackage,
+                onEngineSlashCommandSelected = { cmd ->
+                    // Consume only the active `/query` fragment, keeping surrounding text and attachments.
+                    val currentVal = actualViewModel.userMessage.value
+                    val (updatedText, newCursor) = com.kiyori.feature.chat.components.style.input.common.EngineSlashCommands
+                        .consumeSlashToken(currentVal.text, currentVal.selection.start)
+                    actualViewModel.updateUserMessage(
+                        currentVal.copy(
+                            text = updatedText,
+                            selection = androidx.compose.ui.text.TextRange(newCursor),
+                        ),
+                    )
+                    actualViewModel.hideMentionSuggestionPanel()
+                    when (cmd.action) {
+                        com.kiyori.feature.chat.components.style.input.common.EngineSlashActionKind.OPEN_MODEL_PANEL -> {
+                            showSlashModelDrawer = true
+                        }
+                        com.kiyori.feature.chat.components.style.input.common.EngineSlashActionKind.OPEN_PERMISSION_DRAWER -> {
+                            showSlashPermissionDrawer = true
+                        }
+                        com.kiyori.feature.chat.components.style.input.common.EngineSlashActionKind.OPEN_CONTEXT_STATS -> {
+                            actualViewModel.showToast("请点击顶栏右上角统计图标查看完整上下文与压缩记录")
+                        }
+                        com.kiyori.feature.chat.components.style.input.common.EngineSlashActionKind.COMPACT_THREAD -> {
+                            val chatId = currentChatId
+                            if (!chatId.isNullOrBlank()) {
+                                scope.launch {
+                                    val rec = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        engineAssembly.compactCodexChatDetailed(chatId)
+                                    }
+                                    val msg = when (rec?.phase) {
+                                        com.kiyori.runtime.engines.codex.CompactionPhase.COMPLETED -> "Codex 上下文压缩已完成"
+                                        com.kiyori.runtime.engines.codex.CompactionPhase.UNVERIFIED -> "压缩状态待核对"
+                                        com.kiyori.runtime.engines.codex.CompactionPhase.REJECTED,
+                                        com.kiyori.runtime.engines.codex.CompactionPhase.FAILED -> rec.detail ?: "当前无法压缩"
+                                        else -> "当前无法压缩，请稍后重试"
+                                    }
+                                    actualViewModel.showToast(msg)
+                                }
+                            }
+                        }
+                    }
+                },
             )
+        }
         }
     }
 }

@@ -31,4 +31,36 @@ class ConversationChoiceTest {
         assertNull(store.choice("b"))
         assertNull(store.choice("a/b"))
     }
+
+    @Test fun migratesV1CodexDefaultToKiyoriAndPreservesEmptyToolsAndBackup() {
+        val store = LocalEngineLinkStore(root.root, "test", cipher)
+        val v1Codex = DefaultEnginePreference(
+            engineId = "codex",
+            fundingKind = "chatgpt_plan",
+            registrationId = "reg_1",
+            modelId = "gpt-5.2-codex",
+            tools = emptySet(),
+            imageSourceMode = "codex_official",
+            schemaVersion = 1,
+        )
+        store.saveDefaultPreference(v1Codex)
+
+        val migratedRoot = store.readDefaultPreference()
+        assertEquals(DefaultEnginePreference.CURRENT_SCHEMA_VERSION, migratedRoot.schemaVersion)
+        // Normal new chats always default back to Kiyori after migration.
+        assertEquals("kiyori", migratedRoot.engineId)
+        // Explicit empty tools set is preserved and NEVER repopulated.
+        assertTrue(migratedRoot.tools.isEmpty())
+        assertTrue(migratedRoot.toolsExplicitlyConfigured)
+        // Legacy codex_official stays decodable without inventing another provider.
+        assertEquals("codex_official", migratedRoot.imageSourceMode)
+        // Backup file exists for recovery.
+        assertTrue(java.io.File(root.root, "default_pref.v1.bak.enc").isFile)
+        // Codex preset preserved separately.
+        val codexPreset = store.readEnginePreset("codex:default")
+        assertNotNull(codexPreset)
+        assertEquals("codex", codexPreset?.engineId)
+        assertEquals("gpt-5.2-codex", codexPreset?.modelId)
+        assertTrue(codexPreset?.tools?.isEmpty() == true)
+    }
 }

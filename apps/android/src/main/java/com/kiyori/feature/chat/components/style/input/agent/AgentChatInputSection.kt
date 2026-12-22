@@ -1435,14 +1435,15 @@ fun AgentChatInputSection(
                 onDismiss = { showModelSelectorPopup.value = false },
             )
 
-            val openCodexSettings = com.kiyori.app.ai.navigation.LocalOpenCodexSettings.current
-            if (execution != null && execution.external) {
-                com.kiyori.ui.engines.CodexControlCenterDrawer(
+            if (execution != null && execution.isCodex) {
+                com.kiyori.ui.engines.CodexPermissionDrawer(
                     visible = showExtraSettingsPopup.value,
                     execution = execution,
-                    onOpenFullCodexSettings = openCodexSettings,
                     onDismiss = { showExtraSettingsPopup.value = false },
                 )
+            } else if (execution != null && execution.external) {
+                // DSH Phase 1: host owns tool policy; no Codex permission drawer shown.
+                showExtraSettingsPopup.value = false
             } else {
                 AgentControlCenterDrawer(
                     visible = showExtraSettingsPopup.value,

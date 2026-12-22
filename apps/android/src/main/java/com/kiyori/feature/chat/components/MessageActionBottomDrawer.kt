@@ -299,7 +299,6 @@ internal fun MessageActionBottomDrawer(
 
     KiyoriModalBottomDrawer(
         onDismissRequest = onDismiss,
-        partialVisibleFraction = 0.64f,
     ) { dismissDrawer ->
         KiyoriDrawerScaffold(
             title = drawerTitle,

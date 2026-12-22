@@ -215,7 +215,6 @@ internal fun ToolExecutionInspectorDrawer(
 
     KiyoriModalBottomDrawer(
         onDismissRequest = onDismiss,
-        partialVisibleFraction = 0.72f,
     ) { dismissDrawer ->
         KiyoriDrawerScaffold(
             title = title,

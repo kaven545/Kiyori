@@ -100,6 +100,13 @@ data class CodexComposerSelection(
     val effortId: String?,
 )
 
+data class ExternalEngineComposerSelection(
+    val engineId: com.kiyori.capability.engines.EngineId,
+    val funding: com.kiyori.capability.engines.FundingRef,
+    val modelId: String,
+    val effortId: String? = null,
+)
+
 data class FrozenComposerSubmission(
     val chatId: String,
     val text: String,
@@ -111,7 +118,18 @@ data class FrozenComposerSubmission(
     val selectionStamp: com.kiyori.capability.engines.SelectionStamp? = null,
     val entryOrigin: com.kiyori.capability.engines.EntryOrigin =
         com.kiyori.capability.engines.EntryOrigin.LEGACY_UNSPECIFIED,
-)
+    val externalSelection: ExternalEngineComposerSelection? = null,
+) {
+    val resolvedExternalSelection: ExternalEngineComposerSelection?
+        get() = externalSelection ?: codex?.let {
+            ExternalEngineComposerSelection(
+                engineId = com.kiyori.capability.engines.EngineId.CODEX,
+                funding = it.funding,
+                modelId = it.modelId,
+                effortId = it.effortId,
+            )
+        }
+}
 
 /** 只有前台的隐式发送可以读取输入框。空正文也是确定的发送内容，不能用 null 让下层重读。 */
 internal fun freezeSendInput(
@@ -1131,8 +1149,10 @@ class MessageCoordinationDelegate(
             submissionDeferred?.complete(ChatTurnSubmissionResult.Rejected(chatId, reason))
             return
         }
+        val localIsExternal = localChoice?.engineId == com.kiyori.capability.engines.EngineId.CODEX.value ||
+            localChoice?.engineId == com.kiyori.capability.engines.EngineId.DEEPSEEK_HARNESS.value
         if (((input.execution != null || input.entryOrigin == com.kiyori.capability.engines.EntryOrigin.FOREGROUND_COMPOSER) && localChoice != input.execution) ||
-            (localChoice?.engineId == "codex" && input.codex == null && input.selectionStamp == null)) {
+            (localIsExternal && input.resolvedExternalSelection == null && input.selectionStamp == null)) {
             val reason = context.getString(R.string.chat_draft_changed_before_send)
             uiStateDelegate.showToast(reason)
             submissionDeferred?.complete(ChatTurnSubmissionResult.Rejected(chatId, reason))
@@ -1155,21 +1175,21 @@ class MessageCoordinationDelegate(
         // different provider when the local registration, runtime or foreground selection is missing.
         val binding = com.ai.assistance.operit.data.db.AppDatabase.getDatabase(context).engineDao()
             .getBindingByChatId(chatId)
-        if (binding != null || input.codex != null || input.selectionStamp != null) {
+        if (binding != null || input.resolvedExternalSelection != null || input.selectionStamp != null) {
             val result = try {
                 check(!isBackgroundSend && !isGroupChatSession(chatId) && !isGroupOrchestrationTurn &&
                     !isAutoContinuation && !isContinuation && turnOptions.persistTurn &&
                     input.entryOrigin == com.kiyori.capability.engines.EntryOrigin.FOREGROUND_COMPOSER &&
                     input.replyToMessage == null && (input.text.isNotBlank() || input.attachments.isNotEmpty()))
                 if (binding == null) {
-                    check(input.selectionStamp == null && input.codex != null &&
+                    check(input.selectionStamp == null && input.resolvedExternalSelection != null &&
                         chatHistoryDelegate.getRuntimeChatHistoryStrict(chatId).isEmpty())
                 } else {
                     check(input.selectionStamp?.bindingId?.value == binding.bindingId &&
                         input.selectionStamp.revision == binding.revision)
                 }
                 val assembly = com.kiyori.integration.ai.engines.EngineAssembly.getInstance(context)
-                val plan = withContext(Dispatchers.IO) { assembly.prepareCodex(input) }
+                val plan = withContext(Dispatchers.IO) { assembly.prepareExternalTurn(input) }
                 check(chatHistoryDelegate.currentChatId.value == chatId)
                 plan.hostGrantId?.let { grantId ->
                     val workspace = chatHistoryDelegate.chatHistories.value.firstOrNull { it.id == chatId }?.workspace
@@ -1193,16 +1213,16 @@ class MessageCoordinationDelegate(
             } catch (failure: Exception) {
                 val hint = when (failure.message) {
                     "ACCOUNT_MISSING", "GRANT_REQUIRED", "GRANT_REVOKED" -> R.string.ex_account
-                    "HOST_NOT_INSTALLED", "HOST_INCOMPATIBLE", "HOST_UNTRUSTED" -> R.string.ex_engine_hint
+                    "HOST_NOT_INSTALLED", "HOST_INCOMPATIBLE", "HOST_UNTRUSTED", "HOST_SESSION_UNSUPPORTED" -> R.string.ex_engine_hint
                     "BINDING_STALE", "BINDING_CORRUPTED" -> R.string.ex_bad_binding
-                    "MODEL_UNAVAILABLE" -> R.string.ex_model_missing
+                    "MODEL_UNAVAILABLE", "CODEX_MODEL_CHANGED" -> R.string.ex_model_missing
                     "USAGE_LIMIT" -> R.string.ex_limit
                     "WORKSPACE_EXPIRED" -> R.string.ex_expired
-                    "TOOLS_UNSUPPORTED" -> R.string.ex_tools_unsupported
+                    "TOOLS_UNSUPPORTED", "TOOL_DECLARATION_CHANGED" -> R.string.ex_tools_unsupported
                     "IMAGE_UNSUPPORTED" -> R.string.ex_invalid_image
                     "IMAGE_LIMIT", "PROMPT_LIMIT" -> R.string.ex_size
                     "SEARCH_UNAVAILABLE" -> R.string.ex_no_search
-                    "SUBMISSION_UNCERTAIN" -> R.string.ex_uncertain
+                    "SUBMISSION_UNCERTAIN", "DSH_CANCEL_PENDING" -> R.string.ex_uncertain
                     else -> R.string.engine_blocked
                 }
                 val message = context.getString(hint)

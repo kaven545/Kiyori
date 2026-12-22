@@ -77,15 +77,59 @@ data class EnginePlanStep(
     val status: String,
 )
 
+enum class EngineCompactionOrigin {
+    MANUAL,
+    AUTO,
+    UNKNOWN,
+}
+
 @kotlinx.serialization.Serializable
 data class EngineUsageReport(
-    val totalInputTokens: Int?,
-    val totalOutputTokens: Int?,
-    val totalCachedInputTokens: Int?,
-    val lastInputTokens: Int?,
-    val lastOutputTokens: Int?,
-    val lastCachedInputTokens: Int?,
-)
+    val totalInputTokens: Long? = null,
+    val totalOutputTokens: Long? = null,
+    val totalCachedInputTokens: Long? = null,
+    val totalReasoningOutputTokens: Long? = null,
+    val totalTokens: Long? = null,
+    val lastInputTokens: Long? = null,
+    val lastOutputTokens: Long? = null,
+    val lastCachedInputTokens: Long? = null,
+    val lastReasoningOutputTokens: Long? = null,
+    val lastTokens: Long? = null,
+    val modelContextWindow: Long? = null,
+    val isPreCompaction: Boolean = false,
+) {
+    /** Secondary constructor preserving compatibility with legacy Int call sites and tests. */
+    constructor(
+        totalInputTokens: Int?,
+        totalOutputTokens: Int?,
+        totalCachedInputTokens: Int?,
+        lastInputTokens: Int?,
+        lastOutputTokens: Int?,
+        lastCachedInputTokens: Int?,
+    ) : this(
+        totalInputTokens = totalInputTokens?.toLong(),
+        totalOutputTokens = totalOutputTokens?.toLong(),
+        totalCachedInputTokens = totalCachedInputTokens?.toLong(),
+        totalReasoningOutputTokens = null,
+        totalTokens = if (totalInputTokens != null && totalOutputTokens != null) {
+            totalInputTokens.toLong() + totalOutputTokens.toLong()
+        } else null,
+        lastInputTokens = lastInputTokens?.toLong(),
+        lastOutputTokens = lastOutputTokens?.toLong(),
+        lastCachedInputTokens = lastCachedInputTokens?.toLong(),
+        lastReasoningOutputTokens = null,
+        lastTokens = if (lastInputTokens != null && lastOutputTokens != null) {
+            lastInputTokens.toLong() + lastOutputTokens.toLong()
+        } else null,
+        modelContextWindow = null,
+        isPreCompaction = false,
+    )
+
+    val effectiveLastContextTokens: Long?
+        get() = lastTokens
+            ?: if (lastInputTokens != null && lastOutputTokens != null) lastInputTokens + lastOutputTokens
+            else lastInputTokens
+}
 
 sealed interface EngineEvent {
     val runId: RunId
@@ -95,6 +139,9 @@ sealed interface EngineEvent {
         val threadId: String,
         val remoteTurnId: String,
         val hostEpoch: Long,
+        val confirmedModelId: String? = null,
+        val confirmedEffortId: String? = null,
+        val confirmedProviderId: String? = null,
     ) : EngineEvent
 
     data class TextDelta(
@@ -133,6 +180,8 @@ sealed interface EngineEvent {
     data class ContextCompacted(
         override val runId: RunId,
         val summary: String,
+        val origin: EngineCompactionOrigin = EngineCompactionOrigin.UNKNOWN,
+        val itemId: String? = null,
     ) : EngineEvent
 
     data class PlanChanged(

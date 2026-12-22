@@ -152,6 +152,7 @@ fun ChatScreenHeader(
     val headerScope = rememberCoroutineScope()
     val engineAssembly = remember(context) { EngineAssembly.getInstance(context) }
     val codexActivities by engineAssembly.externalTurnRunner.activityByChat.collectAsState()
+    val codexCompactions by engineAssembly.compactionCoordinator.stateByChat.collectAsState()
     val observedHeaderBinding by remember(currentChatId, context) {
         if (currentChatId.isNullOrBlank()) flowOf(null)
         else com.ai.assistance.operit.data.db.AppDatabase.getDatabase(context).engineDao().observeBindingByChatId(currentChatId!!)
@@ -161,31 +162,35 @@ fun ChatScreenHeader(
             runCatching { engineAssembly.localLinkStore.choice(currentChatId!!) }.getOrNull()
         }
     }
-    val isCodexSession = execution?.external == true ||
-        observedHeaderBinding?.engineId == "codex" ||
-        observedHeaderChoice?.engineId == "codex"
-    val isCodexBound = execution?.bound == true || observedHeaderBinding?.engineId == "codex"
-    val activeCodexCount = remember(codexActivities) { codexActivities.values.count { !it.phase.isTerminal } }
-    val combinedRunningCount = (activeStreamingChatIds.size + activeCodexCount).coerceAtLeast(activeStreamingChatIds.size)
-    val codexStoredUsage by produceState<com.kiyori.capability.engines.EngineUsageReport?>(null, currentChatId, isCodexSession, observedHeaderBinding?.revision) {
-        value = if (isCodexSession && !currentChatId.isNullOrBlank()) {
+    val externalEngineId = when {
+        execution?.external == true -> execution.engineId.value
+        observedHeaderBinding != null && observedHeaderBinding!!.engineId != "kiyori" -> observedHeaderBinding!!.engineId
+        observedHeaderChoice != null && observedHeaderChoice!!.engineId != "kiyori" -> observedHeaderChoice!!.engineId
+        else -> null
+    }
+    val isExternalSession = externalEngineId != null
+    val isCodexSession = externalEngineId == com.kiyori.capability.engines.EngineId.CODEX.value
+    val isCodexBound = execution?.bound == true || observedHeaderBinding?.engineId == com.kiyori.capability.engines.EngineId.CODEX.value
+    val activeExternalCount = remember(codexActivities) { codexActivities.values.count { !it.phase.isTerminal } }
+    val combinedRunningCount = (activeStreamingChatIds.size + activeExternalCount).coerceAtLeast(activeStreamingChatIds.size)
+    val externalStoredUsage by produceState<com.kiyori.capability.engines.EngineUsageReport?>(null, currentChatId, isExternalSession, observedHeaderBinding?.revision) {
+        value = if (isExternalSession && !currentChatId.isNullOrBlank()) {
             withContext(Dispatchers.IO) {
                 engineAssembly.bindingRepository.getResolvedBinding(currentChatId!!)?.localLink?.usage
             }
         } else null
     }
-    val effectiveCodexUsage = currentChatId?.let { codexActivities[it]?.usage } ?: codexStoredUsage
-    val openCodexSettings = com.kiyori.app.ai.navigation.LocalOpenCodexSettings.current
-    val effectiveHeaderChoice = execution?.choice ?: observedHeaderChoice
-    val codexCapsuleName = remember(effectiveHeaderChoice) {
-        val presetTag = when (com.kiyori.capability.engines.CodexPermissionPreset.parse(effectiveHeaderChoice?.permissionPreset)) {
-            com.kiyori.capability.engines.CodexPermissionPreset.ASK -> "请求批准"
-            com.kiyori.capability.engines.CodexPermissionPreset.AUTO_REVIEW -> "帮我批准"
-            com.kiyori.capability.engines.CodexPermissionPreset.FULL_ACCESS -> "完全访问"
-            com.kiyori.capability.engines.CodexPermissionPreset.READ_ONLY -> "仅只读"
-        }
-        "Codex · $presetTag"
-    }
+    val effectiveExternalUsage = currentChatId?.let { codexActivities[it]?.usage } ?: externalStoredUsage
+    val currentCompactionRecord = currentChatId?.let { codexCompactions[it] }
+    val currentExternalActivity = currentChatId?.let { codexActivities[it] }
+    val canCompactCodex = isCodexSession && !currentChatId.isNullOrBlank() &&
+        engineAssembly.compactionCoordinator.canCompact(
+            chatId = currentChatId!!,
+            hasBoundThread = isCodexBound,
+            hasValidGrantAndRuntime = true,
+            isGeneratingOrQueued = isGenerating || (currentExternalActivity != null && !currentExternalActivity.phase.isTerminal),
+            hasPendingApproval = currentExternalActivity?.pendingApproval != null,
+        )
 
     Row(
             modifier =
@@ -206,8 +211,8 @@ fun ChatScreenHeader(
                 modifier = Modifier.weight(1f),
                 isFloatingMode = isFloatingMode,
                 onLaunchFloatingWindow = {
-                    if (isCodexSession) {
-                        actualViewModel.showToast("Codex 对话请在主界面使用")
+                    if (isExternalSession) {
+                        actualViewModel.showToast("外部引擎对话请在主界面使用")
                     } else {
                         launchFloatingWindow()
                     }
@@ -215,15 +220,11 @@ fun ChatScreenHeader(
                 historyIconColor = chatHeaderHistoryIconColor,
                 pipIconColor = chatHeaderPipIconColor,
                 runningTaskCount = combinedRunningCount,
-                activeCharacterName = if (isCodexSession) codexCapsuleName else (activeCharacterGroup?.name ?: activeCharacterCard?.name ?: ""),
-                activeCharacterAvatarUri = if (isCodexSession) null else activeCharacterAvatarUri,
-                onCharacterClick = {
-                    if (isCodexSession) {
-                        openCodexSettings?.invoke()
-                    } else {
-                        onCharacterSwitcherClick()
-                    }
-                }
+                // Always restore real character name, avatar, and selector in the center of row 2
+                // instead of replacing it with Codex status or jumping to Codex Settings.
+                activeCharacterName = activeCharacterGroup?.name ?: activeCharacterCard?.name ?: "",
+                activeCharacterAvatarUri = activeCharacterAvatarUri,
+                onCharacterClick = onCharacterSwitcherClick,
         )
 
         VirtualDisplayHeaderCapsule()
@@ -233,32 +234,48 @@ fun ChatScreenHeader(
             onSelectChat = actualViewModel::switchChat,
         )
 
-        val effectiveCurrentTokens: Long = if (isCodexSession) {
-            effectiveCodexUsage?.lastInputTokens?.toLong()
-                ?: effectiveCodexUsage?.totalInputTokens?.toLong()
-                ?: currentWindowSize
+        // Strict engine-specific statistics: NEVER substitute cumulative input or Kiyori's maxWindowSizeInK for Codex!
+        val effectiveCurrentTokens: Long = if (isExternalSession) {
+            effectiveExternalUsage?.effectiveLastContextTokens ?: 0L
         } else {
             currentWindowSize
+        }
+        val effectiveMaxTokens: Long = if (isExternalSession) {
+            effectiveExternalUsage?.modelContextWindow ?: 0L
+        } else {
+            maxWindowSizeInK.toLong().coerceAtLeast(0L) * 1024L
         }
         ChatStatisticsButton(
             chatId = currentChatId,
             currentTokens = effectiveCurrentTokens,
-            maxTokens = maxWindowSizeInK.toLong().coerceAtLeast(0L) * 1024L,
+            maxTokens = effectiveMaxTokens,
             usage = providerUsageAggregate,
             speedFlow = actualViewModel.generationSpeed,
             enableSummary = enableSummary,
             summaryTokenThreshold = summaryTokenThreshold,
-            canCompress = if (isCodexSession) !isGenerating && isCodexBound else !isGenerating && lastCompressibleMessage != null,
-            onToggleSummary = actualViewModel::toggleEnableSummary,
-            onUpdateSummaryThreshold = actualViewModel::updateSummaryTokenThreshold,
-            onCompressConversation = {
-                if (isCodexSession && !currentChatId.isNullOrBlank()) {
-                    headerScope.launch {
-                        val ok = withContext(Dispatchers.IO) { engineAssembly.compactCodexChat(currentChatId!!) }
-                        actualViewModel.showToast(if (ok) "已发起 Codex 会话上下文压缩" else "当前无法压缩，请稍后重试")
+            canCompress = if (isCodexSession) canCompactCodex else if (isExternalSession) false else !isGenerating && lastCompressibleMessage != null,
+            externalEngineId = externalEngineId,
+            externalUsage = effectiveExternalUsage,
+            compactionRecord = currentCompactionRecord,
+            onToggleSummary = if (isExternalSession) null else actualViewModel::toggleEnableSummary,
+            onUpdateSummaryThreshold = if (isExternalSession) null else actualViewModel::updateSummaryTokenThreshold,
+            onCompressConversation = if (isExternalSession && !isCodexSession) null else {
+                {
+                    if (isCodexSession && !currentChatId.isNullOrBlank()) {
+                        headerScope.launch {
+                            val rec = withContext(Dispatchers.IO) { engineAssembly.compactCodexChatDetailed(currentChatId!!) }
+                            val msg = when (rec?.phase) {
+                                com.kiyori.runtime.engines.codex.CompactionPhase.COMPLETED -> "Codex 上下文压缩已完成"
+                                com.kiyori.runtime.engines.codex.CompactionPhase.UNVERIFIED -> "压缩状态待核对"
+                                com.kiyori.runtime.engines.codex.CompactionPhase.REJECTED,
+                                com.kiyori.runtime.engines.codex.CompactionPhase.FAILED -> rec.detail ?: "当前无法压缩"
+                                else -> "当前无法压缩，请稍后重试"
+                            }
+                            actualViewModel.showToast(msg)
+                        }
+                    } else {
+                        lastCompressibleMessage?.let(actualViewModel::insertSummary)
                     }
-                } else {
-                    lastCompressibleMessage?.let(actualViewModel::insertSummary)
                 }
             },
         )

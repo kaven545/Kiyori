@@ -687,7 +687,6 @@ private fun PhoneAutomationResultDetailDrawer(
 
     KiyoriModalBottomDrawer(
         onDismissRequest = onDismiss,
-        partialVisibleFraction = 0.66f,
     ) { dismissDrawer ->
         KiyoriDrawerScaffold(
             title = resolvedAppTitle,

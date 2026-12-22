@@ -14,13 +14,16 @@ import com.kiyori.integration.ai.engines.EngineAssembly
 import com.kiyori.platform.engines.DefaultEnginePreference
 import kotlinx.coroutines.launch
 
-private val TRACE_XML_REGEX = Regex(
-    """<(think|thinking|tool|tool_result)\b[^>]*>[\s\S]*?</\1>""",
-    RegexOption.IGNORE_CASE,
-)
+import com.kiyori.runtime.extensions.plugins.visualanswer.VisualAnswerTextExtractor
 
+/**
+ * Strips `<think>`, `<tool>`, `<tool_result>` envelopes using code-fence-aware extraction
+ * so code examples and user-requested JSON remain intact in branch previews, copy, and exports.
+ */
 internal fun stripTraceMarkup(content: String): String =
-    content.replace(TRACE_XML_REGEX, "").replace(Regex("\n{3,}"), "\n\n").trim()
+    VisualAnswerTextExtractor.cleanMessageForCopy(content, includeVisualMarkdownTables = true)
+        .replace(Regex("\n{3,}"), "\n\n")
+        .trim()
 
 internal fun branchDraft(messages: List<ChatMessage>, mode: Int): String {
     if (mode == 0) return ""

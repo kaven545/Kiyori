@@ -438,7 +438,6 @@ private fun VirtualDisplayManagerDrawer(
     // 使用标准 KiyoriDrawerScaffold(scrollableContent = false) + weight(1f) 铺满动态视口，彻底消除拉满后的底部空白
     KiyoriModalBottomDrawer(
         onDismissRequest = onDismiss,
-        partialVisibleFraction = 0.74f,
     ) { dismissDrawer ->
         KiyoriDrawerScaffold(
             title = if (displays.isNotEmpty()) "AI 控屏（${displays.size}）" else "AI 控屏",
