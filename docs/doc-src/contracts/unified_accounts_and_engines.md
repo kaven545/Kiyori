@@ -26,7 +26,13 @@
 - **Room 35 增量表**：`MIGRATION_34_35` 新增 `engine_bindings`、`engine_runs`、`engine_items`、`engine_actions` 四张非秘密表，外键级联挂接 `chats(id)`；旧聊天零回填。
 - **本机映射与恢复失效**：`LocalEngineLinkStore` 在 `noBackupFilesDir/engine_links/v1/` 加密保存 `bindingId -> registrationId/remoteThreadId/workspaceGrantId` 映射；`RoomDatabaseRestoreManager` 完成数据库恢复后立即调用 `rotateRestoreGeneration()`，确保恢复的旧快照不会误连先前活动线程或复用过期授权。
 
-前台空白普通对话可显式选择 Codex。选择时确认工作区、模型、套餐和仅文字范围，提交钩子挂起期间若草稿或选择变化则停止。服务端受理前复查授权代次、绑定版本、模型目录和组件，受理后才创建首轮绑定。续聊只发送当前文字并恢复原线程。切换账号、授权失效、历史绑定损坏、结果不确定、附件或非前台来源均不得静默改走原生 API。停止时等待有界的中断回执，断线结果不明时禁止自动重发。
+在普通对话左下角点击模型胶囊。两种输入布局共用会话选择，切换到 Codex 后选择 ChatGPT 工作区、模型、推理强度、联网模式和补充指令。应用只影响本对话，显式设为默认时仅影响之后创建的合适对话。已绑定角色模型、群组、自动发送与语音入口不会自动转交 Codex。
+
+- Kiyori 管理草稿、消息历史、账号、文件授权和最终展示。Codex 在配套应用内维护自己的线程，接收本轮输入，决定是否请求工具。Kiyori 不会把所有本地记忆、项目、密钥或系统工具交给 Codex。
+- 受理前检查加密选择修订、账号授权代次、会话绑定、模型目录和安装签名。运行时再执行真实握手。首次发送建立绑定，续聊使用同一注册和原线程。运行时一次执行一个会话，其他任务按顺序排队，可从抽屉切换和停止。排队期间不取得临时令牌。无法确认是否受理的请求不会自动重发。
+- 旧对话切换引擎时创建独立分支。可从空白、最近可见消息、用户提问摘录开始。预览可编辑，最多 12000 字符，保留为草稿等待用户发送。文件选择、工具开关和远端线程不会继承。
+- 账号显示实际归属，最近一轮和累计用量来自线程 Token 事件。套餐剩余额度和重置时间以[官方用量页](https://chatgpt.com/settings/usage)为准。当前凭据方式无法可靠读取额度百分比。断开连接、账号变化或模型不匹配时需要用户处理。
+- 联网提供关闭、缓存和实时三档。是否调用搜索由模型决定。图片经附件暂存、解码、缩小、去元数据和 JPEG 重编码后传入当前轮次，最多 4 张，每张原始文件 12 MiB，合计编码后 3 MiB。历史记录保留张数。若目录明确排除某能力则不可启用，未知能力按界面提示由用户选择，最终取决于模型和服务端。
 
 ## 3. ChatGPT 套餐直连 Responses 合同
 
@@ -41,12 +47,14 @@
 
 - **模块边界**：`:agent-runtime-contract`（Android Library，含 AIDL、有界 Parcelable 和两端共用的诊断码及说明）被 `:app` 与 `:codex-runtime`（独立 `applicationId = com.kiyori.codexruntime`、独立 UID、`allowBackup = false`）共同依赖。
 - **双向身份认证**：`CodexRuntimeService` 在每个 Binder 入口核验 `Binder.getCallingUid()`、预期宿主包名及真实 APK 签名证书 SHA-256 交集；`RuntimeConnector` 在绑定前核对安装状态、当前签名、签名权限和明确的服务组件，握手后校验契约主版本、运行时标识、CLI 版本和协议摘要。
-- **协议与工具白名单**：`CodexRpcPeer` 采用字节缓冲 UTF-8 JSONL 帧（4 MiB 上限）与高优先级中断/审批写队列。当前仅开放 L1 前台文字、流式输出、中断和线程恢复，不对进程提供工作区、工具管道或原始项目目录。
-- **未开放的项目能力**。`EngineToolBroker` 仅允许 `kiyori_list_selection`、`kiyori_read_selection`、`kiyori_propose_patch`、`kiyori_get_patch_status` 四项工具，绑定显式 `WorkspaceGrantStore` 快照（排除 `.env`/`.git`/`.codex`/软链/二进制与路径穿越）；`PatchProposalRepository` 仅在主应用内由用户显式批准后校验 SHA-256 基线并原子写回。
+- **协议与工具白名单**。RPC 使用 4 MiB 上限的 UTF-8 JSONL 帧，优先处理中断和审批。配套应用使用只读沙箱，禁用 Shell 和环境继承。不会取得原始项目目录。创建线程时在 `kiyori` 命名空间注册动态工具，旧线程如缺少声明可通过新分支启用。每次调用核对线程、轮次、唯一调用标识、参数、账号和当前会话授权，等待决定期间不阻塞协议读取。
+- **项目文件**。从已绑定本机项目中选择相对路径，允许最多一小时的读取，排除凭据文件、软链、二进制与路径穿越。读取和修改建议均需匹配原始快照。抽屉展示差异，用户确认后由主应用再次检查授权和摘要、同目录原子替换、读回校验。授权有效时可撤销，磁盘已改变则拒绝覆盖。文件选择和未处理建议保留在进程内。
+- **记忆**。仅允许按标题精确查找当前记忆空间内允许 AI 使用的纯文本，逐次确认，最多 3 条、每条 2000 字符。确认超时视为拒绝。
+- **生图**。[套餐接口边界](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations)当前未开放托管生图。使用独立的 [OpenAI 图片生成 API](https://developers.openai.com/api/docs/guides/image-generation)，需在工具区选择官方单密钥配置。每次展示完整提示词、模型、费用来源并征得确认。结果保存在本机应用私有目录，可从抽屉另存。只向线程返回执行状态。没有单密钥或取消时不调用，不自动重试。
 
 ### 组件自检与故障定位
 
-引擎管理按安装、身份、服务连接、协议握手、程序启动五步定位故障。连接与握手分别限时 20 秒。每次检查在组件的独立目录重新运行一次 `--version`，限时 8 秒，不读取账号或项目。界面显示的 CLI 版本来自组件的构建记录，只有通过启动检查才能判断本机程序可执行。
+引擎管理按安装、身份、服务连接、协议握手、程序启动五步定位故障。连接与握手分别限时 20 秒。每次检查在组件的独立目录重新运行一次 `--version`，限时 8 秒，随后以独立环境启动代码执行宿主的帮助命令，限时 5 秒，不读取账号或项目。握手能力列表中的 `code_mode_host` 表示双程序启动自检通过。旧版组件仍兼容文字对话，但会提示更新。界面显示的 CLI 版本来自组件的构建记录，只有通过启动检查才能判断本机程序可执行。
 
 IPC 1.1 沿用 1.0 的 AIDL 与 Parcel 布局，通过 `RuntimeHello.statusCode` 返回限定的启动结果。1.0 主应用仍收到通用启动错误，1.1 主应用可连接 1.0 组件，但旧组件不提供进程退出值和本机自检入口。复制诊断只包含系统 API 级别、ABI、本端协议版本、可用的版本信息和受限错误码，不含账号、令牌、路径或进程输出。
 
@@ -62,6 +70,6 @@ IPC 1.1 沿用 1.0 的 AIDL 与 Parcel 布局，通过 `RuntimeHello.statusCode`
 ./gradlew.bat :app:assembleDebug --no-daemon --console=plain
 ```
 
-[运行时锁](../../../config/agent-runtimes/codex.lock.json)固定官方 npm Linux ARM64 musl 归档、成员与摘要。准备脚本验证归档 SHA-512、可执行文件 SHA-256 和 ELF 布局。配套构建复核二进制，缺失或摘要不符即终止。二进制只进入本机构建目录和配套 APK，随包保留许可与声明。
+[运行时锁](../../../config/agent-runtimes/codex.lock.json)固定官方 npm Linux ARM64 musl 归档、成员与摘要。准备脚本验证归档 SHA-512、可执行文件 SHA-256 和 ELF 布局。Android 只提取符合原生库命名约定的文件。构建准备时校验原始 CLI 和伴随程序，再按锁内两个固定位置，把 CLI 查找的同目录文件名等长调整为 `libcodexcode_host.so`，不改宿主本体。配套构建复核两个产物，缺失、多余或摘要不符即终止。二进制只进入本机构建目录和配套 APK，随包保留许可与声明。
 
 同一台 ARM64 手机使用同签名的主应用与配套应用。在「引擎管理」检查组件，在「我的账号」授权 ChatGPT 套餐，然后进入空白对话选择 Codex 与模型。握手会运行版本检查。通过一次性管道提供当前访问令牌，子进程按注册隔离目录并使用[受限模型提供方配置](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server)。本机临时代理仅接受经验证的 CONNECT 请求至 `api.openai.com:443`，Android 解析地址，子进程校验 TLS。真实设备上的进程执行、系统网络、计费与恢复须单独验收。

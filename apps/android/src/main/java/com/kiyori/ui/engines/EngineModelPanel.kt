@@ -85,132 +85,146 @@ private fun CodexOptions(execution: ConversationExecution, close: () -> Unit, de
     if (!defaults && execution.external) UsageDetails(execution.chatId)
     UsageLink()
     key(account.connectionId, account.grantEpoch) {
-        var refresh by remember { mutableIntStateOf(0) }
-        var catalog by remember { mutableStateOf<AccountModelCatalog?>(null) }
-        var loading by remember { mutableStateOf(true) }
-        LaunchedEffect(refresh) {
-            loading = true
-            catalog = withContext(Dispatchers.IO) {
-                val cached = directory.cachedCatalog(account.connectionId)
-                if (refresh == 0 && cached != null && !cached.isExpired(System.currentTimeMillis()) &&
-                    cached.grantEpoch == account.grantEpoch) cached
-                else directory.chatGptOwner.refreshCatalog(account.connectionId).getOrNull()
-            }?.takeIf { it.grantEpoch == account.grantEpoch && it.connectionId == account.connectionId }
-            loading = false
-        }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.ex_select), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-            TextButton(enabled = !loading, onClick = { refresh++ }) { Text(stringResource(R.string.ex_refresh)) }
-        }
-        if (loading) {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
-            return@key
-        }
-        val models = catalog?.models.orEmpty()
-        if (models.isEmpty()) {
-            Text(stringResource(R.string.account_catalog_failed), color = MaterialTheme.colorScheme.error)
-            return@key
-        }
-        var query by remember { mutableStateOf("") }
-        var slug by remember(models) { mutableStateOf(
-            choice.modelId?.takeIf { choice.registrationId == registration } ?: models.first().slug) }
-        val visible = models.filter { it.displayName.contains(query.trim(), true) || it.slug.contains(query.trim(), true) }
-        val selected = models.singleOrNull { it.slug == slug }
-        var effort by remember(slug) { mutableStateOf(choice.effortId?.takeIf { choice.modelId == slug }) }
-        var choosing by remember(models) { mutableStateOf(selected == null || choice.modelId == null) }
-        if (!choosing && selected != null) {
-            Surface(onClick = { choosing = true }, modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer) {
-                Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(selected.displayName, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    Text(stringResource(R.string.ex_change), style = MaterialTheme.typography.labelLarge)
-                }
-            }
-        } else {
-        if (models.size > 5) KiyoriSearchField(value = query, onValueChange = { query = it },
-            placeholder = stringResource(R.string.kiyori_engines_selector_search_hint))
-        Column(Modifier.fillMaxWidth().heightIn(max = 264.dp)
-            .verticalScroll(rememberScrollState()).selectableGroup()) {
-            visible.forEach { model ->
-                val checked = model == selected
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .selectable(checked, role = Role.RadioButton) {
-                        slug = model.slug
-                        choosing = false
-                        query = ""
-                    }.padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = checked, onClick = null)
-                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                        Text(model.displayName, style = MaterialTheme.typography.bodyLarge)
-                        if (model.slug != model.displayName) Text(model.slug, style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-        }
-        if (visible.isEmpty()) Text(stringResource(R.string.mnn_no_search_results))
-        if (selected == null) Text(stringResource(R.string.ex_model_missing), color = MaterialTheme.colorScheme.error)
-        if (selected != null) Text(stringResource(R.string.ex_selected, selected.displayName),
-            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-        }
-        if (selected == null) return@key
-        if (selected.supportedEfforts.isNotEmpty()) {
-            Text(stringResource(R.string.kiyori_engines_selector_effort_step), style = MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                (listOf<String?>(null) + selected.supportedEfforts).forEach { level ->
-                    FilterChip(selected = effort == level, onClick = { effort = level },
-                        label = { Text(level ?: stringResource(R.string.ex_auto)) })
-                }
-            }
-        }
-        var search by remember(slug) { mutableStateOf(
-            if (selected.supportsWebSearch || !selected.searchDeclared) choice.webSearch else "disabled") }
-        Text(stringResource(R.string.ex_search), style = MaterialTheme.typography.titleSmall)
-        if (selected.supportsWebSearch || !selected.searchDeclared) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("disabled" to R.string.ex_off, "cached" to R.string.ex_cache,
-                    "live" to R.string.ex_live).forEach { (id, label) ->
-                    FilterChip(selected = search == id, onClick = { search = id },
-                        label = { Text(stringResource(label)) })
-                }
-            }
-        } else Text(stringResource(R.string.ex_no_search), style = MaterialTheme.typography.bodySmall)
-        if (!selected.searchDeclared || !selected.visionDeclared)
-            Text(stringResource(R.string.ex_unknown), style = MaterialTheme.typography.bodySmall)
-        Text(stringResource(if (selected.supportsVision || !selected.visionDeclared) R.string.ex_vision else R.string.ex_text),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        var access by remember(choice, registration) { mutableStateOf(
-            if (registration == choice.registrationId && account.grantEpoch == choice.grantEpoch)
-                ToolAccess(choice.tools, choice.hostGrantId, choice.imageConfigId) else ToolAccess()
-        ) }
-        if (!defaults && selected.supportsTools && (execution.bound || !execution.history)) {
-            ToolAccessPanel(execution, account.grantEpoch, access) { access = it }
-        }
-        var guidance by remember(choice) { mutableStateOf(choice.guidance) }
-        OutlinedTextField(guidance, { if (it.length <= 2000) guidance = it }, Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.ex_guide)) },
-            placeholder = { Text(stringResource(R.string.ex_guide_hint)) }, maxLines = 5)
-        val next = DefaultEnginePreference("codex", "chatgpt_plan", account.connectionId.value,
-            modelId = selected.slug, effortId = effort?.takeIf { it in selected.supportedEfforts },
-            grantEpoch = account.grantEpoch, firstChatGptPlanConfirmed = true, guidance = guidance.trim(),
-            webSearch = search, tools = if (selected.supportsTools && !defaults) access.groups else emptySet(),
-            imageConfigId = access.config, hostGrantId = access.grant)
-        if (!defaults && execution.history && !execution.bound) {
-            BranchButton(execution, next, close)
-            return@key
-        }
-        var default by remember { mutableStateOf(defaults) }
-        if (!defaults) Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(checked = default, onCheckedChange = { default = it })
-            Text(stringResource(R.string.ex_saved), style = MaterialTheme.typography.bodyMedium)
-        }
-        Button(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            enabled = execution.editable, onClick = {
-                execution.apply(next, default, close)
-            }) { Text(stringResource(if (defaults) R.string.ex_default else R.string.ex_apply)) }
-        if (!defaults && execution.bound) BranchButton(execution, next, close)
+        CodexModelOptions(execution, account, directory, defaults, close)
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CodexModelOptions(
+    execution: ConversationExecution,
+    account: com.kiyori.capability.accounts.ConnectionRegistrationSummary,
+    directory: DefaultConnectionDirectory,
+    defaults: Boolean,
+    close: () -> Unit,
+) {
+    val registration = account.connectionId.value
+    val choice = execution.choice
+    var refresh by remember { mutableIntStateOf(0) }
+    var catalog by remember { mutableStateOf<AccountModelCatalog?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    LaunchedEffect(refresh) {
+        loading = true
+        catalog = withContext(Dispatchers.IO) {
+            val cached = directory.cachedCatalog(account.connectionId)
+            if (refresh == 0 && cached != null && !cached.isExpired(System.currentTimeMillis()) &&
+                cached.grantEpoch == account.grantEpoch) cached
+            else directory.chatGptOwner.refreshCatalog(account.connectionId).getOrNull()
+        }?.takeIf { it.grantEpoch == account.grantEpoch && it.connectionId == account.connectionId }
+        loading = false
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.ex_select), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+        TextButton(enabled = !loading, onClick = { refresh++ }) { Text(stringResource(R.string.ex_refresh)) }
+    }
+    if (loading) {
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+        return
+    }
+    val models = catalog?.models.orEmpty()
+    if (models.isEmpty()) {
+        Text(stringResource(R.string.account_catalog_failed), color = MaterialTheme.colorScheme.error)
+        return
+    }
+    var query by remember { mutableStateOf("") }
+    var slug by remember(models) { mutableStateOf(
+        choice.modelId?.takeIf { choice.registrationId == registration } ?: models.first().slug) }
+    val visible = models.filter { it.displayName.contains(query.trim(), true) || it.slug.contains(query.trim(), true) }
+    val selected = models.singleOrNull { it.slug == slug }
+    var effort by remember(slug) { mutableStateOf(choice.effortId?.takeIf { choice.modelId == slug }) }
+    var choosing by remember(models) { mutableStateOf(selected == null || choice.modelId == null) }
+    if (!choosing && selected != null) {
+        Surface(onClick = { choosing = true }, modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer) {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(selected.displayName, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.ex_change), style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    } else {
+    if (models.size > 5) KiyoriSearchField(value = query, onValueChange = { query = it },
+        placeholder = stringResource(R.string.kiyori_engines_selector_search_hint))
+    Column(Modifier.fillMaxWidth().heightIn(max = 264.dp)
+        .verticalScroll(rememberScrollState()).selectableGroup()) {
+        visible.forEach { model ->
+            val checked = model == selected
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .selectable(checked, role = Role.RadioButton) {
+                    slug = model.slug
+                    choosing = false
+                    query = ""
+                }.padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(selected = checked, onClick = null)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text(model.displayName, style = MaterialTheme.typography.bodyLarge)
+                    if (model.slug != model.displayName) Text(model.slug, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+    if (visible.isEmpty()) Text(stringResource(R.string.mnn_no_search_results))
+    if (selected == null) Text(stringResource(R.string.ex_model_missing), color = MaterialTheme.colorScheme.error)
+    if (selected != null) Text(stringResource(R.string.ex_selected, selected.displayName),
+        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+    }
+    if (selected == null) return
+    if (selected.supportedEfforts.isNotEmpty()) {
+        Text(stringResource(R.string.kiyori_engines_selector_effort_step), style = MaterialTheme.typography.titleSmall)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            (listOf<String?>(null) + selected.supportedEfforts).forEach { level ->
+                FilterChip(selected = effort == level, onClick = { effort = level },
+                    label = { Text(level ?: stringResource(R.string.ex_auto)) })
+            }
+        }
+    }
+    var search by remember(slug) { mutableStateOf(
+        if (selected.supportsWebSearch || !selected.searchDeclared) choice.webSearch else "disabled") }
+    Text(stringResource(R.string.ex_search), style = MaterialTheme.typography.titleSmall)
+    if (selected.supportsWebSearch || !selected.searchDeclared) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("disabled" to R.string.ex_off, "cached" to R.string.ex_cache,
+                "live" to R.string.ex_live).forEach { (id, label) ->
+                FilterChip(selected = search == id, onClick = { search = id },
+                    label = { Text(stringResource(label)) })
+            }
+        }
+    } else Text(stringResource(R.string.ex_no_search), style = MaterialTheme.typography.bodySmall)
+    if (!selected.searchDeclared || !selected.visionDeclared)
+        Text(stringResource(R.string.ex_unknown), style = MaterialTheme.typography.bodySmall)
+    Text(stringResource(if (selected.supportsVision || !selected.visionDeclared) R.string.ex_vision else R.string.ex_text),
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    var access by remember(choice, registration) { mutableStateOf(
+        if (registration == choice.registrationId && account.grantEpoch == choice.grantEpoch)
+            ToolAccess(choice.tools, choice.hostGrantId, choice.imageConfigId) else ToolAccess()
+    ) }
+    if (!defaults && selected.supportsTools && (execution.bound || !execution.history)) {
+        ToolAccessPanel(execution, account.grantEpoch, access) { access = it }
+    }
+    var guidance by remember(choice) { mutableStateOf(choice.guidance) }
+    OutlinedTextField(guidance, { if (it.length <= 2000) guidance = it }, Modifier.fillMaxWidth(),
+        label = { Text(stringResource(R.string.ex_guide)) },
+        placeholder = { Text(stringResource(R.string.ex_guide_hint)) }, maxLines = 5)
+    val next = DefaultEnginePreference("codex", "chatgpt_plan", account.connectionId.value,
+        modelId = selected.slug, effortId = effort?.takeIf { it in selected.supportedEfforts },
+        grantEpoch = account.grantEpoch, firstChatGptPlanConfirmed = true, guidance = guidance.trim(),
+        webSearch = search, tools = if (selected.supportsTools && !defaults) access.groups else emptySet(),
+        imageConfigId = access.config, hostGrantId = access.grant)
+    if (!defaults && execution.history && !execution.bound) {
+        BranchButton(execution, next, close)
+        return
+    }
+    var default by remember { mutableStateOf(defaults) }
+    if (!defaults) Row(verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = default, onCheckedChange = { default = it })
+        Text(stringResource(R.string.ex_saved), style = MaterialTheme.typography.bodyMedium)
+    }
+    Button(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        enabled = execution.editable, onClick = {
+            execution.apply(next, default, close)
+        }) { Text(stringResource(if (defaults) R.string.ex_default else R.string.ex_apply)) }
+    if (!defaults && execution.bound) BranchButton(execution, next, close)
 }
 
 @Composable

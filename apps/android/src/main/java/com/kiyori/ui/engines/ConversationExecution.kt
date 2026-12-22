@@ -52,68 +52,70 @@ internal fun rememberConversationExecution(
     chatId: String?, binding: EngineBindingEntity?, history: Boolean, locked: Boolean, editable: Boolean, workspace: String?,
     messages: List<com.ai.assistance.operit.data.model.ChatMessage>,
     branch: (DefaultEnginePreference, String) -> Unit, navigate: (String) -> Unit, titles: Map<String, String>,
-): ConversationExecution? = key(chatId, binding?.revision) {
-    val id = chatId?.takeIf(String::isNotBlank) ?: return@key null
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var choice by remember { mutableStateOf<DefaultEnginePreference?>(null) }
-    var saving by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
-    val currentEditable by rememberUpdatedState(editable)
-    LaunchedEffect(id, binding) {
-        try {
-            choice = withContext(Dispatchers.IO) {
-                val assembly = EngineAssembly.getInstance(context)
-                val saved = assembly.localLinkStore.choice(id)
-                val record = assembly.bindingRepository.getResolvedBinding(id)
-                if (record == null) return@withContext saved ?: DefaultEnginePreference()
-                val link = requireNotNull(record.localLink)
-                check(!record.corrupted && link.engineId == "codex")
-                val base = DefaultEnginePreference("codex", "chatgpt_plan", requireNotNull(link.registrationId),
-                    modelId = link.actualModelId, effortId = link.effortId,
-                    grantEpoch = requireNotNull(link.grantEpoch), firstChatGptPlanConfirmed = true)
-                if (saved == null) base else {
-                    check(saved.engineId == "codex" && saved.registrationId == base.registrationId &&
-                        saved.grantEpoch == base.grantEpoch)
-                    saved
-                }
-            }
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (_: Exception) {
-            failed = true
-            Toast.makeText(context, R.string.ex_bad_binding, Toast.LENGTH_LONG).show()
-        }
-    }
-    val value = choice ?: DefaultEnginePreference()
-    ConversationExecution(id, value, binding != null, history, locked,
-        editable && !saving && choice != null, !saving && !failed && choice != null, workspace, messages, branch, navigate, titles) { next, makeDefault, done ->
-        if (currentEditable && !saving && choice != null && !failed) {
-            saving = true
-            scope.launch {
-                try {
-                    choice = withContext(Dispatchers.IO) {
-                        val assembly = EngineAssembly.getInstance(context)
-                        val active = assembly.bindingRepository.getResolvedBinding(id)
-                        check(active?.entity?.bindingId == binding?.bindingId)
-                        if (active != null) check(next.engineId == "codex" && next.registrationId == value.registrationId)
-                        if (next.engineId == "codex") check(!locked && (!history || active != null))
-                        val stored = assembly.localLinkStore.select(id, value.revision, next.copy(parentChatId = value.parentChatId))
-                        if (value.hostGrantId != null && value.hostGrantId != next.hostGrantId) {
-                            assembly.workspaceGrantStore.revokeGrant(value.hostGrantId)
-                        }
-                        if (makeDefault) assembly.bindingRepository.updateDefaultPreference {
-                            next.copy(revision = 0, parentChatId = null, tools = emptySet(), hostGrantId = null, imageConfigId = null)
-                        }
-                        stored
+): ConversationExecution? {
+    val id = chatId?.takeIf(String::isNotBlank) ?: return null
+    return key(id, binding?.revision) {
+        val context = LocalContext.current
+        val scope = rememberCoroutineScope()
+        var choice by remember { mutableStateOf<DefaultEnginePreference?>(null) }
+        var saving by remember { mutableStateOf(false) }
+        var failed by remember { mutableStateOf(false) }
+        val currentEditable by rememberUpdatedState(editable)
+        LaunchedEffect(id, binding) {
+            try {
+                choice = withContext(Dispatchers.IO) {
+                    val assembly = EngineAssembly.getInstance(context)
+                    val saved = assembly.localLinkStore.choice(id)
+                    val record = assembly.bindingRepository.getResolvedBinding(id)
+                    if (record == null) return@withContext saved ?: DefaultEnginePreference()
+                    val link = requireNotNull(record.localLink)
+                    check(!record.corrupted && link.engineId == "codex")
+                    val base = DefaultEnginePreference("codex", "chatgpt_plan", requireNotNull(link.registrationId),
+                        modelId = link.actualModelId, effortId = link.effortId,
+                        grantEpoch = requireNotNull(link.grantEpoch), firstChatGptPlanConfirmed = true)
+                    if (saved == null) base else {
+                        check(saved.engineId == "codex" && saved.registrationId == base.registrationId &&
+                            saved.grantEpoch == base.grantEpoch)
+                        saved
                     }
-                    done()
-                } catch (cancel: CancellationException) {
-                    throw cancel
-                } catch (_: Exception) {
-                    Toast.makeText(context, R.string.ex_changed, Toast.LENGTH_LONG).show()
-                } finally {
-                    saving = false
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                failed = true
+                Toast.makeText(context, R.string.ex_bad_binding, Toast.LENGTH_LONG).show()
+            }
+        }
+        val value = choice ?: DefaultEnginePreference()
+        ConversationExecution(id, value, binding != null, history, locked,
+            editable && !saving && choice != null, !saving && !failed && choice != null, workspace, messages, branch, navigate, titles) { next, makeDefault, done ->
+            if (currentEditable && !saving && choice != null && !failed) {
+                saving = true
+                scope.launch {
+                    try {
+                        choice = withContext(Dispatchers.IO) {
+                            val assembly = EngineAssembly.getInstance(context)
+                            val active = assembly.bindingRepository.getResolvedBinding(id)
+                            check(active?.entity?.bindingId == binding?.bindingId)
+                            if (active != null) check(next.engineId == "codex" && next.registrationId == value.registrationId)
+                            if (next.engineId == "codex") check(!locked && (!history || active != null))
+                            val stored = assembly.localLinkStore.select(id, value.revision, next.copy(parentChatId = value.parentChatId))
+                            if (value.hostGrantId != null && value.hostGrantId != next.hostGrantId) {
+                                assembly.workspaceGrantStore.revokeGrant(value.hostGrantId)
+                            }
+                            if (makeDefault) assembly.bindingRepository.updateDefaultPreference {
+                                next.copy(revision = 0, parentChatId = null, tools = emptySet(), hostGrantId = null, imageConfigId = null)
+                            }
+                            stored
+                        }
+                        done()
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (_: Exception) {
+                        Toast.makeText(context, R.string.ex_changed, Toast.LENGTH_LONG).show()
+                    } finally {
+                        saving = false
+                    }
                 }
             }
         }
