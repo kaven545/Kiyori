@@ -87,12 +87,13 @@ internal fun EngineManagementPage(
     }
 
     val dshStatus = when {
-        !deepSeekOverview.hostAvailable -> "未配对主机"
-        deepSeekOverview.activeRegistration?.hasInferenceGrant != true -> "待登录账号"
-        else -> "已配对"
+        !deepSeekOverview.hostAvailable -> "未连接本机服务"
+        deepSeekOverview.activeRegistration?.hasInferenceGrant != true -> "已连接 · 待登录账号"
+        else -> "已连接 · 待验证会话协议（实验）"
     }
+    // Chapter 04.5 & B10-02: Pairing alone NEVER projects green "Ready" without verified session protocol.
     val dshTone = if (deepSeekOverview.hostAvailable && deepSeekOverview.activeRegistration?.hasInferenceGrant == true) {
-        KiyoriSemanticTone.GREEN
+        KiyoriSemanticTone.ORANGE
     } else {
         KiyoriSemanticTone.CYAN
     }

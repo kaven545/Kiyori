@@ -1,7 +1,6 @@
 package com.kiyori.ui.engines
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -9,34 +8,41 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ai.assistance.operit.R
 import com.kiyori.capability.accounts.AccountModelEntry
 import com.kiyori.capability.engines.EngineId
-import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.capability.engines.ModelRowIconKind
+import com.kiyori.capability.engines.RuntimeInstallState
 import com.kiyori.integration.ai.accounts.DefaultConnectionDirectory
 import com.kiyori.integration.ai.engines.EngineAssembly
 import com.kiyori.platform.accounts.deepseek.DshSessionCapabilityProbe
 import com.kiyori.platform.engines.DefaultEnginePreference
-import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriSearchField
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Focused Runtime + Source + Model, Effort & Speed selector shared by Agent and Classic input bars.
+ * Unified Runtime + Model + Effort & Speed selector shared by Agent input bar,
+ * Classic input bar, and `/model` slash command (Chapter 03 & 04 / F01 / F18).
  *
- * Design guarantees:
- * - Supports Kiyori (Existing API/Local OR ChatGPT Plan direct BuiltInPlan), Codex (ChatGPT Plan OR
- *   Codex Official Login), and DeepSeek Harness (paired local DSH Host).
- * - Never auto-sets `firstChatGptPlanConfirmed = true` without explicit user confirmation when entering
- *   a ChatGPT billing source for the first time.
- * - Speed tier (`标准` / `快速`) is only selectable when the chosen model declares `priority` support
- *   and displays a clear quota/speed note.
- * - No hardcoded fallback model IDs (e.g. removed legacy `"deepseek-chat"` fallback).
+ * Non-negotiable product invariants enforced here:
+ * 1. **Browse-only tabs (F01)**: Clicking Kiyori / Codex / DSH tabs ONLY changes the browsing
+ *    tab. It NEVER writes `DefaultEnginePreference`, NEVER auto-selects a model after catalog
+ *    loading, and NEVER alters billing source until the user explicitly taps a valid model row
+ *    (and confirms any required billing consent or branch creation).
+ * 2. **No two-level source toggles (F18)**:
+ *    - Under **Kiyori**, existing API/Local models and authorized ChatGPT Plan models live cleanly
+ *      in one unified list with unmistakable source subtitles.
+ *    - Under **Codex**, new chats default straight to **Codex Official Login** (`codex_managed`).
+ *      Legacy `chatgpt_plan` Codex threads appear ONLY as a compatibility banner/row for chats
+ *      already bound to one, offering explicit continue vs new official branch (B03-04 / B03-05).
+ *    - Under **DSH**, paired-but-unverified hosts explicitly show "已连接本机服务，尚未验证会话协议"
+ *      and never falsely claim chat readiness (B10-02).
+ * 3. **Single-layer inline review**: Billing consent and branch creation render inline inside the
+ *    same sheet (`InlinePickerReviewSubpage`) instead of stacking a second modal dialog.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -46,186 +52,172 @@ internal fun EngineTabs(
     onSelectEngine: (EngineId) -> Unit,
     close: () -> Unit,
 ) {
-    val tabs = listOf(
-        EngineId.KIYORI to "Kiyori",
-        EngineId.CODEX to "Codex",
-        EngineId.DEEPSEEK_HARNESS to "DSH",
-    )
-    var switchRequested by remember(execution.chatId) { mutableStateOf(false) }
-
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        tabs.forEachIndexed { i, (engineId, title) ->
-            SegmentedButton(
-                selected = selectedEngine == engineId,
-                enabled = execution.editable,
-                onClick = {
-                    switchRequested = engineId != execution.engineId
-                    onSelectEngine(engineId)
-                    if (engineId == EngineId.KIYORI && execution.usesHostedRunner && !execution.bound) {
-                        execution.applyChoice(DefaultEnginePreference()) {}
-                    }
-                },
-                shape = SegmentedButtonDefaults.itemShape(i, tabs.size),
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) { Text(title, maxLines = 1) }
-        }
+    val tabs = remember {
+        listOf(
+            EngineId.KIYORI to "Kiyori",
+            EngineId.CODEX to "Codex",
+            EngineId.DEEPSEEK_HARNESS to "DSH",
+        )
     }
 
+    RuntimeBrowseTabRow(
+        tabs = tabs,
+        browseEngine = selectedEngine,
+        activeEngine = execution.engineId,
+        onSelectBrowseTab = { engineId ->
+            // Strictly browse-only (F01): zero writes on tab switch!
+            onSelectEngine(engineId)
+        },
+    )
+
     if (execution.isQuarantined) {
-        Text(
+        Spacer(Modifier.height(8.dp))
+        RuntimeWarningBanner(
             text = execution.quarantinedReason ?: "这条对话的登录来源需要核对，请检查原连接或新建对话。",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.error,
+            isError = true,
         )
+        Spacer(Modifier.height(8.dp))
         BranchButton(execution, DefaultEnginePreference(), close)
         return
     }
 
     if (execution.unknownEngine) {
-        Text(
+        Spacer(Modifier.height(8.dp))
+        RuntimeWarningBanner(
             text = "无法识别此对话的运行方式，你可以查看历史记录或新建对话。",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.error,
+            isError = true,
         )
+        Spacer(Modifier.height(8.dp))
         BranchButton(execution, DefaultEnginePreference(), close)
         return
     }
 
     if (!execution.editable) {
-        Text(
-            text = stringResource(R.string.ex_busy),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Spacer(Modifier.height(6.dp))
+        RuntimeWarningBanner(text = stringResource(R.string.ex_busy))
     }
     RunningChats(execution, close)
 
     when {
         execution.bound && execution.usesHostedRunner && selectedEngine == EngineId.KIYORI -> {
+            Spacer(Modifier.height(8.dp))
+            RuntimeContextSummaryBar(
+                summaryText = "当前对话已绑定 ${engineDisplayName(execution.engineId)}，切换至 Kiyori 将新建独立分支。",
+                activeEngineBadge = "当前使用 ${engineDisplayName(execution.engineId)}",
+            )
             BranchButton(execution, DefaultEnginePreference(), close)
         }
         selectedEngine == EngineId.KIYORI -> {
-            KiyoriSourceSelector(execution, close)
+            KiyoriUnifiedPlanSection(execution, close)
         }
         selectedEngine != EngineId.KIYORI && execution.locked -> {
-            Text(
-                text = stringResource(R.string.ex_locked),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Spacer(Modifier.height(8.dp))
+            RuntimeWarningBanner(text = stringResource(R.string.ex_locked))
         }
         selectedEngine == EngineId.CODEX -> {
-            CodexModelAndEffortPanel(execution, switchRequested, { switchRequested = false }, close)
+            CodexUnifiedModelPanel(execution, close)
         }
         selectedEngine == EngineId.DEEPSEEK_HARNESS -> {
-            DshModelPanel(execution, switchRequested, { switchRequested = false }, close)
+            DshUnifiedModelPanel(execution, close)
         }
     }
 }
 
+private fun engineDisplayName(id: EngineId): String = when (id) {
+    EngineId.KIYORI -> "Kiyori"
+    EngineId.CODEX -> "Codex"
+    EngineId.DEEPSEEK_HARNESS -> "DSH"
+    else -> id.value
+}
+
 /**
- * Under Kiyori (built-in runtime), allows choosing between the user's Existing API/Local configs
- * and direct ChatGPT Plan (`BuiltInPlan`) when a verified ChatGPT Plan authorization exists.
+ * Unified Kiyori section showing ChatGPT Plan direct models seamlessly below/alongside
+ * existing API & Local model configs — zero two-level source toggle (F18 / Chapter 03.1).
+ *
+ * When the chat is currently running on an unbound external engine (e.g. Codex), tapping
+ * "使用 Kiyori 现有 API / 本地模型" explicitly commits switching back to Kiyori; merely
+ * browsing the Kiyori tab performs 0 writes!
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun KiyoriSourceSelector(execution: ConversationExecution, close: () -> Unit) {
+private fun KiyoriUnifiedPlanSection(execution: ConversationExecution, close: () -> Unit) {
     val context = LocalContext.current
     val directory = remember(context) { DefaultConnectionDirectory.getInstance(context) }
     val overview by directory.chatGpt.collectAsStateWithLifecycle()
     val activePlan = overview.activeRegistration?.takeIf { it.hasInferenceGrant }
         ?: overview.registrations.firstOrNull { it.hasInferenceGrant }
     val usingBuiltInPlan = execution.isKiyori && execution.choice.fundingKind == "chatgpt_plan"
+    val usingExistingKiyori = execution.isKiyori && execution.choice.fundingKind != "chatgpt_plan"
 
-    if (activePlan == null && !usingBuiltInPlan) return
+    var pendingConsent by remember(execution.chatId) { mutableStateOf<Pair<AccountModelEntry, DefaultEnginePreference>?>(null) }
+    var showSwitchBackBranch by remember(execution.chatId) { mutableStateOf(false) }
 
-    var showSwitchBackBranch by remember { mutableStateOf(false) }
     if (showSwitchBackBranch) {
         BranchButton(execution, DefaultEnginePreference(), close)
         return
     }
 
-    var pendingConfirmChoice by remember { mutableStateOf<DefaultEnginePreference?>(null) }
-    pendingConfirmChoice?.let { candidate ->
-        KiyoriAlertDialog(
-            onDismissRequest = { pendingConfirmChoice = null },
-            title = { Text(stringResource(R.string.kiyori_engines_confirm_plan_title)) },
-            text = { Text(stringResource(R.string.kiyori_engines_confirm_plan_body)) },
-            confirmButton = {
-                Button(onClick = {
-                    pendingConfirmChoice = null
-                    execution.applyChoice(candidate.copy(firstChatGptPlanConfirmed = true)) {}
-                }) { Text("确认使用") }
+    pendingConsent?.let { (model, candidate) ->
+        InlinePickerReviewSubpage(
+            title = "确认使用来源",
+            details = listOf(
+                "目标模型" to model.displayName,
+                "费用来源" to "ChatGPT 套餐 · ${activePlan?.workspaceLabel ?: "个人"}",
+                "作用范围" to "仅当前对话（不修改新对话默认）",
+            ),
+            bodyText = "本轮将使用 Kiyori 原生工具与记忆直连 ChatGPT 套餐，不依赖 Codex 配套组件。",
+            primaryLabel = "确认选择",
+            onConfirm = {
+                pendingConsent = null
+                execution.applyChoice(candidate.copy(firstChatGptPlanConfirmed = true)) { close() }
             },
-            dismissButton = {
-                TextButton(onClick = { pendingConfirmChoice = null }) {
-                    Text(stringResource(android.R.string.cancel))
-                }
-            },
+            onBack = { pendingConsent = null },
         )
+        return
     }
 
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        FilterChip(
-            selected = !usingBuiltInPlan,
+    RuntimeContextSummaryBar(
+        summaryText = "选择本轮使用的模型",
+        activeEngineBadge = if (!execution.isKiyori) "当前使用 ${engineDisplayName(execution.engineId)}" else null,
+    )
+
+    // When currently on an unbound external engine or on BuiltInPlan, offer one explicit row to switch to Kiyori API/Local
+    if (!usingExistingKiyori) {
+        UnifiedModelRowItem(
+            title = "Kiyori 现有 API / 本地模型",
+            subtitle = if (usingBuiltInPlan && execution.bound) {
+                "另开分支切回普通 API / 本地配置"
+            } else {
+                "使用你在 Kiyori 中配置的 API 接口或本地模型"
+            },
+            iconKind = ModelRowIconKind.CLOUD,
+            selected = false,
             enabled = execution.editable,
             onClick = {
-                if (usingBuiltInPlan) {
-                    if (execution.bound) {
-                        showSwitchBackBranch = true
-                    } else {
-                        execution.applyChoice(
-                            DefaultEnginePreference(
-                                engineId = EngineId.KIYORI.value,
-                                fundingKind = "existing_config",
-                            ),
-                        ) {}
-                    }
+                if (execution.bound) {
+                    showSwitchBackBranch = true
+                } else {
+                    execution.applyChoice(
+                        DefaultEnginePreference(
+                            engineId = EngineId.KIYORI.value,
+                            fundingKind = "existing_config",
+                        ),
+                    ) {}
                 }
             },
-            label = { Text("现有 API / 本地") },
-            modifier = Modifier.heightIn(min = 40.dp),
         )
-        if (activePlan != null) {
-            FilterChip(
-                selected = usingBuiltInPlan,
-                enabled = execution.editable,
-                onClick = {
-                    if (!usingBuiltInPlan) {
-                        val candidate = DefaultEnginePreference(
-                            engineId = EngineId.KIYORI.value,
-                            fundingKind = "chatgpt_plan",
-                            registrationId = activePlan.connectionId.value,
-                            grantEpoch = activePlan.grantEpoch,
-                            modelId = execution.choice.modelId?.takeIf { execution.choice.fundingKind == "chatgpt_plan" },
-                            firstChatGptPlanConfirmed = execution.choice.firstChatGptPlanConfirmed,
-                        )
-                        if (execution.choice.firstChatGptPlanConfirmed) {
-                            execution.applyChoice(candidate) {}
-                        } else {
-                            pendingConfirmChoice = candidate
-                        }
-                    }
-                },
-                label = { Text("ChatGPT 套餐") },
-                modifier = Modifier.heightIn(min = 40.dp),
-            )
-        }
+        Spacer(Modifier.height(6.dp))
     }
 
-    if (!usingBuiltInPlan) return
+    // Do NOT render an empty Plan section when no authorized Plan connection exists (Chapter 03.2 #7)
+    if (activePlan == null && !usingBuiltInPlan) return
 
     val account = overview.registrations.firstOrNull {
         it.connectionId.value == (execution.choice.registrationId ?: activePlan?.connectionId?.value)
     }
     if (account == null || !account.hasInferenceGrant) {
-        Text(
-            text = "ChatGPT 套餐授权已失效，请前往「设置 → 我的账号 → ChatGPT 登录」重新授权，或切回现有 API / 本地模型。",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.error,
+        RuntimeWarningBanner(
+            text = "ChatGPT 套餐授权已失效，请前往「设置 → 我的账号 → ChatGPT 登录」重新授权，或选用上方现有 API / 本地模型。",
+            isError = true,
         )
         return
     }
@@ -261,85 +253,65 @@ private fun KiyoriSourceSelector(execution: ConversationExecution, close: () -> 
     }
 
     val models = catalog?.models.orEmpty()
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    val wsLabel = account.workspaceLabel?.takeIf { it.isNotBlank() } ?: "个人"
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(
-            text = "Kiyori 直连 · ChatGPT 套餐模型",
+            text = "ChatGPT 套餐 · Kiyori 直连",
             modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         TextButton(enabled = !loading && execution.editable, onClick = { refreshTick++ }) {
             Text(stringResource(R.string.ex_refresh))
         }
     }
-    Text(
-        text = "使用 Kiyori 内置工具与记忆直连 ChatGPT 套餐，不依赖 Codex 配套组件。",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
     if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
     if (models.isEmpty() && !loading) {
-        Text(stringResource(R.string.account_catalog_failed), color = MaterialTheme.colorScheme.error)
+        RuntimeWarningBanner(text = stringResource(R.string.account_catalog_failed), isError = true)
         return
     }
 
     Column(
         modifier = Modifier.fillMaxWidth().selectableGroup(),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         models.forEach { model ->
-            val checked = execution.choice.modelId == model.slug
-            Surface(
-                shape = KiyoriUiShapes.control,
-                color = if (checked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .selectable(selected = checked, enabled = !loading && execution.editable, role = Role.RadioButton) {
-                        val candidate = execution.choice.copy(
-                            engineId = EngineId.KIYORI.value,
-                            fundingKind = "chatgpt_plan",
-                            registrationId = account.connectionId.value,
-                            grantEpoch = account.grantEpoch,
-                            configId = null,
-                            modelId = model.slug,
-                            effortId = execution.choice.effortId?.takeIf { it in model.supportedEfforts },
-                        )
-                        if (execution.choice.firstChatGptPlanConfirmed) {
-                            execution.applyChoice(candidate) {}
-                        } else {
-                            pendingConfirmChoice = candidate
-                        }
-                    },
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(selected = checked, onClick = null, enabled = !loading)
-                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                        Text(
-                            text = model.displayName,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
-                        )
-                        if (model.slug != model.displayName) {
-                            Text(
-                                text = model.slug,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+            val checked = usingBuiltInPlan && execution.choice.modelId == model.slug
+            UnifiedModelRowItem(
+                title = model.displayName,
+                subtitle = buildString {
+                    append("ChatGPT 套餐 · ").append(wsLabel)
+                    if (model.slug != model.displayName) append(" · ").append(model.slug)
+                },
+                iconKind = ModelRowIconKind.SPARK,
+                selected = checked,
+                enabled = !loading && execution.editable,
+                onClick = {
+                    if (checked) {
+                        close()
+                        return@UnifiedModelRowItem
                     }
-                }
-            }
+                    val candidate = execution.choice.copy(
+                        engineId = EngineId.KIYORI.value,
+                        fundingKind = "chatgpt_plan",
+                        registrationId = account.connectionId.value,
+                        grantEpoch = account.grantEpoch,
+                        configId = null,
+                        modelId = model.slug,
+                        effortId = execution.choice.effortId?.takeIf { it in model.supportedEfforts },
+                    )
+                    if (usingBuiltInPlan && execution.choice.firstChatGptPlanConfirmed) {
+                        execution.applyChoice(candidate) { close() }
+                    } else {
+                        pendingConsent = model to candidate
+                    }
+                },
+            )
         }
     }
-}
-
-private enum class CodexPanelSource {
-    CHATGPT_PLAN,
-    CODEX_OFFICIAL,
 }
 
 private data class CodexSelectableModel(
@@ -349,12 +321,17 @@ private data class CodexSelectableModel(
     val supportsPriorityTier: Boolean,
 )
 
+/**
+ * Unified Codex panel (Chapter 03.1 & 04.1 / B03-04 / B03-05):
+ * - New chats see ONLY Codex Official Login (`codex_managed`) models (no two-level source toggle!).
+ * - Already-bound legacy `chatgpt_plan` Codex threads retain compatibility continuation AND
+ *   show an explicit banner explaining that selecting an Official Login model creates a new branch.
+ * - Zero automatic selection on tab click or catalog arrival (F01).
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CodexModelAndEffortPanel(
+private fun CodexUnifiedModelPanel(
     execution: ConversationExecution,
-    switchRequested: Boolean,
-    consumeSwitch: () -> Unit,
     close: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -362,193 +339,195 @@ private fun CodexModelAndEffortPanel(
     val assembly = remember(context) { EngineAssembly.getInstance(context) }
     val overview by directory.chatGpt.collectAsStateWithLifecycle()
     val managedOverview by assembly.managedCodexOwner.overview.collectAsStateWithLifecycle()
+    val inspection by assembly.componentDiagnostics.inspection.collectAsStateWithLifecycle()
     val managedRec = managedOverview.active
     val codexPreset by assembly.bindingRepository.codexPreset.collectAsStateWithLifecycle()
 
     val choice = execution.choice
     val current = choice.takeIf { execution.isCodex }
+    val isLegacyBoundPlanThread = execution.bound && execution.isCodex && choice.fundingKind == "chatgpt_plan"
 
-    val planAccount = overview.registrations.firstOrNull {
-        it.connectionId.value == (current?.registrationId ?: codexPreset.registrationId ?: overview.activeRegistration?.connectionId?.value)
-    }?.takeIf { it.hasInferenceGrant }
-    val hasPlanSource = planAccount != null && (current == null || current.fundingKind != "chatgpt_plan" || current.grantEpoch == planAccount.grantEpoch)
-    val hasManagedSource = managedOverview.isConnected && managedRec != null
+    val planAccount = if (isLegacyBoundPlanThread) {
+        overview.registrations.firstOrNull {
+            it.connectionId.value == choice.registrationId && it.hasInferenceGrant && it.grantEpoch == choice.grantEpoch
+        }
+    } else null
+    val hasManagedSource = managedOverview.isConnected && managedRec != null && managedRec.active && managedRec.grantEpoch > 0L
 
-    // Determine active Codex source: bound chats cannot switch funding source; unbound chats can pick any verified source.
-    var selectedSource by remember(execution.chatId, current?.fundingKind, hasManagedSource, hasPlanSource) {
-        mutableStateOf(
-            when {
-                current?.fundingKind == "codex_managed" -> CodexPanelSource.CODEX_OFFICIAL
-                current?.fundingKind == "chatgpt_plan" -> CodexPanelSource.CHATGPT_PLAN
-                codexPreset.fundingKind == "codex_managed" && hasManagedSource -> CodexPanelSource.CODEX_OFFICIAL
-                hasPlanSource -> CodexPanelSource.CHATGPT_PLAN
-                hasManagedSource -> CodexPanelSource.CODEX_OFFICIAL
-                else -> CodexPanelSource.CHATGPT_PLAN
-            },
+    // Component install / signature check banner (Chapter 04.4 / B04-04)
+    val installState = inspection.result.state
+    if (installState == RuntimeInstallState.NOT_INSTALLED || installState == RuntimeInstallState.BINARY_NOT_BUNDLED) {
+        Spacer(Modifier.height(8.dp))
+        RuntimeWarningBanner(
+            text = "使用 Codex 需要安装配套组件。现有对话和草稿会保留。",
+            isError = true,
         )
+        return
+    }
+    if (installState == RuntimeInstallState.INCOMPATIBLE_VERSION || inspection.result.issue != null) {
+        Spacer(Modifier.height(8.dp))
+        RuntimeWarningBanner(
+            text = "组件无法验证，请检查安装来源和版本（设置 → AI 助手 → 智能体运行时 → Codex）。",
+            isError = true,
+        )
+        return
     }
 
-    if (!execution.bound && hasPlanSource && hasManagedSource) {
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            FilterChip(
-                selected = selectedSource == CodexPanelSource.CHATGPT_PLAN,
-                enabled = execution.editable,
-                onClick = { selectedSource = CodexPanelSource.CHATGPT_PLAN },
-                label = { Text("ChatGPT 套餐") },
-                modifier = Modifier.heightIn(min = 40.dp),
-            )
-            FilterChip(
-                selected = selectedSource == CodexPanelSource.CODEX_OFFICIAL,
-                enabled = execution.editable,
-                onClick = { selectedSource = CodexPanelSource.CODEX_OFFICIAL },
-                label = { Text("Codex 官方登录") },
-                modifier = Modifier.heightIn(min = 40.dp),
-            )
-        }
+    // Inline review states (single-layer sheet, no stacked AlertDialog)
+    var pendingConsent by remember(execution.chatId) { mutableStateOf<Pair<CodexSelectableModel, DefaultEnginePreference>?>(null) }
+    var pendingBranch by remember(execution.chatId) { mutableStateOf<Pair<CodexSelectableModel, DefaultEnginePreference>?>(null) }
+    var pendingFastConfirm by remember(execution.chatId) { mutableStateOf<DefaultEnginePreference?>(null) }
+
+    pendingConsent?.let { (model, candidate) ->
+        InlinePickerReviewSubpage(
+            title = "确认使用来源",
+            details = listOf(
+                "目标模型" to model.displayName,
+                "费用来源" to "Codex 官方登录 · ${managedRec?.workspaceName ?: managedRec?.displayLabel ?: "个人"}",
+                "作用范围" to "仅当前对话（不修改新对话默认）",
+            ),
+            bodyText = "本轮将使用 Codex 官方登录账号及对应额度，与 Kiyori API 配置独立。",
+            primaryLabel = "确认选择",
+            onConfirm = {
+                pendingConsent = null
+                execution.applyChoice(candidate.copy(firstChatGptPlanConfirmed = true)) { close() }
+            },
+            onBack = { pendingConsent = null },
+        )
+        return
     }
 
-    val activeSourceReady = when (selectedSource) {
-        CodexPanelSource.CHATGPT_PLAN -> hasPlanSource
-        CodexPanelSource.CODEX_OFFICIAL -> hasManagedSource
+    pendingBranch?.let { (model, candidate) ->
+        InlinePickerReviewSubpage(
+            title = "另开对话分支",
+            details = listOf(
+                "目标模型" to model.displayName,
+                "费用来源" to "Codex 官方登录 · ${managedRec?.workspaceName ?: managedRec?.displayLabel ?: "个人"}",
+                "原对话处理" to "保持不变，不跨身份续接原线程",
+            ),
+            bodyText = "只带入当前未发送的草稿。历史、附件、权限及原线程不会自动带入。",
+            primaryLabel = "新建分支并选择",
+            onConfirm = {
+                pendingBranch = null
+                execution.branch?.invoke(candidate.copy(firstChatGptPlanConfirmed = true), "")
+                close()
+            },
+            onBack = { pendingBranch = null },
+        )
+        return
     }
 
-    if (!activeSourceReady) {
-        Surface(
-            shape = KiyoriUiShapes.card,
-            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = if (selectedSource == CodexPanelSource.CODEX_OFFICIAL) {
-                        "Codex 官方登录尚未连接或已失效"
-                    } else {
-                        stringResource(R.string.ex_account)
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                )
-                Text(
-                    text = "请前往「设置 → 我的账号 → ChatGPT 登录」完成授权或设备码登录。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+    pendingFastConfirm?.let { candidate ->
+        InlinePickerReviewSubpage(
+            title = "开启快速模式",
+            details = listOf(
+                "响应速度" to "快速（priority）",
+                "生效范围" to "仅对下一轮生效",
+            ),
+            bodyText = "快速模式优先响应，可能按更高倍率消耗账号额度。你可以随时切回标准模式。",
+            primaryLabel = "开启快速模式",
+            onConfirm = {
+                pendingFastConfirm = null
+                execution.applyChoice(candidate) {}
+            },
+            onBack = { pendingFastConfirm = null },
+        )
+        return
+    }
+
+    // Context summary header
+    val wsCaption = managedRec?.workspaceName ?: managedRec?.displayLabel ?: "个人账户"
+    RuntimeContextSummaryBar(
+        summaryText = when {
+            isLegacyBoundPlanThread -> "当前会话 · 原套餐连接（兼容模式）"
+            hasManagedSource -> "$wsCaption · 官方登录"
+            else -> "此设备还没有可用的 Codex 登录"
+        },
+        activeEngineBadge = if (!execution.isCodex) "当前使用 ${engineDisplayName(execution.engineId)}" else null,
+    )
+
+    if (isLegacyBoundPlanThread) {
+        RuntimeWarningBanner(
+            text = "此对话沿用原套餐连接，仍可继续对话。选择官方登录模型会另开分支，原对话保持不变。",
+        )
+        Spacer(Modifier.height(6.dp))
+    }
+
+    // If neither official login nor legacy bound plan is ready, show clean empty state (Chapter 04.4)
+    if (!hasManagedSource && !isLegacyBoundPlanThread) {
+        RuntimeWarningBanner(
+            text = "此设备还没有可用的 Codex 登录。请前往「设置 → 我的账号 → ChatGPT 登录」完成 Codex 官方设备码登录，即可查看可用模型。",
+        )
         return
     }
 
     var refreshTick by remember { mutableIntStateOf(0) }
-    var models by remember(selectedSource, planAccount?.connectionId, planAccount?.grantEpoch, managedRec?.partitionId) {
+    var managedModels by remember(managedRec?.partitionId, managedRec?.grantEpoch) {
         mutableStateOf<List<CodexSelectableModel>>(emptyList())
     }
-    var loading by remember(selectedSource, planAccount?.connectionId, planAccount?.grantEpoch, managedRec?.partitionId) {
+    var legacyModels by remember(planAccount?.connectionId, planAccount?.grantEpoch) {
+        mutableStateOf<List<CodexSelectableModel>>(emptyList())
+    }
+    var loading by remember(managedRec?.partitionId, planAccount?.connectionId) {
         mutableStateOf(true)
     }
 
-    LaunchedEffect(selectedSource, planAccount?.connectionId, planAccount?.grantEpoch, managedRec?.partitionId, refreshTick) {
+    LaunchedEffect(managedRec?.partitionId, managedRec?.grantEpoch, planAccount?.connectionId, planAccount?.grantEpoch, refreshTick) {
         loading = true
-        val fetched: List<CodexSelectableModel> = withContext(Dispatchers.IO) {
-            when (selectedSource) {
-                CodexPanelSource.CHATGPT_PLAN -> {
-                    val acc = planAccount ?: return@withContext emptyList()
-                    val cached = directory.cachedCatalog(acc.connectionId)
-                    val catalog = if (refreshTick == 0 && cached != null && !cached.isExpired(System.currentTimeMillis()) &&
-                        cached.grantEpoch == acc.grantEpoch
-                    ) {
-                        cached
-                    } else {
-                        directory.chatGptOwner.refreshCatalog(acc.connectionId).getOrNull()
-                    }
-                    catalog?.models.orEmpty().map { m: AccountModelEntry ->
-                        CodexSelectableModel(
-                            slug = m.slug,
-                            displayName = m.displayName,
-                            supportedEfforts = m.supportedEfforts,
-                            supportsPriorityTier = m.supportsPriorityTier,
-                        )
-                    }
+        val (fetchedManaged, fetchedLegacy) = withContext(Dispatchers.IO) {
+            val mList = if (hasManagedSource) {
+                val cached = managedOverview.catalog?.models.orEmpty()
+                val raw = if (refreshTick == 0 && cached.isNotEmpty()) {
+                    cached
+                } else {
+                    assembly.managedCodexOwner.checkConnection()
+                    assembly.managedCodexOwner.overview.value.catalog?.models.orEmpty()
                 }
-                CodexPanelSource.CODEX_OFFICIAL -> {
-                    val cached = managedOverview.catalog?.models.orEmpty()
-                    val list = if (refreshTick == 0 && cached.isNotEmpty()) {
-                        cached
-                    } else {
-                        assembly.managedCodexOwner.checkConnection()
-                        assembly.managedCodexOwner.overview.value.catalog?.models.orEmpty()
-                    }
-                    list.filterNot { it.hidden }.map { m ->
-                        CodexSelectableModel(
-                            slug = m.model,
-                            displayName = m.displayName,
-                            supportedEfforts = m.supportedReasoningEfforts,
-                            supportsPriorityTier = m.supportsPriorityTier,
-                        )
-                    }
+                raw.filterNot { it.hidden }.map { m ->
+                    CodexSelectableModel(
+                        slug = m.model,
+                        displayName = m.displayName,
+                        supportedEfforts = m.supportedReasoningEfforts,
+                        supportsPriorityTier = m.supportsPriorityTier,
+                    )
                 }
+            } else {
+                emptyList()
             }
+
+            val lList = if (isLegacyBoundPlanThread && planAccount != null) {
+                val cached = directory.cachedCatalog(planAccount.connectionId)
+                val cat = if (refreshTick == 0 && cached != null && !cached.isExpired(System.currentTimeMillis()) &&
+                    cached.grantEpoch == planAccount.grantEpoch
+                ) {
+                    cached
+                } else {
+                    directory.chatGptOwner.refreshCatalog(planAccount.connectionId).getOrNull()
+                }
+                cat?.models.orEmpty().map { m: AccountModelEntry ->
+                    CodexSelectableModel(
+                        slug = m.slug,
+                        displayName = m.displayName,
+                        supportedEfforts = m.supportedEfforts,
+                        supportsPriorityTier = m.supportsPriorityTier,
+                    )
+                }
+            } else {
+                emptyList()
+            }
+            mList to lList
         }
-        models = fetched
+        managedModels = fetchedManaged
+        legacyModels = fetchedLegacy
         loading = false
-    }
-
-    var pendingConfirmChoice by remember { mutableStateOf<DefaultEnginePreference?>(null) }
-    pendingConfirmChoice?.let { candidate ->
-        KiyoriAlertDialog(
-            onDismissRequest = { pendingConfirmChoice = null },
-            title = { Text("确认使用 Codex 对话") },
-            text = {
-                Text(
-                    if (candidate.fundingKind == "codex_managed") {
-                        "此对话将消耗你的 Codex 官方登录账号额度，与 Kiyori API 配置独立。"
-                    } else {
-                        stringResource(R.string.kiyori_engines_confirm_plan_body)
-                    },
-                )
-            },
-            confirmButton = {
-                Button(onClick = {
-                    pendingConfirmChoice = null
-                    execution.applyChoice(candidate.copy(firstChatGptPlanConfirmed = true)) {}
-                }) { Text("确认使用") }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingConfirmChoice = null }) {
-                    Text(stringResource(android.R.string.cancel))
-                }
-            },
-        )
-    }
-
-    var pendingFastConfirm by remember { mutableStateOf<DefaultEnginePreference?>(null) }
-    pendingFastConfirm?.let { candidate ->
-        KiyoriAlertDialog(
-            onDismissRequest = { pendingFastConfirm = null },
-            title = { Text("开启快速模式？") },
-            text = { Text("快速模式（priority）优先响应，可能按更高倍率消耗账号额度。你可以随时切回标准模式。") },
-            confirmButton = {
-                Button(onClick = {
-                    pendingFastConfirm = null
-                    execution.applyChoice(candidate) {}
-                }) { Text("开启快速模式") }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingFastConfirm = null }) {
-                    Text(stringResource(android.R.string.cancel))
-                }
-            },
-        )
     }
 
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            text = "Codex 模型、思考强度与速度",
+            text = if (isLegacyBoundPlanThread) "兼容会话与官方模型" else "可用模型",
             modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         TextButton(enabled = !loading && execution.editable, onClick = { refreshTick++ }) {
             Text(stringResource(R.string.ex_refresh))
@@ -557,216 +536,163 @@ private fun CodexModelAndEffortPanel(
     if (loading) {
         LinearProgressIndicator(Modifier.fillMaxWidth())
     }
-    if (models.isEmpty()) {
-        if (!loading) {
-            Text(
-                text = stringResource(R.string.account_catalog_failed),
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
+
+    val allModels = if (isLegacyBoundPlanThread) legacyModels + managedModels else managedModels
+    if (allModels.isEmpty() && !loading) {
+        RuntimeWarningBanner(text = stringResource(R.string.account_catalog_failed), isError = true)
         return
     }
 
     var query by remember { mutableStateOf("") }
-    val base = current ?: codexPreset.copy(revision = choice.revision, parentChatId = choice.parentChatId)
-    val selectedModel = models.firstOrNull { it.slug == base.modelId } ?: models.first()
-    val selectedEffort = base.effortId?.takeIf { it in selectedModel.supportedEfforts && base.modelId == selectedModel.slug }
-    val selectedSpeed = if (base.serviceTier == "fast" && selectedModel.supportsPriorityTier) "fast" else "standard"
-    val branch = !execution.isCodex && (execution.history || execution.bound)
-
-    val next = when (selectedSource) {
-        CodexPanelSource.CODEX_OFFICIAL -> {
-            val activeManaged = managedRec?.takeIf { it.active && it.grantEpoch > 0L }
-            if (activeManaged == null) {
-                Text(
-                    text = "Codex 官方登录未就绪或授权版本无效，请前往「设置 → 我的账号 → ChatGPT 登录」核对连接。",
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                return
-            }
-            base.copy(
-                engineId = EngineId.CODEX.value,
-                fundingKind = "codex_managed",
-                registrationId = null,
-                // S08: Always bind real positive grantEpoch from the verified connection owner; never guess 1L.
-                grantEpoch = activeManaged.grantEpoch,
-                managedLoginId = activeManaged.partitionId,
-                managedIdentity = activeManaged.displayLabel,
-                modelId = selectedModel.slug,
-                effortId = selectedEffort,
-                serviceTier = selectedSpeed,
-                firstChatGptPlanConfirmed = base.firstChatGptPlanConfirmed &&
-                    execution.choice.fundingKind == "codex_managed" &&
-                    execution.choice.managedLoginId == activeManaged.partitionId &&
-                    execution.choice.grantEpoch == activeManaged.grantEpoch,
-            )
-        }
-        CodexPanelSource.CHATGPT_PLAN -> {
-            val acc = requireNotNull(planAccount)
-            base.copy(
-                engineId = EngineId.CODEX.value,
-                fundingKind = "chatgpt_plan",
-                registrationId = acc.connectionId.value,
-                grantEpoch = acc.grantEpoch,
-                managedLoginId = null,
-                managedIdentity = null,
-                modelId = selectedModel.slug,
-                effortId = selectedEffort,
-                serviceTier = selectedSpeed,
-                firstChatGptPlanConfirmed = base.firstChatGptPlanConfirmed &&
-                    execution.choice.fundingKind == "chatgpt_plan" &&
-                    execution.choice.registrationId == acc.connectionId.value &&
-                    execution.choice.grantEpoch == acc.grantEpoch,
-            )
-        }
-    }
-
-    // S03/§2: Consent is scoped strictly to the exact funding source + grantEpoch; switching
-    // between Codex Official and ChatGPT Plan on an unbound chat requires explicit confirmation.
-    val sameSourceAsCurrent = execution.isCodex &&
-        execution.choice.fundingKind == next.fundingKind &&
-        execution.choice.grantEpoch == next.grantEpoch &&
-        if (next.fundingKind == "codex_managed") {
-            execution.choice.managedLoginId == next.managedLoginId
-        } else {
-            execution.choice.registrationId == next.registrationId
-        }
-
-    fun applyWithConsent(candidate: DefaultEnginePreference) {
-        if (candidate.firstChatGptPlanConfirmed || (execution.bound && sameSourceAsCurrent)) {
-            execution.applyChoice(candidate.copy(firstChatGptPlanConfirmed = true)) {}
-        } else {
-            pendingConfirmChoice = candidate
-        }
-    }
-
-    LaunchedEffect(switchRequested, loading, next, execution.editable) {
-        if (switchRequested && execution.editable && !loading) {
-            consumeSwitch()
-            if (!branch && !execution.isCodex && (base.modelId == null || base.modelId == selectedModel.slug)) {
-                applyWithConsent(next)
-            }
-        }
-    }
-    if (branch) {
-        BranchButton(execution, next.copy(firstChatGptPlanConfirmed = true), close)
-        return
-    }
-    if (base.modelId != null && base.modelId != selectedModel.slug) {
-        Text(stringResource(R.string.ex_model_missing), color = MaterialTheme.colorScheme.error)
-    }
-
-    val identityCaption = when (selectedSource) {
-        CodexPanelSource.CODEX_OFFICIAL -> listOfNotNull(
-            "Codex 官方登录",
-            managedRec?.workspaceName ?: managedRec?.displayLabel,
-        ).joinToString(" · ")
-        CodexPanelSource.CHATGPT_PLAN -> listOfNotNull(
-            "ChatGPT 套餐",
-            planAccount?.workspaceLabel ?: planAccount?.maskedIdentity ?: planAccount?.displayLabel,
-        ).joinToString(" · ")
-    }
-    Text(identityCaption, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-    if (models.size > 6) {
+    if (allModels.size > 6) {
         KiyoriSearchField(
             value = query,
             onValueChange = { query = it },
             placeholder = stringResource(R.string.kiyori_engines_selector_search_hint),
         )
+        Spacer(Modifier.height(4.dp))
     }
 
+    val base = current ?: codexPreset.copy(revision = choice.revision, parentChatId = choice.parentChatId)
+    val needsBranchForSwitch = !execution.isCodex && (execution.history || execution.bound)
     val trimmed = query.trim()
-    val visibleModels = remember(models, trimmed) {
-        if (trimmed.isEmpty()) models
-        else models.filter { it.displayName.contains(trimmed, true) || it.slug.contains(trimmed, true) }
-    }
 
-    Column(
-        modifier = Modifier.fillMaxWidth().selectableGroup(),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        visibleModels.forEach { model ->
-            val checked = current?.modelId == model.slug &&
-                ((selectedSource == CodexPanelSource.CODEX_OFFICIAL && current.fundingKind == "codex_managed") ||
-                    (selectedSource == CodexPanelSource.CHATGPT_PLAN && current.fundingKind == "chatgpt_plan"))
-            Surface(
-                shape = KiyoriUiShapes.control,
-                color = if (checked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .selectable(
-                        selected = checked,
-                        enabled = !loading && execution.editable,
-                        role = Role.RadioButton,
-                    ) {
-                        if (!checked) {
-                            applyWithConsent(
-                                next.copy(
-                                    modelId = model.slug,
-                                    effortId = selectedEffort?.takeIf { it in model.supportedEfforts },
-                                    serviceTier = if (model.supportsPriorityTier) selectedSpeed else "standard",
-                                ),
-                            )
+    // 1. Legacy bound compatibility rows (ONLY when this conversation is already bound to legacy chatgpt_plan)
+    if (isLegacyBoundPlanThread && planAccount != null) {
+        val visibleLegacy = legacyModels.filter {
+            trimmed.isEmpty() || it.displayName.contains(trimmed, true) || it.slug.contains(trimmed, true)
+        }
+        Column(modifier = Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            visibleLegacy.forEach { model ->
+                val checked = current?.fundingKind == "chatgpt_plan" && current.modelId == model.slug
+                UnifiedModelRowItem(
+                    title = model.displayName,
+                    subtitle = "原套餐连接 · 兼容会话",
+                    iconKind = ModelRowIconKind.CODE,
+                    selected = checked,
+                    enabled = !loading && execution.editable,
+                    onClick = {
+                        if (checked) {
+                            close()
+                            return@UnifiedModelRowItem
                         }
-                    },
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(selected = checked, onClick = null, enabled = !loading)
-                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                        Text(
-                            text = model.displayName,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
+                        val nextPref = base.copy(
+                            engineId = EngineId.CODEX.value,
+                            fundingKind = "chatgpt_plan",
+                            registrationId = planAccount.connectionId.value,
+                            grantEpoch = planAccount.grantEpoch,
+                            managedLoginId = null,
+                            managedIdentity = null,
+                            modelId = model.slug,
+                            effortId = base.effortId?.takeIf { it in model.supportedEfforts },
+                            serviceTier = if (model.supportsPriorityTier) base.serviceTier else "standard",
+                            firstChatGptPlanConfirmed = true,
                         )
-                        if (model.slug != model.displayName) {
-                            Text(
-                                text = model.slug,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
+                        execution.applyChoice(nextPref) { close() }
+                    },
+                )
             }
         }
     }
-    if (visibleModels.isEmpty()) {
-        Text(stringResource(R.string.mnn_no_search_results), style = MaterialTheme.typography.bodyMedium)
+
+    // 2. Codex Official Login models (primary path for all new chats & official upgrade branches)
+    if (hasManagedSource && managedRec != null) {
+        val visibleManaged = managedModels.filter {
+            trimmed.isEmpty() || it.displayName.contains(trimmed, true) || it.slug.contains(trimmed, true)
+        }
+        if (isLegacyBoundPlanThread && visibleManaged.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "升级到官方登录（新建分支）",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(4.dp))
+        }
+        Column(modifier = Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            visibleManaged.forEach { model ->
+                val checked = current?.fundingKind == "codex_managed" &&
+                    current.managedLoginId == managedRec.partitionId &&
+                    current.modelId == model.slug
+                val candidate = base.copy(
+                    engineId = EngineId.CODEX.value,
+                    fundingKind = "codex_managed",
+                    registrationId = null,
+                    // S08: Always bind authoritative positive grantEpoch; never guess 1L.
+                    grantEpoch = managedRec.grantEpoch,
+                    managedLoginId = managedRec.partitionId,
+                    managedIdentity = managedRec.displayLabel,
+                    modelId = model.slug,
+                    effortId = base.effortId?.takeIf { it in model.supportedEfforts },
+                    serviceTier = if (model.supportsPriorityTier && base.serviceTier == "fast") "fast" else "standard",
+                    firstChatGptPlanConfirmed = base.firstChatGptPlanConfirmed &&
+                        execution.isCodex &&
+                        execution.choice.fundingKind == "codex_managed" &&
+                        execution.choice.managedLoginId == managedRec.partitionId &&
+                        execution.choice.grantEpoch == managedRec.grantEpoch,
+                )
+                UnifiedModelRowItem(
+                    title = model.displayName,
+                    subtitle = buildString {
+                        append("官方登录 · ").append(wsCaption)
+                        if (model.slug != model.displayName) append(" · ").append(model.slug)
+                    },
+                    iconKind = ModelRowIconKind.CODE,
+                    selected = checked,
+                    enabled = !loading && execution.editable,
+                    onClick = {
+                        if (checked) {
+                            close()
+                            return@UnifiedModelRowItem
+                        }
+                        when {
+                            isLegacyBoundPlanThread || needsBranchForSwitch -> {
+                                pendingBranch = model to candidate
+                            }
+                            candidate.firstChatGptPlanConfirmed -> {
+                                execution.applyChoice(candidate) { close() }
+                            }
+                            else -> {
+                                pendingConsent = model to candidate
+                            }
+                        }
+                    },
+                )
+            }
+        }
+        if (visibleManaged.isEmpty() && !isLegacyBoundPlanThread) {
+            Text(stringResource(R.string.mnn_no_search_results), style = MaterialTheme.typography.bodyMedium)
+        }
     }
 
-    if (current?.modelId != selectedModel.slug) return
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+    // Effort & Speed footer — shown ONLY when a Codex model is actively selected on this conversation
+    val activeModel = allModels.firstOrNull { current?.modelId == it.slug } ?: return
+    val activeEffort = current?.effortId?.takeIf { it in activeModel.supportedEfforts }
+    val activeSpeed = if (current?.serviceTier == "fast" && activeModel.supportsPriorityTier) "fast" else "standard"
+    val nextBase = current ?: return
 
-    Text(
-        text = stringResource(R.string.kiyori_engines_selector_effort_step),
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.SemiBold,
-    )
-    if (selectedModel.supportedEfforts.isEmpty()) {
+    Spacer(Modifier.height(10.dp))
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+    Spacer(Modifier.height(8.dp))
+
+    if (activeModel.supportedEfforts.isNotEmpty()) {
         Text(
-            text = "由模型决定",
-            style = MaterialTheme.typography.bodyMedium,
+            text = stringResource(R.string.kiyori_engines_selector_effort_step),
+            style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-    } else {
+        Spacer(Modifier.height(4.dp))
         FlowRow(
             modifier = Modifier.fillMaxWidth().selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            (listOf<String?>(null) + selectedModel.supportedEfforts).forEach { level ->
-                val isSelected = selectedEffort == level
+            (listOf<String?>(null) + activeModel.supportedEfforts).forEach { level ->
+                val isSelected = activeEffort == level
                 FilterChip(
                     selected = isSelected,
                     enabled = execution.editable && !loading,
-                    onClick = { if (!isSelected) execution.applyChoice(next.copy(effortId = level)) {} },
+                    onClick = { if (!isSelected) execution.applyChoice(nextBase.copy(effortId = level)) {} },
                     label = { Text(level ?: stringResource(R.string.ex_auto)) },
                     modifier = Modifier.heightIn(min = 48.dp),
                 )
@@ -774,56 +700,58 @@ private fun CodexModelAndEffortPanel(
         }
     }
 
-    // Speed Tier row directly beneath Reasoning Effort.
-    Text(
-        text = "响应速度",
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.SemiBold,
-    )
-    FlowRow(
-        modifier = Modifier.fillMaxWidth().selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        FilterChip(
-            selected = selectedSpeed != "fast",
-            enabled = execution.editable && !loading,
-            onClick = {
-                if (selectedSpeed == "fast") {
-                    execution.applyChoice(next.copy(serviceTier = "standard")) {}
-                }
-            },
-            label = { Text("标准") },
-            modifier = Modifier.heightIn(min = 44.dp),
+    if (activeModel.supportsPriorityTier) {
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "响应速度",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        FilterChip(
-            selected = selectedSpeed == "fast",
-            enabled = execution.editable && !loading && selectedModel.supportsPriorityTier,
-            onClick = {
-                if (selectedSpeed != "fast" && selectedModel.supportsPriorityTier) {
-                    pendingFastConfirm = next.copy(serviceTier = "fast")
-                }
-            },
-            label = { Text("快速") },
-            modifier = Modifier.heightIn(min = 44.dp),
+        Spacer(Modifier.height(4.dp))
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            FilterChip(
+                selected = activeSpeed != "fast",
+                enabled = execution.editable && !loading,
+                onClick = {
+                    if (activeSpeed == "fast") {
+                        execution.applyChoice(nextBase.copy(serviceTier = "standard")) {}
+                    }
+                },
+                label = { Text("标准") },
+                modifier = Modifier.heightIn(min = 48.dp),
+            )
+            FilterChip(
+                selected = activeSpeed == "fast",
+                enabled = execution.editable && !loading,
+                onClick = {
+                    if (activeSpeed != "fast") {
+                        pendingFastConfirm = nextBase.copy(serviceTier = "fast")
+                    }
+                },
+                label = { Text("快速") },
+                modifier = Modifier.heightIn(min = 48.dp),
+            )
+        }
+        Text(
+            text = "仅对下一轮生效；快速模式可能消耗更多额度。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    Text(
-        text = if (selectedModel.supportsPriorityTier) {
-            "仅对下一轮生效；快速模式可能消耗更多额度。"
-        } else {
-            "当前模型仅支持标准速度。"
-        },
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
 }
 
+/**
+ * Unified DSH panel (Chapter 04.4 & 09.3 / F01 / B10-02):
+ * - Separates local pairing, account sign-in, and verified session protocol.
+ * - NEVER auto-commits a model when browsing the DSH tab!
+ */
 @Composable
-private fun DshModelPanel(
+private fun DshUnifiedModelPanel(
     execution: ConversationExecution,
-    switchRequested: Boolean,
-    consumeSwitch: () -> Unit,
     close: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -840,90 +768,109 @@ private fun DshModelPanel(
         loading = false
     }
 
-    Text(
-        text = "DeepSeek Harness（本机 DSH Host）",
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.SemiBold,
+    RuntimeContextSummaryBar(
+        summaryText = "DeepSeek Harness · 本机实验连接",
+        activeEngineBadge = if (!execution.isDsh) "当前使用 ${engineDisplayName(execution.engineId)}" else null,
     )
+
     if (loading) {
         LinearProgressIndicator(Modifier.fillMaxWidth())
         return
     }
+
     val currentProbe = probe
     val activeReg = deepSeekOverview.activeRegistration
     if (currentProbe == null || !currentProbe.hostPaired) {
-        Text(
-            text = "尚未配对本机 DSH Host。请前往「设置 → 我的账号 → DeepSeek」输入 dsh web 启动链接完成配对。",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        RuntimeWarningBanner(
+            text = "尚未连接本机 DSH 服务。请前往「设置 → 我的账号 → DeepSeek」输入启动链接完成连接。",
         )
         return
     }
     if (!currentProbe.accountSignedIn || activeReg == null) {
-        Text(
-            text = "本机 DSH Host 已配对，但 DeepSeek 账号尚未登录。",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.error,
+        RuntimeWarningBanner(
+            text = "已连接本机服务，但 DeepSeek 账号尚未登录。",
+            isError = true,
         )
         return
     }
-    if (!currentProbe.sessionProtocolSupported) {
-        Text(
-            text = "已登录，但当前本机 DSH Host 不支持会话协议，无法发送对话。",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.error,
+    if (!currentProbe.sessionProtocolSupported || !currentProbe.sessionTransportVerified) {
+        RuntimeWarningBanner(
+            text = "已连接本机服务，尚未验证会话协议。完成连接后仍需验证选模、事件流和恢复能力，当前不可发送对话。",
         )
         return
     }
 
     val models = currentProbe.availableModels
     if (models.isEmpty()) {
-        Text("主机未返回可用模型，请在智能体运行时中检查连接。", color = MaterialTheme.colorScheme.error)
+        RuntimeWarningBanner(text = "主机未返回可用模型，请在智能体运行时中检查连接。", isError = true)
         return
     }
-    val draftModel = execution.choice.modelId?.takeIf { execution.isDsh && it in models } ?: models.first()
-    val next = DefaultEnginePreference(
-        engineId = EngineId.DEEPSEEK_HARNESS.value,
-        fundingKind = "host_account",
-        registrationId = activeReg.connectionId.value,
-        grantEpoch = activeReg.grantEpoch,
-        modelId = draftModel,
-        revision = execution.choice.revision,
-        parentChatId = execution.choice.parentChatId,
-        tools = emptySet(),
-        toolsExplicitlyConfigured = true,
-    )
-    if (!execution.isDsh && (execution.history || execution.bound)) {
-        BranchButton(execution, next, close)
+
+    val needsBranch = !execution.isDsh && (execution.history || execution.bound)
+    var pendingBranchModel by remember(execution.chatId) { mutableStateOf<String?>(null) }
+
+    pendingBranchModel?.let { modelId ->
+        val next = DefaultEnginePreference(
+            engineId = EngineId.DEEPSEEK_HARNESS.value,
+            fundingKind = "host_account",
+            registrationId = activeReg.connectionId.value,
+            grantEpoch = activeReg.grantEpoch,
+            modelId = modelId,
+            revision = execution.choice.revision,
+            parentChatId = execution.choice.parentChatId,
+            tools = emptySet(),
+            toolsExplicitlyConfigured = true,
+        )
+        InlinePickerReviewSubpage(
+            title = "另开对话分支",
+            details = listOf(
+                "目标模型" to modelId,
+                "费用来源" to "本机 DSH 服务",
+            ),
+            bodyText = "只带入当前草稿，原对话保持不变。历史、附件和权限不会自动带入。",
+            primaryLabel = "新建分支并选择",
+            onConfirm = {
+                pendingBranchModel = null
+                execution.branch?.invoke(next, "")
+                close()
+            },
+            onBack = { pendingBranchModel = null },
+        )
         return
     }
-    LaunchedEffect(switchRequested, next, execution.editable) {
-        if (switchRequested && execution.editable) {
-            consumeSwitch()
-            if (!execution.isDsh) execution.applyChoice(next) {}
-        }
-    }
-    Column(modifier = Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+
+    Column(modifier = Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         models.forEach { modelId ->
             val checked = execution.isDsh && execution.choice.modelId == modelId
-            Surface(
-                shape = KiyoriUiShapes.control,
-                color = if (checked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .selectable(selected = checked, enabled = execution.editable, role = Role.RadioButton) {
-                        if (!checked) execution.applyChoice(next.copy(modelId = modelId)) {}
-                    },
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(selected = checked, onClick = null)
-                    Text(modelId, modifier = Modifier.padding(start = 10.dp), style = MaterialTheme.typography.bodyLarge)
-                }
-            }
+            UnifiedModelRowItem(
+                title = modelId,
+                subtitle = "本机 DSH · 已验证会话协议",
+                iconKind = ModelRowIconKind.HOST,
+                selected = checked,
+                enabled = execution.editable,
+                onClick = {
+                    if (checked) {
+                        close()
+                        return@UnifiedModelRowItem
+                    }
+                    if (needsBranch) {
+                        pendingBranchModel = modelId
+                    } else {
+                        val next = DefaultEnginePreference(
+                            engineId = EngineId.DEEPSEEK_HARNESS.value,
+                            fundingKind = "host_account",
+                            registrationId = activeReg.connectionId.value,
+                            grantEpoch = activeReg.grantEpoch,
+                            modelId = modelId,
+                            revision = execution.choice.revision,
+                            parentChatId = execution.choice.parentChatId,
+                            tools = emptySet(),
+                            toolsExplicitlyConfigured = true,
+                        )
+                        execution.applyChoice(next) { close() }
+                    }
+                },
+            )
         }
     }
 }

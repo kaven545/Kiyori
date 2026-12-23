@@ -251,8 +251,14 @@ internal class LiveAcpSession(
         try {
             val caps = acpClient.initialize()
             val cwd = plan.workspaceBindings.firstOrNull()?.hostPath ?: "/"
-            val sessionInfo = if (!activeSessionId.isNullOrBlank() && caps.loadSession) {
-                acpClient.loadSession(activeSessionId!!, cwd)
+            val existingId = activeSessionId?.takeIf { it.isNotBlank() }
+            val sessionInfo = if (existingId != null) {
+                // F16 / B10-05: NEVER silently call createSession (`session/new`) when resuming a
+                // bound conversation on an ACP peer that lacks `loadSession`!
+                if (!caps.loadSession) {
+                    throw IllegalStateException("ACP_RESUME_UNSUPPORTED")
+                }
+                acpClient.loadSession(existingId, cwd)
             } else {
                 acpClient.createSession(cwd)
             }

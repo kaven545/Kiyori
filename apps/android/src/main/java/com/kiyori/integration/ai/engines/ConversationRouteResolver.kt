@@ -5,6 +5,8 @@ import com.kiyori.capability.engines.EngineId
 import com.kiyori.capability.engines.ExecutionRoute
 import com.kiyori.capability.engines.FundingRef
 import com.kiyori.capability.engines.PlanDecision
+import com.kiyori.capability.engines.ReconcileResult
+import com.kiyori.capability.engines.RuntimeRegistration
 import com.kiyori.platform.services.core.FrozenComposerSubmission
 import com.kiyori.platform.services.core.PrepareTurnRequest
 import com.kiyori.runtime.api.chat.llmprovider.AccessProfile
@@ -22,6 +24,58 @@ import com.kiyori.runtime.api.chat.llmprovider.AccountInferenceProfile
 internal class ConversationRouteResolver(
     private val assembly: EngineAssembly,
 ) {
+    val routeHandlers: RouteHandlerRegistry = RouteHandlerRegistry().apply {
+        register(
+            object : RegisteredRouteHandler {
+                override val engine: EngineId = EngineId.KIYORI
+                override val registration: RuntimeRegistration = RuntimeRegistration.BUILTIN_KIYORI
+                override suspend fun prepare(input: FrozenComposerSubmission): ExecutionRoute {
+                    val current = assembly.bindingRepository.getResolvedBinding(input.chatId)
+                    val resolvedFundingKind = current?.entity?.fundingKind
+                        ?: input.resolvedExternalSelection?.funding?.kindId
+                        ?: input.execution?.fundingKind
+                        ?: "existing_config"
+                    return if (resolvedFundingKind == "chatgpt_plan") {
+                        prepareBuiltInPlan(input, current)
+                    } else {
+                        val cfgId = input.execution?.configId?.takeIf { it.isNotBlank() }
+                            ?: current?.localLink?.configId?.takeIf { it.isNotBlank() }
+                            ?: "functional_default"
+                        val cfgRev = input.execution?.revision?.takeIf { it > 0L }?.toString()
+                            ?: current?.entity?.revision?.toString()
+                            ?: "unresolved"
+                        ExecutionRoute.Existing(
+                            FundingRef.ExistingConfig(
+                                configId = cfgId,
+                                revision = cfgRev,
+                                displayAlias = "Kiyori",
+                            ),
+                        )
+                    }
+                }
+            },
+        )
+        register(
+            object : RegisteredRouteHandler {
+                override val engine: EngineId = EngineId.CODEX
+                override val registration: RuntimeRegistration = RuntimeRegistration.COMPANION_CODEX
+                override suspend fun prepare(input: FrozenComposerSubmission): ExecutionRoute =
+                    ExecutionRoute.Hosted(assembly.prepareCodex(input))
+
+                override suspend fun reconcile(target: RecoveryTarget): ReconcileResult? =
+                    assembly.reconcileChatStatus(target.chatId, expectedRunId = target.runId)
+            },
+        )
+        register(
+            object : RegisteredRouteHandler {
+                override val engine: EngineId = EngineId.DEEPSEEK_HARNESS
+                override val registration: RuntimeRegistration = RuntimeRegistration.LOCAL_DSH
+                override suspend fun prepare(input: FrozenComposerSubmission): ExecutionRoute =
+                    ExecutionRoute.Hosted(assembly.prepareDsh(input))
+            },
+        )
+    }
+
     suspend fun resolve(input: FrozenComposerSubmission): ExecutionRoute {
         // Reject contradictory legacy `codex` + generic `externalSelection` payloads immediately.
         val legacyCodex = input.codex
@@ -41,34 +95,9 @@ internal class ConversationRouteResolver(
             input.execution != null -> EngineId(input.execution.engineId)
             else -> EngineId.KIYORI
         }
-        val resolvedFundingKind: String = when {
-            current != null -> current.entity.fundingKind
-            input.resolvedExternalSelection != null -> input.resolvedExternalSelection!!.funding.kindId
-            input.execution != null -> input.execution.fundingKind
-            else -> "existing_config"
-        }
-
-        return when (resolvedEngine) {
-            EngineId.KIYORI -> {
-                if (resolvedFundingKind == "chatgpt_plan") {
-                    prepareBuiltInPlan(input, current)
-                } else {
-                    val cfgId = input.execution?.configId
-                        ?: current?.localLink?.configId
-                        ?: "default"
-                    ExecutionRoute.Existing(
-                        FundingRef.ExistingConfig(
-                            configId = cfgId,
-                            revision = "0",
-                            displayAlias = "Kiyori",
-                        ),
-                    )
-                }
-            }
-            EngineId.CODEX -> ExecutionRoute.Hosted(assembly.prepareCodex(input))
-            EngineId.DEEPSEEK_HARNESS -> ExecutionRoute.Hosted(assembly.prepareDsh(input))
-            else -> error("UNSUPPORTED_RUNTIME:${resolvedEngine.value}")
-        }
+        val handler = routeHandlers.get(resolvedEngine)
+            ?: error("UNSUPPORTED_RUNTIME:${resolvedEngine.value}")
+        return handler.prepare(input)
     }
 
     private suspend fun prepareBuiltInPlan(

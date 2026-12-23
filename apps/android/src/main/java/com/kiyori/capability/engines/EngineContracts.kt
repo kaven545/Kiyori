@@ -10,6 +10,7 @@ value class EngineId(val value: String) {
         val KIYORI = EngineId("kiyori")
         val CODEX = EngineId("codex")
         val DEEPSEEK_HARNESS = EngineId("deepseek-harness")
+        val ANTIGRAVITY = EngineId("antigravity")
     }
 }
 
@@ -30,6 +31,8 @@ value class RuntimeId(val value: String) {
         val BUILTIN_KIYORI = RuntimeId("builtin:kiyori")
         val COMPANION_CODEX = RuntimeId("companion:codex-app-server")
         val LOCAL_DSH_HOST = RuntimeId("local:dsh-host")
+        val ACP_ANTIGRAVITY = RuntimeId("acp:antigravity")
+        val TEST_PEER = RuntimeId("test:peer")
     }
 }
 

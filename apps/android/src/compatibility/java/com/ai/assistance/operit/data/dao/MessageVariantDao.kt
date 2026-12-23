@@ -63,10 +63,28 @@ interface MessageVariantDao {
     @Update
     suspend fun updateVariant(variant: MessageVariantEntity)
 
+    @Query("SELECT * FROM message_variants WHERE variantId = :variantId LIMIT 1")
+    suspend fun getVariantById(variantId: Long): MessageVariantEntity?
+
+    @Query(
+        """
+        SELECT * FROM message_variants
+        WHERE chatId = :chatId
+            AND messageTimestamp = :messageTimestamp
+            AND variantIndex = :variantIndex
+        LIMIT 1
+        """
+    )
+    suspend fun getVariantByKey(
+        chatId: String,
+        messageTimestamp: Long,
+        variantIndex: Int,
+    ): MessageVariantEntity?
+
     @Query(
         """
         UPDATE message_variants
-        SET content = :content
+        SET content = :content, contentRevision = contentRevision + 1
         WHERE chatId = :chatId
             AND messageTimestamp = :messageTimestamp
             AND variantIndex = :variantIndex
@@ -77,6 +95,27 @@ interface MessageVariantDao {
         messageTimestamp: Long,
         variantIndex: Int,
         content: String,
+    ): Int
+
+    /** 版本主键 + 索引 + 内容修订号条件更新（Chapter 08.3 / B01-09..B01-11） */
+    @Query(
+        """
+        UPDATE message_variants
+        SET content = :body, contentRevision = contentRevision + 1
+        WHERE chatId = :chatId
+            AND variantId = :variantId
+            AND messageTimestamp = :messageTimestamp
+            AND variantIndex = :expectedIndex
+            AND contentRevision = :expectedVariantRev
+        """
+    )
+    suspend fun updateVariantContentCas(
+        chatId: String,
+        variantId: Long,
+        messageTimestamp: Long,
+        expectedIndex: Int,
+        expectedVariantRev: Long,
+        body: String,
     ): Int
 
     @Query(

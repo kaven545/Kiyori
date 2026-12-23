@@ -39,12 +39,18 @@ import com.kiyori.data.agent.ConversationTurnStepDao
 import com.kiyori.data.agent.ConversationTurnStepEntity
 import com.kiyori.data.agent.SubagentSessionDao
 import com.kiyori.data.agent.SubagentSessionEntity
+import com.kiyori.data.engines.ArtifactLinkEntity
+import com.kiyori.data.engines.ArtifactObjectEntity
 import com.kiyori.data.engines.EngineActionEntity
 import com.kiyori.data.engines.EngineArtifactEntity
 import com.kiyori.data.engines.EngineBindingEntity
 import com.kiyori.data.engines.EngineDao
 import com.kiyori.data.engines.EngineItemEntity
 import com.kiyori.data.engines.EngineRunEntity
+import com.kiyori.data.engines.RuntimeOperationEntity
+import com.kiyori.data.engines.RuntimeSupportDao
+import com.kiyori.data.engines.TurnTargetEntity
+import com.kiyori.data.engines.WorkspaceRootEntity
 
 /** 应用数据库，包含聊天表和消息表 */
 @Database(
@@ -75,6 +81,11 @@ import com.kiyori.data.engines.EngineRunEntity
         EngineItemEntity::class,
         EngineActionEntity::class,
         EngineArtifactEntity::class,
+        WorkspaceRootEntity::class,
+        TurnTargetEntity::class,
+        ArtifactObjectEntity::class,
+        ArtifactLinkEntity::class,
+        RuntimeOperationEntity::class,
     ],
     version = AppDatabase.CURRENT_SCHEMA_VERSION,
     exportSchema = false
@@ -104,6 +115,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun subagentSessionDao(): SubagentSessionDao
     abstract fun conversationTurnStepDao(): ConversationTurnStepDao
     abstract fun engineDao(): EngineDao
+    abstract fun runtimeSupportDao(): RuntimeSupportDao
 
     companion object {
         @Volatile
@@ -1078,6 +1090,148 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_36_37 = object : Migration(36, 37) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Content revision columns for CAS delivery protection on messages & variants (Chapter 08.2–08.3)
+                db.execSQL("ALTER TABLE `messages` ADD COLUMN `contentRevision` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `message_variants` ADD COLUMN `contentRevision` INTEGER NOT NULL DEFAULT 0")
+
+                // 1. workspace_roots: stable rootKey independent of display order
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `workspace_roots` (
+                        `rootKey` TEXT NOT NULL,
+                        `ownerScopeRef` TEXT NOT NULL,
+                        `backendKind` TEXT NOT NULL,
+                        `locatorRef` TEXT NOT NULL,
+                        `volumeOrHostRef` TEXT NOT NULL,
+                        `revision` INTEGER NOT NULL DEFAULT 1,
+                        `state` TEXT NOT NULL DEFAULT 'ACTIVE',
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`rootKey`)
+                    )"""
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_workspace_roots_owner_state` ON `workspace_roots` (`ownerScopeRef`, `state`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_workspace_roots_locatorRef` ON `workspace_roots` (`locatorRef`)"
+                )
+
+                // 2. turn_targets: immutable ownership anchor from turn/run to (messageId, variantId, contentRevision)
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `turn_targets` (
+                        `turnKey` TEXT NOT NULL,
+                        `chatId` TEXT NOT NULL,
+                        `hostedRunId` TEXT,
+                        `messageId` INTEGER NOT NULL,
+                        `variantId` INTEGER,
+                        `variantIndexAtStart` INTEGER NOT NULL DEFAULT 0,
+                        `messageTimestamp` INTEGER NOT NULL,
+                        `generation` INTEGER NOT NULL DEFAULT 1,
+                        `lastProjectionRev` INTEGER NOT NULL DEFAULT 0,
+                        `expectedMessageRev` INTEGER NOT NULL DEFAULT 0,
+                        `expectedVariantRev` INTEGER,
+                        `ownerState` TEXT NOT NULL DEFAULT 'ACTIVE',
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`turnKey`),
+                        FOREIGN KEY(`chatId`) REFERENCES `chats`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )"""
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_turn_targets_hostedRunId` ON `turn_targets` (`hostedRunId`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_turn_targets_chat_message` ON `turn_targets` (`chatId`, `messageId`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_turn_targets_chat_ts` ON `turn_targets` (`chatId`, `messageTimestamp`)"
+                )
+
+                // 3. artifact_objects: unified managed artifact registry for both Kiyori and external engines
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `artifact_objects` (
+                        `artifactId` TEXT NOT NULL,
+                        `chatId` TEXT NOT NULL,
+                        `turnKey` TEXT NOT NULL,
+                        `originKey` TEXT NOT NULL,
+                        `kind` TEXT NOT NULL,
+                        `payloadRef` TEXT NOT NULL,
+                        `mime` TEXT NOT NULL,
+                        `byteCount` INTEGER NOT NULL DEFAULT 0,
+                        `digestRef` TEXT,
+                        `state` TEXT NOT NULL DEFAULT 'STAGING',
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`artifactId`),
+                        FOREIGN KEY(`chatId`) REFERENCES `chats`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )"""
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_artifact_objects_turn_origin` ON `artifact_objects` (`turnKey`, `originKey`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_artifact_objects_chat_state` ON `artifact_objects` (`chatId`, `state`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_artifact_objects_payloadRef` ON `artifact_objects` (`payloadRef`)"
+                )
+
+                // 4. artifact_links: cross-route artifact <-> turn / export receipt relations
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `artifact_links` (
+                        `linkId` TEXT NOT NULL,
+                        `artifactId` TEXT NOT NULL,
+                        `targetTurnKey` TEXT NOT NULL,
+                        `actionKey` TEXT NOT NULL,
+                        `receiptId` TEXT,
+                        `relation` TEXT NOT NULL,
+                        `targetRef` TEXT,
+                        `state` TEXT NOT NULL DEFAULT 'PUBLISHED',
+                        `createdAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`linkId`),
+                        FOREIGN KEY(`artifactId`) REFERENCES `artifact_objects`(`artifactId`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )"""
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_artifact_links_unique_rel` ON `artifact_links` (`artifactId`, `targetTurnKey`, `actionKey`, `relation`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_artifact_links_targetTurnKey` ON `artifact_links` (`targetTurnKey`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_artifact_links_receiptId` ON `artifact_links` (`receiptId`)"
+                )
+
+                // 5. runtime_operations: durable idempotent multi-store operation journal
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `runtime_operations` (
+                        `opKey` TEXT NOT NULL,
+                        `scopeRef` TEXT NOT NULL,
+                        `turnKey` TEXT,
+                        `kind` TEXT NOT NULL,
+                        `argsDigest` TEXT NOT NULL,
+                        `stage` TEXT NOT NULL,
+                        `payloadRef` TEXT,
+                        `revision` INTEGER NOT NULL DEFAULT 1,
+                        `attempts` INTEGER NOT NULL DEFAULT 0,
+                        `nextCheckAt` INTEGER,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`opKey`)
+                    )"""
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_runtime_operations_stage_check` ON `runtime_operations` (`stage`, `nextCheckAt`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_runtime_operations_turnKey` ON `runtime_operations` (`turnKey`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_runtime_operations_scope_kind` ON `runtime_operations` (`scopeRef`, `kind`)"
+                )
+            }
+        }
+
         internal val MIGRATION_29_30 = object : Migration(29, 30) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE agent_tasks ADD COLUMN searchGoal TEXT")
@@ -1245,7 +1399,7 @@ abstract class AppDatabase : RoomDatabase() {
             }
 
         // Room 和备份预检共用版本。两处分别写数字会导致新建库无法从同版本备份恢复。
-        const val CURRENT_SCHEMA_VERSION: Int = 36
+        const val CURRENT_SCHEMA_VERSION: Int = 37
 
         internal val ALL_MIGRATIONS: Array<Migration> = arrayOf(
             MIGRATION_1_2,
@@ -1282,7 +1436,8 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_32_33,
             MIGRATION_33_34,
             MIGRATION_34_35,
-            MIGRATION_35_36
+            MIGRATION_35_36,
+            MIGRATION_36_37
         )
 
         /**
@@ -1322,7 +1477,14 @@ abstract class AppDatabase : RoomDatabase() {
                 db.query("SELECT runId, itemKey, ordinal, kind, state, safeSummary, updatedAt FROM engine_items LIMIT 0").use { it.moveToFirst() }
                 db.query("SELECT actionKey, runId, kind, payloadDigest, state, attempt, resultCode, updatedAt FROM engine_actions LIMIT 0").use { it.moveToFirst() }
                 db.query("SELECT opaqueArtifactId, runId, chatId, messageTimestamp, variantIndex, actionKey, ordinal, actionType, verifyState, fileName, sizeBytes, payloadRef, createdAt, updatedAt FROM engine_artifacts LIMIT 0").use { it.moveToFirst() }
-                for (table in listOf("agent_project_folders", "agent_project_chats", "chat_goals", "chat_tasks", "subagent_sessions", "conversation_turn_steps", "engine_bindings", "engine_runs", "engine_items", "engine_actions", "engine_artifacts")) {
+                db.query("SELECT messageId, contentRevision FROM messages LIMIT 0").use { it.moveToFirst() }
+                db.query("SELECT variantId, contentRevision FROM message_variants LIMIT 0").use { it.moveToFirst() }
+                db.query("SELECT rootKey, ownerScopeRef, backendKind, locatorRef, volumeOrHostRef, revision, state, createdAt, updatedAt FROM workspace_roots LIMIT 0").use { it.moveToFirst() }
+                db.query("SELECT turnKey, chatId, hostedRunId, messageId, variantId, variantIndexAtStart, messageTimestamp, generation, lastProjectionRev, expectedMessageRev, expectedVariantRev, ownerState, updatedAt FROM turn_targets LIMIT 0").use { it.moveToFirst() }
+                db.query("SELECT artifactId, chatId, turnKey, originKey, kind, payloadRef, mime, byteCount, digestRef, state, createdAt, updatedAt FROM artifact_objects LIMIT 0").use { it.moveToFirst() }
+                db.query("SELECT linkId, artifactId, targetTurnKey, actionKey, receiptId, relation, targetRef, state, createdAt FROM artifact_links LIMIT 0").use { it.moveToFirst() }
+                db.query("SELECT opKey, scopeRef, turnKey, kind, argsDigest, stage, payloadRef, revision, attempts, nextCheckAt, updatedAt FROM runtime_operations LIMIT 0").use { it.moveToFirst() }
+                for (table in listOf("agent_project_folders", "agent_project_chats", "chat_goals", "chat_tasks", "subagent_sessions", "conversation_turn_steps", "engine_bindings", "engine_runs", "engine_items", "engine_actions", "engine_artifacts", "turn_targets", "artifact_objects", "artifact_links")) {
                     db.query("PRAGMA foreign_key_check($table)").use { cursor ->
                         require(!cursor.moveToFirst()) { "Backup contains an invalid reference in $table" }
                     }

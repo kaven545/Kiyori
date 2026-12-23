@@ -45,16 +45,19 @@ internal object CodexConnectionPlugin : OperitPlugin {
     }
 
     /**
-     * Native Codex image generation is decoupled from host tool bridge (`connectionEnabled` /
-     * host `image` group). It depends solely on explicit managed login match, vision capability,
-     * non-READ_ONLY permission preset, and explicit `CODEX_OFFICIAL` selection.
+     * Native Codex image generation is decoupled from both host tool bridge (`connectionEnabled` /
+     * host `image` group) and vision input (`vision` NEVER implies image generation, F04 / B03-13).
+     * Requires explicit managed login match, non-READ_ONLY preset, explicit `CODEX_OFFICIAL` mode,
+     * and explicit positive native-image capability evidence.
      */
     fun nativeImages(
         preset: DefaultEnginePreference,
         loginId: String?,
         permission: CodexPermissionPreset,
         vision: Boolean,
-    ): Boolean = loginId != null && loginId == preset.managedLoginId && vision &&
+        nativeImageCapabilityProven: Boolean = false,
+    ): Boolean = loginId != null && loginId == preset.managedLoginId &&
+        nativeImageCapabilityProven &&
         permission != CodexPermissionPreset.READ_ONLY &&
         preset.imageSourceMode == CodexImageSourceMode.CODEX_OFFICIAL.id
 

@@ -2588,7 +2588,12 @@ class ConversationTools internal constructor(
                 )
             }
             val res = toolHandler.executeTool(AITool(name = targetTool, parameters = params))
-            val text = if (res.success) res.result.toString() else (res.error ?: res.result.toString())
+            val text = if (res.success) {
+                res.result.toString()
+            } else {
+                // F12 / B08-08: Preserve structured statusCode/attempts/field/range when both error and result exist
+                HostToolDispatcher.projectExtensionFailure(res.error, res.result.toString())
+            }
             CodexDynamicTools.result(res.success, text)
         }
     }

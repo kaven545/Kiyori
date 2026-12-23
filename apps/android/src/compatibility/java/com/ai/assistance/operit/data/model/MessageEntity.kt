@@ -50,6 +50,7 @@ data class MessageEntity(
         val completedAt: Long = 0L,
         val displayMode: String = ChatMessageDisplayMode.NORMAL.name,
         val isFavorite: Boolean = false,
+        @androidx.room.ColumnInfo(defaultValue = "0") val contentRevision: Long = 0L,
 ) {
     /** 转换为ChatMessage对象（供UI层使用） */
     fun toChatMessage(): ChatMessage {

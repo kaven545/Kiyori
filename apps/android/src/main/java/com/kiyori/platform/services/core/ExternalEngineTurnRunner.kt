@@ -314,7 +314,7 @@ class ExternalEngineTurnRunner(
     private val onAuditEvent: suspend (String, String, String, String?, String?) -> Unit = { _, _, _, _, _ -> },
     private val saveGeneratedImage: suspend (String, String) -> String? = { _, _ -> null },
     private val onCompactionObserved: suspend (String, String?, com.kiyori.capability.engines.EngineCompactionOrigin, String?, EngineUsageReport?) -> Unit = { _, _, _, _, _ -> },
-    private val onArtifactPersisted: (suspend (com.kiyori.capability.engines.WorkspaceArtifactReceipt, Long?) -> Unit)? = null,
+    private val onArtifactPersisted: (suspend (com.kiyori.capability.engines.WorkspaceArtifactReceipt, Long?, Int) -> Unit)? = null,
     private val runJournal: com.kiyori.data.engines.RunJournal? = null,
     private val settlementCoordinator: RunSettlementCoordinator = RunSettlementCoordinator(runJournal),
 ) {
@@ -334,7 +334,11 @@ class ExternalEngineTurnRunner(
         val session: EngineSession,
         val plan: TurnPlan,
         val assistantMessageTimestamp: Long? = null,
+        val assistantVariantIndex: Int = 0,
     )
+
+    fun activeAssistantVariantIndex(chatId: String): Int =
+        activeSessions[chatId]?.assistantVariantIndex ?: 0
 
     fun dismissTerminalActivity(chatId: String) {
         _activityByChat.update { map ->
@@ -618,6 +622,7 @@ class ExternalEngineTurnRunner(
                 bindingId = plan.bindingId,
                 bindingRevision = plan.revision,
                 messageTimestamp = assistantMessage.timestamp,
+                variantIndex = assistantMessage.selectedVariantIndex,
             )
 
             if (plan.engine == com.kiyori.capability.engines.EngineId.CODEX) {
@@ -635,6 +640,7 @@ class ExternalEngineTurnRunner(
                 session = session,
                 plan = plan,
                 assistantMessageTimestamp = assistantMessage.timestamp,
+                assistantVariantIndex = assistantMessage.selectedVariantIndex,
             )
 
             waiting.remove(plan.chatId, slot)
@@ -810,7 +816,13 @@ class ExternalEngineTurnRunner(
                                     isCreate = true,
                                     verifiedReadback = true,
                                 )
-                                runCatching { onArtifactPersisted?.invoke(imgReceipt, assistantMessage.timestamp) }
+                                runCatching {
+                                    onArtifactPersisted?.invoke(
+                                        imgReceipt,
+                                        assistantMessage.timestamp,
+                                        assistantMessage.selectedVariantIndex,
+                                    )
+                                }
                                 recordCommittedArtifact(imgReceipt)
                             }
                         }

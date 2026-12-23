@@ -17,6 +17,18 @@ interface EngineDao {
     @Update
     suspend fun updateBinding(binding: EngineBindingEntity): Int
 
+    @Query(
+        "UPDATE engine_bindings SET modelLabel = :modelLabel, revision = revision + 1, updatedAt = :updatedAt " +
+            "WHERE chatId = :chatId AND bindingId = :bindingId AND revision = :expectedRevision",
+    )
+    suspend fun updateBindingModelCas(
+        chatId: String,
+        bindingId: String,
+        expectedRevision: Long,
+        modelLabel: String,
+        updatedAt: Long,
+    ): Int
+
     @Query("SELECT * FROM engine_bindings WHERE chatId = :chatId LIMIT 1")
     suspend fun getBindingByChatId(chatId: String): EngineBindingEntity?
 
@@ -51,6 +63,13 @@ interface EngineDao {
 
     @Query("SELECT * FROM engine_runs WHERE phase IN (:phases) ORDER BY updatedAt DESC")
     suspend fun getAllRunsByPhases(phases: List<String>): List<EngineRunEntity>
+
+    /** Independent recovery queue for runs whose terminal fact is persisted but final delivery is still PENDING (F11 / B09-13). */
+    @Query(
+        "SELECT * FROM engine_runs WHERE phase IN ('COMPLETED', 'FAILED', 'INTERRUPTED') " +
+            "AND deliveryState = 'PENDING' ORDER BY updatedAt ASC LIMIT :limit",
+    )
+    suspend fun getTerminalRunsPendingDelivery(limit: Int = 32): List<EngineRunEntity>
 
     @Query(
         "UPDATE engine_runs SET phase = :nextPhase, terminalCode = :terminalCode, messageTimestamp = COALESCE(:messageTimestamp, messageTimestamp), updatedAt = :updatedAt " +

@@ -61,15 +61,20 @@ class EngineToolCatalogTest {
     fun nativeImageIsDecoupledFromHostBridgeAndRequiresManagedLoginAndWritePermission() {
         val preset = DefaultEnginePreference(managedLoginId = "current", tools = emptySet(),
             connectionEnabled = false, imageSourceMode = "codex_official")
-        fun allowed(p: DefaultEnginePreference = preset, id: String? = "current", vision: Boolean = true) =
-            CodexConnectionPlugin.nativeImages(p, id, CodexPermissionPreset.ASK, vision)
+        fun allowed(
+            p: DefaultEnginePreference = preset,
+            id: String? = "current",
+            vision: Boolean = true,
+            nativeImageProven: Boolean = true,
+        ) = CodexConnectionPlugin.nativeImages(p, id, CodexPermissionPreset.ASK, vision, nativeImageProven)
         // Native image generation works even when host tool bridge is off or host image group is off!
         assertTrue(allowed())
         assertFalse(allowed(id = null))
         assertFalse(allowed(id = "old"))
-        assertFalse(allowed(vision = false))
+        // F04 / B03-13: Vision capability alone NEVER enables native image generation without explicit evidence!
+        assertFalse(allowed(vision = true, nativeImageProven = false))
         assertFalse(allowed(preset.copy(imageSourceMode = "disabled")))
-        assertFalse(CodexConnectionPlugin.nativeImages(preset, "current", CodexPermissionPreset.READ_ONLY, true))
+        assertFalse(CodexConnectionPlugin.nativeImages(preset, "current", CodexPermissionPreset.READ_ONLY, true, true))
     }
 
     private fun readyProvider(id: String, tool: String) = HostProviderDiagnostic(

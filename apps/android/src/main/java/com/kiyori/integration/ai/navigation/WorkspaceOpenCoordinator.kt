@@ -23,20 +23,24 @@ data class PendingWorkspaceReveal(
     val highlightFileName: String?,
     val environment: String,
     val claimedByOwner: String? = null,
+    val isGalleryArtifact: Boolean = false,
 )
 
 /**
  * Single-consumption, request-ID-tracked coordinator for opening/revealing/viewing/editing
- * workspace files across message delivery rows, Workbench, Changes tab, and FileManager.
+ * workspace files across message delivery rows, Workbench, Changes tab, and FileManager (F06 / B05-03..04 / B05-10).
  *
  * Guarantees:
+ * - Resolves stable `rootKey` via [rootPathResolver] instead of blindly concatenating logical IDs.
+ * - Routes `chat_gallery` artifacts separately (`isGalleryArtifact = true`) so gallery images NEVER
+ *   collide with workspace paths (B05-10).
+ * - Rejects legacy `root_N` keys that lack a verified root mapping with `ROOT_RELOCATE_REQUIRED` (B05-04).
  * - Prevents A-then-B race overwrites by assigning monotonic request IDs and checking ownership.
- * - Distinguishes directory browsing ([WorkspaceAction.BROWSE]) from revealing a specific file
- *   (navigates to parent directory and carries [highlightFileName] without mutating user's
- *   persistent filter/hidden settings).
  * - Rejects traversal or unavailable paths honestly with [WorkspaceOpenResult.Unavailable].
  */
-class WorkspaceOpenCoordinator {
+class WorkspaceOpenCoordinator(
+    private val rootPathResolver: ((rootKey: String, environmentKey: String) -> String?)? = null,
+) {
     private val idSeq = AtomicLong(0L)
     private val lock = Any()
 
@@ -44,7 +48,43 @@ class WorkspaceOpenCoordinator {
     val pendingReveal: StateFlow<PendingWorkspaceReveal?> = _pendingReveal.asStateFlow()
 
     fun submit(request: WorkspaceOpenRequest): WorkspaceOpenResult {
-        val rootPath = request.ref.rootKey.trim().replace('\\', '/').trimEnd('/')
+        val rawRootKey = request.ref.rootKey.trim()
+        val env = request.ref.environmentKey.ifBlank { "android" }
+
+        // B05-10: Gallery receipts go to gallery viewer, NEVER concatenated as workspace paths!
+        if (rawRootKey == "chat_gallery" || env == "chat_gallery") {
+            val galleryName = request.ref.relativePath.trim().replace('\\', '/').trimStart('/')
+            if (galleryName.isEmpty() || galleryName.split('/').any { it == ".." }) {
+                return WorkspaceOpenResult.Unavailable("INVALID_GALLERY_ARTIFACT")
+            }
+            val reqId = idSeq.incrementAndGet()
+            val entry = PendingWorkspaceReveal(
+                requestId = reqId,
+                request = request,
+                targetDirectoryPath = "chat_gallery",
+                highlightFileName = galleryName.substringAfterLast('/'),
+                environment = "chat_gallery",
+                claimedByOwner = null,
+                isGalleryArtifact = true,
+            )
+            synchronized(lock) { _pendingReveal.value = entry }
+            return WorkspaceOpenResult.Accepted(reqId)
+        }
+
+        // B05-03 / B05-04: Resolve logical rootKey via authoritative root repository when non-absolute.
+        val resolvedRoot = if (rawRootKey.startsWith("/")) {
+            rawRootKey
+        } else if (rawRootKey.isNotEmpty()) {
+            val mapped = rootPathResolver?.invoke(rawRootKey, env)
+            if (mapped.isNullOrBlank()) {
+                return WorkspaceOpenResult.Unavailable("ROOT_RELOCATE_REQUIRED")
+            }
+            mapped
+        } else {
+            ""
+        }
+
+        val rootPath = resolvedRoot.trim().replace('\\', '/').trimEnd('/')
         val relPath = request.ref.relativePath.trim().replace('\\', '/').trimStart('/')
         if (rootPath.isEmpty() && relPath.isEmpty()) {
             return WorkspaceOpenResult.Unavailable("EMPTY_PATH")
@@ -58,7 +98,6 @@ class WorkspaceOpenCoordinator {
             return WorkspaceOpenResult.Unavailable("PATH_TRAVERSAL_REJECTED")
         }
 
-        val env = request.ref.environmentKey.ifBlank { "android" }
         val isDirectoryTarget = request.action == WorkspaceAction.BROWSE ||
             relPath.isEmpty() ||
             (env == "android" && runCatching { File(combined).isDirectory }.getOrDefault(false))
@@ -82,6 +121,7 @@ class WorkspaceOpenCoordinator {
             highlightFileName = highlightName,
             environment = env,
             claimedByOwner = null,
+            isGalleryArtifact = false,
         )
         synchronized(lock) {
             _pendingReveal.value = entry

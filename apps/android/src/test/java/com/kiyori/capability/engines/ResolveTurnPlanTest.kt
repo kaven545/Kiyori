@@ -214,6 +214,7 @@ class ResolveTurnPlanTest {
                 catalog = null,
                 workspaceGrant = null,
                 hasUnsupportedAttachments = true,
+                allowTestAdapters = true,
                 newBindingIdGenerator = { BindingId("b_dsh") },
             ),
         )

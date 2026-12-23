@@ -58,19 +58,57 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 /**
- * Trusted registry of available execution engines. Rejects duplicate IDs and only exposes
- * production-visible adapters (`kiyori`, `codex`) to end-user UIs while allowing test suites
- * to register isolated adapters (`fake`, `fake-dsh`) to prove extensibility.
+ * Trusted registry of available execution engines. Rejects duplicate IDs and quarantines
+ * conflicted IDs on runtime conflict (never last-write-wins, B01-01). Only exposes
+ * production-visible adapters (`kiyori`, `codex`, experimental `deepseek-harness`) to
+ * end-user UIs while allowing test suites to register isolated adapters.
  */
 class TrustedEngineRegistry {
     private val adapters = ConcurrentHashMap<EngineId, EngineAdapter>()
+    private val conflictedIds = java.util.Collections.synchronizedSet(LinkedHashSet<EngineId>())
+    private val conflictDiagnostics = java.util.Collections.synchronizedList(mutableListOf<String>())
 
     fun register(adapter: EngineAdapter) {
-        val previous = adapters.putIfAbsent(adapter.id, adapter)
-        require(previous == null) { "Duplicate engine adapter registration: ${adapter.id.value}" }
+        val id = adapter.id
+        if (id in conflictedIds) {
+            conflictDiagnostics.add("DUPLICATE_ENGINE_QUARANTINED:${id.value}")
+            throw IllegalArgumentException("Duplicate engine adapter registration: ${id.value}")
+        }
+        val previous = adapters.putIfAbsent(id, adapter)
+        if (previous != null) {
+            adapters.remove(id)
+            conflictedIds.add(id)
+            conflictDiagnostics.add("DUPLICATE_ENGINE_QUARANTINED:${id.value}")
+            throw IllegalArgumentException("Duplicate engine adapter registration: ${id.value}")
+        }
     }
 
-    fun get(id: EngineId): EngineAdapter? = adapters[id]
+    /**
+     * Runtime-safe registration variant that disables/quarantines conflicted EngineIds instead
+     * of crashing or letting the second registration silently win (Chapter 02.4 / B01-01).
+     */
+    fun registerSafe(adapter: EngineAdapter): Boolean {
+        val id = adapter.id
+        if (id in conflictedIds) {
+            conflictDiagnostics.add("DUPLICATE_ENGINE_QUARANTINED:${id.value}")
+            return false
+        }
+        val previous = adapters.putIfAbsent(id, adapter)
+        if (previous != null) {
+            adapters.remove(id)
+            conflictedIds.add(id)
+            conflictDiagnostics.add("DUPLICATE_ENGINE_QUARANTINED:${id.value}")
+            return false
+        }
+        return true
+    }
+
+    fun get(id: EngineId): EngineAdapter? =
+        if (id in conflictedIds) null else adapters[id]
+
+    fun isConflicted(id: EngineId): Boolean = id in conflictedIds
+
+    fun conflictReports(): List<String> = synchronized(conflictDiagnostics) { conflictDiagnostics.toList() }
 
     fun visibleDescriptors(): List<EngineDescriptor> =
         adapters.values
@@ -167,6 +205,7 @@ class EngineAssembly private constructor(
     val runJournal: com.kiyori.data.engines.RunJournal,
     val settlementCoordinator: com.kiyori.platform.services.core.RunSettlementCoordinator,
     val deliveryCoordinator: com.kiyori.data.engines.RunDeliveryCoordinator,
+    val deliveryRecovery: com.kiyori.data.engines.DeliveryRecovery,
     val artifactReceiptRepository: com.kiyori.data.engines.ArtifactReceiptRepository,
     val submitCoordinator: com.kiyori.platform.services.core.ConversationSubmitCoordinator,
     val managedCodexOwner: com.kiyori.integration.ai.accounts.CodexManagedConnectionOwner,
@@ -465,7 +504,8 @@ class EngineAssembly private constructor(
             check(input.selectionStamp == null)
             requireNotNull(extSel)
             funding = extSel.funding as? FundingRef.HostAccount ?: error("FUNDING_COMBINATION_UNSUPPORTED")
-            requestedModelId = extSel.modelId.ifBlank { "deepseek-chat" }
+            requestedModelId = extSel.modelId.trim()
+            check(requestedModelId.isNotBlank()) { "MODEL_REQUIRED" }
         } else {
             val link = requireNotNull(current.localLink)
             check(!current.corrupted && current.entity.engineId == EngineId.DEEPSEEK_HARNESS.value &&
@@ -483,6 +523,8 @@ class EngineAssembly private constructor(
         }
         val dshAdapter = registry.get(EngineId.DEEPSEEK_HARNESS) as? DeepSeekHarnessAdapter
         if (dshAdapter?.hasPendingCancel(input.chatId) == true) error("DSH_CANCEL_PENDING")
+        // F03: Never silently fabricate a hardcoded default model ("deepseek-chat") when none was selected
+        check(requestedModelId.isNotBlank()) { "MODEL_REQUIRED" }
         check(input.text.toByteArray().size <= 128 * 1024) { "PROMPT_LIMIT" }
         val decision = prepareTurnUseCase.prepare(
             com.kiyori.platform.services.core.PrepareTurnRequest(
@@ -711,6 +753,7 @@ class EngineAssembly private constructor(
         val modelSupportsTools: Boolean
         val modelSupportsVision: Boolean
         val modelSupportsWebSearch: Boolean
+        val modelSupportsNativeImageGen: Boolean
         val modelOfferedServiceTiers: Set<String>
         val grantEpoch: Long
         val managedId: String?
@@ -738,8 +781,11 @@ class EngineAssembly private constructor(
                 }
                 modelSlug = requestedModelId
                 modelSupportsTools = true
-                modelSupportsVision = matchedMeta?.supportsVision ?: true
-                modelSupportsWebSearch = true
+                // F04: Never optimistically infer vision/webSearch/nativeImageGen from missing metadata.
+                modelSupportsVision = matchedMeta?.supportsVision == true
+                modelSupportsWebSearch = matchedMeta != null && snap.ready
+                modelSupportsNativeImageGen = matchedMeta != null && snap.ready &&
+                    defaults.imageSourceMode == CodexImageSourceMode.CODEX_OFFICIAL.id
                 modelOfferedServiceTiers = matchedMeta?.serviceTiers?.toSet().orEmpty()
             }
             is FundingRef.ChatGptPlan -> {
@@ -763,8 +809,10 @@ class EngineAssembly private constructor(
                 check(requestedEffortId == null || requestedEffortId in model.supportedEfforts) { "MODEL_UNAVAILABLE" }
                 modelSlug = model.slug
                 modelSupportsTools = model.supportsTools
-                modelSupportsVision = model.supportsVision || !model.visionDeclared
-                modelSupportsWebSearch = model.supportsWebSearch || !model.searchDeclared
+                // F04: Require explicit declaration for search; never assume undeclared search or native image gen.
+                modelSupportsVision = model.visionDeclared && model.supportsVision
+                modelSupportsWebSearch = model.searchDeclared && model.supportsWebSearch
+                modelSupportsNativeImageGen = false
                 modelOfferedServiceTiers = emptySet()
                 grantEpoch = account.grantEpoch
                 // S04: Strictly refuse hybrid legacy chatgpt_plan bindings carrying managedLoginId;
@@ -824,13 +872,14 @@ class EngineAssembly private constructor(
                 }
             }
         }
-        // Separate native image generation capability from image input (G5 / 6.1):
-        // only available on Codex Official Login when explicitly enabled, writable, and supported.
+        // Separate native image generation capability from image input (F04 / B03-13):
+        // vision input NEVER implies image generation authorization.
         val nativeImages = CodexConnectionPlugin.nativeImages(
-            defaults,
-            managedId,
-            preset,
-            vision = resolvedFunding is FundingRef.CodexManaged && modelSupportsVision,
+            preset = defaults,
+            loginId = managedId,
+            permission = preset,
+            vision = modelSupportsVision,
+            nativeImageCapabilityProven = resolvedFunding is FundingRef.CodexManaged && modelSupportsNativeImageGen,
         )
         val toolCatalog = EngineToolCatalog.resolveSnapshot(
             engineId = EngineId.CODEX,
@@ -962,6 +1011,11 @@ class EngineAssembly private constructor(
                     val runJournal = com.kiyori.data.engines.RunJournal(runRepo, linkStore)
                     val settlementCoordinator = com.kiyori.platform.services.core.RunSettlementCoordinator(runJournal)
                     val deliveryCoordinator = com.kiyori.data.engines.RunDeliveryCoordinator(db)
+                    val deliveryRecovery = com.kiyori.data.engines.DeliveryRecovery(
+                        database = db,
+                        runJournal = runJournal,
+                        deliveryCoordinator = deliveryCoordinator,
+                    )
                     val submitCoordinator = com.kiyori.platform.services.core.ConversationSubmitCoordinator()
                     val grantStore = WorkspaceGrantStore()
                     val patchRepo = PatchProposalRepository(grantStore)
@@ -1118,11 +1172,11 @@ class EngineAssembly private constructor(
                         runRepository = runRepo,
                         runJournal = runJournal,
                         settlementCoordinator = settlementCoordinator,
-                        onArtifactPersisted = { receipt, msgTs ->
+                        onArtifactPersisted = { receipt, msgTs, varIdx ->
                             artifactReceiptRepository.recordReceipt(
                                 receipt = receipt,
                                 messageTimestamp = msgTs,
-                                variantIndex = 0,
+                                variantIndex = varIdx,
                                 actionKey = receipt.callId.ifBlank { receipt.receiptId },
                             )
                         },
@@ -1233,12 +1287,15 @@ class EngineAssembly private constructor(
                     tools.onArtifactCommitted = { receipt ->
                         runner.recordCommittedArtifact(receipt)
                         val msgTs = runner.activeAssistantMessageTimestamp(receipt.chatId)
+                        val varIdx = runner.activeAssistantVariantIndex(receipt.chatId)
                         backgroundScope.launch {
-                            val resolvedMsgTs = msgTs ?: runRepo.getRun(receipt.runId)?.messageTimestamp
+                            val runEntity = runRepo.getRun(receipt.runId)
+                            val resolvedMsgTs = msgTs ?: runEntity?.messageTimestamp
+                            val resolvedVarIdx = if (msgTs != null) varIdx else (runEntity?.variantIndex ?: 0)
                             artifactReceiptRepository.recordReceipt(
                                 receipt = receipt,
                                 messageTimestamp = resolvedMsgTs,
-                                variantIndex = 0,
+                                variantIndex = resolvedVarIdx,
                                 actionKey = receipt.callId.ifBlank { receipt.receiptId },
                             )
                         }
@@ -1255,6 +1312,7 @@ class EngineAssembly private constructor(
                         runJournal = runJournal,
                         settlementCoordinator = settlementCoordinator,
                         deliveryCoordinator = deliveryCoordinator,
+                        deliveryRecovery = deliveryRecovery,
                         artifactReceiptRepository = artifactReceiptRepository,
                         submitCoordinator = submitCoordinator,
                         managedCodexOwner = managedOwner,

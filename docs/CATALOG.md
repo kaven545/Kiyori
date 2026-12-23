@@ -34,6 +34,7 @@
 | [2026-12-22-codex-reliability-staged-writes-markets.md](../.agents/project-memory/2026-12-22-codex-reliability-staged-writes-markets.md) | 2026-12-22 Codex 长任务可靠性、分段写入事务、统一来源与三生态市场边界 |
 | [2026-12-22-multi-engine-codex-dsh-architecture.md](../.agents/project-memory/2026-12-22-multi-engine-codex-dsh-architecture.md) | 2026-12-22 多引擎（Kiyori / Codex / DSH）架构重构与防跳动契约 |
 | [2026-12-23-codex-v3-hardening.md](../.agents/project-memory/2026-12-23-codex-v3-hardening.md) | 2026-12-23 Codex v3 全面加固与稳定性事实 |
+| [2026-12-23-dual-runtime-architecture-b01-b10.md](../.agents/project-memory/2026-12-23-dual-runtime-architecture-b01-b10.md) | 2026-12-23 Kiyori 与 Codex 双运行时深度重构（B01–B10） |
 | [2026-12-23-multi-runtime-delivery-refactor.md](../.agents/project-memory/2026-12-23-multi-runtime-delivery-refactor.md) | Kiyori Multi-Runtime & Conversation Delivery Refactor (2026-12-23) |
 
 ## .agents/rules

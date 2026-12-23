@@ -203,9 +203,18 @@ interface MessageDao {
         upToTimestampInclusive: Long?,
     )
 
-    /** 更新消息内容 */
-    @Query("UPDATE messages SET content = :content WHERE messageId = :messageId")
+    /** 更新消息内容（递增内容修订号以保护手工编辑不被迟到回调覆盖） */
+    @Query("UPDATE messages SET content = :content, contentRevision = contentRevision + 1 WHERE messageId = :messageId")
     suspend fun updateMessageContent(messageId: Long, content: String)
+
+    @Query("SELECT * FROM messages WHERE messageId = :messageId LIMIT 1")
+    suspend fun getMessageById(messageId: Long): MessageEntity?
+
+    @Query("SELECT * FROM messages WHERE chatId = :chatId AND timestamp = :timestamp ORDER BY messageId ASC")
+    suspend fun getMessagesByTimestamp(
+        chatId: String,
+        timestamp: Long,
+    ): List<MessageEntity>
 
     @Query(
         "SELECT * FROM messages WHERE chatId = :chatId AND timestamp = :timestamp LIMIT 1"
@@ -216,12 +225,31 @@ interface MessageDao {
     ): MessageEntity?
 
     @Query(
-        "UPDATE messages SET content = :content WHERE chatId = :chatId AND timestamp = :timestamp"
+        "UPDATE messages SET content = :content, contentRevision = contentRevision + 1 WHERE chatId = :chatId AND timestamp = :timestamp"
     )
     suspend fun updateMessageContentByTimestamp(
         chatId: String,
         timestamp: Long,
         content: String,
+    ): Int
+
+    /** 主键 + 选中版本 + 内容修订号条件更新（Chapter 08.3 / B01-09..B01-11） */
+    @Query(
+        """
+        UPDATE messages
+        SET content = :body, contentRevision = contentRevision + 1
+        WHERE messageId = :messageId
+            AND chatId = :chatId
+            AND selectedVariantIndex = :targetIndex
+            AND contentRevision = :expectedMessageRev
+        """
+    )
+    suspend fun updateMessageContentCas(
+        messageId: Long,
+        chatId: String,
+        targetIndex: Int,
+        expectedMessageRev: Long,
+        body: String,
     ): Int
 
     /** 更新整条消息 */

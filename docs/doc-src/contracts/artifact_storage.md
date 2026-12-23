@@ -37,6 +37,10 @@ Android「选择文件夹」使用系统 DocumentsUI，仅接受内部共享存�
 
 手动浏览器下载、配置备份、会话审计导出和 ToolPkg 私有存储继续由各自产品所有者管理。环境安装、虚拟环境、包缓存不属于交付物，不能为统一目录而迁移它们。设置变更仅影响新默认输出请求及新 AI 本地会话，已有文件与会话不移动。
 
+## 受控产物索引与工作区导出
+
+`ArtifactIndex`（Room 37 `artifact_objects` / `artifact_links`）统一登记原生 Kiyori 与外部引擎（Codex / DSH）产生的受控原件，按 `(turnKey, originKey)` 去重并校验魔数、尺寸与 24 MiB 上限；跨对话查询不泄露存在性。模型经 `kiyori_artifact_list` / `kiyori_artifact_stat` / `kiyori_artifact_view` / `kiyori_artifact_export` 操作句柄，绝不经文本参数搬运二进制或 Base64 Data URL。`ArtifactTransferService` 以 64 KiB 缓冲原字节流式导出并执行回读 SHA-256 校验，默认 `create_only` 遇同名返回 `TARGET_EXISTS` 与副本建议名（保留原图与用户文件），删除聊天仅清理私有原件而保留用户工作区副本。
+
 ## 验证边界
 
 路径解析、目录选择 ID、并发同名分配、符号链接、持久化失败回滚、跨协程调用上下文、Office 两端交付与失败恢复、Bilibili 动态设置和代码运行器 cwd 有本地回归。真实 Android 权限、SAF 选择器、软键盘、返回/重建、Ubuntu/PRoot 会话启动、真实下载、第三方脚本及模型是否持续遵循目录指导仍需现场验收。进度与命令证据见[存储专项](../../TODO/kiyori_storage_and_toolpkg_data_governance/index.md)。

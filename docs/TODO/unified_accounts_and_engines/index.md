@@ -6,6 +6,29 @@ last_updated: 2026-12-23
 
 # 统一账号与智能体引擎融合专项
 
+## 2026-12-23 Kiyori 与 Codex 双运行时全链路架构重构（B00–B11 / F01–F18）
+
+起点 `29e33277f`。对照《Kiyori 与 Codex 双运行时工程实施书》（`Kiyori-Gemini-Kit`）完整实施 B00–B11 全部批次，全面消除 F01–F18 架构与交互矛盾（`:app`、`:agent-runtime-contract` 与 `:codex-runtime` 均保持未发布开发期 `versionName = "0.1.0"`、`versionCode = 1`）：
+
+1. **B01（严格注册表、五维能力证据与 Room 36 → 37 迁移）**：新增 `RuntimeRegistration`、`EffectiveFeatures` 与 `RegisteredRouteHandler` / `RouteHandlerRegistry`；`TrustedEngineRegistry` 增加冲突隔离（`registerSafe`，禁止后写覆盖）；`ResolveTurnPlan` 生产默认拒绝未知引擎与预览预留的 `EngineId.ANTIGRAVITY`（消除 `else -> true` 宽松回退）；`AppDatabase` 升至 **Room 37**（`MIGRATION_36_37`），为 `messages` 与 `message_variants` 增加 `contentRevision`（同步更新 `ChatContentDao` 投影）并新增 `workspace_roots`、`turn_targets`、`artifact_objects`、`artifact_links`、`runtime_operations` 五张非秘密表；`RunDeliveryCoordinator` 全面升级为主键 + `contentRevision` CAS（保护手工编辑含同前缀场景、支持非零变体更新不劫持当前显示、旧路径多条同时间戳返回 `AMBIGUOUS_MESSAGE_TIMESTAMP`）；新增 `DeliveryRecovery` 独立扫描终态 `deliveryState = 'PENDING'` 与未完成 `runtime_operations`。
+2. **B02–B03（统一模型目录、版本化选择事务、额度展示与能力解耦）**：新增 `ModelChoice`、`ModelDirectoryBuilder`、`ConversationChoiceWriter`（按 `chatId` 串行、`operationId` 幂等、`VersionStamp` CAS、单次消费 `ChoiceConsentToken` 与临时 `draftId` 原子提升）与 `UsagePresentationBuilder`（仅在服务端明确证明同 `(subject, billingWorkspace, poolId, windowId)` 时去重取最新权威快照、绝不求和或按邮箱合并、缺失额度保持 `null` 而非 `0%`）；修复 `CodexConnectionPlugin.nativeImages` 与 `EngineAssembly.prepareCodex`，彻底禁止从视觉能力推导原生生图授权并消除未声明搜索/视觉的乐观推断。
+3. **B04（单层只读浏览选择器与信息架构打磨）**：新增纯状态机 `ModelPickerReducer` 与 Material 3 单层组件 `RuntimeModelSheet`；重构 `EngineModelPanel` 根除切换标签自动 `applyChoice` 及加载后自动选中（浏览全程零写入），移除 Kiyori 与 Codex 两层来源开关（Kiyori 合并 API/本地与直连套餐；Codex 新对话直达官方登录，仅已绑定旧套餐 Codex 线程保留兼容继续与新建官方分支入口），付费确认与开分支改为单层内联复核；`EngineManagementPage` 中 DSH 配对未验证协议时明确展示「已连接 · 待验证会话协议（实验）」与警示色调；`KiyoriSettingsSearchCatalog` 保留「现有 API / 套餐 / 官方登录 / 配对」旧搜索别名且不索引预览态 Antigravity。
+4. **B05–B06（稳定工作区根、边界解析与终端会话经纪）**：新增 `WorkspaceLocation` / `WorkspacePathValidator`、`WorkspaceRootRepository`（稳定随机 `rootKey`、嵌套根最长前缀最严只读边界、SSH 指纹核验、显式空根不回退）与 `WorkspaceAccessResolver`（动态 `/sdcard` 用户卷归一化、逐段拒绝符号链接逃逸、SAF 保持句柄）；升级 `WorkspaceOpenCoordinator` 接入 `rootPathResolver` 并独立路由 `chat_gallery`（拒绝未映射历史 `root_0` 盲拼）；新增 `TerminalSessionBroker` 按完整 `(chatId, bindingId, env, rootKey, mountRev, subject, epoch)` 隔离会话、核验物理 `cwd`、拦截只读未隔离 shell 并按环境探测 `rg`。
+5. **B07–B08（受控产物索引、流式导出与工具统一准入）**：新增 `ArtifactHandle`、`ArtifactIndex`（Room 37 统一覆盖 Kiyori 原生与外部引擎、`(turnKey, originKey)` 去重、魔数与 24 MiB 校验、跨对话不泄露存在性）与 `ArtifactTransferService`（64 KiB 常量原字节流式导出、默认 `create_only` 冲突提示与副本建议、`operationId` 幂等、删聊保留用户工作区副本）；`CodexDynamicTools` 新增 `kiyori_artifact_list/stat/view/export`；`CodexImageInput` 增加小透明 PNG 无损保留与降级说明；新增 `ToolFailure`、`BraveLlmContextValidator`（同步更新 `extensions/brave_search.ts` 与 `assets/packages/brave_search.js` 本地校验 `maximum_number_of_tokens ∈ [1024, 32768]`）与 `HostToolDispatcher`（强制 `ToolExecutionScope`、递归/别名禁用、UTF-8 字节预算分页及结构化 HTTP/attempts 错误透传）。
+6. **B09–B10（会话容量仲裁、非零变体透传与未来协议边界）**：新增 `RuntimeSessionArbiter` 按实例限制 `maxCapacity = 1`、独立控制通道免排队直达（`stop`/`approval`/`steer` 无自死锁）与停止超时污染隔离；修复 `ExternalEngineTurnRunner` 与 `EngineAssembly` 两处硬编码 `variantIndex = 0`，真实透传 `assistantMessage.selectedVariantIndex`；新增 `DshProtocolProfile`（严格回环配对校验、能力分级、复合 `(provider, model)` 选模与连接代际守卫）、`AcpPeerProfile`（修复 `AcpEngineAdapter` 缺 `loadSession` 时拒绝静默调用 `session/new`）与 `DelegationBoundaryGuard`（离线跨运行时委派环路、单通道死锁与权限交集守卫）。
+
+### 本轮验证与候选包（2026-12-23 B00–B11）
+
+- Rust 单元测试：`cargo test --manifest-path crates/kiyori_core/Cargo.toml --locked chatgpt_plan` 通过（**4 passed, 0 failed, 0 ignored**）。
+- Android 定向 JVM 与 Robolectric 单元测试：`:codex-runtime:testDebugUnitTest`（1 类 7 例）与 `:app:testDebugUnitTest`（30 类 124 例，含 `ProductionRegistrationMatrixTest`、`MessageTargetOwnershipTest` 真 SQLite Room 36 → 37 迁移、`ModelDirectoryIdentityTest`、`ModelPickerReducerTest`、`WorkspaceResolverConformanceTest`、`TerminalSessionBrokerTest`、`ArtifactTransferRecoveryTest`、`ToolContextIsolationTest`、`RuntimeSessionArbiterTest`、`DshProtocolProfileTest`、`DelegationBoundaryTest` 及全部既有回归），合计 **31 类 131 例，0 失败 / 0 错误 / 0 跳过**。
+- 串行双包构建：`:codex-runtime:assembleDebug --no-daemon --console=plain` 与 `:app:assembleDebug --no-daemon --console=plain` 均通过（含单启动器、脚本代理与播放器打包校验）。
+- 尚未验证边界（`verification_pending`）：Android ARM64 真机同签名双包覆盖安装与 Room 36 → 37 真机覆盖升级、真实 ChatGPT 套餐 / Codex 官方登录模型目录与实付能力核对、真机透明 PNG 导出与 Ubuntu PRoot 跨环境读写、真机 Code Mode A/B 视觉识别、真机 320/360/412dp/大字体/RTL/TalkBack 无障碍与滚动帧率采样、真实本机 DSH Host 与外部 ACP CLI 联调。
+
+| 2026-12-23 B00–B11 Debug 包 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| app-debug.apk | 578998958 | `4eb3eb25a3bb80aef24810aadeb677b2d470e5be0a1c8eff1b337e09c333669d` |
+| codex-runtime-debug.apk | 162916934 | `544e414868c891e6db224d32c48785b568ebbaadf0c7e0b6c6ed676f1931d628` |
+
 ## 2026-12-23 Codex v3 深度修复、多来源额度隔离、Room 36 持久化交付与协议收口（S01–S16）
 
 起点 `3d076dbab`。按《Kiyori Codex 深度修复方案 v3》与原型交互规范完成全部 6 批加固并主动清理额外边界缺陷（`:app`、`:agent-runtime-contract` 与 `:codex-runtime` 均保持未发布开发期 `versionName = "0.1.0"`、`versionCode = 1`）：

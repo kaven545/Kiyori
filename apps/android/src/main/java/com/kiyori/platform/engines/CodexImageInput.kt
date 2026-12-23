@@ -37,12 +37,17 @@ internal object CodexImageInput {
         val height: Int,
         val mimeType: String,
         val encodedBytes: Int,
+        val degradationNotice: String? = null,
     )
 
     /**
-     * Reads and re-encodes a workspace image file for read-only model vision inspection
-     * (`kiyori_fs_view_image`). Validates magic bytes, pixel dimensions, subsamples to <= 1600px,
-     * strips EXIF metadata via JPEG re-encoding, and enforces outbound frame budget.
+     * Reads and prepares a workspace image file for read-only model vision inspection
+     * (`kiyori_fs_view_image`, Chapter 06.3 / B08-03..B08-04).
+     * - Validates magic bytes, pixel dimensions, subsamples to <= 1600px, and strips EXIF metadata.
+     * - Preserves lossless transparent PNG when alpha is present and fits within frame budget;
+     *   falls back to white-composited JPEG with explicit [PreparedWorkspaceImage.degradationNotice]
+     *   when PNG exceeds budget.
+     * - Never silently drops images when frame budget cannot be satisfied.
      */
     fun prepareWorkspaceImage(
         file: File,
@@ -57,6 +62,9 @@ internal object CodexImageInput {
             check(it.read() == -1)
         }
         require(isImage(bytes)) { "IMAGE_UNSUPPORTED" }
+        val isPngSource = bytes.size >= 8 &&
+            bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() &&
+            bytes[2] == 0x4E.toByte() && bytes[3] == 0x47.toByte()
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
         val longest = maxOf(options.outWidth, options.outHeight)
@@ -68,28 +76,60 @@ internal object CodexImageInput {
         val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: error("IMAGE_UNSUPPORTED")
         val outWidth = bitmap.width
         val outHeight = bitmap.height
-        val output = ByteArrayOutputStream()
+        val hasAlpha = bitmap.hasAlpha()
+
         try {
-            val rgb = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
-            try {
-                Canvas(rgb).apply { drawColor(Color.WHITE); drawBitmap(bitmap, 0f, 0f, null) }
-                check(rgb.compress(Bitmap.CompressFormat.JPEG, 85, output)) { "IMAGE_UNSUPPORTED" }
-            } finally {
-                rgb.recycle()
+            // Chapter 06.3: Preserve crisp lossless PNG for PNG/alpha inputs that fit within frame budget!
+            if (isPngSource || hasAlpha) {
+                val pngOut = ByteArrayOutputStream()
+                if (bitmap.compress(Bitmap.CompressFormat.PNG, 100, pngOut)) {
+                    val pngBytes = pngOut.toByteArray()
+                    val pngUrl = "data:image/png;base64," + Base64.encodeToString(pngBytes, Base64.NO_WRAP)
+                    if (pngUrl.length <= maxDataUrlBytes) {
+                        return@runCatching PreparedWorkspaceImage(
+                            dataUrl = pngUrl,
+                            width = outWidth,
+                            height = outHeight,
+                            mimeType = "image/png",
+                            encodedBytes = pngBytes.size,
+                            degradationNotice = null,
+                        )
+                    }
+                }
             }
+
+            // Photo or oversized PNG -> strip metadata via white-composited JPEG with bounded quality steps
+            var chosenDataUrl: String? = null
+            var chosenSize = 0
+            for (quality in intArrayOf(85, 72, 58)) {
+                val output = ByteArrayOutputStream()
+                val rgb = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
+                try {
+                    Canvas(rgb).apply { drawColor(Color.WHITE); drawBitmap(bitmap, 0f, 0f, null) }
+                    check(rgb.compress(Bitmap.CompressFormat.JPEG, quality, output)) { "IMAGE_UNSUPPORTED" }
+                } finally {
+                    rgb.recycle()
+                }
+                val encoded = output.toByteArray()
+                val url = "data:image/jpeg;base64," + Base64.encodeToString(encoded, Base64.NO_WRAP)
+                if (url.length <= maxDataUrlBytes) {
+                    chosenDataUrl = url
+                    chosenSize = encoded.size
+                    break
+                }
+            }
+            val finalUrl = chosenDataUrl ?: error("IMAGE_FRAME_BUDGET_EXCEEDED")
+            PreparedWorkspaceImage(
+                dataUrl = finalUrl,
+                width = outWidth,
+                height = outHeight,
+                mimeType = "image/jpeg",
+                encodedBytes = chosenSize,
+                degradationNotice = if (hasAlpha) "原图含透明通道，为适应帧大小已合成白底 JPEG（原件未改）" else null,
+            )
         } finally {
             bitmap.recycle()
         }
-        val encoded = output.toByteArray()
-        val dataUrl = "data:image/jpeg;base64," + Base64.encodeToString(encoded, Base64.NO_WRAP)
-        require(dataUrl.length <= maxDataUrlBytes) { "IMAGE_FRAME_BUDGET_EXCEEDED" }
-        PreparedWorkspaceImage(
-            dataUrl = dataUrl,
-            width = outWidth,
-            height = outHeight,
-            mimeType = "image/jpeg",
-            encodedBytes = encoded.size,
-        )
     }
 
     fun prepare(files: List<Source>, root: File): List<InlineEngineImage> {

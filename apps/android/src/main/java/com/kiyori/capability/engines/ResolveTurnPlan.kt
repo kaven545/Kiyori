@@ -39,6 +39,7 @@ data class TurnPlanInput(
     val switchPlanToApiConfirmed: Boolean = true,
     val workspaceGrantConfirmed: Boolean = true,
     val allowCodexOpenAiApi: Boolean = false,
+    val allowTestAdapters: Boolean = false,
     val policyRevision: Long = 1L,
     val newBindingIdGenerator: () -> BindingId,
 )
@@ -114,7 +115,8 @@ object ResolveTurnPlan {
             }
 
             EngineId.DEEPSEEK_HARNESS -> input.requestedFunding is FundingRef.HostAccount
-            else -> true // Allows test adapters such as fake / fake-dsh to be verified cleanly.
+            EngineId.ANTIGRAVITY -> false // Preview-only reservation: never executable in production
+            else -> input.allowTestAdapters // Production strictly rejects unregistered engines (F02 / B01-02)
         }
         if (!combinationLegal) {
             return PlanDecision.Blocked(

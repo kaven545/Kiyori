@@ -48,6 +48,7 @@ data class MessageVariantEntity(
     val outputDurationMs: Long = 0L,
     val waitDurationMs: Long = 0L,
     val completedAt: Long = 0L,
+    @androidx.room.ColumnInfo(defaultValue = "0") val contentRevision: Long = 0L,
 ) {
     fun applyTo(baseMessage: ChatMessage, variantCount: Int): ChatMessage {
         return baseMessage.copy(
@@ -110,6 +111,7 @@ data class MessageVariantEntity(
             outputDurationMs = outputDurationMs,
             waitDurationMs = waitDurationMs,
             completedAt = completedAt,
+            contentRevision = baseMessage.contentRevision + 1L,
         )
     }
 

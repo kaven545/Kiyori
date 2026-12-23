@@ -202,6 +202,55 @@ object CodexDynamicTools {
                 FieldSpec("rootId", maxLen = 64, required = false, allowEmpty = true),
             ),
         ),
+        // --- Chapter 06.2 Controlled Managed Artifact Tools (no binary Data URL transfer through paramsJson) ---
+        "kiyori_artifact_list" to Spec(
+            name = "kiyori_artifact_list",
+            group = "files",
+            displayTitle = "列出本轮产物",
+            help = "List managed artifacts (e.g. generated images) scoped to the current turn with pagination (limit 1..50).",
+            isMutating = false,
+            fields = listOf(
+                FieldSpec("scope", maxLen = 32, required = false, enumValues = setOf("current_turn", "shared_with_turn")),
+                FieldSpec("cursor", maxLen = 64, required = false, allowEmpty = true),
+                FieldSpec("limit", type = "integer", required = false, minInt = 1, maxInt = 50),
+            ),
+        ),
+        "kiyori_artifact_stat" to Spec(
+            name = "kiyori_artifact_stat",
+            group = "files",
+            displayTitle = "查看产物元信息",
+            help = "Inspect MIME type, byte length, dimensions, SHA-256 digest, and allowed actions of an authorized artifactId.",
+            isMutating = false,
+            fields = listOf(
+                FieldSpec("artifactId", maxLen = 64),
+            ),
+        ),
+        "kiyori_artifact_view" to Spec(
+            name = "kiyori_artifact_view",
+            group = "files",
+            displayTitle = "查看产物图像",
+            help = "Inspect an authorized image artifact via controlled multimodal vision output.",
+            isMutating = false,
+            fields = listOf(
+                FieldSpec("artifactId", maxLen = 64),
+                FieldSpec("detail", maxLen = 16, required = false, enumValues = setOf("low", "high", "auto")),
+            ),
+        ),
+        "kiyori_artifact_export" to Spec(
+            name = "kiyori_artifact_export",
+            group = "files",
+            displayTitle = "导出产物到工作区",
+            help = "Stream an authorized original artifact bit-for-bit into a bound workspace root without encoding binary Data URLs.",
+            isMutating = true,
+            fields = listOf(
+                FieldSpec("artifactId", maxLen = 64),
+                FieldSpec("rootId", maxLen = 64),
+                FieldSpec("path", maxLen = 1024),
+                FieldSpec("mode", maxLen = 32, required = false, enumValues = setOf("create_only", "replace_if_match", "auto_rename")),
+                FieldSpec("operationId", maxLen = 128),
+                FieldSpec("expectedDigest", maxLen = 128, required = false, allowEmpty = true),
+            ),
+        ),
         "kiyori_fs_edit" to Spec(
             name = "kiyori_fs_edit",
             group = "files",
