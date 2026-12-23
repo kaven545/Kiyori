@@ -274,12 +274,22 @@ object CodexDynamicTools {
                 FieldSpec("expectedDigest", maxLen = 128, required = false, allowEmpty = true, description = "Optional SHA-256 digest from kiyori_fs_read to guard against concurrent edits."),
                 FieldSpec("startLine", type = "integer", required = false, minInt = 1, maxInt = 1_000_000, description = "Optional 1-based start line limiting the edit search range (or direct range replacement when oldText is empty)."),
                 FieldSpec("endLine", type = "integer", required = false, minInt = 1, maxInt = 1_000_000, description = "Optional 1-based inclusive end line limiting the edit search range."),
+                FieldSpec("expectedStartLine", type = "integer", required = false, minInt = 1, maxInt = 1_000_000, description = "Optional alias for startLine (1-based inclusive start line)."),
+                FieldSpec("expectedEndLine", type = "integer", required = false, minInt = 1, maxInt = 1_000_000, description = "Optional alias for endLine (1-based inclusive end line)."),
+                FieldSpec("requireUniqueMatch", type = "boolean", required = false, description = "When true, rejects ambiguous edits if oldText matches multiple locations in the search range."),
                 FieldSpec(
                     name = "lineEnding",
                     maxLen = 16,
                     required = false,
                     enumValues = setOf("preserve", "as_input", "lf", "crlf"),
-                    description = "Line ending policy for the edited file: 'preserve' (default, keeps file EOL), 'as_input', 'lf', or 'crlf'.",
+                    description = "Line ending policy for the edited file: 'preserve' (default, keeps file/mixed EOL), 'as_input', 'lf', or 'crlf'.",
+                ),
+                FieldSpec(
+                    name = "utf8Bom",
+                    maxLen = 16,
+                    required = false,
+                    enumValues = setOf("preserve", "as_input", "include", "omit"),
+                    description = "UTF-8 BOM policy: 'preserve' (default, keeps existing BOM), 'as_input', 'include', or 'omit'.",
                 ),
             ),
         ),
@@ -287,7 +297,7 @@ object CodexDynamicTools {
             name = "kiyori_fs_write",
             group = "files",
             displayTitle = "写入工作区文件",
-            help = "Create or overwrite a short text file inside the bound workspace preserving exact input line endings by default (lineEnding='as_input'|'preserve'|'lf'|'crlf'; records undoable diff; for large files use kiyori_fs_write_begin/_chunk/_commit).",
+            help = "Create or overwrite a short text file inside the bound workspace preserving exact input line endings and optional UTF-8 BOM by default (lineEnding='as_input'|'preserve'|'lf'|'crlf', utf8Bom='as_input'|'preserve'|'include'|'omit'; records undoable diff; for large files use kiyori_fs_write_begin/_chunk/_commit).",
             isMutating = true,
             fields = listOf(
                 FieldSpec("path", maxLen = 1024, allowEmpty = true),
@@ -300,6 +310,13 @@ object CodexDynamicTools {
                     required = false,
                     enumValues = setOf("as_input", "preserve", "lf", "crlf"),
                     description = "Line ending policy: 'as_input' (default, writes exact input EOL), 'preserve', 'lf', or 'crlf'.",
+                ),
+                FieldSpec(
+                    name = "utf8Bom",
+                    maxLen = 16,
+                    required = false,
+                    enumValues = setOf("as_input", "preserve", "include", "omit"),
+                    description = "UTF-8 BOM policy: 'as_input' (default, honors leading \\uFEFF in content), 'preserve', 'include', or 'omit'.",
                 ),
             ),
         ),
@@ -321,6 +338,13 @@ object CodexDynamicTools {
                     required = false,
                     enumValues = setOf("as_input", "preserve", "lf", "crlf"),
                     description = "Line ending policy on commit: 'as_input' (default), 'preserve', 'lf', or 'crlf'.",
+                ),
+                FieldSpec(
+                    name = "utf8Bom",
+                    maxLen = 16,
+                    required = false,
+                    enumValues = setOf("as_input", "preserve", "include", "omit"),
+                    description = "UTF-8 BOM policy on commit: 'as_input' (default), 'preserve', 'include', or 'omit'.",
                 ),
             ),
         ),
@@ -579,6 +603,13 @@ object CodexDynamicTools {
                         max = max,
                     )
                 }
+            } else if (field.type == "boolean") {
+                if (value !is Boolean) {
+                    return ValidationResult.InvalidArgument(
+                        field = field.name,
+                        reason = "EXPECTED_BOOLEAN",
+                    )
+                }
             } else {
                 if (value !is String) {
                     return ValidationResult.InvalidArgument(
@@ -607,6 +638,13 @@ object CodexDynamicTools {
                         reason = "INVALID_ENUM_VALUE",
                         allowedValues = allowedEnums.sorted(),
                     )
+                }
+            }
+        }
+        if (name == "kiyori_fs_edit") {
+            for ((key, alias) in listOf("startLine" to "expectedStartLine", "endLine" to "expectedEndLine")) {
+                if (!args.isNull(key) && !args.isNull(alias) && args.optInt(key) != args.optInt(alias)) {
+                    return ValidationResult.InvalidArgument(field = alias, reason = "CONFLICTING_LINE_ANCHORS")
                 }
             }
         }

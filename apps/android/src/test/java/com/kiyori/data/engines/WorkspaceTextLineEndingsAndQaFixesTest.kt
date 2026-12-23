@@ -201,6 +201,24 @@ class WorkspaceTextLineEndingsAndQaFixesTest {
             ).getOrThrow()
             assertEquals(5, propPreserve.targetBytes.size)
             assertEquals(propPreserve.baseDigest, propPreserve.targetDigest)
+
+            val bomOnly = patchRepo.createProposal(
+                chatId = "chat_eol",
+                runId = RunId("run_bom"),
+                grantId = grant2.grantId,
+                fileRef = grant2.files.single().fileRef,
+                expectedBaseDigest = baseDigest,
+                proposedContent = "\uFEFFa\nb\nc",
+                explanation = "Add BOM only",
+                bomPolicy = BomPolicy.INCLUDE,
+            ).getOrThrow()
+            assertTrue(bomOnly.unifiedDiff.contains("UTF-8 BOM"))
+            assertTrue(patchRepo.approveAndApply(
+                bomOnly.proposalId, bomOnly.baseDigest, bomOnly.targetDigest, bomOnly.grantEpoch,
+            ) is WritebackResult.Applied)
+            assertArrayEquals("\uFEFFa\nb\nc".toByteArray(), file.readBytes())
+            assertTrue(patchRepo.undoApplied(bomOnly.proposalId) is WritebackResult.Applied)
+            assertArrayEquals("a\nb\nc".toByteArray(), file.readBytes())
         } finally {
             root.deleteRecursively()
         }
@@ -348,5 +366,160 @@ class WorkspaceTextLineEndingsAndQaFixesTest {
         val fresh = broker.acquireSession(key, "/workspace", isReadOnlyOrLowTrust = false) as TerminalSessionOutcome.Ready
         assertEquals("hdl_2", fresh.handle.backendHandleId)
         assertFalse(fresh.reused)
+    }
+
+    @Test
+    fun `sliceLines preserves leading and consecutive empty lines across all ranges`() {
+        val text = "\nA\n\nB\n\n"
+        fun slice(start: Int, end: Int) =
+            WorkspaceTextLineEndings.sliceLines(text, start, end - start + 1, maxContentChars = 64)
+        val full = slice(1, 6)
+        assertEquals(6, full.totalLines)
+        assertEquals(1, full.startLine)
+        assertEquals(6, full.endLine)
+        assertEquals(text, full.content)
+        assertEquals("\nA", slice(1, 2).content)
+        assertEquals("A\n\nB", slice(2, 4).content)
+        assertEquals("\nB", slice(3, 4).content)
+        assertEquals("\n", slice(5, 6).content)
+        val crlfLeading = WorkspaceTextLineEndings.sliceLines("\r\nA\r\n\r\nB\r\n", 1, 4, 64)
+        assertEquals("\nA\n\nB", crlfLeading.content)
+    }
+
+    @Test
+    fun `replaceSnippetDetailed matches first occurrence in file order on mixed EOL and enforces requireUniqueMatch`() {
+        val original = "top\r\ndup\r\nmid\ndup\nend\n"
+
+        // Without requireUniqueMatch, normalized needle matches line 2 (first in file order), preserving its CRLF.
+        val firstOutcome = WorkspaceTextLineEndings.replaceSnippetDetailed(
+            original = original,
+            oldText = "dup\n",
+            newText = "FIRST\n",
+        )
+        assertTrue(firstOutcome is WorkspaceTextLineEndings.EditOutcome.Matched)
+        val firstMatch = (firstOutcome as WorkspaceTextLineEndings.EditOutcome.Matched).result
+        assertEquals(2, firstMatch.matchStartLine)
+        assertEquals(2, firstMatch.matchCount)
+        assertEquals(listOf(2, 4), firstMatch.matchLines)
+        assertEquals("top\r\nFIRST\r\nmid\ndup\nend\n", firstMatch.updatedText)
+
+        // With requireUniqueMatch=true and no line window, returns Ambiguous with exact match lines.
+        val ambiguous = WorkspaceTextLineEndings.replaceSnippetDetailed(
+            original = original,
+            oldText = "dup\n",
+            newText = "FIRST\n",
+            requireUniqueMatch = true,
+        )
+        assertTrue(ambiguous is WorkspaceTextLineEndings.EditOutcome.Ambiguous)
+        val amb = ambiguous as WorkspaceTextLineEndings.EditOutcome.Ambiguous
+        assertEquals(2, amb.matchCount)
+        assertEquals(listOf(2, 4), amb.matchLines)
+
+        // Narrowing to lines 3..5 uniquely matches line 4 and preserves LF.
+        val scoped = WorkspaceTextLineEndings.replaceSnippetDetailed(
+            original = original,
+            oldText = "dup\n",
+            newText = "SECOND\n",
+            startLine = 3,
+            endLine = 5,
+            requireUniqueMatch = true,
+        )
+        assertTrue(scoped is WorkspaceTextLineEndings.EditOutcome.Matched)
+        val scopedMatch = (scoped as WorkspaceTextLineEndings.EditOutcome.Matched).result
+        assertEquals(4, scopedMatch.matchStartLine)
+        assertEquals("top\r\ndup\r\nmid\nSECOND\nend\n", scopedMatch.updatedText)
+    }
+
+    @Test
+    fun `replaceSnippetDetailed preserves per-line CRLF and LF terminators in mixed-EOL segments`() {
+        val original = "a\r\nb\nc\r\nd\n"
+        val outcome = WorkspaceTextLineEndings.replaceSnippetDetailed(
+            original = original,
+            oldText = "a\nb\nc\nd\n",
+            newText = "A1\nB2\nC3\nD4\n",
+        )
+        assertTrue(outcome is WorkspaceTextLineEndings.EditOutcome.Matched)
+        val updated = (outcome as WorkspaceTextLineEndings.EditOutcome.Matched).result.updatedText
+        assertEquals("a\r\nb\nc\r\nd\n".length + 4, updated.length)
+        assertEquals("A1\r\nB2\nC3\r\nD4\n", updated)
+    }
+
+    @Test
+    fun `edit respects overlapping matches, end-only ranges and CRLF on exact matches`() {
+        val overlap = WorkspaceTextLineEndings.replaceSnippetDetailed("aaa", "aa", "b", requireUniqueMatch = true)
+        assertEquals(WorkspaceTextLineEndings.EditOutcome.Ambiguous(2, listOf(1, 1)), overlap)
+        assertNull(WorkspaceTextLineEndings.replaceSnippet("a\nb", "b", "x", endLine = 1))
+        assertEquals("a\r\nx\r\nb", WorkspaceTextLineEndings.replaceSnippet("a\r\nb", "a", "a\nx")?.updatedText)
+        val many = WorkspaceTextLineEndings.replaceSnippetDetailed("x".repeat(100_000), "x", "y", requireUniqueMatch = true)
+            as WorkspaceTextLineEndings.EditOutcome.Ambiguous
+        assertEquals(100_000, many.matchCount)
+        assertEquals(20, many.matchLines.size)
+    }
+
+    @Test
+    fun `UTF-8 BOM policy handles creation, preservation, and explicit override`() {
+        assertTrue(WorkspaceGrantStore.hasUtf8Bom(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte(), 'a'.code.toByte())))
+        assertFalse(WorkspaceGrantStore.hasUtf8Bom("hello".toByteArray(Charsets.UTF_8)))
+
+        assertTrue(WorkspaceTextLineEndings.resolveUtf8Bom("\uFEFFtext", BomPolicy.AS_INPUT, isCreate = true))
+        assertTrue(WorkspaceTextLineEndings.resolveUtf8Bom("text", BomPolicy.PRESERVE_EXISTING, false, true))
+        assertFalse(WorkspaceTextLineEndings.resolveUtf8Bom("\uFEFFtext", BomPolicy.OMIT, false, true))
+        assertTrue(WorkspaceTextLineEndings.resolveUtf8Bom("text", BomPolicy.INCLUDE, isCreate = true))
+    }
+
+    @Test
+    fun `CodexDynamicTools validates boolean requireUniqueMatch, line aliases, and utf8Bom enum`() {
+        val anchors = JSONObject()
+            .put("path", "a.txt")
+            .put("oldText", "x")
+            .put("newText", "y")
+            .put("explanation", "edit")
+            .put("startLine", 1)
+            .put("expectedStartLine", 2)
+        assertFalse(CodexDynamicTools.allowed("kiyori_fs_edit", anchors, setOf("files")))
+        assertTrue(
+            CodexDynamicTools.allowed(
+                "kiyori_fs_edit",
+                anchors.put("expectedStartLine", 1)
+                    .put("expectedEndLine", 5)
+                    .put("requireUniqueMatch", true)
+                    .put("utf8Bom", "preserve"),
+                setOf("files"),
+            ),
+        )
+        assertFalse(
+            CodexDynamicTools.allowed(
+                "kiyori_fs_edit",
+                JSONObject()
+                    .put("path", "a.txt")
+                    .put("oldText", "x")
+                    .put("newText", "y")
+                    .put("explanation", "edit")
+                    .put("requireUniqueMatch", "yes"),
+                setOf("files"),
+            ),
+        )
+        assertTrue(
+            CodexDynamicTools.allowed(
+                "kiyori_fs_write",
+                JSONObject()
+                    .put("path", "bom.txt")
+                    .put("content", "hello")
+                    .put("explanation", "bom write")
+                    .put("utf8Bom", "include"),
+                setOf("files"),
+            ),
+        )
+        assertFalse(
+            CodexDynamicTools.allowed(
+                "kiyori_fs_write",
+                JSONObject()
+                    .put("path", "bom.txt")
+                    .put("content", "hello")
+                    .put("explanation", "bom write")
+                    .put("utf8Bom", "bad_value"),
+                setOf("files"),
+            ),
+        )
     }
 }

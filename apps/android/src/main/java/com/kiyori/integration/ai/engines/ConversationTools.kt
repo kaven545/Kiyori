@@ -21,6 +21,7 @@ import com.kiyori.data.agent.ChatTaskStatus
 import com.kiyori.data.agent.ConversationWorkspaceRepository
 import com.kiyori.data.agent.PlanAuthor
 import com.kiyori.data.agent.PlanTaskMutation
+import com.kiyori.data.engines.BomPolicy
 import com.kiyori.data.engines.LineEndingPolicy
 import com.kiyori.data.engines.PatchProposalRepository
 import com.kiyori.data.engines.StagedAbortResult
@@ -1071,8 +1072,17 @@ class ConversationTools internal constructor(
         val newText = args.optString("newText")
         val explanation = args.optString("explanation").ifBlank { "Codex 文件编辑" }
         val expectedDigest = args.optString("expectedDigest").trim().takeIf { it.isNotEmpty() }
-        val startLine = if (args.has("startLine") && !args.isNull("startLine")) args.optInt("startLine") else null
-        val endLine = if (args.has("endLine") && !args.isNull("endLine")) args.optInt("endLine") else null
+        val startLine = when {
+            args.has("startLine") && !args.isNull("startLine") -> args.optInt("startLine")
+            args.has("expectedStartLine") && !args.isNull("expectedStartLine") -> args.optInt("expectedStartLine")
+            else -> null
+        }
+        val endLine = when {
+            args.has("endLine") && !args.isNull("endLine") -> args.optInt("endLine")
+            args.has("expectedEndLine") && !args.isNull("expectedEndLine") -> args.optInt("expectedEndLine")
+            else -> null
+        }
+        val requireUniqueMatch = args.optBoolean("requireUniqueMatch", false)
         if (startLine != null && endLine != null && endLine < startLine) {
             return CodexDynamicTools.result(
                 false,
@@ -1086,12 +1096,18 @@ class ConversationTools internal constructor(
         }
         val requestedEolRaw = args.optString("lineEnding").trim().takeIf { it.isNotEmpty() }
         val requestedEolPolicy = LineEndingPolicy.fromWireOrDefault(requestedEolRaw, LineEndingPolicy.PRESERVE_EXISTING)
+        val requestedBomRaw = args.optString("utf8Bom").trim().takeIf { it.isNotEmpty() }
+        val requestedBomPolicy = BomPolicy.fromWireOrDefault(
+            requestedBomRaw,
+            BomPolicy.PRESERVE_EXISTING,
+        )
         val baseBytes = withContext(Dispatchers.IO) {
             runCatching { WorkspaceGrantStore.readRegular(target.canonicalFile) }.getOrNull()
         } ?: return CodexDynamicTools.result(false, "FILE_READ_FAILED")
         if (WorkspaceGrantStore.looksBinary(baseBytes)) {
             return CodexDynamicTools.result(false, "BINARY_FILE_BLOCKED")
         }
+        val existingHasBom = WorkspaceGrantStore.hasUtf8Bom(baseBytes)
         val original = WorkspaceGrantStore.decodeUtf8Strict(baseBytes, stripBom = true).getOrElse {
             return CodexDynamicTools.result(false, "INVALID_UTF8_FILE")
         }
@@ -1108,14 +1124,32 @@ class ConversationTools internal constructor(
                     .toString(),
             )
         }
-        val matchResult = WorkspaceTextLineEndings.replaceSnippet(
-            original = original,
-            oldText = oldText,
-            newText = newText,
-            startLine = startLine,
-            endLine = endLine,
-            preserveSpanLineEnding = requestedEolPolicy == LineEndingPolicy.PRESERVE_EXISTING,
-        ) ?: return CodexDynamicTools.result(false, "OLD_TEXT_NOT_FOUND")
+        val matchResult = when (
+            val outcome = WorkspaceTextLineEndings.replaceSnippetDetailed(
+                original = original,
+                oldText = oldText,
+                newText = newText,
+                startLine = startLine,
+                endLine = endLine,
+                preserveSpanLineEnding = requestedEolPolicy == LineEndingPolicy.PRESERVE_EXISTING,
+                requireUniqueMatch = requireUniqueMatch,
+            )
+        ) {
+            is WorkspaceTextLineEndings.EditOutcome.Matched -> outcome.result
+            is WorkspaceTextLineEndings.EditOutcome.NotFound ->
+                return CodexDynamicTools.result(false, "OLD_TEXT_NOT_FOUND")
+            is WorkspaceTextLineEndings.EditOutcome.Ambiguous ->
+                return CodexDynamicTools.result(
+                    false,
+                    JSONObject()
+                        .put("code", "AMBIGUOUS_MATCH")
+                        .put("matchCount", outcome.matchCount)
+                        .put("matchLines", org.json.JSONArray(outcome.matchLines))
+                        .put("message", "oldText 在搜索范围内匹配到 ${outcome.matchCount} 处（起始行：${outcome.matchLines.joinToString(", ")}），请补充 startLine/endLine 或扩大上下文。")
+                        .put("retryable", true)
+                        .toString(),
+                )
+        }
         val finalPolicy = when (requestedEolPolicy) {
             LineEndingPolicy.LF -> LineEndingPolicy.LF
             LineEndingPolicy.CRLF -> LineEndingPolicy.CRLF
@@ -1138,10 +1172,13 @@ class ConversationTools internal constructor(
             explanation = explanation,
             isCreate = false,
             lineEndingPolicy = finalPolicy,
+            bomPolicy = requestedBomPolicy,
+            existingHasBom = existingHasBom,
             extraReceiptFields = mapOf(
                 "eolNormalizedMatch" to matchResult.matchedNormalizedEol,
                 "matchStartLine" to matchResult.matchStartLine,
                 "matchEndLine" to matchResult.matchEndLine,
+                "matchCount" to matchResult.matchCount,
             ),
         )
     }
@@ -1162,6 +1199,10 @@ class ConversationTools internal constructor(
             args.optString("lineEnding").trim().takeIf { it.isNotEmpty() },
             LineEndingPolicy.AS_INPUT,
         )
+        val requestedBomPolicy = BomPolicy.fromWireOrDefault(
+            args.optString("utf8Bom").trim().takeIf { it.isNotEmpty() },
+            BomPolicy.AS_INPUT,
+        )
         val proposedByteCount = content.toByteArray(Charsets.UTF_8).size.toLong()
         if (proposedByteCount > MAX_READ_FILE_BYTES) {
             return CodexDynamicTools.result(
@@ -1178,6 +1219,7 @@ class ConversationTools internal constructor(
         val existsOnDisk = java.nio.file.Files.exists(target.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
         val baseDigest: String
         val original: String
+        val existingHasBom: Boolean
         if (existsOnDisk) {
             if (!target.isFile) return CodexDynamicTools.result(false, "TARGET_NOT_REGULAR_FILE")
             val existingSize = target.length()
@@ -1198,11 +1240,13 @@ class ConversationTools internal constructor(
             if (WorkspaceGrantStore.looksBinary(baseBytes)) {
                 return CodexDynamicTools.result(false, "BINARY_FILE_BLOCKED")
             }
+            existingHasBom = WorkspaceGrantStore.hasUtf8Bom(baseBytes)
             original = WorkspaceGrantStore.decodeUtf8Strict(baseBytes, stripBom = true).getOrElse {
                 return CodexDynamicTools.result(false, "INVALID_UTF8_FILE")
             }
             baseDigest = WorkspaceGrantStore.sha256Hex(baseBytes)
         } else {
+            existingHasBom = false
             original = ""
             baseDigest = WorkspaceGrantStore.ABSENT_BASE_DIGEST
         }
@@ -1221,6 +1265,8 @@ class ConversationTools internal constructor(
             explanation = explanation,
             isCreate = !existsOnDisk,
             lineEndingPolicy = requestedEolPolicy,
+            bomPolicy = requestedBomPolicy,
+            existingHasBom = existingHasBom,
         )
     }
 
@@ -1238,8 +1284,16 @@ class ConversationTools internal constructor(
         explanation: String,
         isCreate: Boolean,
         lineEndingPolicy: LineEndingPolicy = LineEndingPolicy.AS_INPUT,
+        bomPolicy: BomPolicy = BomPolicy.AS_INPUT,
+        existingHasBom: Boolean = false,
         extraReceiptFields: Map<String, Any?> = emptyMap(),
     ): JSONObject {
+        val targetHasBom = WorkspaceTextLineEndings.resolveUtf8Bom(
+            content = updated,
+            policy = bomPolicy,
+            isCreate = isCreate,
+            existingHasBom = existingHasBom,
+        )
         val effectiveUpdated = WorkspaceTextLineEndings.applyPolicy(
             content = updated,
             policy = lineEndingPolicy,
@@ -1247,8 +1301,8 @@ class ConversationTools internal constructor(
             existingLineEnding = if (original.contains("\r\n")) "\r\n" else "\n",
             existingEndsWithNewline = original.endsWith("\n"),
         )
-        val originalBytes = original.toByteArray(Charsets.UTF_8).size
-        val updatedBytes = effectiveUpdated.toByteArray(Charsets.UTF_8).size
+        val originalBytes = original.toByteArray(Charsets.UTF_8).size + if (existingHasBom) 3 else 0
+        val updatedBytes = effectiveUpdated.toByteArray(Charsets.UTF_8).size + if (targetHasBom) 3 else 0
         val operationLabel = when {
             isCreate -> "新建文件"
             calledToolName == "kiyori_fs_edit" -> "编辑文件"
@@ -1268,7 +1322,7 @@ class ConversationTools internal constructor(
 
         val resultLineEnding = WorkspaceTextLineEndings.detect(effectiveUpdated)
         // No-op write on existing file produces no mutation and no bogus undo entry (never report written=true).
-        if (!isCreate && original == effectiveUpdated) {
+        if (!isCreate && original == effectiveUpdated && existingHasBom == targetHasBom) {
             return CodexDynamicTools.result(
                 true,
                 JSONObject()
@@ -1280,6 +1334,7 @@ class ConversationTools internal constructor(
                     .put("sha256", frozenBaseDigest)
                     .put("lineEnding", resultLineEnding)
                     .put("lineEndingPolicy", lineEndingPolicy.wireValue)
+                    .put("hasUtf8Bom", targetHasBom)
                     .put("undoAvailable", false)
                     .apply { extraReceiptFields.forEach { (k, v) -> if (v != null) put(k, v) } }
                     .toString(),
@@ -1341,9 +1396,10 @@ class ConversationTools internal constructor(
                 grantId = grant.grantId,
                 fileRef = entry.fileRef,
                 expectedBaseDigest = frozenBaseDigest,
-                proposedContent = effectiveUpdated,
+                proposedContent = updated,
                 explanation = explanation,
-                lineEndingPolicy = LineEndingPolicy.AS_INPUT,
+                lineEndingPolicy = lineEndingPolicy,
+                bomPolicy = bomPolicy,
             ).getOrElse { err ->
                 val reason = err.message ?: "PROPOSAL_FAILED"
                 val code = if (reason in setOf("BASELINE_DIGEST_MISMATCH", "FILE_ALREADY_EXISTS")) {
@@ -1405,6 +1461,7 @@ class ConversationTools internal constructor(
                             .put("sha256", writeback.verifiedDigest)
                             .put("lineEnding", resultLineEnding)
                             .put("lineEndingPolicy", lineEndingPolicy.wireValue)
+                            .put("hasUtf8Bom", targetHasBom)
                             .put("proposalId", proposal.proposalId)
                             .put("addedLines", proposal.addedLines)
                             .put("removedLines", proposal.removedLines)
@@ -1431,6 +1488,7 @@ class ConversationTools internal constructor(
                             .put("sha256", proposal.targetDigest)
                             .put("lineEnding", resultLineEnding)
                             .put("lineEndingPolicy", lineEndingPolicy.wireValue)
+                            .put("hasUtf8Bom", targetHasBom)
                             .put("proposalId", proposal.proposalId)
                             .put("undoAvailable", proposal.baseDigest != proposal.targetDigest)
                             .apply { extraReceiptFields.forEach { (k, v) -> if (v != null) put(k, v) } }
@@ -1492,6 +1550,10 @@ class ConversationTools internal constructor(
             args.optString("lineEnding").trim().takeIf { it.isNotEmpty() },
             LineEndingPolicy.AS_INPUT,
         )
+        val requestedBomPolicy = BomPolicy.fromWireOrDefault(
+            args.optString("utf8Bom").trim().takeIf { it.isNotEmpty() },
+            BomPolicy.AS_INPUT,
+        )
 
         val existsOnDisk = java.nio.file.Files.exists(target.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
         if (mode == "create" && existsOnDisk) {
@@ -1550,6 +1612,7 @@ class ConversationTools internal constructor(
                     grantEpoch = source.grantEpoch,
                     workspaceRevision = run.plan.policyRevision,
                     lineEndingPolicy = requestedEolPolicy,
+                    bomPolicy = requestedBomPolicy,
                 )
             }
         ) {
@@ -1562,6 +1625,7 @@ class ConversationTools internal constructor(
                     .put("path", entryDisplay)
                     .put("operation", if (begun.draft.isCreate) "create" else "overwrite")
                     .put("lineEndingPolicy", begun.draft.lineEndingPolicy.wireValue)
+                    .put("bomPolicy", begun.draft.bomPolicy.wireValue)
                     .put("nextSeq", 0)
                     .put("maxFileBytes", StagedWorkspaceWriteStore.MAX_FILE_BYTES)
                     .put("maxChunkUtf16", StagedWorkspaceWriteStore.MAX_CHUNK_UTF16)
@@ -1648,25 +1712,22 @@ class ConversationTools internal constructor(
                 var settled = false
                 try {
                     val roots = resolveBoundRoots(run.plan)
-                    val originalText = if (draft.isCreate) {
-                        ""
-                    } else {
-                        when (val baseRead = WorkspaceMutationCoordinator.readLocalFileTyped(draft.targetFile, MAX_READ_FILE_BYTES, expectAbsent = false)) {
-                            is FileRead.Text -> baseRead.value
-                            else -> {
-                                settled = true
-                                stagedWrites.releaseCommitLock(writeId, abortDraft = false)
-                                return CodexDynamicTools.result(
-                                    false,
-                                    JSONObject()
-                                        .put("code", "FILE_CONFLICT")
-                                        .put("reason", "BASE_FILE_UNREADABLE_BEFORE_COMMIT")
-                                        .put("path", draft.relativePath)
-                                        .put("retryable", false)
-                                        .toString(),
-                                )
-                            }
-                        }
+                    // The digest, BOM and text must describe one snapshot, even on the no-op path.
+                    val base = if (draft.isCreate) null else WorkspaceMutationCoordinator.readLocalFileTyped(
+                        draft.targetFile, MAX_READ_FILE_BYTES, expectAbsent = false,
+                    ) as? FileRead.Text
+                    if (!draft.isCreate && base?.digest != draft.frozenBaseDigest) {
+                        settled = true
+                        stagedWrites.releaseCommitLock(writeId, abortDraft = false)
+                        return CodexDynamicTools.result(
+                            false,
+                            JSONObject()
+                                .put("code", "FILE_CONFLICT")
+                                .put("reason", if (base == null) "BASE_FILE_UNREADABLE_BEFORE_COMMIT" else "BASELINE_DIGEST_MISMATCH")
+                                .put("path", draft.relativePath)
+                                .put("retryable", false)
+                                .toString(),
+                        )
                     }
                     val commitOutcome = commitWorkspaceFileWrite(
                         run = run,
@@ -1677,11 +1738,13 @@ class ConversationTools internal constructor(
                         relPath = draft.relativePath,
                         calledToolName = "kiyori_fs_write_commit",
                         frozenBaseDigest = draft.frozenBaseDigest,
-                        original = originalText,
+                        original = base?.value.orEmpty(),
                         updated = frozen.fullText,
                         explanation = draft.explanation,
                         isCreate = draft.isCreate,
                         lineEndingPolicy = draft.lineEndingPolicy,
+                        bomPolicy = draft.bomPolicy,
+                        existingHasBom = base?.hasUtf8Bom == true,
                     )
                     val receiptText = commitOutcome.optJSONArray("contentItems")
                         ?.optJSONObject(0)

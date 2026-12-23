@@ -583,6 +583,7 @@ class ExternalEngineTurnRunner(
         val reasoningTail = StringBuilder()
         var currentPhase = EngineRunPhase.PREPARED
         var terminalStatus: EngineTerminalStatus? = null
+        var allocatedAssistantMessage: ChatMessage? = null
         var published: ChatMessage? = null
         var closeReason = CloseReason.IDLE_RECLAIM
         var finalState: InputProcessingState = InputProcessingState.Idle
@@ -607,9 +608,10 @@ class ExternalEngineTurnRunner(
             }
             // The same admission slot owns both messages. The assistant must follow the persisted user.
             publicationPort.persistUserMessage(plan.chatId, promptText)
-            var assistantMessage = publicationPort.allocateAssistantMessage(
+            val assistantMessage = publicationPort.allocateAssistantMessage(
                 chatId = plan.chatId, providerLabel = plan.engine.value, modelLabel = plan.modelId,
             )
+            allocatedAssistantMessage = assistantMessage
             publicationPort.updateInputProcessingState(
                 plan.chatId,
                 InputProcessingState.Processing("Running ${plan.engine.value}…"),
@@ -705,8 +707,9 @@ class ExternalEngineTurnRunner(
                 }
                 val rendered = projector.render(finalize = finalize)
                 if (rendered.isNotEmpty()) {
-                    assistantMessage = assistantMessage.copy(content = rendered)
-                    publicationPort.updateAssistantMessage(plan.chatId, assistantMessage.also { published = it })
+                    val checkpoint = assistantMessage.copy(content = rendered)
+                    publicationPort.updateAssistantMessage(plan.chatId, checkpoint)
+                    published = checkpoint
                     lastPersistMillis = nowMs
                     pendingBytesSinceCheckpoint = 0
                 }
@@ -1204,14 +1207,6 @@ class ExternalEngineTurnRunner(
                     updateActivity(plan.chatId) { it.copy(errorCode = it.errorCode ?: "USAGE_STORAGE_FAILED") }
                 }
             }
-            sinkMutex.withLock {
-                val finalText = projector.render(finalize = true, terminalStatus = terminalStatus)
-                assistantMessage = assistantMessage.copy(content = finalText)
-                if (finalText.isNotEmpty()) {
-                    publicationPort.updateAssistantMessage(plan.chatId, assistantMessage.also { published = it })
-                }
-            }
-
             finalState = when (terminalStatus) {
                 EngineTerminalStatus.COMPLETED -> InputProcessingState.Completed
                 EngineTerminalStatus.INTERRUPTED -> InputProcessingState.Idle
@@ -1253,6 +1248,7 @@ class ExternalEngineTurnRunner(
                                 errorCode = "SESSION_ENDED",
                             )
                         }.getOrNull()
+                        terminalStatus = settled?.status ?: fallbackStatus
                         val effectivePhase = settled?.phase ?: when (fallbackStatus) {
                             EngineTerminalStatus.INTERRUPTED -> EngineRunPhase.INTERRUPTED
                             EngineTerminalStatus.FAILED -> EngineRunPhase.FAILED
@@ -1279,6 +1275,24 @@ class ExternalEngineTurnRunner(
                         }
                     }
                     settlementCoordinator.forget(runId)
+                    // Close the stream before rendering. Cancellation must also save the throttled tail.
+                    val target = allocatedAssistantMessage
+                    if (target != null) {
+                        try {
+                            sinkMutex.withLock {
+                                val text = projector.render(finalize = true, terminalStatus = terminalStatus)
+                                if (text.isNotEmpty() && text != published?.content) {
+                                    val message = target.copy(content = text)
+                                    publicationPort.updateAssistantMessage(plan.chatId, message)
+                                    published = message
+                                }
+                            }
+                        } catch (_: Exception) {
+                            // A receipt may only reference a checkpoint the publication port accepted.
+                            updateActivity(plan.chatId) { it.copy(errorCode = it.errorCode ?: "MESSAGE_STORAGE_FAILED") }
+                            finalState = InputProcessingState.Error("MESSAGE_STORAGE_FAILED")
+                        }
+                    }
                     publicationPort.updateInputProcessingState(plan.chatId, finalState)
                 } finally {
                     publicationPort.publishFinalReceipt(receipt, finalState, published?.takeIf { it.content.isNotEmpty() })
@@ -1342,6 +1356,7 @@ class ExternalEngineTurnRunner(
             "AUTH_PIPE_WRITE_FAILED",
             "TOOL_REPLY_FLUSH_FAILED",
             "CODEX_PIPE_DISCONNECTED",
+            "CODEX_IDLE_STALL_TIMEOUT",
             "START_INTENT_PERSIST_FAILED",
             "FAST_UNAVAILABLE",
             "CALL_BUDGET_EXHAUSTED",

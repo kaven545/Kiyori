@@ -74,6 +74,14 @@
 - **协议与能力桥接**。RPC 默认使用 4 MiB 上限的 UTF-8 JSONL 帧，仅开启原生绘图时携带图片结果的入站 `item/completed` 通知上限为 16 MiB，优先处理中断、`turn/steer` 实时引导、审批与工具回包；出站帧具备写入 flush 完成信号与 reader/writer/EOF/close 单次断连仲裁，单个动态工具调用绑定一次性答复协调器且与展示层异常解耦，避免写盘成功后回包丢失或重复执行。配套应用按一次性认证管道下发的受限策略运行 `codex app-server` 与伴随 V8 代码宿主，不直接获得 Android 外部存储或原始 Shell，管道错误不再空吞并执行有界进程清理。创建线程时由 `EngineToolCatalog` 产出唯一可见集合并仅声明允许的 `kiyori` 命名空间动态工具（`FieldSpec` 同步驱动 Schema 范围与结构化可自纠 `INVALID_ARGUMENT` 反馈，无有效选区授权时不声明旧选区工具，支持四类扩展分页目录 `kiyori_list_extensions`、`kiyori_read_skill`、只读宿主看图 `kiyori_fs_view_image` 及长文件分段暂存事务 `kiyori_fs_write_begin/_chunk/_status/_commit/_abort` 与提交槽位原子预留），空工具集合保持为空绝不重开默认；工作区读写统一 1 MiB 上限、稳定多根 `rootId` 与严格 UTF-8 校验，完全删除提案失败后的静默 `renameTo`/`writeText` 覆盖路径，新建文件使用无占位创建意图与 `CREATE_NEW` 防覆盖并在撤销时安全删除新建文件；计划与记忆工具改为事务化/诚实返回；`ExternalEngineTurnRunner` 与 `ConversationToolsPanel` 仅选取非终态活动项、保留首次出现顺序、提供真实进展计时与 `CodexRecovery` 按锁定版 `data[].turnId + data[].item` 结构的只读分页恢复（绝不重发 `turn/start`）。
 - **引擎管理、设置与对话交互统一**。「设置 → AI 助手 → 引擎管理」固定 Kiyori 首行（内置、默认、始终开启），随后展示 Codex 与 DeepSeek Harness（配对 / 登录 / 会话协议三段独立探测）；引擎设置可跳转至「Codex引擎连接」，官方登录后可通过 `model/list` 校验运行时与目录的模型交集，不发送推理请求，不代表额度验证；对话内精简为三张主面板（模型与思考强度 / 权限与执行策略 / 上下文与统计），共用统一分档抽屉高度；斜杠菜单在既有 `MentionSuggestionPanel` 中双分组呈现（`Kiyori · 工具与技能` + 当前外部引擎指令）；执行详情抽屉由 `AIChatScreen` 稳定层 `ChatTraceDrawerHost` 托管单 Dialog，配合固定高度等宽统计栏、`callId` 稳定行键与「有新步骤」提示胶囊根除流式跳动。
 
+### 工作区文本与回合收尾
+
+- `kiyori_fs_read` 默认返回 LF 规范化文本，`lineEndings=raw` 保留原分隔符。空行参与行号计算。回执用 `hasUtf8Bom` 单独标明文件头，摘要覆盖原始字节。
+- `kiyori_fs_edit` 在从 1 开始、含两端的行范围内查找。可用 `expectedStartLine` 和 `expectedEndLine` 代替 `startLine` 和 `endLine`，同一端的值冲突时拒绝请求。LF 片段按文件顺序匹配不同换行，显式 CR 或 CRLF 片段优先精确匹配。默认替换首处，`requireUniqueMatch=true` 遇到多处匹配时返回 `AMBIGUOUS_MATCH`、总数和前 20 个起始行，不产生写入。空 `oldText` 表示直接替换选定行，无范围时替换全文。
+- 编辑默认保留原 BOM，按被替换片段的换行顺序适配 LF 输入。整文件写入与分段写入默认按输入处理。`lineEnding` 支持 `as_input`、`preserve`、`lf` 和 `crlf`。`utf8Bom` 支持 `as_input`、`preserve`、`include` 和 `omit`。分段写入在 `begin` 固定策略，提交时重新核对基线。仅改变 BOM 也生成可撤销提案，最终文件含 BOM 不超过 1 MiB。
+- Codex 已绑定远端回合且连续 45 秒没有回合进展时，宿主每 5 秒检查一次是否需要只读对账。执行宿主工具或等待审批期间暂停计时。对账沿用原消息 ID 校正已接收正文，连续两次 RPC 超时且期间没有新进展时，以 `CODEX_IDLE_STALL_TIMEOUT` 断开并保留 `UNCERTAIN`。禁止自动重发 `turn/start`。
+- 外部引擎结束、取消或异常退出时统一保存尚未发布的流式正文，按实际结算状态关闭工具展示。最终回执仅引用发布端已接受的消息。
+
 ### 组件自检与故障定位
 
 引擎管理按安装、身份、服务连接、协议握手、程序启动五步定位故障。目录、详情与连接插件共享最近一次组件检查。回到页面时在后台检查安装信息，组件被替换、禁用或签名异常时丢弃旧结果。运行时每次另行握手。账号授权、组件启动、模型目录和模型识别分别判断。账号切换会清空旧模型与思考强度。Codex 详情按模型、执行权限、补充指令、回答与追问、工作区分组，文本和路径编辑显式保存，其余选项即选即存。连接与握手分别限时 20 秒。每次检查在组件的独立目录重新运行一次 `--version`，限时 8 秒，随后以独立环境启动代码执行宿主的帮助命令，限时 5 秒，不读取账号或项目。握手能力列表中的 `code_mode_host` 表示双程序启动自检通过。旧版组件仍兼容文字对话，但会提示更新。界面显示的 CLI 版本来自组件的构建记录，只有通过启动检查才能判断本机程序可执行。

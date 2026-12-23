@@ -31,6 +31,7 @@ class StagedWorkspaceWriteStoreTest {
                 isCreate = true,
                 frozenBaseDigest = WorkspaceGrantStore.ABSENT_BASE_DIGEST,
                 explanation = "Write final report",
+                bomPolicy = BomPolicy.INCLUDE,
                 grantEpoch = 1L,
                 workspaceRevision = 1L,
             )
@@ -88,6 +89,7 @@ class StagedWorkspaceWriteStoreTest {
             val freeze = store.freezeForCommit(writeId, "chat_1", runId, expectedChunks = 2, expectedTotalBytes = totalBytes)
             assertTrue(freeze is StagedCommitFreezeResult.Ready)
             assertEquals(chunk0 + chunk1, (freeze as StagedCommitFreezeResult.Ready).fullText)
+            assertEquals(BomPolicy.INCLUDE, freeze.draft.bomPolicy)
 
             val duringCommit = store.appendChunk(writeId, "chat_1", runId, 2, "late")
             assertTrue(duringCommit is StagedChunkResult.Rejected && duringCommit.code == "STAGED_WRITE_NOT_WRITABLE")

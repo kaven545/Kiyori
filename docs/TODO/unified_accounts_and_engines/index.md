@@ -6,6 +6,16 @@ last_updated: 2026-12-23
 
 # 统一账号与智能体引擎融合专项
 
+## 2026-12-23 工作区文本编辑与回合收尾
+
+以 `853955cda` 为回滚基线。核对已有的混合换行、BOM、唯一匹配和分段写入改动，验证取消时的消息保存、空闲只读对账和不确定终态。沿用现有授权和单次终态仲裁，不重发回合。验收覆盖引擎定向测试、文档与正式准备检查、串行 Debug 构建及实包核验，真实设备与远端运行时另验。
+
+- 文本编辑与回合行为见[引擎契约](../../doc-src/contracts/unified_accounts_and_engines.md#工作区文本与回合收尾)。分段提交从同一份文件快照读取摘要、正文和 BOM，拒绝基线变化。对账复用消息 ID，取消时保存最后一次检查点之后的内容。
+- `:app:testDebugUnitTest` 定向覆盖数据、运行时、工具集成、引擎 UI 和 `ExternalEngineTurnRunnerTest`，30 类 142 例通过，无跳过。正式准备检查通过。`ci/test` 初检 8 项失败，修复应用壳检查、工具参数断言及 Brave Search 脚本同步后，复跑 578 项，568 项通过、10 项跳过。
+- `check_architecture_boundaries.py --repository . --require-main --json` 仍未通过。独立克隆的基线报告 446 条，当前 442 条。消除 4 条 `ARCH049`，两处原有引用仅行号移动，未新增诊断。跨模块引用等存量问题另行处理。
+- 串行 `:app:assembleDebug --no-daemon --console=plain` 成功。主包 `com.kiyori` 版本 `0.1.0 (1)`，579007826 字节，SHA-256 为 `e1699511bc470d934c09a9591587910bf94ff82730f3df742d09a3a420f6e948`。按项目固定 JDK 和[已有证书锚点](../toolchain_r3_fixes/index.md)运行 `audit_android.py` 与 `check_android_mode.py`，原生模式、V2 单签名、90 个原生库与 16 KB 对齐通过。实包中的 Brave Search、FFmpeg 和 super_admin 脚本与仓库产物逐字节一致。
+- `verification_pending` 保留真机长回合中断、配套进程长时间无响应、审批期间恢复及真实工作区写入与撤销。未执行安装或发布。
+
 ## 2026-12-23 按产品管理账号（合入 `codex/kiyori-product-accounts` 并集成优化）
 
 基线 `c0b06ce8`。将远端分支 `codex/kiyori-product-accounts`（`16e70fd1f`）与本地多运行时纯净交互及全链路接线收口（`8223896f1`）合并至 `main`，并完成以下集成优化与修复（`:app`、`:agent-runtime-contract` 与 `:codex-runtime` 均保持 `0.1.0 (1)`）：

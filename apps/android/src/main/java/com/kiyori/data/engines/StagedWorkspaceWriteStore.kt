@@ -50,6 +50,7 @@ data class StagedWriteDraft(
     val receiptJson: String? = null,
     val uncertainReason: String? = null,
     val lineEndingPolicy: LineEndingPolicy = LineEndingPolicy.AS_INPUT,
+    val bomPolicy: BomPolicy = BomPolicy.AS_INPUT,
 )
 
 sealed interface StagedBeginResult {
@@ -146,6 +147,7 @@ class StagedWorkspaceWriteStore(
         workspaceRevision: Long,
         ttlMillis: Long = DEFAULT_TTL_MILLIS,
         lineEndingPolicy: LineEndingPolicy = LineEndingPolicy.AS_INPUT,
+        bomPolicy: BomPolicy = BomPolicy.AS_INPUT,
     ): StagedBeginResult {
         val writeId = "sw_${UUID.randomUUID().toString().replace("-", "").take(20)}"
         val runDir = File(stagingRoot, sanitizeSegment(runId.value))
@@ -189,6 +191,7 @@ class StagedWorkspaceWriteStore(
                 createdAtMillis = now,
                 expiresAtMillis = now + ttlMillis,
                 lineEndingPolicy = lineEndingPolicy,
+                bomPolicy = bomPolicy,
             )
             drafts[writeId] = created
             created
@@ -740,6 +743,7 @@ class StagedWorkspaceWriteStore(
             .put("chunkDigests", JSONArray(draft.chunkDigests))
             .put("chunkByteLengths", JSONArray(draft.chunkByteLengths))
             .put("lineEndingPolicy", draft.lineEndingPolicy.wireValue)
+            .put("bomPolicy", draft.bomPolicy.wireValue)
             .apply { draft.uncertainReason?.let { put("uncertainReason", it) } }
         writeTextAtomic(manifestFileFor(draft), json.toString())
     }

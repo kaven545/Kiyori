@@ -29,6 +29,34 @@ enum class LineEndingPolicy(val wireValue: String) {
 }
 
 /**
+ * Policy governing whether a UTF-8 BOM (`0xEF 0xBB 0xBF` / `\uFEFF`) is written at the start of a file.
+ */
+enum class BomPolicy(val wireValue: String) {
+    /** Write a UTF-8 BOM if and only if caller input starts with `\uFEFF`. */
+    AS_INPUT("as_input"),
+
+    /** Keep the existing file's BOM state on overwrite; on create, honor `\uFEFF` in caller input. */
+    PRESERVE_EXISTING("preserve"),
+
+    /** Always write a UTF-8 BOM prefix. */
+    INCLUDE("include"),
+
+    /** Always omit the UTF-8 BOM prefix. */
+    OMIT("omit");
+
+    companion object {
+        fun fromWireOrDefault(raw: String?, default: BomPolicy): BomPolicy =
+            when (raw?.trim()?.lowercase()) {
+                "as_input", "raw" -> AS_INPUT
+                "preserve", "preserve_existing" -> PRESERVE_EXISTING
+                "include", "utf8_bom", "bom" -> INCLUDE
+                "omit", "none", "no_bom" -> OMIT
+                else -> default
+            }
+    }
+}
+
+/**
  * Single authoritative owner for detecting, slicing, normalizing, and EOL-aware editing of
  * workspace UTF-8 text files across `kiyori_fs_read`, `kiyori_fs_edit`, `kiyori_fs_write`,
  * and `PatchProposalRepository`.
@@ -55,7 +83,28 @@ object WorkspaceTextLineEndings {
         val matchedNormalizedEol: Boolean,
         val matchStartLine: Int,
         val matchEndLine: Int,
+        val matchCount: Int = 1,
+        val matchLines: List<Int> = listOf(matchStartLine),
     )
+
+    sealed interface EditOutcome {
+        data class Matched(val result: EditMatchResult) : EditOutcome
+        data object NotFound : EditOutcome
+        data class Ambiguous(val matchCount: Int, val matchLines: List<Int>) : EditOutcome
+    }
+
+    /** Resolves whether the output file should start with a UTF-8 BOM under [policy]. */
+    fun resolveUtf8Bom(
+        content: String,
+        policy: BomPolicy,
+        isCreate: Boolean,
+        existingHasBom: Boolean = false,
+    ): Boolean = when (policy) {
+        BomPolicy.INCLUDE -> true
+        BomPolicy.OMIT -> false
+        BomPolicy.PRESERVE_EXISTING -> if (isCreate) content.startsWith("\uFEFF") else existingHasBom
+        BomPolicy.AS_INPUT -> content.startsWith("\uFEFF")
+    }
 
     /**
      * Accurately classifies line endings present in [text]:
@@ -189,11 +238,12 @@ object WorkspaceTextLineEndings {
         val sb = StringBuilder()
         var actualTo = from
         var clippedLongLine = false
+        var hasEmittedLine = false
 
         for (idx in from until maxTo) {
             val span = spans[idx]
             val lineText = text.substring(span.start, span.contentEnd)
-            val separator = if (sb.isEmpty()) {
+            val separator = if (!hasEmittedLine) {
                 ""
             } else if (preserveLineEndings) {
                 val prev = spans[idx - 1]
@@ -202,7 +252,7 @@ object WorkspaceTextLineEndings {
                 "\n"
             }
             val addition = separator.length + lineText.length
-            if (sb.isNotEmpty() && sb.length + addition > maxContentChars) break
+            if (hasEmittedLine && sb.length + addition > maxContentChars) break
             if (separator.isNotEmpty()) sb.append(separator)
             if (lineText.length > maxContentChars) {
                 var cut = maxContentChars
@@ -211,10 +261,12 @@ object WorkspaceTextLineEndings {
                 }
                 sb.append(lineText, 0, cut)
                 clippedLongLine = true
+                hasEmittedLine = true
                 actualTo = idx + 1
                 break
             }
             sb.append(lineText)
+            hasEmittedLine = true
             actualTo = idx + 1
         }
         val hasMore = actualTo < totalLines || clippedLongLine
@@ -233,13 +285,7 @@ object WorkspaceTextLineEndings {
      * Replaces the first matching occurrence of [oldText] with [newText] in [original],
      * optionally constrained to 1-based inclusive line range `[startLine, endLine]`.
      *
-     * Matching order:
-     * 1. Exact substring match within the search region.
-     * 2. If exact match fails and [oldText] contains line breaks, performs an EOL-agnostic match
-     *    mapping normalized offsets back to exact raw character offsets in [original]. When
-     *    [preserveSpanLineEnding] is true and [newText] contains only `\n` (not `\r\n`), adapts
-     *    [newText]'s line endings to match the replaced span's dominant line ending so CRLF files
-     *    edited with LF snippets copied from `kiyori_fs_read` stay clean CRLF.
+     * See [replaceSnippetDetailed] for matching order and EOL handling.
      *
      * If [oldText] is empty AND [startLine] is provided, replaces lines `[startLine..endLine]` directly.
      */
@@ -250,77 +296,159 @@ object WorkspaceTextLineEndings {
         startLine: Int? = null,
         endLine: Int? = null,
         preserveSpanLineEnding: Boolean = true,
-    ): EditMatchResult? {
+    ): EditMatchResult? = when (
+        val outcome = replaceSnippetDetailed(
+            original = original,
+            oldText = oldText,
+            newText = newText,
+            startLine = startLine,
+            endLine = endLine,
+            preserveSpanLineEnding = preserveSpanLineEnding,
+            requireUniqueMatch = false,
+        )
+    ) {
+        is EditOutcome.Matched -> outcome.result
+        else -> null
+    }
+
+    /**
+     * Replaces [oldText] with [newText] in [original], optionally constrained to 1-based inclusive
+     * line range `[startLine, endLine]`, and reports ambiguity when [requireUniqueMatch] is true.
+     *
+     * Matching order:
+     * - If [oldText] contains explicit `\r` (CRLF/CR), exact raw matches take precedence; if none,
+     *   falls back to EOL-normalized matching.
+     * - If [oldText] contains `\n` without `\r` (the normalized form returned by `kiyori_fs_read`),
+     *   searches in EOL-normalized space so the **earliest** match in file order always wins even
+     *   on mixed-EOL files containing duplicate text with different line endings.
+     * - Otherwise (single-line needle), performs exact substring search.
+     */
+    fun replaceSnippetDetailed(
+        original: String,
+        oldText: String,
+        newText: String,
+        startLine: Int? = null,
+        endLine: Int? = null,
+        preserveSpanLineEnding: Boolean = true,
+        requireUniqueMatch: Boolean = false,
+    ): EditOutcome {
         val spans = computeLineSpans(original)
         val totalLines = spans.size
-        val regionStart: Int
-        val regionEnd: Int
-        if (startLine != null) {
-            if (startLine !in 1..totalLines) return null
-            val resolvedEnd = (endLine ?: totalLines).coerceIn(startLine, totalLines)
-            regionStart = spans[startLine - 1].start
-            regionEnd = spans[resolvedEnd - 1].contentEnd
-        } else {
-            regionStart = 0
-            regionEnd = original.length
-        }
+        val firstLine = startLine ?: 1
+        if (firstLine !in 1..totalLines || (endLine != null && endLine < firstLine)) return EditOutcome.NotFound
+        val resolvedEnd = (endLine ?: totalLines).coerceAtMost(totalLines)
+        val regionStart = spans[firstLine - 1].start
+        // A search may include the last line's terminator. A direct range edit leaves it in place.
+        val lastSpan = spans[resolvedEnd - 1]
+        val regionEnd = if (oldText.isEmpty()) lastSpan.contentEnd else lastSpan.fullEnd
 
         // Direct line-range replacement when oldText is empty
         if (oldText.isEmpty()) {
-            if (startLine != null) {
+            if (startLine != null || endLine != null) {
                 val replacedSlice = original.substring(regionStart, regionEnd)
                 val adaptedNew = adaptReplacementEol(newText, replacedSlice, original, preserveSpanLineEnding)
                 val updated = original.substring(0, regionStart) + adaptedNew + original.substring(regionEnd)
-                val resolvedEnd = (endLine ?: totalLines).coerceIn(startLine, totalLines)
-                return EditMatchResult(
-                    updatedText = updated,
-                    matchedNormalizedEol = false,
-                    matchStartLine = startLine,
-                    matchEndLine = resolvedEnd,
+                return EditOutcome.Matched(
+                    EditMatchResult(
+                        updatedText = updated,
+                        matchedNormalizedEol = false,
+                        matchStartLine = firstLine,
+                        matchEndLine = resolvedEnd,
+                        matchCount = 1,
+                        matchLines = listOf(firstLine),
+                    ),
                 )
             }
-            return EditMatchResult(
-                updatedText = newText,
-                matchedNormalizedEol = false,
-                matchStartLine = 1,
-                matchEndLine = totalLines,
+            return EditOutcome.Matched(
+                EditMatchResult(
+                    updatedText = newText,
+                    matchedNormalizedEol = false,
+                    matchStartLine = 1,
+                    matchEndLine = totalLines,
+                    matchCount = 1,
+                    matchLines = listOf(1),
+                ),
             )
         }
 
-        // 1. Exact match inside region
         val regionText = original.substring(regionStart, regionEnd)
-        val exactRel = regionText.indexOf(oldText)
-        if (exactRel >= 0) {
-            val rawStart = regionStart + exactRel
-            val rawEnd = rawStart + oldText.length
-            val updated = original.substring(0, rawStart) + newText + original.substring(rawEnd)
-            val (sLine, eLine) = lineRangeForOffsets(spans, rawStart, rawEnd)
-            return EditMatchResult(
+        val hasExplicitCr = oldText.contains('\r')
+        val hasLf = oldText.contains('\n')
+
+        // Keep only the first range and a bounded preview. A 1 MiB file can have a million hits.
+        var rawStart = -1
+        var rawEnd = -1
+        var matchCount = 0
+        val matchLines = mutableListOf<Int>()
+        fun collectMatches(haystack: String, needle: String, offsets: NormalizedMap? = null) {
+            var from = 0
+            while (from <= haystack.length - needle.length) {
+                val idx = haystack.indexOf(needle, from)
+                if (idx < 0) break
+                if (matchCount < MAX_REPORTED_MATCH_LINES) {
+                    val start = offsets?.rawStarts?.get(idx) ?: (regionStart + idx)
+                    val end = offsets?.rawEnds?.get(idx + needle.length - 1) ?: (start + needle.length)
+                    if (matchCount == 0) {
+                        rawStart = start
+                        rawEnd = end
+                    }
+                    matchLines += lineRangeForOffsets(spans, start, end).first
+                }
+                matchCount++
+                // Overlapping occurrences also make the requested edit ambiguous.
+                from = idx + 1
+            }
+        }
+        if (hasExplicitCr || !hasLf || '\r' !in regionText) {
+            collectMatches(regionText, oldText)
+        }
+        if (matchCount == 0 && (hasExplicitCr || (hasLf && '\r' in regionText))) {
+            val offsets = buildNormalizedOffsetMap(regionText, regionStart)
+            collectMatches(offsets.normalized, normalizeToLf(oldText), offsets)
+        }
+        if (matchCount == 0) return EditOutcome.NotFound
+        if (requireUniqueMatch && matchCount > 1) return EditOutcome.Ambiguous(matchCount, matchLines)
+
+        val replacedSlice = original.substring(rawStart, rawEnd)
+        val matchedNormalized = replacedSlice != oldText
+        val replacement = adaptReplacementEol(newText, replacedSlice, original, preserveSpanLineEnding)
+        val updated = original.substring(0, rawStart) + replacement + original.substring(rawEnd)
+        val (sLine, eLine) = lineRangeForOffsets(spans, rawStart, rawEnd)
+        return EditOutcome.Matched(
+            EditMatchResult(
                 updatedText = updated,
-                matchedNormalizedEol = false,
+                matchedNormalizedEol = matchedNormalized,
                 matchStartLine = sLine,
                 matchEndLine = eLine,
-            )
-        }
-
-        // 2. EOL-agnostic fallback when either needle or haystack has line breaks
-        val normNeedle = normalizeToLf(oldText)
-        if (!normNeedle.contains('\n')) return null
-        val (normRegion, normToRawStart, normToRawEnd) = buildNormalizedOffsetMap(regionText, regionStart)
-        val normIdx = normRegion.indexOf(normNeedle)
-        if (normIdx < 0) return null
-        val rawStart = normToRawStart[normIdx]
-        val rawEnd = normToRawEnd[normIdx + normNeedle.length - 1]
-        val replacedSlice = original.substring(rawStart, rawEnd)
-        val adaptedNew = adaptReplacementEol(newText, replacedSlice, original, preserveSpanLineEnding)
-        val updated = original.substring(0, rawStart) + adaptedNew + original.substring(rawEnd)
-        val (sLine, eLine) = lineRangeForOffsets(spans, rawStart, rawEnd)
-        return EditMatchResult(
-            updatedText = updated,
-            matchedNormalizedEol = true,
-            matchStartLine = sLine,
-            matchEndLine = eLine,
+                matchCount = matchCount,
+                matchLines = matchLines,
+            ),
         )
+    }
+
+    private fun extractLineTerminators(text: String): List<String> {
+        val terminators = ArrayList<String>()
+        var i = 0
+        val len = text.length
+        while (i < len) {
+            when (text[i]) {
+                '\r' -> {
+                    if (i + 1 < len && text[i + 1] == '\n') {
+                        terminators += "\r\n"
+                        i += 2
+                    } else {
+                        terminators += "\r"
+                        i += 1
+                    }
+                }
+                '\n' -> {
+                    terminators += "\n"
+                    i += 1
+                }
+                else -> i += 1
+            }
+        }
+        return terminators
     }
 
     private fun adaptReplacementEol(
@@ -330,16 +458,41 @@ object WorkspaceTextLineEndings {
         preserveSpanLineEnding: Boolean,
     ): String {
         if (!preserveSpanLineEnding) return newText
-        // If caller explicitly put CRLF in newText, respect it verbatim.
-        if (newText.contains("\r\n")) return newText
+        // If caller explicitly put CRLF or CR in newText, respect it verbatim.
+        if (newText.contains("\r\n") || newText.contains('\r')) return newText
         if (!newText.contains('\n')) return newText
         val spanEol = detect(replacedSlice).takeIf { it != EOL_NONE } ?: detect(fullOriginal)
         return when (spanEol) {
             EOL_CRLF -> newText.replace("\n", "\r\n")
             EOL_CR -> newText.replace("\n", "\r")
+            EOL_MIXED -> {
+                val originalTerminators = extractLineTerminators(replacedSlice)
+                if (originalTerminators.isEmpty()) {
+                    newText
+                } else {
+                    val sb = StringBuilder(newText.length + originalTerminators.size)
+                    var breakIdx = 0
+                    for (ch in newText) {
+                        if (ch == '\n') {
+                            val eol = if (breakIdx < originalTerminators.size) {
+                                originalTerminators[breakIdx]
+                            } else {
+                                originalTerminators.last()
+                            }
+                            sb.append(eol)
+                            breakIdx++
+                        } else {
+                            sb.append(ch)
+                        }
+                    }
+                    sb.toString()
+                }
+            }
             else -> newText
         }
     }
+
+    private const val MAX_REPORTED_MATCH_LINES = 20
 
     private data class NormalizedMap(
         val normalized: String,

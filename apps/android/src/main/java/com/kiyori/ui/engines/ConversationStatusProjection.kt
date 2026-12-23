@@ -168,6 +168,8 @@ internal object ConversationStatusProjection {
         val primary: String? = when {
             run?.stopping == true -> "正在停止，已保存的文件会保留"
             run?.stoppingOutcome == "VERIFY_REQUIRED" -> "停止结果待核对"
+            run?.phase == EngineRunPhase.UNCERTAIN && run.errorCode == "CODEX_IDLE_STALL_TIMEOUT" ->
+                errorTextResolver("CODEX_IDLE_STALL_TIMEOUT")
             run?.phase == EngineRunPhase.UNCERTAIN -> "连接中断 · 写入结果待核对"
             !run?.approvalErrorCode.isNullOrBlank() && waitingOnApproval ->
                 "审批回传未确认（${run?.approvalErrorCode}），请重新确认或核对状态"
@@ -281,6 +283,7 @@ internal object ConversationStatusProjection {
         "CODEX_AUTH_FAILED" -> "账号授权已失效，请前往「我的账号」重新授权。"
         "USAGE_STORAGE_FAILED" -> "暂时无法读取用量记录，请稍后重试。"
         "CODEX_PIPE_DISCONNECTED", "TOOL_REPLY_FLUSH_FAILED" -> "连接中断 · 写入结果待核对"
+        "CODEX_IDLE_STALL_TIMEOUT" -> "运行时长时间无响应 · 请先核对执行结果"
         "CODEX_RUNTIME_BUSY" -> "另一场运行时任务正在执行，请稍候"
         "TOOL_DECLARATION_CHANGED" -> "当前对话的工具连接声明已变化，请新建对话后再使用新增工具。"
         "APPROVAL_REPLY_FAILED" -> "审批结果未能送达运行时，请检查状态。"

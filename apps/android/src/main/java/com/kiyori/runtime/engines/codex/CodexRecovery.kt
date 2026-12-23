@@ -25,7 +25,10 @@ object CodexRecovery {
         data class Error(val code: String) : TurnLookupResult
     }
 
+    data class AgentMessage(val id: String?, val text: String)
+
     private data class ItemCollectionResult(
+        val messages: List<AgentMessage> = emptyList(),
         val finalText: String?,
         val incomplete: Boolean,
         val errorCode: String? = null,
@@ -37,6 +40,7 @@ object CodexRecovery {
         runId: RunId,
         threadId: String,
         knownRemoteTurnId: String?,
+        onFinalMessages: (List<AgentMessage>) -> Unit = {},
     ): ReconcileResult {
         if (threadId.isBlank() || knownRemoteTurnId.isNullOrBlank()) {
             return ReconcileResult(
@@ -79,6 +83,8 @@ object CodexRecovery {
         // R06: If only unknown/unverified non-empty phase chunks existed with no final_answer
         // or standard phase-less agentMessage, do NOT overwrite prose as verified final text.
         val finalText = if (collected?.partialUnknownPhaseOnly == true) null else collected?.finalText
+        // Reuse streamed item IDs so a recovered answer calibrates its segment exactly once.
+        if (finalText != null && collected != null) onFinalMessages(collected.messages)
         val partialNoteCode = if (collected?.partialUnknownPhaseOnly == true) "PARTIAL_UNKNOWN_PHASE_ONLY" else null
         return when (status) {
             "completed" -> ReconcileResult(
@@ -156,8 +162,8 @@ object CodexRecovery {
         turnId: String,
     ): ItemCollectionResult {
         val seenItemTextById = LinkedHashMap<String, String>()
-        val finalPhaseChunks = mutableListOf<String>()
-        val standardNoPhaseChunks = mutableListOf<String>()
+        val finalPhaseChunks = mutableListOf<AgentMessage>()
+        val standardNoPhaseChunks = mutableListOf<AgentMessage>()
         val unknownPhaseChunks = mutableListOf<String>()
         var cursor: String? = null
         val seenCursors = HashSet<String>()
@@ -173,7 +179,7 @@ object CodexRecovery {
                 throw cancel
             } catch (error: Throwable) {
                 // Stop immediately on page failure; never repeat the failed request 32 times.
-                val partial = (finalPhaseChunks.ifEmpty { standardNoPhaseChunks }).joinToString("\n").takeIf { it.isNotBlank() }
+                val partial = (finalPhaseChunks.ifEmpty { standardNoPhaseChunks }).joinToString("\n") { it.text }.takeIf { it.isNotBlank() }
                 return ItemCollectionResult(
                     finalText = partial,
                     incomplete = true,
@@ -211,8 +217,8 @@ object CodexRecovery {
                         ""
                     }
                     when (phase) {
-                        "final_answer", "finalanswer", "final" -> finalPhaseChunks += text
-                        "" -> standardNoPhaseChunks += text // Standard locked v2 final agentMessage omits phase.
+                        "final_answer", "finalanswer", "final" -> finalPhaseChunks += AgentMessage(itemId, text)
+                        "" -> standardNoPhaseChunks += AgentMessage(itemId, text) // Standard locked v2 final agentMessage omits phase.
                         "commentary", "progress", "plan" -> Unit // Mid-turn commentary is never a final answer.
                         else -> unknownPhaseChunks += text
                     }
@@ -220,20 +226,18 @@ object CodexRecovery {
             }
             val nextCursor = extractNextCursor(result)
             if (nextCursor == null) {
-                val chosen = when {
-                    finalPhaseChunks.isNotEmpty() -> finalPhaseChunks.joinToString("\n").takeIf { it.isNotBlank() }
-                    standardNoPhaseChunks.isNotEmpty() -> standardNoPhaseChunks.joinToString("\n").takeIf { it.isNotBlank() }
-                    else -> null
-                }
+                val messages = finalPhaseChunks.ifEmpty { standardNoPhaseChunks }
+                val chosen = messages.joinToString("\n") { it.text }.takeIf { it.isNotBlank() }
                 val unknownOnly = chosen == null && unknownPhaseChunks.isNotEmpty()
                 return ItemCollectionResult(
+                    messages = messages,
                     finalText = chosen,
                     incomplete = false,
                     partialUnknownPhaseOnly = unknownOnly,
                 )
             }
             if (!seenCursors.add(nextCursor)) {
-                val partial = (finalPhaseChunks.ifEmpty { standardNoPhaseChunks }).joinToString("\n").takeIf { it.isNotBlank() }
+                val partial = (finalPhaseChunks.ifEmpty { standardNoPhaseChunks }).joinToString("\n") { it.text }.takeIf { it.isNotBlank() }
                 return ItemCollectionResult(
                     finalText = partial,
                     incomplete = true,
@@ -242,7 +246,7 @@ object CodexRecovery {
             }
             cursor = nextCursor
         }
-        val partial = (finalPhaseChunks.ifEmpty { standardNoPhaseChunks }).joinToString("\n").takeIf { it.isNotBlank() }
+        val partial = (finalPhaseChunks.ifEmpty { standardNoPhaseChunks }).joinToString("\n") { it.text }.takeIf { it.isNotBlank() }
         return ItemCollectionResult(
             finalText = partial,
             incomplete = true,

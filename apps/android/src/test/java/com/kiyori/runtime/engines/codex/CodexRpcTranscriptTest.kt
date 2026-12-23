@@ -21,6 +21,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CodexRpcTranscriptTest {
+    @Test fun idleTimeoutRequiresTwoUninterruptedFailuresAndPausesForHostWork() {
+        var clock = 0L
+        val watchdog = CodexIdleWatchdog { clock }
+        clock = 45_000
+        assertEquals(null, watchdog.beginProbe(busy = true))
+        clock += 44_999
+        assertEquals(null, watchdog.beginProbe(busy = false))
+        clock++
+        assertTrue(!watchdog.finishProbe(requireNotNull(watchdog.beginProbe(busy = false)), timedOut = true))
+        clock += 45_000
+        val stale = requireNotNull(watchdog.beginProbe(busy = false))
+        watchdog.recordActivity()
+        assertTrue(!watchdog.finishProbe(stale, timedOut = true))
+        for (timeout in listOf(true, false, true)) {
+            clock += 45_000
+            assertTrue(!watchdog.finishProbe(requireNotNull(watchdog.beginProbe(busy = false)), timeout))
+        }
+        clock += 45_000
+        assertTrue(watchdog.finishProbe(requireNotNull(watchdog.beginProbe(busy = false)), timedOut = true))
+    }
+
     @Test fun extendedInboundBudgetIsExclusiveToNativeImageCompletions() = runBlocking {
         suspend fun readFrame(method: String, enabled: Boolean): String? {
             val frame = JSONObject().put("method", method).put("params", JSONObject()
@@ -217,7 +238,9 @@ class CodexRpcTranscriptTest {
         }
         assertEquals("薄荷 42", receivedNotif.await())
 
+        var messages = emptyList<CodexRecovery.AgentMessage>()
         val reconciled = CodexRecovery.reconcileTurn(
+            onFinalMessages = { messages = it },
             peer = peer,
             runId = RunId("run_rec"),
             threadId = "thr_rec",
@@ -225,6 +248,7 @@ class CodexRpcTranscriptTest {
         )
         assertEquals(ReconcileStatus.COMPLETED_RECONCILED, reconciled.status)
         assertEquals("薄荷 42", reconciled.finalText)
+        assertEquals(listOf(CodexRecovery.AgentMessage("itm_final", "薄荷 42")), messages)
 
         peer.close()
         responder.cancel()

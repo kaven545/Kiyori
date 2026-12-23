@@ -149,6 +149,7 @@ internal fun ConversationActivity(
                 "CODEX_UPDATE_REQUIRED" -> errorEngineHintText
                 "CODEX_AUTH_FAILED" -> errorAccountText
                 "USAGE_STORAGE_FAILED" -> errorUnavailableText
+                "CODEX_IDLE_STALL_TIMEOUT" -> ConversationStatusProjection.defaultErrorText(code)
                 "CODEX_PIPE_DISCONNECTED", "TOOL_REPLY_FLUSH_FAILED" -> "连接中断 · 写入结果待核对"
                 "CODEX_RUNTIME_BUSY" -> "另一场运行时任务正在执行，请稍候"
                 "TOOL_DECLARATION_CHANGED" -> "当前对话的工具连接声明已变化，请新建对话后再使用新增工具。"

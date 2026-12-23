@@ -97,6 +97,7 @@ class PatchProposalRepository(
         proposedContent: String,
         explanation: String,
         lineEndingPolicy: LineEndingPolicy = LineEndingPolicy.PRESERVE_EXISTING,
+        bomPolicy: BomPolicy = BomPolicy.PRESERVE_EXISTING,
     ): Result<PatchProposalRecord> {
         val grant = grantStore.getValidGrant(grantId)
             ?: return Result.failure(IllegalStateException("WORKSPACE_GRANT_INVALID"))
@@ -132,7 +133,13 @@ class PatchProposalRepository(
             existingEndsWithNewline = entry.endsWithNewline,
         )
         val bodyBytes = normalizedBody.toByteArray(Charsets.UTF_8)
-        val targetBytes = if (!isCreate && entry.hasUtf8Bom) {
+        val writeBom = WorkspaceTextLineEndings.resolveUtf8Bom(
+            content = proposedContent,
+            policy = bomPolicy,
+            isCreate = isCreate,
+            existingHasBom = !isCreate && entry.hasUtf8Bom,
+        )
+        val targetBytes = if (writeBom) {
             byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + bodyBytes
         } else {
             bodyBytes
@@ -143,7 +150,8 @@ class PatchProposalRepository(
 
         val oldText = if (isCreate) "" else stripBomUtf8(currentBytes)
         val newText = stripBomUtf8(targetBytes)
-        val diffResult = computeBoundedUnifiedDiff(entry.relativePath, oldText, newText, isCreate)
+        val oldHasBom = !isCreate && entry.hasUtf8Bom
+        val diffResult = computeBoundedUnifiedDiff(entry.relativePath, oldText, newText, isCreate, oldHasBom, writeBom)
         val proposal = PatchProposalRecord(
             proposalId = "pp_${UUID.randomUUID()}",
             chatId = chatId,
@@ -502,6 +510,8 @@ class PatchProposalRepository(
         oldText: String,
         newText: String,
         isCreate: Boolean,
+        oldHasBom: Boolean = false,
+        newHasBom: Boolean = false,
     ): DiffSummary {
         val oldLines = if (isCreate) emptyList() else splitLogicalLines(oldText)
         val newLines = splitLogicalLines(newText)
@@ -548,10 +558,17 @@ class PatchProposalRepository(
         }
         if (truncated) {
             sb.appendLine("@@ 差异未完整计算（已达预览上限） @@")
-        } else if (!isCreate && added == 0 && removed == 0 && oldText != newText) {
-            val oldEol = WorkspaceTextLineEndings.detect(oldText)
-            val newEol = WorkspaceTextLineEndings.detect(newText)
-            sb.appendLine("@@ 仅换行符或末尾换行变更 ($oldEol -> $newEol) @@")
+        } else if (!isCreate && added == 0 && removed == 0 && (oldText != newText || oldHasBom != newHasBom)) {
+            if (oldText != newText) {
+                val oldEol = WorkspaceTextLineEndings.detect(oldText)
+                val newEol = WorkspaceTextLineEndings.detect(newText)
+                sb.appendLine("@@ 仅换行符或末尾换行变更 ($oldEol -> $newEol) @@")
+            }
+            if (oldHasBom != newHasBom) {
+                val fromBom = if (oldHasBom) "present" else "absent"
+                val toBom = if (newHasBom) "present" else "absent"
+                sb.appendLine("@@ UTF-8 BOM 变更 ($fromBom -> $toBom) @@")
+            }
         }
         return DiffSummary(sb.toString(), added, removed, truncated)
     }

@@ -37,7 +37,10 @@ import com.kiyori.platform.engines.HostCodexProxyRelay
 import com.kiyori.platform.engines.RuntimeConnector
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.TimeoutCancellationException
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -1001,6 +1004,8 @@ internal class LiveCodexSession(
     private var interruptPendingBeforeTurnId = false
     private var interruptSentForTurnId: String? = null
     private val terminalEmitted = AtomicBoolean(false)
+    private val inFlightHostTools = AtomicInteger(0)
+    private val idleWatchdog = CodexIdleWatchdog(elapsedClockMillis)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val pendingServerRequests = ConcurrentHashMap<String, CodexInboundMessage.ServerRequest>()
     @Volatile
@@ -1020,21 +1025,21 @@ internal class LiveCodexSession(
 
     private suspend fun deliverTerminalOnce(
         event: EngineEvent.Terminal,
-        calibratedFinalText: String? = null,
+        recoveredMessages: List<CodexRecovery.AgentMessage> = emptyList(),
     ): Boolean {
         if (!terminalEmitted.compareAndSet(false, true)) return false
         val sink = activeSink
         try {
-            if (!calibratedFinalText.isNullOrBlank() && sink != null) {
+            if (sink != null) for ((index, message) in recoveredMessages.withIndex()) {
                 runCatching {
                     sink.onEvent(
                         EngineEvent.ItemUpsert(
                             runId = event.runId,
-                            itemId = "reconciled_final_${event.runId.value}",
+                            itemId = message.id ?: "reconciled_final_${event.runId.value}_$index",
                             kind = EngineItemKind.AGENT_MESSAGE,
                             state = "COMPLETED",
                             safeSummary = "reconciled_final_answer",
-                            finalText = calibratedFinalText,
+                            finalText = message.text,
                         ),
                     )
                 }
@@ -1084,6 +1089,7 @@ internal class LiveCodexSession(
                 val currentReducer = reducer ?: return@CodexRpcPeer
                 val correlator = turnCorrelator
                 val events = currentReducer.reduceNotification(notification)
+                if (events.isNotEmpty()) idleWatchdog.recordActivity()
                 for (event in events) {
                     if (event is EngineEvent.Started) {
                         // §4.3: Route notification turnId through shared TurnStartCorrelator so RPC reply
@@ -1145,6 +1151,7 @@ internal class LiveCodexSession(
                 }
             },
             onServerRequest = { req ->
+                idleWatchdog.recordActivity()
                 val currentReducer = reducer
                 if (req.method == "item/tool/call") {
                     val p = req.params
@@ -1250,6 +1257,7 @@ internal class LiveCodexSession(
                     val admittedBudget = admission as BudgetAdmission.Admitted
 
                     // 4. Execute outside the reader so turn/interrupt and disconnect can always progress.
+                    inFlightHostTools.incrementAndGet()
                     scope.launch {
                         emitBudgetSnapshot(admittedBudget.snapshot)
                         val itemId = callId
@@ -1380,6 +1388,9 @@ internal class LiveCodexSession(
                             .put("success", ok)
                             .put("contentItems", wireItems)
                         replyOnce(wireReply)
+                    }.invokeOnCompletion {
+                        idleWatchdog.recordActivity()
+                        inFlightHostTools.decrementAndGet()
                     }
                     return@CodexRpcPeer
                 }
@@ -1429,7 +1440,9 @@ internal class LiveCodexSession(
                         EngineEvent.Terminal(
                             runId = run.runId,
                             status = EngineTerminalStatus.UNCERTAIN,
-                            errorCode = error?.message?.takeIf { it == "TOOL_REPLY_FLUSH_FAILED" } ?: "CODEX_PIPE_DISCONNECTED",
+                            errorCode = error?.message?.takeIf {
+                                it == "TOOL_REPLY_FLUSH_FAILED" || it == "CODEX_IDLE_STALL_TIMEOUT"
+                            } ?: "CODEX_PIPE_DISCONNECTED",
                         ),
                     )
                 }
@@ -1665,7 +1678,35 @@ internal class LiveCodexSession(
         }
 
         // 4. Wait until authoritative `turn/completed` or disconnect arrives.
-        terminalReached.await()
+        // Read-only reconciliation shares the live terminal arbiter and never resends turn/start.
+        idleWatchdog.recordActivity()
+        val idleWatchdogJob = scope.launch {
+            while (!terminalReached.isCompleted && !closed.get()) {
+                delay(IDLE_WATCHDOG_POLL_MS)
+                if (terminalReached.isCompleted || closed.get() || terminalEmitted.get()) break
+                val busy = inFlightHostTools.get() > 0 || pendingServerRequests.isNotEmpty()
+                if (reducer?.currentTurnId().isNullOrBlank()) continue
+                val probe = idleWatchdog.beginProbe(busy) ?: continue
+                val timeout = try {
+                    reconcile(run.runId)
+                    false
+                } catch (_: TimeoutCancellationException) {
+                    true
+                }
+                if (terminalReached.isCompleted || closed.get() || terminalEmitted.get()) break
+                if (idleWatchdog.finishProbe(probe, timeout) &&
+                    inFlightHostTools.get() == 0 && pendingServerRequests.isEmpty()
+                ) {
+                    activePeer.failAndDisconnect(IllegalStateException("CODEX_IDLE_STALL_TIMEOUT"))
+                    break
+                }
+            }
+        }
+        try {
+            terminalReached.await()
+        } finally {
+            idleWatchdogJob.cancel()
+        }
     }
 
     override suspend fun steer(run: RunId, text: String): Boolean =
@@ -1801,8 +1842,10 @@ internal class LiveCodexSession(
     override suspend fun reconcile(run: RunId): ReconcileResult {
         val activePeer = peer
             ?: return ReconcileResult(run, com.kiyori.capability.engines.ReconcileStatus.UNCERTAIN_MANUAL_CHECK, terminalCode = "NO_ACTIVE_PEER")
+        var recovered = emptyList<CodexRecovery.AgentMessage>()
         val result = CodexRecovery.reconcileTurn(
             peer = activePeer,
+            onFinalMessages = { recovered = it },
             runId = run,
             threadId = threadId.orEmpty(),
             knownRemoteTurnId = reducer?.currentTurnId(),
@@ -1823,7 +1866,7 @@ internal class LiveCodexSession(
                     status = terminalStatus,
                     errorCode = result.terminalCode,
                 ),
-                calibratedFinalText = result.finalText,
+                recoveredMessages = recovered,
             )
         }
         return result
@@ -1857,5 +1900,35 @@ internal class LiveCodexSession(
 
     companion object {
         const val MAX_HOST_CALLS_PER_TURN = HostCallBudget.STANDARD_LIMIT
+        private const val IDLE_WATCHDOG_POLL_MS = 5_000L
+    }
+}
+
+/** Only two RPC timeouts in the same uninterrupted idle period justify a disconnect. */
+internal class CodexIdleWatchdog(private val now: () -> Long) {
+    private var lastActivity = now()
+    private var generation = 0L
+    private var timeouts = 0
+
+    @Synchronized
+    fun recordActivity() {
+        lastActivity = now()
+        generation++
+        timeouts = 0
+    }
+
+    @Synchronized
+    fun beginProbe(busy: Boolean): Long? {
+        if (busy) recordActivity()
+        return generation.takeIf { now() - lastActivity >= 45_000L }
+    }
+
+    @Synchronized
+    fun finishProbe(probe: Long, timedOut: Boolean): Boolean {
+        // A delta or approval can arrive while the read-only RPC is suspended.
+        if (probe != generation) return false
+        lastActivity = now()
+        timeouts = if (timedOut) timeouts + 1 else 0
+        return timeouts >= 2
     }
 }

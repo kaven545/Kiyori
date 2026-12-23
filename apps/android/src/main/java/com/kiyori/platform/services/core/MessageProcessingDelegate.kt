@@ -1236,7 +1236,7 @@ class MessageProcessingDelegate(
                     "CODEX_AUTH_FAILED" -> R.string.ex_account
                     "BINDING_CHANGED" -> R.string.ex_bad_binding
                     "CODE_HOST_FAILED" -> R.string.ex_host_update
-                    "CODEX_PIPE_DISCONNECTED", "SUBMISSION_UNCERTAIN" -> R.string.ex_uncertain
+                    "CODEX_PIPE_DISCONNECTED", "CODEX_IDLE_STALL_TIMEOUT", "SUBMISSION_UNCERTAIN" -> R.string.ex_uncertain
                     "CODEX_RUNTIME_BUSY", "CODEX_BINARY_UNAVAILABLE", "BIND_TIMEOUT", "HELLO_TIMEOUT",
                     "BIND_PERMISSION_DENIED", "COMPANION_PACKAGE_NOT_FOUND" -> R.string.ex_engine_hint
                     else -> R.string.engine_failed

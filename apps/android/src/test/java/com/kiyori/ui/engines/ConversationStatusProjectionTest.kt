@@ -47,6 +47,23 @@ class ConversationStatusProjectionTest {
     )
 
     @Test
+    fun `idle timeout remains uncertain and routes through the status resolver`() {
+        val code = "CODEX_IDLE_STALL_TIMEOUT"
+        val projection = ConversationStatusProjection.project(
+            run = baseRun(phase = EngineRunPhase.UNCERTAIN).copy(errorCode = code),
+            hostConfirmation = null,
+            pendingPatchCount = 0,
+            showInputProcessingStatus = true,
+            nowMonotonicMillis = 120_000L,
+            isForeground = true,
+        )
+        val strip = requireNotNull(projection.strip)
+        assertEquals("运行时长时间无响应 · 请先核对执行结果", strip.primaryText)
+        assertTrue(strip.isError)
+        assertFalse(strip.showDismissAction)
+    }
+
+    @Test
     fun `completed file write tool is never shown as active and transitions to waiting next step`() {
         val completedWrite = EngineActivityItemSnapshot(
             itemId = "call-1",

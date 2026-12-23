@@ -284,4 +284,70 @@ class ExternalEngineTurnRunnerTest {
         hold.complete(Unit)
         job.join()
     }
+
+    @Test
+    fun `flushes buffered streaming text in finally when turn is cancelled mid-stream`() = runBlocking {
+        val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val hold = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val fake = FakeDshAdapter()
+        val adapter = object : EngineAdapter by fake {
+            override suspend fun open(plan: TurnPlan, resume: ResumeRef?): EngineSession = object : EngineSession {
+                override suspend fun start(run: AdmittedRun, sink: EngineEventSink) {
+                    sink.onEvent(EngineEvent.Started(run.runId, "thr_c", "trn_c", 1L))
+                    sink.onEvent(EngineEvent.ItemUpsert(run.runId, "msg_1", EngineItemKind.AGENT_MESSAGE, "IN_PROGRESS", "Answering"))
+                    // First delta triggers initial checkpoint; second delta arrives within the 500ms/8KiB throttle window.
+                    sink.onEvent(EngineEvent.TextDelta(run.runId, "msg_1", "| 次数 | 结果 |\n"))
+                    sink.onEvent(EngineEvent.TextDelta(run.runId, "msg_1", "| --- | --- |\n| 1 | PASS |\n"))
+                    started.complete(Unit)
+                    hold.await()
+                }
+
+                override suspend fun interrupt(run: RunId) = InterruptReceipt(run, InterruptAckState.ACCEPTED_WAITING_TERMINAL)
+                override suspend fun decide(request: PendingRequestRef, decision: UserDecision) = Unit
+                override suspend fun reconcile(run: RunId) = ReconcileResult(run, ReconcileStatus.STILL_RUNNING)
+                override suspend fun close(reason: CloseReason) = Unit
+            }
+        }
+        var lastPersistedContent = ""
+        val port = object : TurnPublicationPort by recordingPort() {
+            override suspend fun updateAssistantMessage(chatId: String, message: ChatMessage) {
+                lastPersistedContent = message.content
+            }
+        }
+        val receipt = ChatTurnSubmissionReceipt("sub_cf", "chat_cancel_flush", 1L)
+        val runner = ExternalEngineTurnRunner(
+            adapterResolver = { adapter },
+            bindingRepository = null,
+            runRepository = null,
+            clockMillis = { 1_000L },
+        )
+        val plan = TurnPlan(
+            chatId = "chat_cancel_flush",
+            bindingId = BindingId("bind_cf"),
+            revision = 1L,
+            engine = EngineId("fake-dsh"),
+            runtime = RuntimeId("test:fake-dsh"),
+            funding = FundingRef.ExistingConfig("cfg", "1", "Test"),
+            modelId = "m1",
+            effortId = null,
+            capabilityRevision = "1",
+            workspaceGrantId = null,
+            policyRevision = 1L,
+            origin = EntryOrigin.FOREGROUND_COMPOSER,
+        )
+        val job = launch {
+            runner.execute(receipt, plan, "Table", port)
+        }
+        kotlinx.coroutines.withTimeout(5_000L) { started.await() }
+        assertTrue(!lastPersistedContent.contains("| 1 | PASS |"))
+        // Cancel mid-stream without advancing clock past CHECKPOINT_INTERVAL_MS (500ms).
+        job.cancel()
+        job.join()
+
+        assertTrue(
+            "Expected buffered tail delta to be flushed on cancel, got: $lastPersistedContent",
+            lastPersistedContent.contains("| 1 | PASS |"),
+        )
+        assertEquals(lastPersistedContent, receipt.finalAssistantMessageDeferred.await()?.content)
+    }
 }
