@@ -11,7 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 class AcpRpcErrorException(
@@ -49,6 +49,8 @@ class AcpConnection(
 ) : Closeable {
     private val nextRequestId = AtomicLong(1L)
     private val pending = ConcurrentHashMap<String, CompletableDeferred<JSONObject>>()
+    private val promptProgress = AtomicLong()
+    private val approvals = AtomicLong()
     private val started = AtomicBoolean(false)
     private val closed = AtomicBoolean(false)
     private var readerJob: Job? = null
@@ -70,10 +72,9 @@ class AcpConnection(
             } catch (e: Throwable) {
                 disconnectReason = e.javaClass.simpleName
             } finally {
+                val shouldClose = closed.compareAndSet(false, true)
                 failAllPending(disconnectReason)
-                if (closed.compareAndSet(false, true)) {
-                    runCatching { transport.close() }
-                }
+                if (shouldClose) runCatching { transport.close() }
                 onDisconnected(disconnectReason)
             }
         }
@@ -88,6 +89,11 @@ class AcpConnection(
         val id = AcpRpcId.IntId(nextRequestId.getAndIncrement())
         val deferred = CompletableDeferred<JSONObject>()
         pending[id.canonicalKey] = deferred
+        if (closed.get()) {
+            pending.remove(id.canonicalKey)
+            throw AcpDisconnectedException("CONNECTION_CLOSED")
+        }
+        var progress = promptProgress.get()
         val envelope = JSONObject()
             .put("jsonrpc", "2.0")
             .put("method", method)
@@ -99,8 +105,17 @@ class AcpConnection(
             pending.remove(id.canonicalKey)
             throw AcpDisconnectedException("WRITE_FAILED", e)
         }
-        return try {
-            withTimeout(timeoutMs) { deferred.await() }
+        try {
+            // Only time out a stalled prompt. Long streams and pending human approvals
+            // may span several intervals. Keep hard deadlines for configuration and startup.
+            while (true) {
+                withTimeoutOrNull(timeoutMs) { deferred.await() }?.let { return it }
+                val observed = promptProgress.get()
+                if (method != "session/prompt" || (progress == observed && approvals.get() == 0L)) {
+                    throw AcpDisconnectedException("RPC_TIMEOUT")
+                }
+                progress = observed
+            }
         } catch (e: Throwable) {
             pending.remove(id.canonicalKey)
             throw e
@@ -161,23 +176,36 @@ class AcpConnection(
             // Inbound notification from agent
             method != null && id == null -> {
                 val params = msg.optJSONObject("params") ?: JSONObject()
+                if (method == "session/update") promptProgress.incrementAndGet()
                 onNotification(method, params)
             }
             // Inbound server-initiated request from agent (must reply with matching ID type!)
             method != null && id != null -> {
                 val params = msg.optJSONObject("params") ?: JSONObject()
-                scope.launch(Dispatchers.IO) {
+                // Capture the current replay/turn phase before the reader can consume the next frame.
+                scope.launch(Dispatchers.IO, start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                    val approval = method == "session/request_permission"
+                    if (approval) approvals.incrementAndGet()
                     try {
-                        val result = onServerRequest(AcpIncomingRequest(id = id, method = method, params = params))
-                        if (result != null) {
-                            respondResult(id, result)
-                        } else {
-                            respondError(id, -32601, "Method not permitted or unsupported: $method")
+                        val result = try {
+                            onServerRequest(AcpIncomingRequest(id, method, params))
+                        } catch (e: AcpRpcErrorException) {
+                            respondError(id, e.code, e.message)
+                            return@launch
+                        } catch (_: Exception) {
+                            respondError(id, -32603, "Internal handler error")
+                            return@launch
                         }
-                    } catch (e: AcpRpcErrorException) {
-                        runCatching { respondError(id, e.code, e.message) }
-                    } catch (e: Throwable) {
-                        runCatching { respondError(id, -32603, e.message ?: "Internal handler error") }
+                        if (result != null) respondResult(id, result)
+                        else respondError(id, -32601, "Method not permitted or unsupported: $method")
+                    } catch (_: Exception) {
+                        // A broken reply pipe cannot accept a second error reply either.
+                        close()
+                    } finally {
+                        if (approval) {
+                            promptProgress.incrementAndGet()
+                            approvals.decrementAndGet()
+                        }
                     }
                 }
             }

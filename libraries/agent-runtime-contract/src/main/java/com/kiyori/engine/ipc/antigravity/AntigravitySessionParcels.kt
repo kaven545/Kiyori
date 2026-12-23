@@ -12,7 +12,7 @@ object AntigravitySessionContract {
     const val SESSION_SERVICE: String = "$COMPONENT.AntigravitySessionService"
     const val SESSION_BIND_ACTION: String = "com.kiyori.engine.action.BIND_ANTIGRAVITY_SESSION"
     const val MAJOR: Int = 1
-    const val MINOR: Int = 0
+    const val MINOR: Int = 1
     const val MAX_CATALOG_JSON_BYTES: Int = 256 * 1024
     val SAFE_SCOPE_KEY: Regex = Regex("^[A-Za-z0-9._-]{1,96}$")
     val RELAY_SECRET_REGEX: Regex = Regex("^[a-f0-9]{48}$")
@@ -329,6 +329,8 @@ data class AntigravityCatalogModel(
     val groupName: String? = null,
     val serverOrder: Int = 0,
     val isDefault: Boolean = false,
+    val effortIds: List<String>? = null,
+    val defaultEffort: String? = null,
 )
 
 data class AntigravityThoughtOption(
@@ -350,7 +352,16 @@ data class AntigravityCatalogSnapshot(
     val models: List<AntigravityCatalogModel>,
     val defaultThoughtLevel: String?,
     val thoughtLevels: List<AntigravityThoughtOption>,
+    val supportsAuto: Boolean = false,
+    val supportsHttpMcp: Boolean = false,
 ) {
+    fun levelsFor(id: String?): List<AntigravityThoughtOption> {
+        val model = models.firstOrNull { it.value == id } ?: return emptyList()
+        // Earlier companions reported only the active model's options.
+        val ids = model.effortIds ?: return if (id == defaultModelValue) thoughtLevels else emptyList()
+        return thoughtLevels.filter { it.value in ids }
+    }
+
     fun isExpired(nowMillis: Long, ttlMillis: Long = DEFAULT_TTL_MILLIS): Boolean =
         nowMillis - observedAtMillis > ttlMillis
 
@@ -365,8 +376,10 @@ object AntigravityCatalogCodec {
         models: List<AntigravityCatalogModel>,
         defaultThoughtLevel: String?,
         thoughtLevels: List<AntigravityThoughtOption>,
+        supportsAuto: Boolean = false,
+        supportsHttpMcp: Boolean = false,
     ): String {
-        val root = JSONObject()
+        val root = JSONObject().put("supportsAuto", supportsAuto).put("supportsHttpMcp", supportsHttpMcp)
         if (!defaultModelValue.isNullOrBlank()) root.put("defaultModel", defaultModelValue)
         if (!defaultThoughtLevel.isNullOrBlank()) root.put("defaultThoughtLevel", defaultThoughtLevel)
         val modelsArr = JSONArray()
@@ -377,6 +390,8 @@ object AntigravityCatalogCodec {
                     .put("name", m.displayName)
                     .put("order", index)
                     .apply {
+                        m.effortIds?.let { put("efforts", JSONArray(it)) }
+                        m.defaultEffort?.let { put("defaultEffort", it) }
                         m.description?.takeIf { it.isNotBlank() }?.let { put("description", it.take(256)) }
                         m.groupName?.takeIf { it.isNotBlank() }?.let { put("group", it.take(96)) }
                     },
@@ -417,6 +432,10 @@ object AntigravityCatalogCodec {
                 groupName = obj.optString("group").takeIf { it.isNotBlank() }?.take(96),
                 serverOrder = obj.optInt("order", i),
                 isDefault = value == defaultModel,
+                effortIds = obj.optJSONArray("efforts")?.let { ids ->
+                    List(ids.length()) { ids.optString(it) }.filter { it.isNotBlank() }
+                },
+                defaultEffort = obj.optString("defaultEffort").takeIf { it.isNotBlank() },
             )
         }
         val thoughtsArr = root.optJSONArray("thoughtLevels") ?: JSONArray()
@@ -445,6 +464,8 @@ object AntigravityCatalogCodec {
             models = models,
             defaultThoughtLevel = defaultThought,
             thoughtLevels = thoughtLevels,
+            supportsAuto = root.optBoolean("supportsAuto"),
+            supportsHttpMcp = root.optBoolean("supportsHttpMcp"),
         )
     }
 }

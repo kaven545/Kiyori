@@ -136,7 +136,8 @@ class TrustedEngineRegistry {
     private fun productOrder(id: EngineId): Int = when (id) {
         EngineId.KIYORI -> 0
         EngineId.CODEX -> 1
-        EngineId.DEEPSEEK_HARNESS -> 2
+        EngineId.ANTIGRAVITY -> 2
+        EngineId.DEEPSEEK_HARNESS -> 3
         else -> 10
     }
 }
@@ -547,7 +548,11 @@ class EngineAssembly private constructor(
             requestedModelId = extSel?.modelId?.takeIf { it.isNotBlank() }
                 ?: input.execution?.modelId?.takeIf { it.isNotBlank() }
                 ?: link.actualModelId
-            requestedEffortId = extSel?.effortId ?: input.execution?.effortId ?: link.effortId
+            requestedEffortId = when {
+                extSel != null -> extSel.effortId
+                input.execution?.modelId != null -> input.execution.effortId
+                else -> link.effortId
+            }
         }
         check(requestedModelId.isNotBlank()) { "MODEL_REQUIRED" }
         check(input.text.toByteArray().size <= 128 * 1024) { "PROMPT_LIMIT" }
@@ -565,12 +570,39 @@ class EngineAssembly private constructor(
                 hasUnsupportedAttachments = input.attachments.isNotEmpty(),
             ),
         )
+        val choice = input.execution
+        check(choice == null || (choice.engineId == EngineId.ANTIGRAVITY.value && choice.fundingKind == "host_account" &&
+            choice.registrationId == funding.registration.value && choice.grantEpoch == funding.grantEpoch)) { "BINDING_STALE" }
+        val permission = CodexPermissionPreset.parse(choice?.permissionPreset)
+        val model = connectionDirectory.antigravityOwner.overview.value.catalog?.takeIf {
+            it.registrationId == funding.registration.value && it.grantEpoch == funding.grantEpoch
+        }?.models?.singleOrNull { it.value == requestedModelId }
+        val bridge = bindingRepository.antigravityPreset.value
+        val catalog = EngineToolCatalog.resolveSnapshot(
+            engineId = EngineId.ANTIGRAVITY,
+            modelSupportsTools = true,
+            requestedGroups = AntigravityConnectionPlugin.enabled(bridge, funding),
+            permissionPreset = permission,
+            officialWebSearchMode = "live",
+            imageSourceMode = CodexImageSourceMode.DISABLED,
+            supportsReverseHostTools = true,
+            hasValidSelectionGrant = false,
+        )
+        val roots = if ("files" in catalog.effectiveGroups || "terminal" in catalog.effectiveGroups) {
+            resolveWorkspaceBindings(input.chatId)
+        } else emptyList()
         return when (decision) {
             is com.kiyori.capability.engines.PlanDecision.Ready -> decision.plan.copy(
                 parentChatId = input.execution?.parentChatId,
-                enabledTools = emptySet(),
-                webSearch = "disabled",
-                nativeImages = false,
+                effortId = requestedEffortId ?: model?.defaultEffort,
+                enabledTools = catalog.effectiveGroups,
+                allowedToolIds = catalog.visibleToolIds,
+                toolDeclarationFingerprint = catalog.declarationFingerprint,
+                workspaceBindings = roots,
+                workspaceRoots = roots.map { it.hostPath },
+                permissionPreset = permission,
+                webSearch = "live",
+                nativeImages = true,
                 modelSupportsVision = false,
             )
             is com.kiyori.capability.engines.PlanDecision.Blocked -> error(decision.reason.name)
@@ -1215,8 +1247,13 @@ class EngineAssembly private constructor(
                         grants = grantStore,
                         patchProposals = patchRepo,
                         connection = { bindingRepo.codexPreset.value },
+                        antigravityConnection = { bindingRepo.antigravityPreset.value },
                         authorized = { funding ->
                             when (funding) {
+                                is FundingRef.HostAccount -> directory.antigravityOwner.overview.value.let { account ->
+                                    funding.runtime == RuntimeId.ACP_ANTIGRAVITY && account.hasValidSessionIdentity &&
+                                        account.registrationId == funding.registration.value && account.grantEpoch == funding.grantEpoch
+                                }
                                 is FundingRef.ChatGptPlan -> directory.chatGpt.value.registrations.any {
                                     it.connectionId == funding.registration && it.grantEpoch == funding.grantEpoch && it.hasInferenceGrant
                                 }
@@ -1356,6 +1393,7 @@ class EngineAssembly private constructor(
                     }
                     val antigravityAdapter = com.kiyori.runtime.engines.acp.AntigravityEngineAdapter(
                         accountOwner = directory.antigravityOwner,
+                        toolHandler = tools,
                         clientVersion = com.ai.assistance.operit.BuildConfig.VERSION_NAME,
                     )
                     val registry = TrustedEngineRegistry().apply {

@@ -269,7 +269,9 @@ fun PluginTabContent(
                                             containerColor = categoryColors.container,
                                             contentColor = categoryColors.icon
                                         )
-                                        if (packageName == com.kiyori.integration.ai.engines.CodexConnectionPlugin.id) {
+                                        if (packageName == com.kiyori.integration.ai.engines.CodexConnectionPlugin.id ||
+                                            packageName == com.kiyori.integration.ai.engines.AntigravityConnectionPlugin.id
+                                        ) {
                                             PluginMetaChip(
                                                 text = "内置",
                                                 containerColor = pluginColors.container,

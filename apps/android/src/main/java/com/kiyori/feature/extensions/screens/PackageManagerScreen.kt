@@ -2,6 +2,7 @@ package com.kiyori.feature.extensions.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kiyori.integration.ai.engines.AntigravityConnectionPlugin
 import com.kiyori.integration.ai.engines.CodexConnectionPlugin
 import com.kiyori.integration.ai.engines.EngineAssembly
 import androidx.activity.result.contract.ActivityResultContracts
@@ -136,6 +137,7 @@ fun PackageManagerScreen(
     onStartPluginCreation: (PluginCreationIntent) -> Unit = {},
     onOpenToolPkgPluginConfig: (String, String, String, Boolean) -> Unit = { _, _, _, _ -> },
     onOpenEngineToolConnections: () -> Unit = {},
+    onOpenAntigravityTools: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -196,16 +198,22 @@ fun PackageManagerScreen(
     var selectedPluginCategoryKey by rememberSaveable { mutableStateOf<String?>(null) }
     val bindingRepo = remember(context) { EngineAssembly.getInstance(context).bindingRepository }
     val codexPreset by bindingRepo.codexPreset.collectAsStateWithLifecycle()
+    val agyOwner = remember(context) { EngineAssembly.getInstance(context).connectionDirectory.antigravityOwner }
+    val agyAccount by agyOwner.overview.collectAsStateWithLifecycle()
+    val agyStored by bindingRepo.antigravityPreset.collectAsStateWithLifecycle()
+    val agyPreset = AntigravityConnectionPlugin.forAccount(agyStored, agyAccount)
     var pluginEngine by rememberSaveable { mutableStateOf(PluginEngineFilter.ALL) }
     val allPlugins = remember(pluginContainers.value) {
-        pluginContainers.value + (CodexConnectionPlugin.id to CodexConnectionPlugin.entry)
+        pluginContainers.value + (CodexConnectionPlugin.id to CodexConnectionPlugin.entry) +
+            (AntigravityConnectionPlugin.id to AntigravityConnectionPlugin.entry)
     }
     val pluginDirectory = remember(allPlugins, pluginEngine) {
         if (pluginEngine == PluginEngineFilter.ALL) allPlugins else allPlugins.filterKeys(pluginEngine::includes)
     }
-    val enabledPlugins = remember(visibleImportedPackages.value, codexPreset.connectionEnabled) {
-        val scripts = visibleImportedPackages.value - CodexConnectionPlugin.id
-        if (codexPreset.connectionEnabled) scripts + CodexConnectionPlugin.id else scripts
+    val enabledPlugins = remember(visibleImportedPackages.value, codexPreset.connectionEnabled, agyPreset.connectionEnabled) {
+        val scripts = visibleImportedPackages.value - CodexConnectionPlugin.id - AntigravityConnectionPlugin.id
+        scripts + listOfNotNull(CodexConnectionPlugin.id.takeIf { codexPreset.connectionEnabled },
+            AntigravityConnectionPlugin.id.takeIf { agyPreset.connectionEnabled })
     }
     val pluginCategories = remember(pluginDirectory) { buildPluginCategories(pluginDirectory) }
     val effectivePluginCategoryKey = selectedPluginCategoryKey?.takeIf { key -> pluginCategories.any { it.key == key } }
@@ -920,12 +928,35 @@ fun PackageManagerScreen(
                                         onPluginClick = { packageName ->
                                             if (packageName == CodexConnectionPlugin.id) {
                                                 onOpenEngineToolConnections()
+                                            } else if (packageName == AntigravityConnectionPlugin.id) {
+                                                onOpenAntigravityTools()
                                             } else {
                                                 selectedPackage = packageName
                                                 showDetails = true
                                             }
                                         },
                                         onTogglePlugin = toggle@{ details, isChecked ->
+                                            if (details.packageName == AntigravityConnectionPlugin.id) {
+                                                if (!agyAccount.hasValidSessionIdentity) {
+                                                    onOpenAntigravityTools()
+                                                    return@toggle
+                                                }
+                                                val identity = agyAccount
+                                                scope.launch {
+                                                    try {
+                                                        withContext(Dispatchers.IO) {
+                                                            bindingRepo.updateAntigravityPreset {
+                                                                AntigravityConnectionPlugin.forAccount(it, identity).copy(connectionEnabled = isChecked)
+                                                            }
+                                                        }
+                                                    } catch (cancel: kotlinx.coroutines.CancellationException) {
+                                                        throw cancel
+                                                    } catch (_: Exception) {
+                                                        snackbarHostState.showSnackbar("无法保存 Antigravity 连接设置")
+                                                    }
+                                                }
+                                                return@toggle
+                                            }
                                             if (details.packageName == CodexConnectionPlugin.id) {
                                                 scope.launch {
                                                     try {
@@ -998,7 +1029,7 @@ fun PackageManagerScreen(
                                                         // 落盘成功后再更新运行时顺序；连续拖动按原顺序提交。
                                                         apiPreferences.savePluginOrder(newOrder)
                                                         pluginOrder = newOrder
-                                                        packageManager.updateToolPkgPluginOrder(newOrder - CodexConnectionPlugin.id)
+                                                        packageManager.updateToolPkgPluginOrder(newOrder - CodexConnectionPlugin.id - AntigravityConnectionPlugin.id)
                                                     }
                                                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                                                     throw cancelled

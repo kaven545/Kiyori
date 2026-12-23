@@ -100,6 +100,7 @@
     <string name="ex_bad_binding">对话配置无法读取，请检查账号或新建对话。</string>
     <string name="ex_saved">用于之后的新对话</string>
     <string name="codex_connection_title">Codex 工具连接</string>
+    <string name="antigravity_connection_title">Antigravity 工具连接</string>
     <string name="ex_locked">当前角色或对话模式固定使用 Kiyori。</string>
     <string name="ex_busy">请在当前任务和队列结束后修改</string>
     <string name="ex_account">请在「我的账号」中授权 ChatGPT 套餐</string>

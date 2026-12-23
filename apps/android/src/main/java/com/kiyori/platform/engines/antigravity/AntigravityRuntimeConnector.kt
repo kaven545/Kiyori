@@ -39,11 +39,25 @@ internal class LiveAntigravityChannel(
     private val binding: AntigravityBinding,
     private val relay: HostRuntimeProxyRelay,
     private val channel: AntigravityTurnChannel,
+    private val imageFiles: Boolean,
 ) {
     private val closed = AtomicBoolean(false)
 
     val proxyObservation: ProxyRelayObservation
         get() = relay.structuredObservation
+
+    fun image(sessionId: String, path: String): String? {
+        if (!imageFiles || closed.get()) return null
+        return runCatching {
+            val descriptor = service.openImage(channelId, hostEpoch, sessionId, path) ?: return null
+            ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { input ->
+                val length = descriptor.statSize.takeIf { it in 1L..12_582_912L } ?: return null
+                val bytes = ByteArray(length.toInt())
+                java.io.DataInputStream(input).readFully(bytes)
+                android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+            }
+        }.getOrNull()
+    }
 
     fun close(force: Boolean) {
         if (!closed.compareAndSet(false, true)) return
@@ -168,6 +182,30 @@ internal class AntigravityRuntimeConnector(
         }
     }
 
+    suspend fun readQuota(registration: String, epoch: Long): List<AntigravityQuota> = withContext(Dispatchers.IO) {
+        val binding = AntigravityBinding(appContext)
+        val installed = binding.inspect()
+        check(installed.issue == null && installed.supportsSession) { "COMPONENT_REQUIRED" }
+        val service = bindSessionService(binding) ?: error("ANTIGRAVITY_BIND_FAILED")
+        try {
+            val nonce = UUID.randomUUID().toString()
+            val hello = service.hello(AntigravityClientHello(appContext.packageName, BuildConfig.VERSION_NAME, requestNonce = nonce))
+            check(hello.echoedNonce == nonce && hello.contractMajor == AntigravitySessionContract.MAJOR)
+            check("quota_json" in hello.supportedCapabilities) { "COMPONENT_REQUIRED" }
+            check(hello.signedIn && hello.registrationId == registration && hello.grantEpoch == epoch) { "IDENTITY_EPOCH_MISMATCH" }
+            val relay = HostRuntimeProxyRelay.forAntigravity(appContext)
+            try {
+                val data = service.readQuota(relay.port, relay.secret, hello.hostEpoch, registration, epoch)
+                check(data.startsWith("[")) { data.take(48) }
+                AntigravityQuota.decode(data)
+            } finally {
+                relay.close()
+            }
+        } finally {
+            binding.releaseSession()
+        }
+    }
+
     suspend fun openTurnSession(
         bindingScopeKey: String,
         expectedRegistrationId: String,
@@ -253,6 +291,7 @@ internal class AntigravityRuntimeConnector(
                     binding = binding,
                     relay = relay,
                     channel = channel,
+                    imageFiles = "image_file" in hello.supportedCapabilities,
                 ),
             )
         } catch (e: Throwable) {

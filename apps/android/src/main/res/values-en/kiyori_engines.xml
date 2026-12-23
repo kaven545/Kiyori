@@ -100,6 +100,7 @@
     <string name="ex_bad_binding">Cannot read the conversation settings. Check your account or start a new chat.</string>
     <string name="ex_saved">Use for future chats</string>
     <string name="codex_connection_title">Codex tool connection</string>
+    <string name="antigravity_connection_title">Antigravity tool connection</string>
     <string name="ex_locked">This character or chat mode requires Kiyori.</string>
     <string name="ex_busy">Wait for the current task and queue to finish</string>
     <string name="ex_account">Authorize a ChatGPT plan under My accounts</string>

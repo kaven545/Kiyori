@@ -66,7 +66,7 @@ internal fun AntigravityAccountRow(onClick: () -> Unit) {
 }
 
 @Composable
-internal fun AntigravityAccountPage() {
+internal fun AntigravityAccountPage(onTools: () -> Unit = {}) {
     val context = LocalContext.current
     val navigation = LocalKiyoriEmbeddedSettingsNavigation.current
     val openedFromChat = LocalAntigravityOpenedFromChat.current
@@ -119,9 +119,9 @@ internal fun AntigravityAccountPage() {
         report.busy && report.url == null -> report.checks.values.firstOrNull { it.result == Result.RUNNING }?.detail
         !state.connected -> "登录后可查看当前 Google 账号支持的模型，并使用 Antigravity 对话。"
         !state.sessionServiceSupported -> "此配套组件仅支持账号检查，更新配套组件后可使用对话功能。"
-        state.hasUsableCatalog -> "支持文字对话 · 使用当前 Google 账号额度（${state.catalog?.models?.size ?: 0} 个模型）"
+        state.hasUsableCatalog -> "支持原生搜索与生图 · 使用 Google 账号额度（${state.catalog?.models?.size ?: 0} 个模型）"
         state.catalogError != null -> state.catalogError
-        else -> "支持文字对话 · 使用当前 Google 账号额度"
+        else -> "支持原生搜索与生图 · 使用 Google 账号额度"
     }
 
     KiyoriCollapsingSettingsPage(
@@ -224,6 +224,25 @@ internal fun AntigravityAccountPage() {
                             color = colors.secondaryText,
                         )
                     }
+                }
+            }
+        }
+
+        if (state.hasValidSessionIdentity) {
+            item(key = "antigravity_settings") {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                    shape = KiyoriUiShapes.card, color = colors.cardBackground,
+                ) {
+                    com.kiyori.ui.engines.AntigravitySettings(assembly, state, onTools)
+                }
+            }
+            item(key = "antigravity_quota") {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                    shape = KiyoriUiShapes.card, color = colors.cardBackground,
+                ) {
+                    com.kiyori.ui.engines.AntigravityQuotaPanel(owner, state.registrationId, state.grantEpoch, hasActiveAntigravityTurn || state.catalogLoading)
                 }
             }
         }
@@ -399,13 +418,13 @@ internal fun AntigravityAccountPage() {
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
                     )
 
-                    // Row 3: Last check timestamp + compact Recheck / Refresh / Copy actions
-                    Row(
+                    // Let diagnostics wrap instead of squeezing the timestamp to a single glyph.
+                    FlowRow(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
                             .padding(horizontal = 16.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         val checkedLabel = state.checkedAtMillis?.let { ts ->
                             "上次检查 ${timeFormatter.format(Date(ts))}"
@@ -414,7 +433,7 @@ internal fun AntigravityAccountPage() {
                             text = checkedLabel,
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.secondaryText,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.padding(end = 8.dp),
                         )
                         if (checksExpanded || networkExpanded) {
                             TextButton(
@@ -427,12 +446,12 @@ internal fun AntigravityAccountPage() {
                             }
                         }
                         if (state.hasValidSessionIdentity && !report.busy && !state.catalogLoading) {
-                            TextButton(onClick = { owner.refreshCatalog(forceRefresh = true) }) {
+                            TextButton(enabled = !hasActiveAntigravityTurn, onClick = { owner.refreshCatalog(forceRefresh = true) }) {
                                 Text("刷新模型")
                             }
                         }
                         TextButton(
-                            enabled = !report.busy,
+                            enabled = !report.busy && !hasActiveAntigravityTurn,
                             onClick = { owner.start(Operation.CHECK) },
                         ) {
                             Text("重新检查")

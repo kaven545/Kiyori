@@ -261,6 +261,7 @@ sealed class Screen(
                     )
                 },
                 onOpenEngineToolConnections = { navigateTo(EngineToolConnection) },
+                onOpenAntigravityTools = { navigateTo(AntigravityToolConnection) },
             )
         }
     }
@@ -817,7 +818,7 @@ sealed class Screen(
                 onError: (String) -> Unit,
                 onGestureConsumed: (Boolean) -> Unit
         ) {
-            com.kiyori.app.ai.shell.AntigravityAccountPage()
+            com.kiyori.app.ai.shell.AntigravityAccountPage { navigateTo(AntigravityToolConnection) }
         }
     }
 
@@ -988,6 +989,31 @@ sealed class Screen(
         ) {
             EngineToolConnectionPage(
                 onOpenAccount = { navigateTo(CodexAccounts) },
+                onOpenToolPermissions = { navigateTo(ToolPermission) },
+            )
+        }
+    }
+
+    data object AntigravityToolConnection :
+            Screen(
+                navItem = NavItem.Settings,
+                titleRes = R.string.antigravity_connection_title,
+                participatesInCrossfadeTransition = false,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            EngineToolConnectionPage(
+                antigravity = true,
+                onOpenAccount = { navigateTo(AntigravityAccount) },
                 onOpenToolPermissions = { navigateTo(ToolPermission) },
             )
         }

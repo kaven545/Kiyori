@@ -30,6 +30,19 @@ class NativeCliTest {
         }
     }
 
+    @Test fun imagesStayInsideCurrentSessionAndWorkspace() {
+        val home = dir.newFolder("home").canonicalFile
+        val space = dir.newFolder("workspace").canonicalFile
+        val image = File(home, ".gemini/antigravity-cli/brain/session/cup.jpg")
+        image.parentFile.mkdirs()
+        image.createNewFile()
+        assertEquals(image, verifiedImageFile(home, space, "session", image.path))
+        assertNull(verifiedImageFile(home, space, "other", image.path))
+        assertNull(verifiedImageFile(home, space, "session", File(space, "../home/.gemini/antigravity-cli/brain/session/cup.jpg").path))
+        assertNull(verifiedImageFile(home, space, "../session", image.path))
+        assertNull(verifiedImageFile(home, space, "session", File(space, "secret.json").apply { createNewFile() }.path))
+    }
+
     @Test fun nativePipesLoginAndSession() = runBlocking {
         val cli = fixture()
         cli.version()

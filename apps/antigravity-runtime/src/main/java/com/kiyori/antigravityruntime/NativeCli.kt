@@ -1,6 +1,7 @@
 package com.kiyori.antigravityruntime
 
 import com.kiyori.platform.engines.acp.AcpAgentCapabilities
+import com.kiyori.platform.engines.acp.AcpConfigOption
 import com.kiyori.platform.engines.acp.AcpConnection
 import com.kiyori.platform.engines.acp.AcpSessionClient
 import com.kiyori.platform.engines.acp.AcpSessionInfo
@@ -44,6 +45,7 @@ internal class CliPipe(input: InputStream, private val active: () -> Boolean) : 
 internal data class AcpHandshakeEvidence(
     val capabilities: AcpAgentCapabilities,
     val session: AcpSessionInfo? = null,
+    val thoughtsByModel: Map<String, AcpConfigOption?> = emptyMap(),
 )
 
 internal interface Cli {
@@ -136,6 +138,28 @@ internal class NativeCli(
             }.await()
         }
 
+    suspend fun readQuota(): String = runCli("usage", "--json", timeout = 25_000, merge = false) { process ->
+        launch { process.errorStream.use { stream ->
+            val buffer = ByteArray(4096)
+            while (isActive && stream.read(buffer) >= 0) Unit
+        } }
+        async {
+            process.outputStream.close()
+            val data = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            CliPipe(process.inputStream) { isActive }.use { input ->
+                while (isActive) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    check(data.size() + n <= 256 * 1024)
+                    data.write(buffer, 0, n)
+                }
+            }
+            check(process.waitFor() == 0)
+            data.toString("UTF-8")
+        }.await()
+    }
+
     override suspend fun version() {
         var matched = false
         val exit = command("--version") { line -> if (line.trim() == version) matched = true }
@@ -154,7 +178,11 @@ internal class NativeCli(
         else -> throw ProbeFailure("查询登录状态失败，退出码 $exit")
     }
 
-    override suspend fun handshake(requireSession: Boolean): AcpHandshakeEvidence =
+    override suspend fun handshake(requireSession: Boolean) = probe(requireSession, catalog = false)
+
+    suspend fun discoverCatalog() = probe(requireSession = true, catalog = true)
+
+    private suspend fun probe(requireSession: Boolean, catalog: Boolean): AcpHandshakeEvidence =
         runCli("acp", timeout = 90_000, merge = false) { process ->
             launch {
                 val bytes = ByteArray(4096)
@@ -178,7 +206,21 @@ internal class NativeCli(
                 } else {
                     null
                 }
-                AcpHandshakeEvidence(capabilities = caps, session = session)
+                // thought_level belongs to the selected model. Probe only on this disposable,
+                // prompt-free catalog session. Never mutate the user's active conversation.
+                val model = session?.configOptions?.firstOrNull { it.id == "model" || it.category == "model" }
+                val levels = if (catalog && session != null && model != null) {
+                    model.options.distinctBy { it.value }.sortedByDescending { it.value == model.currentValue }
+                        .associate { option ->
+                            val updated = if (option.value == model.currentValue) session.configOptions
+                            else client.setConfigOption(session.sessionId, model.id, option.value)
+                            check(updated.singleOrNull { it.id == model.id }?.currentValue == option.value) {
+                                "MODEL_UNCONFIRMED"
+                            }
+                            option.value to updated.firstOrNull { it.id == "thought_level" || it.category == "thought_level" }
+                        }
+                } else emptyMap()
+                AcpHandshakeEvidence(caps, session, levels)
             } finally {
                 process.outputStream.close()
                 if (!process.waitFor(500, TimeUnit.MILLISECONDS)) process.destroyForcibly()

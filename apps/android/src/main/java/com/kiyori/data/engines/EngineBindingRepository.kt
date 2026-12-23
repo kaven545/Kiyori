@@ -43,6 +43,23 @@ class EngineBindingRepository(
     private val _defaultPreference = MutableStateFlow(localLinkStore.readDefaultPreference())
     val defaultPreference: StateFlow<DefaultEnginePreference> = _defaultPreference.asStateFlow()
 
+    private val _antigravityPreset = MutableStateFlow(
+        localLinkStore.readEnginePreset(ANTIGRAVITY_SCOPE) ?: DefaultEnginePreference(
+            engineId = "antigravity", fundingKind = "host_account", connectionEnabled = false,
+            tools = setOf("plan"), toolsExplicitlyConfigured = true,
+        ),
+    )
+    val antigravityPreset = _antigravityPreset.asStateFlow()
+
+    suspend fun updateAntigravityPreset(
+        transform: (DefaultEnginePreference) -> DefaultEnginePreference,
+    ) = defaultWriteMutex.withLock {
+        val old = _antigravityPreset.value
+        val next = transform(old)
+        check(next.engineId == "antigravity" && next.fundingKind == "host_account")
+        _antigravityPreset.value = localLinkStore.saveEnginePreset(ANTIGRAVITY_SCOPE, old.revision, next)
+    }
+
     private val _codexPreset = MutableStateFlow(
         localLinkStore.readEnginePreset(CODEX_DEFAULT_SCOPE)
             ?: DefaultEnginePreference(engineId = "codex", fundingKind = "codex_managed"),
@@ -291,6 +308,7 @@ class EngineBindingRepository(
         localLinkStore.readEnginePreset(scopeKey)
 
     companion object {
+        private const val ANTIGRAVITY_SCOPE = "antigravity:default"
         const val CODEX_DEFAULT_SCOPE = "codex:default"
         fun codexAccountScope(registrationId: String): String = "codex:account:$registrationId"
         fun dshHostScope(registrationId: String): String = "dsh:host:$registrationId"

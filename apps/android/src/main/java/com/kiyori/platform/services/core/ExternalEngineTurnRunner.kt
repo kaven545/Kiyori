@@ -620,6 +620,7 @@ class ExternalEngineTurnRunner(
                 InputProcessingState.Processing("Running ${plan.engine.value}…"),
             )
 
+            val usageBeforeTurn = binding?.localLink?.usage ?: priorUsage
             val resumeRef = binding?.localLink?.remoteThreadId?.let { tid ->
                 ResumeRef(threadId = tid, workspaceGrantId = plan.workspaceGrantId)
             }
@@ -1116,7 +1117,9 @@ class ExternalEngineTurnRunner(
                             val prev = current.usage
                             val incoming = event.usage
                             // Preserve previously observed modelContextWindow when a partial delta omits it.
-                            val merged = incoming.copy(
+                            val merged = if (incoming.isTurnUsage) {
+                                incoming.withTurnTotals(usageBeforeTurn)
+                            } else incoming.copy(
                                 modelContextWindow = incoming.modelContextWindow?.takeIf { it > 0L }
                                     ?: prev?.modelContextWindow?.takeIf { it > 0L },
                                 isPreCompaction = false,

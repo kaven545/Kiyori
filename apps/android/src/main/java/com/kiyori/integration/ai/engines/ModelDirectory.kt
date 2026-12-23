@@ -408,8 +408,8 @@ object ModelDirectoryBuilder {
                 } else null,
             )
         }
-        val effortValues = catalog.thoughtLevels.map { it.value }
         val rows = catalog.models.map { m ->
+            val effortValues = catalog.levelsFor(m.value).map { it.value }
             val key = ChoiceKey(
                 engine = EngineId.ANTIGRAVITY,
                 instance = instance,

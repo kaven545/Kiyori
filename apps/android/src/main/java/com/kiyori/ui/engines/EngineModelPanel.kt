@@ -41,7 +41,7 @@ import kotlinx.coroutines.withContext
  * Classic input bar, and `/model` slash command.
  *
  * Non-negotiable product invariants enforced here:
- * 1. **Browse-only tabs (F01)**: Clicking Kiyori / Codex / DSH / Antigravity tabs ONLY changes the
+ * 1. **Browse-only tabs (F01)**: Clicking Kiyori / Codex / Antigravity / DSH tabs ONLY changes the
  *    browsing tab. It NEVER writes `DefaultEnginePreference`, NEVER auto-selects a model after
  *    catalog loading, and NEVER alters billing source until the user explicitly taps a valid model row
  *    (and confirms any required billing consent or branch creation).
@@ -56,7 +56,7 @@ import kotlinx.coroutines.withContext
  *      explicit inline branch upgrade.
  *    - **DSH** tab consumes [RuntimeStatusProjection.projectDsh] (single source of truth),
  *      separating local host connection, DeepSeek sign-in, and verified session protocol.
- *    - **Antigravity** tab presents an honest preview-only card (zero writes, never executable).
+ *    - **Antigravity** tab uses the verified account model catalog.
  * 3. **Single-layer inline review**: Billing consent and branch creation render inline inside the
  *    same sheet (`InlinePickerReviewSubpage`) instead of stacking a second modal dialog.
  */
@@ -72,8 +72,8 @@ internal fun EngineTabs(
         listOf(
             EngineId.KIYORI to "Kiyori",
             EngineId.CODEX to "Codex",
-            EngineId.DEEPSEEK_HARNESS to "DSH",
             EngineId.ANTIGRAVITY to "Antigravity",
+            EngineId.DEEPSEEK_HARNESS to "DSH",
         )
     }
 
@@ -226,6 +226,9 @@ private fun AntigravityUnifiedModelPanel(
     val context = LocalContext.current
     val owner = remember(context) { AntigravityAccountOwner.get(context) }
     val overview by owner.overview.collectAsStateWithLifecycle()
+    val configured by com.kiyori.integration.ai.engines.EngineAssembly.getInstance(context)
+        .bindingRepository.antigravityPreset.collectAsStateWithLifecycle()
+    val defaults = com.kiyori.integration.ai.engines.AntigravityConnectionPlugin.forAccount(configured, overview)
     val openAntigravityAccount = com.kiyori.app.ai.navigation.LocalOpenAntigravityAccount.current
     val installed = remember(context, overview.checkedAtMillis, overview.sessionServiceSupported) {
         owner.connector.inspectInstallation()
@@ -271,7 +274,7 @@ private fun AntigravityUnifiedModelPanel(
     // Inline review 1: First-time blank conversation confirmation
     pendingFirstUse?.let { (model, candidate) ->
         val thoughtLabel = candidate.effortId?.let { eff ->
-            catalog?.thoughtLevels?.firstOrNull { it.value == eff }?.displayName ?: eff
+            catalog?.levelsFor(model.value)?.firstOrNull { it.value == eff }?.displayName ?: eff
         } ?: "由模型决定"
         InlinePickerReviewSubpage(
             title = "在本对话使用 Antigravity",
@@ -279,7 +282,8 @@ private fun AntigravityUnifiedModelPanel(
                 "模型" to model.displayName,
                 "思考强度" to thoughtLabel,
                 "账号来源" to "Google 账号",
-                "内容范围" to "仅发送你提交的文字，不附带手机工作区",
+                "权限" to if (candidate.permissionPreset == "auto_review") "自动" else "请求人工审查",
+                "宿主工具" to if (defaults.connectionEnabled) "按 Antigravity 工具连接设置开放" else "未连接，仅使用原生工具",
             ),
             bodyText = "发送后可能使用当前 Google 账号额度。本次操作不会发送消息。",
             primaryLabel = "使用此模型",
@@ -556,14 +560,15 @@ private fun AntigravityUnifiedModelPanel(
         current?.registrationId == regId &&
         current?.grantEpoch == grantEpoch
     val needsBranch = (!execution.isAntigravity || !sameBoundIdentity) && (execution.history || execution.bound)
-    val supportedEfforts = catalog?.thoughtLevels.orEmpty()
+    val supportedEfforts = catalog?.levelsFor(current?.modelId).orEmpty()
 
     Column(
         modifier = Modifier.fillMaxWidth().selectableGroup(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         var lastGroup: String? = null
-        visibleModels.forEach { model ->
+        visibleModels.sortedByDescending { it.value == defaults.modelId }.forEach { model ->
+            val supportedEfforts = catalog?.levelsFor(model.value).orEmpty()
             val groupLabel = model.groupName?.takeIf { it.isNotBlank() }
             if (groupLabel != null && groupLabel != lastGroup) {
                 lastGroup = groupLabel
@@ -576,7 +581,8 @@ private fun AntigravityUnifiedModelPanel(
             }
             val checked = sameBoundIdentity && current?.modelId == model.value
             val subtitle = buildString {
-                append("支持文字对话")
+                if (model.value == defaults.modelId) append("首选模型 · ")
+                append("原生工具")
                 if (supportedEfforts.isNotEmpty()) append(" · 可选思考强度")
                 model.description?.takeIf { it.isNotBlank() }?.let { append(" · ").append(it) }
             }
@@ -586,11 +592,14 @@ private fun AntigravityUnifiedModelPanel(
                 registrationId = regId,
                 grantEpoch = grantEpoch,
                 modelId = model.value,
-                effortId = current?.effortId?.takeIf { eff -> supportedEfforts.any { it.value == eff } },
+                effortId = (if (sameBoundIdentity && current?.modelId == model.value) current.effortId
+                    else defaults.effortId?.takeIf { defaults.modelId == model.value })
+                    ?.takeIf { eff -> supportedEfforts.any { it.value == eff } },
+                permissionPreset = if (sameBoundIdentity) choice.permissionPreset else defaults.permissionPreset,
                 firstChatGptPlanConfirmed = sameBoundIdentity && choice.firstChatGptPlanConfirmed,
                 tools = emptySet(),
                 toolsExplicitlyConfigured = true,
-                webSearch = "disabled",
+                webSearch = "live",
                 revision = choice.revision,
                 parentChatId = choice.parentChatId,
             )

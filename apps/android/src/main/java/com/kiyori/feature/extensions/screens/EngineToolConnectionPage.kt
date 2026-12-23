@@ -22,6 +22,7 @@ import com.kiyori.app.ai.components.LocalKiyoriEmbeddedSettingsNavigation
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.integration.ai.engines.AntigravityConnectionPlugin
 import com.kiyori.integration.ai.engines.CodexConnectionPlugin
 import com.kiyori.integration.ai.engines.EngineAssembly
 import com.kiyori.platform.engines.DefaultEnginePreference
@@ -46,14 +47,24 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun EngineToolConnectionPage(
     onOpenToolPermissions: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") onOpenAccount: () -> Unit = {},
+    onOpenAccount: () -> Unit = {},
+    antigravity: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val navigation = LocalKiyoriEmbeddedSettingsNavigation.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val assembly = remember(context) { EngineAssembly.getInstance(context) }
-    val pref by assembly.bindingRepository.codexPreset.collectAsStateWithLifecycle()
+    val repo = assembly.bindingRepository
+    val owner = assembly.connectionDirectory.antigravityOwner
+    val account by owner.overview.collectAsStateWithLifecycle()
+    val stored by (if (antigravity) repo.antigravityPreset else repo.codexPreset).collectAsStateWithLifecycle()
+    val pref = if (antigravity) AntigravityConnectionPlugin.forAccount(stored, account) else stored
+    val name = if (antigravity) "Antigravity" else "Codex"
+    val ready = !antigravity || account.hasValidSessionIdentity && account.catalog?.supportsHttpMcp == true
+    LaunchedEffect(antigravity) {
+        if (antigravity && account.checkedAtMillis == null && !account.catalogLoading) owner.refreshCatalog(false)
+    }
 
     var error by remember { mutableStateOf<String?>(null) }
     val enabled = pref.connectionEnabled
@@ -64,7 +75,12 @@ internal fun EngineToolConnectionPage(
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    assembly.bindingRepository.updateCodexPreset { old ->
+                    if (antigravity) repo.updateAntigravityPreset { old ->
+                        val active = owner.overview.value
+                        check(active.hasValidSessionIdentity && active.registrationId == pref.registrationId &&
+                            active.grantEpoch == pref.grantEpoch)
+                        transform(AntigravityConnectionPlugin.forAccount(old, active))
+                    } else repo.updateCodexPreset { old ->
                         transform(old.copy(tools = CodexConnectionPlugin.expanded(old.tools)))
                             .copy(toolsExplicitlyConfigured = true)
                     }
@@ -78,7 +94,7 @@ internal fun EngineToolConnectionPage(
     }
 
     KiyoriCollapsingSettingsPage(
-        title = stringResource(R.string.codex_connection_title),
+        title = if (antigravity) "Antigravity 工具连接" else stringResource(R.string.codex_connection_title),
         onBack = navigation.onClick,
         navigationIcon = navigation.icon,
         modifier = modifier,
@@ -86,17 +102,25 @@ internal fun EngineToolConnectionPage(
         item(key = "bridge_status") {
             ConnectionCard(
                 title = "宿主工具桥接",
-                subtitle = "关闭后仅暂停向 Codex 开放 Kiyori 宿主工具，不影响 Codex 原生联网搜索和原生图片生成。",
+                subtitle = "关闭后暂停向 $name 开放 Kiyori 宿主工具，不影响原生联网搜索和图片生成。",
                 icon = Icons.Outlined.Extension,
                 tone = KiyoriSemanticTone.BLUE,
             ) {
                 ConnectionSwitch(
                     label = "连接 Kiyori 工具",
-                    detail = if (enabled) "已启用 · 仅向已授权的 Codex 会话开放所选类别" else "已暂停 · 账号与设置均保留",
+                    detail = when {
+                        !ready && account.catalogLoading -> "正在读取组件能力…"
+                        !ready && account.hasValidSessionIdentity -> "请刷新模型，确认配套组件支持 HTTP MCP"
+                        !ready -> "请先检查配套组件并登录 Google 账号"
+                        enabled -> "已启用 · 仅向当前 $name 账号开放所选类别"
+                        else -> "已暂停 · 账号与设置均保留"
+                    },
+                    enabled = ready || enabled && account.hasValidSessionIdentity,
                     checked = enabled,
                 ) { on ->
                     save { it.copy(connectionEnabled = on) }
                 }
+                if (!ready) TextButton(onClick = onOpenAccount) { Text("管理 Antigravity 账号") }
                 error?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
@@ -105,8 +129,9 @@ internal fun EngineToolConnectionPage(
 
         item(key = "host_tool_categories") {
             ConnectionCard(
-                title = "允许 Codex 调用的宿主能力",
-                subtitle = "关闭立即限制后续调用；新增类别仅对新建 Codex 对话生效。",
+                title = "允许 $name 调用的宿主能力",
+                subtitle = if (antigravity) "关闭后立即限制后续调用。新增类别从下一轮对话生效，仍受全局工具权限约束。"
+                    else "关闭立即限制后续调用；新增类别仅对新建 Codex 对话生效。",
                 icon = Icons.Outlined.Security,
                 tone = KiyoriSemanticTone.ORANGE,
             ) {
@@ -122,7 +147,7 @@ internal fun EngineToolConnectionPage(
                         label = label,
                         detail = detail,
                         checked = id in groups,
-                        enabled = enabled,
+                        enabled = enabled && ready,
                     ) { on ->
                         save { it.copy(tools = if (on) it.tools + id else it.tools - id) }
                     }

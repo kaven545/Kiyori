@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Binder
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
+import com.kiyori.engine.ipc.antigravity.AntigravityQuota
 import android.os.RemoteException
 import com.kiyori.engine.ipc.IAntigravitySession
 import com.kiyori.engine.ipc.antigravity.*
@@ -36,6 +37,7 @@ class AntigravitySessionService : Service() {
         val channelId: String,
         val callingUid: Int,
         val lease: AntigravityCoordinator.ActiveLease,
+        val workspace: File,
         val process: Process,
         val pump: AntigravityStdioPump,
         val deathToken: IBinder?,
@@ -90,7 +92,7 @@ class AntigravitySessionService : Service() {
                 statusCode = statusCode,
                 echoedNonce = client.requestNonce,
                 supportedCapabilities = if (binaryReady) {
-                    listOf("acp_v1", "catalog_probe", "text_turn", "cancel", "host_proxy_relay")
+                    listOf("acp_v1", "catalog_probe", "text_turn", "cancel", "host_proxy_relay", "quota_json", "image_file")
                 } else {
                     emptyList()
                 },
@@ -134,7 +136,7 @@ class AntigravitySessionService : Service() {
                         val signedOut = store.recordSignedOut()
                         return@runBlocking failedCatalog("AUTH_REQUIRED", signedOut)
                     }
-                    val evidence = cli.handshake(requireSession = true)
+                    val evidence = cli.discoverCatalog()
                     val verifiedIdentity = store.recordVerifiedSignIn(freshLogin = false)
                     val options = evidence.session?.configOptions.orEmpty()
                     val modelOpt = options.firstOrNull { it.category == "model" || it.id == "model" }
@@ -147,6 +149,8 @@ class AntigravitySessionService : Service() {
                             groupName = opt.groupName,
                             serverOrder = idx,
                             isDefault = opt.value == modelOpt?.currentValue,
+                            effortIds = evidence.thoughtsByModel[opt.value]?.options.orEmpty().map { it.value },
+                            defaultEffort = evidence.thoughtsByModel[opt.value]?.currentValue,
                         )
                     }.ifEmpty {
                         // If CLI only reports a currentValue without an explicit option list, surface it honestly.
@@ -164,7 +168,8 @@ class AntigravitySessionService : Service() {
                             emptyList()
                         }
                     }
-                    val thoughts = thoughtOpt?.options.orEmpty().map { opt ->
+                    val thoughts = (thoughtOpt?.options.orEmpty() +
+                        evidence.thoughtsByModel.values.flatMap { it?.options.orEmpty() }).distinctBy { it.value }.map { opt ->
                         AntigravityThoughtOption(
                             value = opt.value,
                             displayName = opt.name,
@@ -176,6 +181,8 @@ class AntigravitySessionService : Service() {
                         models = models,
                         defaultThoughtLevel = thoughtOpt?.currentValue,
                         thoughtLevels = thoughts,
+                        supportsHttpMcp = evidence.capabilities.httpMcp,
+                        supportsAuto = options.any { it.id == "mode" && it.options.any { mode -> mode.value == "auto" } },
                     )
                     AntigravityCatalogResult(
                         accepted = true,
@@ -204,6 +211,59 @@ class AntigravitySessionService : Service() {
             } finally {
                 AntigravityCoordinator.release(lease)
             }
+        }
+
+        override fun readQuota(
+            relayPort: Int, relaySecret: String, expectedHostEpoch: Long, registrationId: String, grantEpoch: Long,
+        ): String {
+            verifyHost()
+            if (expectedHostEpoch != hostEpoch) return "HOST_EPOCH_MISMATCH"
+            if (relayPort !in 1..65535 || !AntigravitySessionContract.RELAY_SECRET_REGEX.matches(relaySecret)) {
+                return "INVALID_RELAY_CONFIG"
+            }
+            val lease = AntigravityCoordinator.tryAcquire("usage", AntigravityCoordinator.LeaseKind.CATALOG_PROBE)
+                ?: return "RUNTIME_BUSY"
+            return try {
+                val identity = identityStore().read()
+                if (!identity.signedInVerified || identity.registrationId != registrationId ||
+                    identity.grantEpoch != grantEpoch || grantEpoch <= 0L
+                ) return "IDENTITY_EPOCH_MISMATCH"
+                val cli = NativeCli(executableFile(), File(noBackupFilesDir, "official"), File(cacheDir, "tmp"),
+                    BuildConfig.AGY_VERSION, relayPort, relaySecret)
+                val output = runBlocking(Dispatchers.IO) { cli.readQuota() }
+                AntigravityQuota.encode(AntigravityQuota.fromCli(output))
+            } catch (_: Exception) {
+                "QUOTA_UNAVAILABLE"
+            } finally {
+                AntigravityCoordinator.release(lease)
+            }
+        }
+
+        override fun openImage(
+            channelId: String, hostEpoch: Long, sessionId: String, path: String,
+        ): ParcelFileDescriptor? {
+            val uid = verifyHost()
+            if (hostEpoch != this@AntigravitySessionService.hostEpoch || path.length > 2048) return null
+            val turn = synchronized(lock) { activeTurn } ?: return null
+            if (turn.channelId != channelId || turn.callingUid != uid) return null
+            val image = verifiedImageFile(File(noBackupFilesDir, "official"), turn.workspace, sessionId, path)
+                ?: return null
+            return runCatching {
+                val fd = android.system.Os.open(image.path, android.system.OsConstants.O_RDONLY or
+                    android.system.OsConstants.O_NOFOLLOW or android.system.OsConstants.O_NONBLOCK, 0)
+                try {
+                    val stat = android.system.Os.fstat(fd)
+                    if (!android.system.OsConstants.S_ISREG(stat.st_mode) || stat.st_size !in 1L..12_582_912L ||
+                        stat.st_nlink != 1L
+                    ) null else {
+                        val copy = ParcelFileDescriptor.dup(fd)
+                        if (runCatching { android.system.Os.readlink("/proc/self/fd/" + copy.fd) }.getOrNull() == image.path) copy
+                        else { copy.close(); null }
+                    }
+                } finally {
+                    android.system.Os.close(fd)
+                }
+            }.getOrNull()
         }
 
         override fun openTurn(spec: AntigravityTurnOpenSpec): AntigravityTurnChannel {
@@ -258,6 +318,7 @@ class AntigravitySessionService : Service() {
             val turn = ActiveTurn(
                 channelId = spec.channelId,
                 callingUid = callingUid,
+                workspace = sessionWorkspace,
                 lease = lease,
                 process = process,
                 pump = pump,

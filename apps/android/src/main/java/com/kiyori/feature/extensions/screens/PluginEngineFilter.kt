@@ -24,17 +24,19 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.integration.ai.engines.CodexConnectionPlugin
 
 /** Ownership is explicit. CodexConnectionPlugin is a Kiyori built-in host bridge ("提供给 Codex"). */
-internal enum class PluginEngineFilter { ALL, KIYORI, CODEX, DSH }
+internal enum class PluginEngineFilter { ALL, KIYORI, CODEX, ANTIGRAVITY, DSH }
 
 internal fun pluginOwner(id: String): PluginEngineFilter = when {
     id == CodexConnectionPlugin.id -> PluginEngineFilter.KIYORI
     id.startsWith("codex_plugin:") -> PluginEngineFilter.CODEX
+    id.startsWith("antigravity_plugin:") -> PluginEngineFilter.ANTIGRAVITY
     id.startsWith("dsh_plugin:") -> PluginEngineFilter.DSH
     else -> PluginEngineFilter.KIYORI
 }
 
 internal fun PluginEngineFilter.includes(id: String) =
-    this == PluginEngineFilter.ALL || this == pluginOwner(id)
+    this == PluginEngineFilter.ALL || this == pluginOwner(id) ||
+        (this == PluginEngineFilter.ANTIGRAVITY && id == com.kiyori.integration.ai.engines.AntigravityConnectionPlugin.id)
 
 /** Reorder only visible slots, preserving positions of other engines and hidden categories. */
 internal fun mergePluginOrder(previous: List<String>, installed: Set<String>, visible: List<String>): List<String> {
@@ -62,6 +64,7 @@ internal fun PluginEngineFilterRow(
                 PluginEngineFilter.ALL -> stringResource(R.string.pkg_env_category_all)
                 PluginEngineFilter.KIYORI -> "Kiyori"
                 PluginEngineFilter.CODEX -> "Codex"
+                PluginEngineFilter.ANTIGRAVITY -> "Antigravity"
                 PluginEngineFilter.DSH -> "DSH"
             }
             Row(

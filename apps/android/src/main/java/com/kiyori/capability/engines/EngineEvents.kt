@@ -107,6 +107,11 @@ data class EngineUsageReport(
     val lastTokens: Long? = null,
     val modelContextWindow: Long? = null,
     val isPreCompaction: Boolean = false,
+    val lastCacheWriteTokens: Long? = null,
+    val totalCacheWriteTokens: Long? = null,
+    // ACP context occupancy is independent of a multi-step turn's billable total.
+    val contextUsedTokens: Long? = null,
+    val isTurnUsage: Boolean = false,
 ) {
     /** Secondary constructor preserving compatibility with legacy Int call sites and tests. */
     constructor(
@@ -135,8 +140,26 @@ data class EngineUsageReport(
         isPreCompaction = false,
     )
 
+    /** Use the immutable pre-turn baseline even when several snapshots arrive for one prompt. */
+    fun withTurnTotals(previous: EngineUsageReport?): EngineUsageReport {
+        fun sum(base: Long?, value: Long?): Long? = when {
+            value == null -> base
+            base == null -> value
+            base > Long.MAX_VALUE - value -> null
+            else -> base + value
+        }
+        return copy(
+            totalInputTokens = sum(previous?.totalInputTokens, lastInputTokens),
+            totalOutputTokens = sum(previous?.totalOutputTokens, lastOutputTokens),
+            totalCachedInputTokens = sum(previous?.totalCachedInputTokens, lastCachedInputTokens),
+            totalCacheWriteTokens = sum(previous?.totalCacheWriteTokens, lastCacheWriteTokens),
+            totalReasoningOutputTokens = sum(previous?.totalReasoningOutputTokens, lastReasoningOutputTokens),
+            totalTokens = sum(previous?.totalTokens, lastTokens),
+        )
+    }
+
     val effectiveLastContextTokens: Long?
-        get() = lastTokens
+        get() = if (isTurnUsage) contextUsedTokens else lastTokens
             ?: if (lastInputTokens != null && lastOutputTokens != null) lastInputTokens + lastOutputTokens
             else lastInputTokens
 }

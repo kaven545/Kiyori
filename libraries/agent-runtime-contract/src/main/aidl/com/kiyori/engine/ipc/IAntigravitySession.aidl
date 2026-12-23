@@ -1,5 +1,6 @@
 package com.kiyori.engine.ipc;
 
+import android.os.ParcelFileDescriptor;
 import com.kiyori.engine.ipc.antigravity.AntigravityClientHello;
 import com.kiyori.engine.ipc.antigravity.AntigravitySessionHello;
 import com.kiyori.engine.ipc.antigravity.AntigravityCatalogResult;
@@ -12,4 +13,7 @@ interface IAntigravitySession {
     AntigravityTurnChannel openTurn(in AntigravityTurnOpenSpec spec);
     void closeTurn(String channelId, long hostEpoch);
     void stopTurn(String channelId, long hostEpoch);
+    // 1.1 append-only. Clients must check the corresponding hello capabilities.
+    String readQuota(int relayPort, String relaySecret, long expectedHostEpoch, String registrationId, long grantEpoch);
+    @nullable ParcelFileDescriptor openImage(String channelId, long hostEpoch, String sessionId, String path);
 }

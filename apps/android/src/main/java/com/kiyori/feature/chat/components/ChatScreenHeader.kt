@@ -179,7 +179,7 @@ fun ChatScreenHeader(
     val currentExternalActivity = currentChatId?.let { codexActivities[it] }
     val managedCodexOverview by engineAssembly.managedCodexOwner.overview.collectAsState()
     val codexPreset by engineAssembly.bindingRepository.codexPreset.collectAsState()
-    val externalStoredBinding by produceState<com.kiyori.data.engines.ResolvedChatBinding?>(
+    val loadedBinding by produceState<com.kiyori.data.engines.ResolvedChatBinding?>(
         null,
         currentChatId,
         isExternalSession,
@@ -192,6 +192,7 @@ fun ChatScreenHeader(
             }
         } else null
     }
+    val externalStoredBinding = loadedBinding?.takeIf { !it.corrupted && it.entity.chatId == currentChatId && it.entity.engineId == externalEngineId }
     val effectiveExternalUsage = currentExternalActivity?.usage ?: externalStoredBinding?.localLink?.usage
     val currentCompactionRecord = currentChatId?.let { codexCompactions[it] }
     // S09: Prefer link.actualModelId / execution.actualModelId over display modelLabel; never guess window from label.
@@ -318,7 +319,7 @@ fun ChatScreenHeader(
             canCompress = if (isCodexSession) canCompactCodex else if (isExternalSession) false else !isGenerating && lastCompressibleMessage != null,
             externalEngineId = externalEngineId,
             externalUsage = effectiveExternalUsage,
-            externalModelId = if (isCodexSession) activeCodexModelId else null,
+            externalModelId = activeCodexModelId,
             externalFallbackContextWindow = if (isCodexSession) resolvedExternalMaxTokens.takeIf { it > 0L && serverContextWindow == null } else null,
             externalHasSentMessages = hasSentExternalMessages,
             externalQuotaTarget = quotaTarget,

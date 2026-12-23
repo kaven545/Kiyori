@@ -418,7 +418,7 @@ fun ClassicChatSettingsBar(
             }
         }
 
-        if (showMenu && execution != null && execution.isCodex) {
+        if (showMenu && execution != null && (execution.isCodex || execution.isAntigravity)) {
             com.kiyori.ui.engines.CodexPermissionDrawer(
                 visible = true,
                 execution = execution,

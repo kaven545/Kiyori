@@ -17,19 +17,24 @@ import com.kiyori.capability.engines.RuntimeInstallState
 import com.kiyori.capability.engines.SecurityLevel
 import com.kiyori.capability.engines.TurnPlan
 import com.kiyori.integration.ai.accounts.AntigravityAccountOwner
+import com.kiyori.platform.engines.antigravity.LiveAntigravityChannel
+import com.kiyori.runtime.engines.codex.CodexToolHandler
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Production Antigravity ACP v1 [EngineAdapter] backed by the isolated companion APK's
  * [com.kiyori.engine.ipc.IAntigravitySession] service.
  *
  * Security & correctness invariants:
- * - Strictly L1_TEXT_ONLY in first release (zero phone fs/terminal, zero interactive CLI tool approvals).
+ * - The companion owns native tools. No host fs or terminal callbacks are exposed.
  * - Requires verified same-signature companion session service, active Google registrationId + grantEpoch,
  *   and real negotiated model confirmation before writing `session/prompt`.
  * - Uses per-binding isolated companion empty workspace as `cwd` (never host storage paths).
  */
 internal class AntigravityEngineAdapter(
     private val accountOwner: AntigravityAccountOwner,
+    private val toolHandler: CodexToolHandler,
     private val clientVersion: String = "0.1.0",
     private val clockMillis: () -> Long = System::currentTimeMillis,
 ) : EngineAdapter {
@@ -82,8 +87,8 @@ internal class AntigravityEngineAdapter(
             capabilityRevision = "antigravity:${cliVersion ?: "unknown"}:${overview.grantEpoch}",
             textInput = cap(true),
             streaming = cap(true),
-            functionTools = cap(false),
-            webSearch = cap(false),
+            functionTools = cap(cat?.supportsHttpMcp == true, EvidenceSource.MODEL_CATALOG),
+            webSearch = cap(true),
             structuredOutput = cap(false),
             attachments = cap(false),
             interrupt = cap(true),
@@ -91,26 +96,57 @@ internal class AntigravityEngineAdapter(
             workspaceRead = cap(false),
             patchProposal = cap(false),
             commandExecution = cap(false),
-            approvals = cap(false),
-            usageReporting = cap(false),
+            approvals = cap(true),
+            usageReporting = cap(true),
             verifiedCombinationKey = "${overview.installationId ?: "local"}:${overview.grantEpoch}",
             verifiedInstallation = true,
         )
     }
 
-    override suspend fun open(plan: TurnPlan, resume: ResumeRef?): EngineSession {
-        val funding = plan.funding as? FundingRef.HostAccount
-            ?: error("FUNDING_COMBINATION_UNSUPPORTED")
+    private class Idle(
+        val plan: TurnPlan, val thread: String, val wire: AcpWire, val channel: LiveAntigravityChannel,
+    ) {
+        fun dispose() {
+            wire.dispose()
+            channel.close(false)
+        }
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var idle: Idle? = null
+    private var expiry: Job? = null
+
+    init {
+        // Catalog, quota and account operations share the companion's exclusive HOME.
+        accountOwner.releaseIdle = {
+            expiry?.cancel()
+            idle?.dispose()
+            idle = null
+        }
+    }
+
+    override suspend fun open(plan: TurnPlan, resume: ResumeRef?): EngineSession = accountOwner.runtimeLock.withLock {
+        val funding = plan.funding as? FundingRef.HostAccount ?: error("FUNDING_COMBINATION_UNSUPPORTED")
         check(funding.runtime == RuntimeId.ACP_ANTIGRAVITY) { "FUNDING_COMBINATION_UNSUPPORTED" }
-        val channel = accountOwner.connector.openTurnSession(
+        expiry?.cancel()
+        val previous = idle
+        idle = null
+        val warm = previous?.takeIf {
+            it.wire.connected && it.thread == resume?.threadId && it.plan.bindingId == plan.bindingId &&
+                it.plan.funding == plan.funding && it.plan.chatId == plan.chatId &&
+                it.plan.allowedToolIds == plan.allowedToolIds && it.plan.permissionPreset == plan.permissionPreset &&
+                it.plan.workspaceBindings == plan.workspaceBindings && it.plan.policyRevision == plan.policyRevision
+        }
+        if (warm == null) previous?.dispose()
+        val channel = warm?.channel ?: accountOwner.connector.openTurnSession(
             bindingScopeKey = plan.bindingId.value,
             expectedRegistrationId = funding.registration.value,
             expectedGrantEpoch = funding.grantEpoch,
             policyRevision = plan.policyRevision,
-        ).getOrElse { err ->
-            error(err.message ?: "ANTIGRAVITY_OPEN_FAILED")
-        }
-        return LiveAcpSession(
+        ).getOrThrow()
+        val wire = warm?.wire ?: AcpWire(channel.transport, clientVersion,
+            if (plan.allowedToolIds.isNullOrEmpty()) null else AcpHostTools(plan, toolHandler))
+        LiveAcpSession(
             transport = channel.transport,
             plan = plan,
             resumeRef = resume,
@@ -119,8 +155,23 @@ internal class AntigravityEngineAdapter(
             hostEpoch = channel.hostEpoch,
             sessionInstanceId = channel.channelId,
             workspaceCwdOverride = channel.workspaceCwd,
-            allowInteractivePermissions = false,
-            strictModelVerification = true,
+            readImage = channel::image,
+            wire = wire,
+            onIdle = { sid ->
+                accountOwner.runtimeLock.withLock {
+                    val parked = Idle(plan, sid, wire, channel)
+                    idle = parked
+                    expiry = scope.launch {
+                        delay(180_000)
+                        accountOwner.runtimeLock.withLock {
+                            if (idle === parked) {
+                                idle = null
+                                parked.dispose()
+                            }
+                        }
+                    }
+                }
+            },
             onCloseTransport = { reason ->
                 channel.close(force = reason == CloseReason.USER_STOP || reason == CloseReason.HOST_DISCONNECTED)
             },

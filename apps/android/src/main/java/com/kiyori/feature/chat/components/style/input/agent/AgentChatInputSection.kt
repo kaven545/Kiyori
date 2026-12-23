@@ -1508,7 +1508,7 @@ fun AgentChatInputSection(
                 onDismiss = { showModelSelectorPopup.value = false },
             )
 
-            if (execution != null && execution.isCodex) {
+            if (execution != null && (execution.isCodex || execution.isAntigravity)) {
                 com.kiyori.ui.engines.CodexPermissionDrawer(
                     visible = showExtraSettingsPopup.value,
                     execution = execution,

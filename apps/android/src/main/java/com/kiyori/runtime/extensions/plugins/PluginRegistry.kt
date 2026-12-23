@@ -63,6 +63,7 @@ object PluginRegistry {
         builtinsInitialized = true
 
         register(com.kiyori.integration.ai.engines.CodexConnectionPlugin)
+        register(com.kiyori.integration.ai.engines.AntigravityConnectionPlugin)
         register(ToolboxPlugin)
         register(ToolPkgCommonBridgePlugin)
         register(NativePlanModePlugin)

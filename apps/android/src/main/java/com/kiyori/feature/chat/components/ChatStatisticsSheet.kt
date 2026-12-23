@@ -842,6 +842,7 @@ private fun ExternalEngineStatisticsSheet(
     val locale = LocalConfiguration.current.locales[0]
     val numberFormat = remember(locale) { NumberFormat.getIntegerInstance(locale) }
     val openInAppBrowser = com.kiyori.app.ai.navigation.LocalOpenUrlInBrowser.current
+    val isAntigravity = engineId == com.kiyori.capability.engines.EngineId.ANTIGRAVITY.value
     val isCodex = engineId == com.kiyori.capability.engines.EngineId.CODEX.value
     val engineTitle = when (engineId) {
         com.kiyori.capability.engines.EngineId.CODEX.value -> "Codex"
@@ -1128,6 +1129,27 @@ private fun ExternalEngineStatisticsSheet(
                         }
                     }
 
+                    if (isAntigravity) {
+                        item(key = "antigravity_quota_$chatId") {
+                            val choice by remember(chatId) { assembly.bindingRepository.observeChoice(chatId) }.collectAsState()
+                            val activities by assembly.externalTurnRunner.activityByChat.collectAsState()
+                            val binding by androidx.compose.runtime.produceState<com.kiyori.data.engines.ResolvedChatBinding?>(
+                                null, chatId, choice?.revision, activities[chatId]?.phase,
+                            ) {
+                                value = withContext(Dispatchers.IO) { assembly.bindingRepository.getResolvedBinding(chatId) }
+                            }
+                            val link = binding?.takeIf { !it.corrupted && it.entity.chatId == chatId && it.entity.engineId == engineId }?.localLink
+                            val target = choice?.takeIf { binding == null && it.engineId == engineId }
+                            StatisticsSectionCard {
+                                com.kiyori.ui.engines.AntigravityQuotaPanel(
+                                    assembly.connectionDirectory.antigravityOwner, link?.registrationId ?: target?.registrationId,
+                                    link?.grantEpoch ?: target?.grantEpoch ?: 0L,
+                                    activities.values.any { it.engineId == engineId && !it.phase.isTerminal },
+                                )
+                            }
+                        }
+                    }
+
                     // Layer 3: 折叠详情（最近一次请求 / 线程累计 / 压缩记录）
                     item(key = "ext_last_request") {
                         StatisticsSectionCard {
@@ -1139,7 +1161,7 @@ private fun ExternalEngineStatisticsSheet(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text("最近一次请求", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text(if (isAntigravity) "最近一轮" else "最近一次请求", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                 Text(
                                     text = if (showRequestDetails) "收起" else "展开",
                                     style = MaterialTheme.typography.labelMedium,
@@ -1147,6 +1169,10 @@ private fun ExternalEngineStatisticsSheet(
                                 )
                             }
                             if (showRequestDetails) {
+                                if (isAntigravity) {
+                                    ExternalStatRow("总计", fmt(usage?.lastTokens))
+                                    ExternalStatRow("缓存写入（输入子集）", fmt(usage?.lastCacheWriteTokens))
+                                }
                                 ExternalStatRow("输入", fmt(usage?.lastInputTokens))
                                 ExternalStatRow(
                                     label = "缓存命中（输入子集）",
@@ -1183,6 +1209,7 @@ private fun ExternalEngineStatisticsSheet(
                             }
                             if (showCumulativeDetails) {
                                 ExternalStatRow("总计", fmt(usage?.totalTokens))
+                                if (isAntigravity) ExternalStatRow("缓存写入（输入子集）", fmt(usage?.totalCacheWriteTokens))
                                 ExternalStatRow("输入", fmt(usage?.totalInputTokens))
                                 ExternalStatRow(
                                     label = "缓存命中（输入子集）",

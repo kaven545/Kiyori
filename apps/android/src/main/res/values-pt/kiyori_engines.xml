@@ -100,6 +100,7 @@
     <string name="ex_bad_binding">Não foi possível ler os ajustes. Verifique a conta ou inicie outra conversa.</string>
     <string name="ex_saved">Usar em novas conversas</string>
     <string name="codex_connection_title">Conexão do motor Codex</string>
+    <string name="antigravity_connection_title">Conexão do motor Antigravity</string>
     <string name="ex_locked">Este modo ou personagem exige o Kiyori.</string>
     <string name="ex_busy">Aguarde a conclusão das tarefas e da fila.</string>
     <string name="ex_account">Autorize o plano do ChatGPT em Minhas contas.</string>

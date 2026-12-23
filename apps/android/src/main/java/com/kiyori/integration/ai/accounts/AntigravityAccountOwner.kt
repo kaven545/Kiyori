@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.stateIn
 
 internal data class AntigravityOverview(
@@ -142,10 +143,10 @@ internal data class AntigravityOverview(
                     slug = m.value,
                     displayName = m.displayName,
                     serverOrder = m.serverOrder,
-                    supportedEfforts = cat.thoughtLevels.map { it.value },
-                    supportsTools = false,
+                    supportedEfforts = cat.levelsFor(m.value).map { it.value },
+                    supportsTools = cat.supportsHttpMcp,
                     supportsVision = false,
-                    supportsWebSearch = false,
+                    supportsWebSearch = true,
                     visionDeclared = true,
                     searchDeclared = true,
                 )
@@ -160,6 +161,29 @@ internal class AntigravityAccountOwner private constructor(private val app: Cont
     private val state = MutableStateFlow(AntigravityOverview())
     val overview = state.asStateFlow()
     val connector = AntigravityRuntimeConnector(app)
+    val runtimeLock = kotlinx.coroutines.sync.Mutex()
+    var releaseIdle: () -> Unit = {}
+
+    data class QuotaSnapshot(
+        val registration: String, val epoch: Long,
+        val rows: List<com.kiyori.engine.ipc.antigravity.AntigravityQuota>,
+        val observedAt: java.time.Instant = java.time.Instant.now(),
+    )
+    private var lastQuota: QuotaSnapshot? = null
+
+    suspend fun readQuota(registration: String, epoch: Long, force: Boolean) = withContext(Dispatchers.IO) {
+        runtimeLock.withLock {
+            val current = overview.value
+            lastQuota?.takeIf {
+                !force && current.connected && current.registrationId == registration && current.grantEpoch == epoch &&
+                    it.registration == registration && it.epoch == epoch &&
+                    System.currentTimeMillis() - it.observedAt.toEpochMilli() in 0L until 60_000L
+            }?.let { return@withLock it }
+            lastQuota = null
+            releaseIdle()
+            QuotaSnapshot(registration, epoch, connector.readQuota(registration, epoch)).also { lastQuota = it }
+        }
+    }
     private val catalogGeneration = AtomicLong(0L)
     private var active: Connection? = null
     private var catalogJob: Job? = null
@@ -247,7 +271,10 @@ internal class AntigravityAccountOwner private constructor(private val app: Cont
         link.job = scope.launch {
             var installed = AntigravityInstallation()
             try {
-                installed = withContext(Dispatchers.IO) { link.binding.inspect() }
+                installed = withContext(Dispatchers.IO) {
+                    runtimeLock.withLock { releaseIdle() }
+                    link.binding.inspect()
+                }
                 installed.issue?.let {
                     state.value = state.value.copy(sessionServiceSupported = false, catalog = null)
                     return@launch link.fail(it)
@@ -358,7 +385,12 @@ internal class AntigravityAccountOwner private constructor(private val app: Cont
                 catalogLoading = true,
                 catalogError = null,
             )
-            val outcome = connector.probeCatalog()
+            val outcome = withContext(Dispatchers.IO) {
+                runtimeLock.withLock {
+                    releaseIdle()
+                    connector.probeCatalog()
+                }
+            }
             if (catalogGeneration.get() != gen) return@launch
             outcome.fold(
                 onSuccess = { res ->

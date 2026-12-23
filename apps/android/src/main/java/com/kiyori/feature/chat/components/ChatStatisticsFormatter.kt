@@ -287,10 +287,14 @@ internal object ChatStatisticsFormatter {
                     }
                 }
             }
-            appendLine("--- 最近一次请求 ---")
+            if (usage?.isTurnUsage == true) {
+                appendLine("--- 最近一轮 ---")
+                appendLine("总计 ${fmt(usage.lastTokens)} · 缓存写入 ${fmt(usage.lastCacheWriteTokens)}")
+            } else appendLine("--- 最近一次请求 ---")
             appendLine("输入：${fmt(usage?.lastInputTokens)} · 缓存命中：${fmt(usage?.lastCachedInputTokens)}${lastHitRate?.let { " ($it)" }.orEmpty()}")
             appendLine("输出：${fmt(usage?.lastOutputTokens)} · 推理：${fmt(usage?.lastReasoningOutputTokens)}")
             appendLine("--- 线程累计 ---")
+            if (usage?.isTurnUsage == true) appendLine("缓存写入 ${fmt(usage.totalCacheWriteTokens)}")
             appendLine("总计：${fmt(usage?.totalTokens)} · 输入：${fmt(usage?.totalInputTokens)} · 缓存：${fmt(usage?.totalCachedInputTokens)}${totalHitRate?.let { " ($it)" }.orEmpty()} · 输出：${fmt(usage?.totalOutputTokens)}")
         }.trimEnd()
     }

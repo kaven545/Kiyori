@@ -27,6 +27,7 @@ data class AcpAgentCapabilities(
     val promptEmbeddedContext: Boolean,
     val agentName: String?,
     val agentVersion: String?,
+    val httpMcp: Boolean = false,
 )
 
 data class AcpConfigOptionValue(
@@ -65,6 +66,7 @@ data class AcpPermissionRequest(
 
 data class AcpPromptResult(
     val stopReason: String,
+    val usage: JSONObject? = null,
 )
 
 /**
@@ -110,6 +112,7 @@ class AcpSessionClient(
             sessionCaps.opt("resume") != null && sessionCaps.optBoolean("resume", true)
         return AcpAgentCapabilities(
             protocolVersion = serverVersion,
+            httpMcp = agentCaps.optJSONObject("mcpCapabilities")?.optBoolean("http") == true,
             loadSession = agentCaps.optBoolean("loadSession", false),
             resumeSession = supportsResume,
             promptImage = promptCaps.optBoolean("image", false),
@@ -209,7 +212,7 @@ class AcpSessionClient(
         val result = connection.request("session/prompt", params, timeoutMs)
         val stopReason = result.optString("stopReason").trim()
         require(stopReason.isNotEmpty()) { "ACP_MISSING_STOP_REASON" }
-        return AcpPromptResult(stopReason = stopReason)
+        return AcpPromptResult(stopReason, result.optJSONObject("usage"))
     }
 
     fun cancel(sessionId: String) {
@@ -221,9 +224,9 @@ class AcpSessionClient(
 
         fun parsePermissionRequest(req: AcpIncomingRequest): AcpPermissionRequest {
             val p = req.params
-            val sessionId = p.optString("sessionId").trim()
+            val sessionId = (p.opt("sessionId") as? String).orEmpty()
             val toolCall = p.optJSONObject("toolCall")
-            val toolCallId = toolCall?.optString("toolCallId")?.takeIf { it.isNotBlank() }
+            val toolCallId = (toolCall?.opt("toolCallId") as? String)?.takeIf { it.isNotBlank() }
             val title = toolCall?.optString("title")?.takeIf { it.isNotBlank() }
                 ?: p.optString("title").ifBlank { "ACP 权限确认" }
             val optionsArr = p.optJSONArray("options") ?: JSONArray()
@@ -233,13 +236,13 @@ class AcpSessionClient(
             val seenCounts = LinkedHashMap<String, Int>()
             for (i in 0 until optionsArr.length()) {
                 val opt = optionsArr.optJSONObject(i) ?: continue
-                val optionId = opt.optString("optionId").trim()
+                val optionId = (opt.opt("optionId") as? String)?.takeIf { it == it.trim() } ?: continue
                 if (optionId.isEmpty()) continue
                 seenCounts[optionId] = (seenCounts[optionId] ?: 0) + 1
                 rawOptions += AcpPermissionOption(
                     optionId = optionId,
                     name = opt.optString("name").ifBlank { optionId },
-                    kind = opt.optString("kind").trim(),
+                    kind = (opt.opt("kind") as? String).orEmpty(),
                 )
             }
             val options = rawOptions.filter { (seenCounts[it.optionId] ?: 0) == 1 && it.kind.isNotEmpty() }

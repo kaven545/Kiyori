@@ -97,6 +97,7 @@ class ConversationTools internal constructor(
     private val patchProposals: PatchProposalRepository,
     private val connection: () -> com.kiyori.platform.engines.DefaultEnginePreference,
     private val authorized: (FundingRef) -> Boolean,
+    private val antigravityConnection: (() -> com.kiyori.platform.engines.DefaultEnginePreference)? = null,
     private val workspaceRootRepository: com.kiyori.data.engines.WorkspaceRootRepository? = null,
     private val workspaceAccessResolver: com.kiyori.platform.storage.WorkspaceAccessResolver? = null,
     private val artifactIndex: com.kiyori.data.engines.ArtifactIndex? = null,
@@ -110,6 +111,9 @@ class ConversationTools internal constructor(
 
     private fun extractHostAuthContext(funding: FundingRef): HostAuthContext? =
         when (funding) {
+            is FundingRef.HostAccount -> if (funding.runtime == com.kiyori.capability.engines.RuntimeId.ACP_ANTIGRAVITY) {
+                HostAuthContext(funding, funding.grantEpoch)
+            } else null
             is FundingRef.ChatGptPlan -> HostAuthContext(funding, funding.grantEpoch)
             is FundingRef.CodexManaged -> HostAuthContext(funding, funding.grantEpoch)
             else -> null
@@ -192,10 +196,15 @@ class ConversationTools internal constructor(
         clearSessionApprovals(chatId)
     }
 
+    private fun accepts(plan: com.kiyori.capability.engines.TurnPlan, name: String): Boolean =
+        if (plan.engine == com.kiyori.capability.engines.EngineId.ANTIGRAVITY) {
+            antigravityConnection?.invoke()?.let { AntigravityConnectionPlugin.accepts(it, plan, name) } == true
+        } else plan.funding !is FundingRef.HostAccount && CodexConnectionPlugin.accepts(connection(), plan, name)
+
     override suspend fun invoke(run: AdmittedRun, callId: String, name: String, args: JSONObject): JSONObject {
         val plan = run.plan
         val source = extractHostAuthContext(plan.funding) ?: return denied()
-        if (!authorized(source.funding) || !CodexConnectionPlugin.accepts(connection(), plan, name) ||
+        if (!authorized(source.funding) || !accepts(plan, name) ||
             isExplicitlyForbidden(name)
         ) {
             return denied()
@@ -3240,7 +3249,7 @@ class ConversationTools internal constructor(
             preset == CodexPermissionPreset.ASK && autoApproveInAsk -> false
             else -> true
         }
-        if (!needsPrompt) return authorized(source.funding) && CodexConnectionPlugin.accepts(connection(), run.plan, toolName)
+        if (!needsPrompt) return authorized(source.funding) && accepts(run.plan, toolName)
 
         val epochBefore = sessionPolicyEpoch[run.chatId] ?: 0L
         return approvalMutex.withLock {
@@ -3267,7 +3276,7 @@ class ConversationTools internal constructor(
             }
             currentCoroutineContext().ensureActive()
             if (!authorized(source.funding) || isExplicitlyForbidden(toolName) ||
-                !CodexConnectionPlugin.accepts(connection(), run.plan, toolName)
+                !accepts(run.plan, toolName)
             ) return@withLock false
             if ((sessionPolicyEpoch[run.chatId] ?: 0L) != epochBefore) return@withLock false
             when (decision) {
