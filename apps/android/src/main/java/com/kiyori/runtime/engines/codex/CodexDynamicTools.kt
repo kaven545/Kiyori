@@ -170,7 +170,7 @@ object CodexDynamicTools {
             name = "kiyori_fs_read",
             group = "files",
             displayTitle = "读取工作区文件",
-            help = "Read a bounded line slice (lineCount 1..500) of a UTF-8 text file (<= 1 MiB) inside the bound project/workspace. Returns lineEnding ('lf'|'crlf'|'cr'|'mixed'|'none'); set lineEndings='raw' to keep original CRLF/CR characters verbatim.",
+            help = "Read a bounded line slice (lineCount 1..500) of a UTF-8 text file (<= 1 MiB) inside the bound project/workspace. Returns lineEnding ('lf'|'crlf'|'cr'|'mixed'|'none'); set lineEndings='raw' to keep original CRLF/CR characters verbatim. For edits, pass the returned startLine, endLine and digest (as expectedDigest) with the snippet.",
             isMutating = false,
             fields = listOf(
                 FieldSpec("path", maxLen = 1024, allowEmpty = true),
@@ -263,7 +263,7 @@ object CodexDynamicTools {
             name = "kiyori_fs_edit",
             group = "files",
             displayTitle = "编辑工作区文件",
-            help = "Replace a target snippet in a bound workspace file with EOL-aware matching (CRLF/LF compatible) and optional expectedDigest/startLine/endLine anchors (records undoable diff in Kiyori Changes tab; oldText <= 64,000, newText <= 96,000 UTF-16 units).",
+            help = "Replace one unique snippet in a bound workspace file. Pass startLine, endLine and expectedDigest from kiyori_fs_read. On AMBIGUOUS_MATCH narrow the line range or include unique surrounding text. Matching accepts LF/CRLF. Empty oldText replaces the selected lines or the whole file without a range. Records an undoable diff.",
             isMutating = true,
             fields = listOf(
                 FieldSpec("path", maxLen = 1024, allowEmpty = true),
@@ -276,7 +276,7 @@ object CodexDynamicTools {
                 FieldSpec("endLine", type = "integer", required = false, minInt = 1, maxInt = 1_000_000, description = "Optional 1-based inclusive end line limiting the edit search range."),
                 FieldSpec("expectedStartLine", type = "integer", required = false, minInt = 1, maxInt = 1_000_000, description = "Optional alias for startLine (1-based inclusive start line)."),
                 FieldSpec("expectedEndLine", type = "integer", required = false, minInt = 1, maxInt = 1_000_000, description = "Optional alias for endLine (1-based inclusive end line)."),
-                FieldSpec("requireUniqueMatch", type = "boolean", required = false, description = "When true, rejects ambiguous edits if oldText matches multiple locations in the search range."),
+                FieldSpec("requireUniqueMatch", type = "boolean", required = false, description = "Defaults to true. Reject multiple matches before writing. Set false only when the first match is explicitly intended."),
                 FieldSpec(
                     name = "lineEnding",
                     maxLen = 16,

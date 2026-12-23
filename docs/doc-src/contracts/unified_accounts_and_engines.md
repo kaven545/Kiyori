@@ -77,7 +77,8 @@
 ### 工作区文本与回合收尾
 
 - `kiyori_fs_read` 默认返回 LF 规范化文本，`lineEndings=raw` 保留原分隔符。空行参与行号计算。回执用 `hasUtf8Bom` 单独标明文件头，摘要覆盖原始字节。
-- `kiyori_fs_edit` 在从 1 开始、含两端的行范围内查找。可用 `expectedStartLine` 和 `expectedEndLine` 代替 `startLine` 和 `endLine`，同一端的值冲突时拒绝请求。LF 片段按文件顺序匹配不同换行，显式 CR 或 CRLF 片段优先精确匹配。默认替换首处，`requireUniqueMatch=true` 遇到多处匹配时返回 `AMBIGUOUS_MATCH`、总数和前 20 个起始行，不产生写入。空 `oldText` 表示直接替换选定行，无范围时替换全文。
+- `kiyori_fs_edit` 对非空 `oldText` 默认要求唯一匹配。LF、CRLF 和 CR 等价计数，重叠匹配也计入。多处命中时在审批和写入前返回 `AMBIGUOUS_MATCH`、`written=false`、`matchCount`、前 20 个起始行 `matchLines` 及截断标记 `matchLinesTruncated`。仅显式设置 `requireUniqueMatch=false` 时沿用首处模式，显式 CR 或 CRLF 片段在该模式下优先精确匹配。空 `oldText` 仍表示直接替换选定行，无范围时替换全文。
+- 编辑读取过的片段时，请传入 `kiyori_fs_read` 返回的 `startLine`、`endLine` 及 `digest`（作为 `expectedDigest`）。行号从 1 开始，范围含两端。`expectedStartLine` 和 `expectedEndLine` 是行号别名，同一端的值冲突时拒绝请求。摘要校验文件版本，行号限定搜索范围。旧线程若未声明行号参数，可在新旧片段中加入相同的唯一上下文，或新建对话获取当前工具声明。
 - 编辑默认保留原 BOM，按被替换片段的换行顺序适配 LF 输入。整文件写入与分段写入默认按输入处理。`lineEnding` 支持 `as_input`、`preserve`、`lf` 和 `crlf`。`utf8Bom` 支持 `as_input`、`preserve`、`include` 和 `omit`。分段写入在 `begin` 固定策略，提交时重新核对基线。仅改变 BOM 也生成可撤销提案，最终文件含 BOM 不超过 1 MiB。
 - Codex 已绑定远端回合且连续 45 秒没有回合进展时，宿主每 5 秒检查一次是否需要只读对账。执行宿主工具或等待审批期间暂停计时。对账沿用原消息 ID 校正已接收正文，连续两次 RPC 超时且期间没有新进展时，以 `CODEX_IDLE_STALL_TIMEOUT` 断开并保留 `UNCERTAIN`。禁止自动重发 `turn/start`。
 - 外部引擎结束、取消或异常退出时统一保存尚未发布的流式正文，按实际结算状态关闭工具展示。最终回执仅引用发布端已接受的消息。

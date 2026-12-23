@@ -387,14 +387,99 @@ class WorkspaceTextLineEndingsAndQaFixesTest {
     }
 
     @Test
+    fun `R3 ambiguous reads cannot reach writeback and both anchor forms target the second block`() = runBlocking {
+        val root = createTempDirectory("kiyori_r3").toFile()
+        try {
+            val file = File(root, "duplicate.txt")
+            val grants = WorkspaceGrantStore()
+            val proposals = PatchProposalRepository(grants)
+            for ((first, second) in listOf("\r\n" to "\n", "\n" to "\r\n", "\n" to "\n")) {
+                val prefix = "甲${first}乙${first}中\n"
+                val original = prefix + "甲${second}乙"
+                val originalBytes = "\uFEFF$original".toByteArray()
+                file.writeBytes(originalBytes)
+                val slice = WorkspaceTextLineEndings.sliceLines(original, 4, 2, 128)
+                val digest = WorkspaceGrantStore.sha256Hex(originalBytes)
+                val args = JSONObject()
+                    .put("path", file.name)
+                    .put("newText", "丁\n乙")
+                    .put("expectedDigest", digest)
+                    .put("explanation", "Change the second block")
+                for (needle in listOf(slice.content, "甲\r\n乙")) {
+                    args.put("oldText", needle)
+                    val rejected = ConversationTools.withWorkspaceEditMatch(original, args, true) {
+                        error("Ambiguous edit reached writeback")
+                    }
+                    assertFalse(rejected.getBoolean("success"))
+                    val error = JSONObject(rejected.getJSONArray("contentItems").getJSONObject(0).getString("text"))
+                    assertEquals("AMBIGUOUS_MATCH", error.getString("code"))
+                    assertFalse(error.getBoolean("written"))
+                    assertEquals(2, error.getInt("matchCount"))
+                    assertEquals("[1,4]", error.getJSONArray("matchLines").toString())
+                    assertArrayEquals(originalBytes, file.readBytes())
+                }
+                args.put("oldText", slice.content)
+                for ((start, end) in listOf("startLine" to "endLine", "expectedStartLine" to "expectedEndLine")) {
+                    val scoped = JSONObject(args.toString()).put(start, slice.startLine).put(end, slice.endLine)
+                    assertTrue(CodexDynamicTools.allowed("kiyori_fs_edit", scoped, setOf("files")))
+                    val response = ConversationTools.withWorkspaceEditMatch(original, scoped, true) { match ->
+                        assertEquals(4, match.matchStartLine)
+                        assertEquals(5, match.matchEndLine)
+                        assertEquals(1, match.matchCount)
+                        val grant = grants.createWriteGrant(
+                            "r3", root, "ws", file.name, grantEpoch = 1L, workspaceRevision = 1L,
+                            allowCreate = false, expectedBaseDigest = digest,
+                        ).getOrThrow()
+                        val proposal = proposals.createProposal(
+                            chatId = "r3", runId = RunId("r3"), grantId = grant.grantId,
+                            fileRef = grant.files.single().fileRef, expectedBaseDigest = digest,
+                            proposedContent = match.updatedText, explanation = "R3",
+                            lineEndingPolicy = LineEndingPolicy.AS_INPUT,
+                        ).getOrThrow()
+                        assertTrue(proposals.approveAndApply(
+                            proposal.proposalId, digest, proposal.targetDigest, proposal.grantEpoch,
+                        ) is WritebackResult.Applied)
+                        assertArrayEquals(("\uFEFF" + prefix + "丁${second}乙").toByteArray(), file.readBytes())
+                        assertTrue(proposals.undoApplied(proposal.proposalId) is WritebackResult.Applied)
+                        CodexDynamicTools.result(true, "ok")
+                    }
+                    assertTrue(response.getBoolean("success"))
+                    assertArrayEquals(originalBytes, file.readBytes())
+                }
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `R3 explicit first match and unique surrounding context remain available`() {
+        val original = "甲\r\n乙\r\n中\n甲\n乙"
+        val args = JSONObject().put("oldText", "甲\n乙").put("newText", "丁\n乙").put("requireUniqueMatch", false)
+        val first = ConversationTools.withWorkspaceEditMatch(original, args, true) {
+            assertEquals("丁\r\n乙\r\n中\n甲\n乙", it.updatedText)
+            CodexDynamicTools.result(true, "ok")
+        }
+        assertTrue(first.getBoolean("success"))
+        args.remove("requireUniqueMatch")
+        args.put("oldText", "中\n甲\n乙").put("newText", "中\n丁\n乙")
+        val unique = ConversationTools.withWorkspaceEditMatch(original, args, true) {
+            assertEquals("甲\r\n乙\r\n中\n丁\n乙", it.updatedText)
+            CodexDynamicTools.result(true, "ok")
+        }
+        assertTrue(unique.getBoolean("success"))
+    }
+
+    @Test
     fun `replaceSnippetDetailed matches first occurrence in file order on mixed EOL and enforces requireUniqueMatch`() {
         val original = "top\r\ndup\r\nmid\ndup\nend\n"
 
-        // Without requireUniqueMatch, normalized needle matches line 2 (first in file order), preserving its CRLF.
+        // Explicit first-match mode preserves the earliest occurrence and its CRLF.
         val firstOutcome = WorkspaceTextLineEndings.replaceSnippetDetailed(
             original = original,
             oldText = "dup\n",
             newText = "FIRST\n",
+            requireUniqueMatch = false,
         )
         assertTrue(firstOutcome is WorkspaceTextLineEndings.EditOutcome.Matched)
         val firstMatch = (firstOutcome as WorkspaceTextLineEndings.EditOutcome.Matched).result

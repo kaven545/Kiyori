@@ -1068,32 +1068,8 @@ class ConversationTools internal constructor(
             )
         }
 
-        val oldText = args.optString("oldText")
-        val newText = args.optString("newText")
         val explanation = args.optString("explanation").ifBlank { "Codex 文件编辑" }
         val expectedDigest = args.optString("expectedDigest").trim().takeIf { it.isNotEmpty() }
-        val startLine = when {
-            args.has("startLine") && !args.isNull("startLine") -> args.optInt("startLine")
-            args.has("expectedStartLine") && !args.isNull("expectedStartLine") -> args.optInt("expectedStartLine")
-            else -> null
-        }
-        val endLine = when {
-            args.has("endLine") && !args.isNull("endLine") -> args.optInt("endLine")
-            args.has("expectedEndLine") && !args.isNull("expectedEndLine") -> args.optInt("expectedEndLine")
-            else -> null
-        }
-        val requireUniqueMatch = args.optBoolean("requireUniqueMatch", false)
-        if (startLine != null && endLine != null && endLine < startLine) {
-            return CodexDynamicTools.result(
-                false,
-                JSONObject()
-                    .put("code", "INVALID_ARGUMENT")
-                    .put("field", "endLine")
-                    .put("reason", "END_LINE_BEFORE_START_LINE")
-                    .put("retryable", true)
-                    .toString(),
-            )
-        }
         val requestedEolRaw = args.optString("lineEnding").trim().takeIf { it.isNotEmpty() }
         val requestedEolPolicy = LineEndingPolicy.fromWireOrDefault(requestedEolRaw, LineEndingPolicy.PRESERVE_EXISTING)
         val requestedBomRaw = args.optString("utf8Bom").trim().takeIf { it.isNotEmpty() }
@@ -1124,63 +1100,39 @@ class ConversationTools internal constructor(
                     .toString(),
             )
         }
-        val matchResult = when (
-            val outcome = WorkspaceTextLineEndings.replaceSnippetDetailed(
+        return withWorkspaceEditMatch(original, args, requestedEolPolicy == LineEndingPolicy.PRESERVE_EXISTING) { matchResult ->
+            val finalPolicy = when (requestedEolPolicy) {
+                LineEndingPolicy.LF -> LineEndingPolicy.LF
+                LineEndingPolicy.CRLF -> LineEndingPolicy.CRLF
+                // replaceSnippet already preserved the span's EOL when requestedEolPolicy == PRESERVE_EXISTING;
+                // commit with AS_INPUT so PatchProposalRepository never silently mangles CRLF/LF or trailing newlines!
+                LineEndingPolicy.PRESERVE_EXISTING, LineEndingPolicy.AS_INPUT -> LineEndingPolicy.AS_INPUT
+            }
+            val relPath = relativeToRoots(target, roots)
+            commitWorkspaceFileWrite(
+                run = run,
+                source = source,
+                callId = callId,
+                roots = roots,
+                target = target,
+                relPath = relPath,
+                calledToolName = "kiyori_fs_edit",
+                frozenBaseDigest = baseDigest,
                 original = original,
-                oldText = oldText,
-                newText = newText,
-                startLine = startLine,
-                endLine = endLine,
-                preserveSpanLineEnding = requestedEolPolicy == LineEndingPolicy.PRESERVE_EXISTING,
-                requireUniqueMatch = requireUniqueMatch,
+                updated = matchResult.updatedText,
+                explanation = explanation,
+                isCreate = false,
+                lineEndingPolicy = finalPolicy,
+                bomPolicy = requestedBomPolicy,
+                existingHasBom = existingHasBom,
+                extraReceiptFields = mapOf(
+                    "eolNormalizedMatch" to matchResult.matchedNormalizedEol,
+                    "matchStartLine" to matchResult.matchStartLine,
+                    "matchEndLine" to matchResult.matchEndLine,
+                    "matchCount" to matchResult.matchCount,
+                ),
             )
-        ) {
-            is WorkspaceTextLineEndings.EditOutcome.Matched -> outcome.result
-            is WorkspaceTextLineEndings.EditOutcome.NotFound ->
-                return CodexDynamicTools.result(false, "OLD_TEXT_NOT_FOUND")
-            is WorkspaceTextLineEndings.EditOutcome.Ambiguous ->
-                return CodexDynamicTools.result(
-                    false,
-                    JSONObject()
-                        .put("code", "AMBIGUOUS_MATCH")
-                        .put("matchCount", outcome.matchCount)
-                        .put("matchLines", org.json.JSONArray(outcome.matchLines))
-                        .put("message", "oldText 在搜索范围内匹配到 ${outcome.matchCount} 处（起始行：${outcome.matchLines.joinToString(", ")}），请补充 startLine/endLine 或扩大上下文。")
-                        .put("retryable", true)
-                        .toString(),
-                )
         }
-        val finalPolicy = when (requestedEolPolicy) {
-            LineEndingPolicy.LF -> LineEndingPolicy.LF
-            LineEndingPolicy.CRLF -> LineEndingPolicy.CRLF
-            // replaceSnippet already preserved the span's EOL when requestedEolPolicy == PRESERVE_EXISTING;
-            // commit with AS_INPUT so PatchProposalRepository never silently mangles CRLF/LF or trailing newlines!
-            LineEndingPolicy.PRESERVE_EXISTING, LineEndingPolicy.AS_INPUT -> LineEndingPolicy.AS_INPUT
-        }
-        val relPath = relativeToRoots(target, roots)
-        return commitWorkspaceFileWrite(
-            run = run,
-            source = source,
-            callId = callId,
-            roots = roots,
-            target = target,
-            relPath = relPath,
-            calledToolName = "kiyori_fs_edit",
-            frozenBaseDigest = baseDigest,
-            original = original,
-            updated = matchResult.updatedText,
-            explanation = explanation,
-            isCreate = false,
-            lineEndingPolicy = finalPolicy,
-            bomPolicy = requestedBomPolicy,
-            existingHasBom = existingHasBom,
-            extraReceiptFields = mapOf(
-                "eolNormalizedMatch" to matchResult.matchedNormalizedEol,
-                "matchStartLine" to matchResult.matchStartLine,
-                "matchEndLine" to matchResult.matchEndLine,
-                "matchCount" to matchResult.matchCount,
-            ),
-        )
     }
 
     private suspend fun handleFsWrite(run: AdmittedRun, source: HostAuthContext, callId: String, args: JSONObject): JSONObject {
@@ -3510,6 +3462,65 @@ class ConversationTools internal constructor(
     private fun denied() = CodexDynamicTools.result(false, "KIYORI_PERMISSION_DENIED")
 
     companion object {
+        // Older resumed threads may not expose line anchors. Never infer intent from a previous read.
+        internal inline fun withWorkspaceEditMatch(
+            original: String,
+            args: JSONObject,
+            preserveSpanLineEnding: Boolean,
+            onMatch: (WorkspaceTextLineEndings.EditMatchResult) -> JSONObject,
+        ): JSONObject {
+            val startLine = when {
+                args.has("startLine") && !args.isNull("startLine") -> args.optInt("startLine")
+                args.has("expectedStartLine") && !args.isNull("expectedStartLine") -> args.optInt("expectedStartLine")
+                else -> null
+            }
+            val endLine = when {
+                args.has("endLine") && !args.isNull("endLine") -> args.optInt("endLine")
+                args.has("expectedEndLine") && !args.isNull("expectedEndLine") -> args.optInt("expectedEndLine")
+                else -> null
+            }
+            val requireUniqueMatch = args.optBoolean("requireUniqueMatch", true)
+            if (startLine != null && endLine != null && endLine < startLine) {
+                return CodexDynamicTools.result(
+                    false,
+                    JSONObject()
+                        .put("code", "INVALID_ARGUMENT")
+                        .put("field", "endLine")
+                        .put("reason", "END_LINE_BEFORE_START_LINE")
+                        .put("retryable", true)
+                        .toString(),
+                )
+            }
+            return when (
+                val outcome = WorkspaceTextLineEndings.replaceSnippetDetailed(
+                    original = original,
+                    oldText = args.getString("oldText"),
+                    newText = args.getString("newText"),
+                    startLine = startLine,
+                    endLine = endLine,
+                    preserveSpanLineEnding = preserveSpanLineEnding,
+                    requireUniqueMatch = requireUniqueMatch,
+                )
+            ) {
+                is WorkspaceTextLineEndings.EditOutcome.Matched -> onMatch(outcome.result)
+                is WorkspaceTextLineEndings.EditOutcome.NotFound ->
+                    CodexDynamicTools.result(false, "OLD_TEXT_NOT_FOUND")
+                is WorkspaceTextLineEndings.EditOutcome.Ambiguous ->
+                    CodexDynamicTools.result(
+                        false,
+                        JSONObject()
+                            .put("code", "AMBIGUOUS_MATCH")
+                            .put("written", false)
+                            .put("matchLinesTruncated", outcome.matchCount > outcome.matchLines.size)
+                            .put("matchCount", outcome.matchCount)
+                            .put("matchLines", org.json.JSONArray(outcome.matchLines))
+                            .put("message", "oldText 在搜索范围内匹配到 ${outcome.matchCount} 处（起始行：${outcome.matchLines.joinToString(", ")}），未写入。请传入读取范围 startLine/endLine，或在 oldText 和 newText 中加入相同的唯一上下文。")
+                            .put("retryable", true)
+                            .toString(),
+                    )
+            }
+        }
+
         private const val MAX_RETAINED_RECEIPTS = 128
         private const val MAX_READ_FILE_BYTES = WorkspaceGrantStore.MAX_FILE_BYTES
         private const val MAX_READ_CONTENT_CHARS = 48_000

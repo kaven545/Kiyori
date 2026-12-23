@@ -316,8 +316,8 @@ object WorkspaceTextLineEndings {
      * line range `[startLine, endLine]`, and reports ambiguity when [requireUniqueMatch] is true.
      *
      * Matching order:
-     * - If [oldText] contains explicit `\r` (CRLF/CR), exact raw matches take precedence; if none,
-     *   falls back to EOL-normalized matching.
+     * - Unique matching counts every EOL-equivalent occurrence, including explicit CRLF input.
+     * - In first-match mode only, explicit `\r` (CRLF/CR) prefers exact raw matches.
      * - If [oldText] contains `\n` without `\r` (the normalized form returned by `kiyori_fs_read`),
      *   searches in EOL-normalized space so the **earliest** match in file order always wins even
      *   on mixed-EOL files containing duplicate text with different line endings.
@@ -330,7 +330,7 @@ object WorkspaceTextLineEndings {
         startLine: Int? = null,
         endLine: Int? = null,
         preserveSpanLineEnding: Boolean = true,
-        requireUniqueMatch: Boolean = false,
+        requireUniqueMatch: Boolean = true,
     ): EditOutcome {
         val spans = computeLineSpans(original)
         val totalLines = spans.size
@@ -399,10 +399,12 @@ object WorkspaceTextLineEndings {
                 from = idx + 1
             }
         }
-        if (hasExplicitCr || !hasLf || '\r' !in regionText) {
+        // Unique matching must not hide an LF duplicate behind an exact CRLF hit (or split a CRLF).
+        val normalize = hasExplicitCr || (hasLf && '\r' in regionText)
+        if (!normalize || (hasExplicitCr && !requireUniqueMatch)) {
             collectMatches(regionText, oldText)
         }
-        if (matchCount == 0 && (hasExplicitCr || (hasLf && '\r' in regionText))) {
+        if (normalize && matchCount == 0) {
             val offsets = buildNormalizedOffsetMap(regionText, regionStart)
             collectMatches(offsets.normalized, normalizeToLf(oldText), offsets)
         }

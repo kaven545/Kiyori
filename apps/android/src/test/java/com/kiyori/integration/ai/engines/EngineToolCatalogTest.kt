@@ -18,6 +18,24 @@ import org.junit.Test
 
 class EngineToolCatalogTest {
     @Test
+    fun writableWorkspaceDeclaresOptionalEditAnchorsAndUniqueMatching() {
+        val snapshot = EngineToolCatalog.resolveSnapshot(
+            EngineId.CODEX, true, setOf("files"), CodexPermissionPreset.FULL_ACCESS,
+            "live", CodexImageSourceMode.DISABLED,
+        )
+        val tools = CodexDynamicTools.declarations(snapshot.effectiveGroups, snapshot.visibleToolIds)
+        val edit = (0 until tools.length()).map { tools.getJSONObject(it) }.single { it.getString("name") == "kiyori_fs_edit" }
+        val schema = edit.getJSONObject("inputSchema")
+        val fields = schema.getJSONObject("properties")
+        val required = schema.getJSONArray("required")
+        val names = (0 until required.length()).map { required.getString(it) }
+        val anchors = listOf("startLine", "endLine", "expectedStartLine", "expectedEndLine")
+        for (key in anchors) assertEquals("integer", fields.getJSONObject(key).getString("type"))
+        assertEquals("boolean", fields.getJSONObject("requireUniqueMatch").getString("type"))
+        assertTrue((anchors + "requireUniqueMatch").none { it in names })
+    }
+
+    @Test
     fun cliOnlyToolsAndDedicatedProvidersNeverLeakThroughGenericExtensionCalls() {
         val names = listOf("search", "proxy", "package_proxy", "tool_search", "openai_draw:draw_image",
             "openai_web_search:openai_search", "various_search:search_web", "weather_service")
