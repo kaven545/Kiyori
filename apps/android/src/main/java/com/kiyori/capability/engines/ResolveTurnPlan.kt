@@ -114,8 +114,12 @@ object ResolveTurnPlan {
                 is FundingRef.HostAccount -> false
             }
 
-            EngineId.DEEPSEEK_HARNESS -> input.requestedFunding is FundingRef.HostAccount
-            EngineId.ANTIGRAVITY -> false // Preview-only reservation: never executable in production
+            EngineId.DEEPSEEK_HARNESS -> input.requestedFunding is FundingRef.HostAccount &&
+                input.requestedFunding.runtime == RuntimeId.LOCAL_DSH_HOST
+            EngineId.ANTIGRAVITY -> input.requestedFunding is FundingRef.HostAccount &&
+                input.requestedFunding.runtime == RuntimeId.ACP_ANTIGRAVITY &&
+                input.capability.runtimeId == RuntimeId.ACP_ANTIGRAVITY &&
+                input.capability.verifiedInstallation
             else -> input.allowTestAdapters // Production strictly rejects unregistered engines (F02 / B01-02)
         }
         if (!combinationLegal) {
@@ -258,6 +262,20 @@ object ResolveTurnPlan {
                         reason = BlockCode.GRANT_REQUIRED,
                         action = NextAction.CONNECT_ACCOUNT,
                     )
+                }
+                if (funding.runtime == RuntimeId.ACP_ANTIGRAVITY) {
+                    val catalog = input.catalog
+                    if (catalog == null ||
+                        catalog.connectionId != reg.connectionId ||
+                        catalog.grantEpoch != reg.grantEpoch ||
+                        catalog.models.none { it.slug == input.requestedModelId }
+                    ) {
+                        return PlanDecision.Blocked(
+                            reason = BlockCode.MODEL_UNAVAILABLE,
+                            action = NextAction.SELECT_MODEL,
+                            allowSingleCatalogRefresh = true,
+                        )
+                    }
                 }
             }
 

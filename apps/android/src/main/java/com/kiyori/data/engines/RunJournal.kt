@@ -204,6 +204,79 @@ class RunJournal(
     }
 
     /**
+     * ACP / session-only correlation transition: advances START_INTENT -> RUNNING when the peer
+     * protocol has a verified `remoteThreadId` (ACP sessionId) and a local connection/RPC
+     * correlation key, WITHOUT fabricating a fake server `remoteTurnId`.
+     */
+    suspend fun markRunningSessionCorrelated(
+        runId: RunId,
+        bindingId: BindingId,
+        remoteThreadId: String,
+        localRpcCorrelationId: String,
+        hostEpoch: Long,
+    ): RunJournalTransition = lockFor(runId).withLock {
+        if (remoteThreadId.isBlank() || localRpcCorrelationId.isBlank()) {
+            return@withLock RunJournalTransition.Conflict(null, "MISSING_CORRELATION_IDS")
+        }
+        val currentGen = localLinkStore.currentRestoreGeneration()
+        val existingRun = runRepository.getRun(runId)
+            ?: return@withLock RunJournalTransition.Conflict(null, "RUN_NOT_FOUND")
+        if (existingRun.bindingId != bindingId.value) {
+            return@withLock RunJournalTransition.Conflict(existingRun.phase, "BINDING_MISMATCH")
+        }
+        val prevLink = localLinkStore.readRunLink(runId, existingRun.localCommitId)
+            ?: return@withLock RunJournalTransition.Conflict(existingRun.phase, "MISSING_LOCAL_RUN_LINK")
+        if (prevLink.bindingId != bindingId.value || prevLink.restoreGeneration != currentGen) {
+            return@withLock RunJournalTransition.Conflict(existingRun.phase, "LINK_SCOPE_MISMATCH")
+        }
+        if (!prevLink.remoteThreadId.isNullOrBlank() && prevLink.remoteThreadId != remoteThreadId) {
+            return@withLock RunJournalTransition.Conflict(existingRun.phase, "REMOTE_THREAD_ID_CONFLICT")
+        }
+        if (!prevLink.localRpcCorrelationId.isNullOrBlank() && prevLink.localRpcCorrelationId != localRpcCorrelationId) {
+            return@withLock RunJournalTransition.Conflict(existingRun.phase, "LOCAL_RPC_CORRELATION_CONFLICT")
+        }
+        if (existingRun.phase == EngineRunPhase.RUNNING.name &&
+            prevLink.remoteThreadId == remoteThreadId &&
+            prevLink.localRpcCorrelationId == localRpcCorrelationId
+        ) {
+            return@withLock RunJournalTransition.IdempotentMatch
+        }
+        if (existingRun.phase != EngineRunPhase.START_INTENT.name) {
+            return@withLock RunJournalTransition.Conflict(existingRun.phase, "INVALID_PHASE_FOR_RUNNING")
+        }
+
+        val txnId = "rns_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+        val candidate = prevLink.copy(
+            hostEpoch = hostEpoch,
+            remoteThreadId = remoteThreadId,
+            remoteTurnId = null,
+            localRpcCorrelationId = localRpcCorrelationId,
+            commitTxnId = txnId,
+            committed = false,
+        )
+        if (!localLinkStore.stageRunLinkCandidate(candidate, txnId)) {
+            return@withLock RunJournalTransition.Conflict(existingRun.phase, "LOCAL_LINK_STAGE_FAILED")
+        }
+        val ok = runRepository.markRunningCas(runId, localCommitId = txnId)
+        if (!ok) {
+            localLinkStore.discardRunLinkCandidate(runId, txnId)
+            val reread = runRepository.getRun(runId)
+            val rereadLink = localLinkStore.readRunLink(runId, reread?.localCommitId)
+            if (reread != null &&
+                reread.phase == EngineRunPhase.RUNNING.name &&
+                reread.bindingId == bindingId.value &&
+                rereadLink?.remoteThreadId == remoteThreadId &&
+                rereadLink.localRpcCorrelationId == localRpcCorrelationId
+            ) {
+                return@withLock RunJournalTransition.IdempotentMatch
+            }
+            return@withLock RunJournalTransition.Conflict(reread?.phase, "MARK_RUNNING_CAS_CONFLICT")
+        }
+        localLinkStore.promoteRunLinkCandidate(runId, txnId)
+        RunJournalTransition.Applied
+    }
+
+    /**
      * Settles a run into a terminal phase with strict allowed-transition validation BEFORE CAS
      * (S06 / §4.2 #5 / J06).
      *

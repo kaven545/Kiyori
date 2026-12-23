@@ -74,6 +74,14 @@ internal class ConversationRouteResolver(
                     ExecutionRoute.Hosted(assembly.prepareDsh(input))
             },
         )
+        register(
+            object : RegisteredRouteHandler {
+                override val engine: EngineId = EngineId.ANTIGRAVITY
+                override val registration: RuntimeRegistration = RuntimeRegistration.COMPANION_ANTIGRAVITY
+                override suspend fun prepare(input: FrozenComposerSubmission): ExecutionRoute =
+                    ExecutionRoute.Hosted(assembly.prepareAntigravity(input))
+            },
+        )
     }
 
     suspend fun resolve(input: FrozenComposerSubmission): ExecutionRoute {

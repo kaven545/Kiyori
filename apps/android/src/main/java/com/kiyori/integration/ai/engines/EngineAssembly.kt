@@ -508,7 +508,73 @@ class EngineAssembly private constructor(
         return when (targetEngine) {
             EngineId.CODEX -> prepareCodex(input)
             EngineId.DEEPSEEK_HARNESS -> prepareDsh(input)
+            EngineId.ANTIGRAVITY -> prepareAntigravity(input)
             else -> error("UNSUPPORTED_EXTERNAL_ENGINE")
+        }
+    }
+
+    suspend fun prepareAntigravity(input: com.kiyori.platform.services.core.FrozenComposerSubmission): TurnPlan {
+        val current = bindingRepository.getResolvedBinding(input.chatId)
+        val extSel = input.resolvedExternalSelection
+        val funding: FundingRef.HostAccount
+        val requestedModelId: String
+        val requestedEffortId: String?
+        if (current == null) {
+            check(input.selectionStamp == null) { "BINDING_STALE" }
+            requireNotNull(extSel) { "ANTIGRAVITY_SELECTION_REQUIRED" }
+            val candidateFunding = extSel.funding as? FundingRef.HostAccount
+                ?: error("FUNDING_COMBINATION_UNSUPPORTED")
+            check(candidateFunding.runtime == RuntimeId.ACP_ANTIGRAVITY) { "FUNDING_COMBINATION_UNSUPPORTED" }
+            funding = candidateFunding
+            requestedModelId = extSel.modelId.trim()
+            requestedEffortId = extSel.effortId?.trim()?.takeIf { it.isNotEmpty() }
+            check(requestedModelId.isNotBlank()) { "MODEL_REQUIRED" }
+        } else {
+            val link = requireNotNull(current.localLink) { "BINDING_CORRUPTED" }
+            check(
+                !current.corrupted &&
+                    current.entity.engineId == EngineId.ANTIGRAVITY.value &&
+                    link.fundingKind == "host_account" &&
+                    input.selectionStamp?.bindingId?.value == link.bindingId &&
+                    input.selectionStamp.revision == current.entity.revision,
+            ) { "BINDING_STALE" }
+            funding = FundingRef.HostAccount(
+                runtime = RuntimeId.ACP_ANTIGRAVITY,
+                registration = com.kiyori.capability.accounts.ConnectionId(requireNotNull(link.registrationId) { "BINDING_CORRUPTED" }),
+                grantEpoch = requireNotNull(link.grantEpoch) { "BINDING_CORRUPTED" },
+                displayAlias = "Antigravity",
+            )
+            requestedModelId = extSel?.modelId?.takeIf { it.isNotBlank() }
+                ?: input.execution?.modelId?.takeIf { it.isNotBlank() }
+                ?: link.actualModelId
+            requestedEffortId = extSel?.effortId ?: input.execution?.effortId ?: link.effortId
+        }
+        check(requestedModelId.isNotBlank()) { "MODEL_REQUIRED" }
+        check(input.text.toByteArray().size <= 128 * 1024) { "PROMPT_LIMIT" }
+        val decision = prepareTurnUseCase.prepare(
+            com.kiyori.platform.services.core.PrepareTurnRequest(
+                chatId = input.chatId,
+                origin = input.entryOrigin,
+                requestedEngine = EngineId.ANTIGRAVITY,
+                requestedFunding = funding,
+                requestedModelId = requestedModelId,
+                requestedEffortId = requestedEffortId,
+                hasHistory = current != null,
+                expectedSelectionStamp = input.selectionStamp,
+                currentChoiceRevision = input.execution?.revision,
+                hasUnsupportedAttachments = input.attachments.isNotEmpty(),
+            ),
+        )
+        return when (decision) {
+            is com.kiyori.capability.engines.PlanDecision.Ready -> decision.plan.copy(
+                parentChatId = input.execution?.parentChatId,
+                enabledTools = emptySet(),
+                webSearch = "disabled",
+                nativeImages = false,
+                modelSupportsVision = false,
+            )
+            is com.kiyori.capability.engines.PlanDecision.Blocked -> error(decision.reason.name)
+            is com.kiyori.capability.engines.PlanDecision.NeedsConfirmation -> error("CONFIRMATION_REQUIRED")
         }
     }
 
@@ -589,6 +655,7 @@ class EngineAssembly private constructor(
 
     suspend fun syncThreadLifecycle(chatId: String, method: String, extraParams: JSONObject? = null): Boolean {
         val binding = bindingRepository.getResolvedBinding(chatId) ?: return false
+        if (binding.entity.engineId != EngineId.CODEX.value) return false
         val link = binding.localLink ?: return false
         val threadId = link.remoteThreadId?.takeIf { it.isNotBlank() } ?: return false
         val funding = fundingFromLink(binding.entity, link, binding.corrupted) ?: return false
@@ -622,7 +689,22 @@ class EngineAssembly private constructor(
         }
         val binding = bindingRepository.getResolvedBinding(chatId) ?: return null
         val link = binding.localLink ?: return null
-        if (binding.corrupted || link.engineId != EngineId.CODEX.value) return null
+        if (binding.corrupted) return null
+        if (link.engineId == EngineId.ANTIGRAVITY.value) {
+            val pendingRuns = runJournal.getOrderedRunsNeedingReconciliation()
+                .filter { it.bindingId == link.bindingId }
+            val target = if (expectedRunId != null) {
+                pendingRuns.firstOrNull { it.runId == expectedRunId.value }
+            } else {
+                pendingRuns.firstOrNull()
+            } ?: return null
+            return com.kiyori.capability.engines.ReconcileResult(
+                runId = com.kiyori.capability.engines.RunId(target.runId),
+                status = com.kiyori.capability.engines.ReconcileStatus.UNCERTAIN_MANUAL_CHECK,
+                terminalCode = "ACP_NO_REMOTE_RECONCILE",
+            )
+        }
+        if (link.engineId != EngineId.CODEX.value) return null
         val pendingRuns = runJournal.getOrderedRunsNeedingReconciliation()
             .filter { it.bindingId == link.bindingId }
         val target = if (expectedRunId != null) {
@@ -1269,10 +1351,18 @@ class EngineAssembly private constructor(
                     )
                     val compactionCoordinator = CodexCompactionCoordinator()
                     val dshClient = DshSessionClient(transportProvider = { directory.deepSeekBridge.sessionTransport() })
+                    directory.antigravityOwner.onIdentityRevoked = { regId ->
+                        linkStore.invalidateLinksForRegistration(regId)
+                    }
+                    val antigravityAdapter = com.kiyori.runtime.engines.acp.AntigravityEngineAdapter(
+                        accountOwner = directory.antigravityOwner,
+                        clientVersion = com.ai.assistance.operit.BuildConfig.VERSION_NAME,
+                    )
                     val registry = TrustedEngineRegistry().apply {
                         register(BuiltInKiyoriEngineAdapter())
                         register(codexAdapter)
                         register(DeepSeekHarnessAdapter(sessionClient = dshClient))
+                        register(antigravityAdapter)
                     }
                     val prepareUseCase = PrepareTurnUseCase(
                         adapterResolver = registry::get,
@@ -1289,6 +1379,7 @@ class EngineAssembly private constructor(
                         settlementCoordinator = settlementCoordinator,
                         artifactIndex = artifactIndex,
                         deliveryCoordinator = deliveryCoordinator,
+                        sessionArbiter = sessionArbiter,
                         onArtifactPersisted = { receipt, msgTs, varIdx ->
                             artifactReceiptRepository.recordReceipt(
                                 receipt = receipt,

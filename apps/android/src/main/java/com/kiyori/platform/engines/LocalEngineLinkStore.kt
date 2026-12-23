@@ -98,6 +98,7 @@ data class LocalRunLink(
     val inputDigest: String,
     val policyRevision: Long = 1L,
     val sessionInstanceId: String? = null,
+    val localRpcCorrelationId: String? = null,
     val commitTxnId: String? = null,
     val committed: Boolean = true,
 )

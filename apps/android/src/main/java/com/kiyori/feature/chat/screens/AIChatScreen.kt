@@ -1584,6 +1584,7 @@ private fun AIChatScreenContent(
             actualViewModel = actualViewModel,
             bottomBarHeightPx = bottomBarHeightPx,
             inputBarTranslationYPx = inputBarTranslationYPx,
+            characterCardBoundChatModelConfigId = characterCardBoundChatModelConfigId,
         )
 
         val workspaceOverlayModifier =
@@ -2423,13 +2424,19 @@ private fun ChatInputBottomBar(
     val chatMessages by actualViewModel.chatHistory.collectAsState()
     val historiesForEngine by actualViewModel.chatHistories.collectAsState()
     val execution = rememberConversationExecution(
-        currentChatId, engineBinding, chatMessages.isNotEmpty(),
-        isWaifuModeEnabled || characterCardBoundChatModelConfigId != null ||
+        chatId = currentChatId,
+        binding = engineBinding,
+        history = chatMessages.isNotEmpty(),
+        locked = isWaifuModeEnabled || characterCardBoundChatModelConfigId != null ||
             historiesForEngine.any { it.id == currentChatId && !it.characterGroupId.isNullOrBlank() },
-        !isLoading && submitHookJob?.isActive != true && pendingQueueMessages.isEmpty(),
-        historiesForEngine.firstOrNull { it.id == currentChatId }?.workspace,
-        chatMessages, { choice, draft -> currentChatId?.let { actualViewModel.createExecutionBranch(it, choice, draft) } },
-        actualViewModel::switchChat, remember(historiesForEngine) { historiesForEngine.associate { it.id to it.title } },
+        editable = !isLoading && submitHookJob?.isActive != true && pendingQueueMessages.isEmpty(),
+        workspace = historiesForEngine.firstOrNull { it.id == currentChatId }?.workspace,
+        messages = chatMessages,
+        branch = { choice, draft -> currentChatId?.let { actualViewModel.createExecutionBranch(it, choice, draft) } },
+        navigate = actualViewModel::switchChat,
+        titles = remember(historiesForEngine) { historiesForEngine.associate { it.id to it.title } },
+        isRunning = isLoading || submitHookJob?.isActive == true,
+        pendingQueueCount = pendingQueueMessages.size,
     )
     // S03: `bound` alone does NOT imply external hosted runner (`KIYORI + chatgpt_plan` binds as KIYORI).
     val externalChat = execution?.usesHostedRunner == true ||
@@ -2822,6 +2829,7 @@ private fun MentionSuggestionOverlay(
     actualViewModel: ChatViewModel,
     bottomBarHeightPx: Int,
     inputBarTranslationYPx: Float,
+    characterCardBoundChatModelConfigId: String? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -2832,6 +2840,13 @@ private fun MentionSuggestionOverlay(
     val chatMessages by actualViewModel.chatHistory.collectAsState()
     val chatHistories by actualViewModel.chatHistories.collectAsState()
     val isLoading by actualViewModel.isLoading.collectAsState()
+    val pendingQueueStates by actualViewModel.pendingMessageQueueStates.collectAsState()
+    val slashPendingQueueCount = currentChatId?.let { pendingQueueStates[it]?.messages?.size } ?: 0
+    val waifuPreferences = remember(context) { WaifuPreferences.getInstance(context) }
+    val isWaifuModeEnabled by waifuPreferences.enableWaifuModeFlow.collectAsState(initial = false)
+    val slashLocked = isWaifuModeEnabled ||
+        characterCardBoundChatModelConfigId != null ||
+        chatHistories.any { it.id == currentChatId && !it.characterGroupId.isNullOrBlank() }
     val bottomPaddingForSelector = with(density) { bottomBarHeightPx.toDp() }
     val engineAssembly = remember(context) { com.kiyori.integration.ai.engines.EngineAssembly.getInstance(context) }
 
@@ -2844,13 +2859,15 @@ private fun MentionSuggestionOverlay(
         chatId = currentChatId,
         binding = binding,
         history = chatMessages.isNotEmpty(),
-        locked = false,
-        editable = !isLoading,
+        locked = slashLocked,
+        editable = !isLoading && slashPendingQueueCount == 0,
         workspace = chatHistories.firstOrNull { it.id == currentChatId }?.workspace,
         messages = chatMessages,
         branch = { choice, draft -> currentChatId?.let { actualViewModel.createExecutionBranch(it, choice, draft) } },
         navigate = actualViewModel::switchChat,
         titles = remember(chatHistories) { chatHistories.associate { it.id to it.title } },
+        isRunning = isLoading,
+        pendingQueueCount = slashPendingQueueCount,
     )
 
     var showSlashPermissionDrawer by remember { mutableStateOf(false) }

@@ -24,6 +24,81 @@ import kotlinx.coroutines.launch
 
 typealias HostCodexProxyRelay = HostRuntimeProxyRelay
 
+enum class ProxyRelayFailureCategory(val label: String) {
+    INVALID_REQUEST("请求格式异常"),
+    AUTH_FAILED("中继鉴权失败"),
+    TARGET_DENIED("目标不在允许列表"),
+    UPSTREAM_FAILED("上游连接失败"),
+}
+
+sealed interface ConnectValidationResult {
+    data class Allowed(val host: String, val port: Int) : ConnectValidationResult
+    data class Rejected(val category: ProxyRelayFailureCategory) : ConnectValidationResult
+}
+
+/**
+ * Structured, redacted network relay observation separating successful allowed connections
+ * from rejected/failed requests so mixed events never produce ambiguous single-line diagnostics.
+ */
+data class ProxyRelayObservation(
+    val routeMode: String? = null,
+    val successCount: Int = 0,
+    val lastSuccessHost: String? = null,
+    val lastSuccessAtMillis: Long? = null,
+    val failureCount: Int = 0,
+    val lastFailureCategory: ProxyRelayFailureCategory? = null,
+    val lastFailureHost: String? = null,
+    val lastFailureAtMillis: Long? = null,
+) {
+    val hasSuccess: Boolean get() = successCount > 0
+    val hasFailure: Boolean get() = failureCount > 0
+
+    val statusBadge: String
+        get() = when {
+            hasSuccess && hasFailure -> "部分请求受限"
+            hasSuccess -> "已通过"
+            hasFailure -> "连接受限"
+            else -> "跟随内置浏览器"
+        }
+
+    fun formatSummary(): String = when {
+        hasSuccess && hasFailure -> {
+            val failText = when (lastFailureCategory) {
+                ProxyRelayFailureCategory.TARGET_DENIED -> "另有非白名单连接请求被拒绝（$failureCount 次）"
+                ProxyRelayFailureCategory.UPSTREAM_FAILED -> "另有上游连接失败（$failureCount 次）"
+                ProxyRelayFailureCategory.AUTH_FAILED -> "另有中继鉴权异常（$failureCount 次）"
+                ProxyRelayFailureCategory.INVALID_REQUEST -> "另有格式异常请求（$failureCount 次）"
+                null -> "另有连接异常（$failureCount 次）"
+            }
+            "必要服务已连接（$successCount 次），$failText"
+        }
+        hasSuccess -> "必要服务连接已通过（$successCount 次）"
+        hasFailure -> when (lastFailureCategory) {
+            ProxyRelayFailureCategory.TARGET_DENIED -> "有 $failureCount 次目标不在允许范围内"
+            ProxyRelayFailureCategory.UPSTREAM_FAILED -> "上游连接失败（$failureCount 次）"
+            ProxyRelayFailureCategory.AUTH_FAILED -> "中继鉴权未通过"
+            ProxyRelayFailureCategory.INVALID_REQUEST -> "收到格式异常的代理请求"
+            null -> "连接未通过"
+        }
+        else -> "尚未建立网络中继"
+    }
+
+    fun formatDetailLines(): List<String> = buildList {
+        routeMode?.let { add("路由模式：$it") }
+        if (hasSuccess) {
+            val hostPart = lastSuccessHost?.let { " · 最近目标 $it" }.orEmpty()
+            add("已放行连接：$successCount 次$hostPart")
+        } else {
+            add("已放行连接：尚无样本")
+        }
+        if (hasFailure) {
+            val cat = lastFailureCategory?.label ?: "未知原因"
+            val hostPart = lastFailureHost?.let { " · $it" }.orEmpty()
+            add("异常/拒绝记录：$failureCount 次 · $cat$hostPart")
+        }
+    }
+}
+
 /**
  * Host-owned authenticated HTTP CONNECT relay for isolated runtime companions.
  *
@@ -39,9 +114,10 @@ class HostRuntimeProxyRelay(
     private val allowedTargets: Set<String> = DEFAULT_ALLOWED_TARGETS,
     private val caller: String = "codex_runtime",
 ) : Closeable {
-    @Volatile private var lastConnection: String = "本次尚无中继连接"
-    @Volatile private var lastFailure: String? = null
-    val observation: String get() = listOfNotNull(lastConnection, lastFailure).joinToString("，")
+    private val observationLock = Any()
+    @Volatile private var _structuredObservation: ProxyRelayObservation = ProxyRelayObservation()
+    val structuredObservation: ProxyRelayObservation get() = _structuredObservation
+    val observation: String get() = _structuredObservation.formatSummary()
     private val appContext = context.applicationContext
     private val proxyManager = KiyoriNetworkProxyManager.getInstance(appContext)
     private val listener = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
@@ -82,24 +158,56 @@ class HostRuntimeProxyRelay(
         }
     }
 
+    private fun recordSuccess(routeMode: String, allowedHost: String) {
+        val now = System.currentTimeMillis()
+        synchronized(observationLock) {
+            val prev = _structuredObservation
+            _structuredObservation = prev.copy(
+                routeMode = routeMode,
+                successCount = prev.successCount + 1,
+                lastSuccessHost = allowedHost,
+                lastSuccessAtMillis = now,
+            )
+        }
+    }
+
+    private fun recordFailure(category: ProxyRelayFailureCategory, allowedHostOrNull: String? = null) {
+        val now = System.currentTimeMillis()
+        synchronized(observationLock) {
+            val prev = _structuredObservation
+            _structuredObservation = prev.copy(
+                failureCount = prev.failureCount + 1,
+                lastFailureCategory = category,
+                lastFailureHost = allowedHostOrNull,
+                lastFailureAtMillis = now,
+            )
+        }
+    }
+
     private fun handleClient(client: Socket) {
         client.soTimeout = 5_000
         val input = client.getInputStream()
         val head = readHttpHead(input) ?: return
-        val target = parseAndValidateConnectTarget(head, expectedAuthHeader, allowedTargets) ?: run {
-            if (head.lineSequence().any { it.equals("Proxy-Authorization: $expectedAuthHeader", true) }) {
-                lastFailure = "中继拒绝了未授权的目标"
+        val validated = validateConnectTargetDetailed(head, expectedAuthHeader, allowedTargets)
+        val target = when (validated) {
+            is ConnectValidationResult.Allowed -> validated.host to validated.port
+            is ConnectValidationResult.Rejected -> {
+                // Only surface redacted category; never record unrecognized external hostnames.
+                recordFailure(validated.category, allowedHostOrNull = null)
+                val statusLine = if (validated.category == ProxyRelayFailureCategory.AUTH_FAILED) {
+                    "HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"kiyori\"\r\nContent-Length: 0\r\n\r\n"
+                } else {
+                    "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n"
+                }
+                runCatching { client.getOutputStream().write(statusLine.toByteArray()) }
+                return
             }
-            runCatching {
-                client.getOutputStream().write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n".toByteArray())
-            }
-            return
         }
         val (host, targetPort) = target
         val upstream = try {
             openUpstreamSocket(host, targetPort)
         } catch (_: IOException) {
-            lastFailure = "中继连接失败 · $host"
+            recordFailure(ProxyRelayFailureCategory.UPSTREAM_FAILED, allowedHostOrNull = host)
             runCatching {
                 client.getOutputStream().write("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n".toByteArray())
             }
@@ -160,7 +268,7 @@ class HostRuntimeProxyRelay(
             }
             else -> throw IOException("INVALID_RELAY_ROUTE")
         }
-        lastConnection = "中继已连接 · ${resolution.routeMode} · $host"
+        recordSuccess(resolution.routeMode, host)
         return socket
     }
 
@@ -267,27 +375,39 @@ class HostRuntimeProxyRelay(
             return if (head.endsWith("\r\n\r\n")) head.toString() else null
         }
 
+        internal fun validateConnectTargetDetailed(
+            head: String,
+            expectedAuthHeader: String,
+            allowedTargets: Set<String> = DEFAULT_ALLOWED_TARGETS,
+        ): ConnectValidationResult {
+            if (!head.endsWith("\r\n\r\n")) return ConnectValidationResult.Rejected(ProxyRelayFailureCategory.INVALID_REQUEST)
+            val lines = head.split("\r\n")
+            val requestLine = lines.firstOrNull() ?: return ConnectValidationResult.Rejected(ProxyRelayFailureCategory.INVALID_REQUEST)
+            val parts = requestLine.split(' ')
+            if (parts.size != 3 || parts[0] != "CONNECT" || parts[2] != "HTTP/1.1") {
+                return ConnectValidationResult.Rejected(ProxyRelayFailureCategory.INVALID_REQUEST)
+            }
+            val authLines = lines.filter { it.startsWith("Proxy-Authorization:", ignoreCase = true) }
+            if (authLines.size != 1) return ConnectValidationResult.Rejected(ProxyRelayFailureCategory.AUTH_FAILED)
+            val actualAuth = authLines.single().substringAfter(':').trim()
+            if (actualAuth != expectedAuthHeader) return ConnectValidationResult.Rejected(ProxyRelayFailureCategory.AUTH_FAILED)
+            val authority = parts[1].lowercase()
+            val colon = authority.lastIndexOf(':')
+            if (colon <= 0) return ConnectValidationResult.Rejected(ProxyRelayFailureCategory.INVALID_REQUEST)
+            val host = authority.substring(0, colon)
+            val port = authority.substring(colon + 1).toIntOrNull()
+                ?: return ConnectValidationResult.Rejected(ProxyRelayFailureCategory.INVALID_REQUEST)
+            if (authority !in allowedTargets) return ConnectValidationResult.Rejected(ProxyRelayFailureCategory.TARGET_DENIED)
+            return ConnectValidationResult.Allowed(host, port)
+        }
+
         internal fun parseAndValidateConnectTarget(
             head: String,
             expectedAuthHeader: String,
             allowedTargets: Set<String> = DEFAULT_ALLOWED_TARGETS,
-        ): Pair<String, Int>? {
-            if (!head.endsWith("\r\n\r\n")) return null
-            val lines = head.split("\r\n")
-            val requestLine = lines.firstOrNull() ?: return null
-            val parts = requestLine.split(' ')
-            if (parts.size != 3 || parts[0] != "CONNECT" || parts[2] != "HTTP/1.1") return null
-            val authority = parts[1].lowercase()
-            if (authority !in allowedTargets) return null
-            val authLines = lines.filter { it.startsWith("Proxy-Authorization:", ignoreCase = true) }
-            if (authLines.size != 1) return null
-            val actualAuth = authLines.single().substringAfter(':').trim()
-            if (actualAuth != expectedAuthHeader) return null
-            val colon = authority.lastIndexOf(':')
-            if (colon <= 0) return null
-            val host = authority.substring(0, colon)
-            val port = authority.substring(colon + 1).toIntOrNull() ?: return null
-            return host to port
+        ): Pair<String, Int>? = when (val res = validateConnectTargetDetailed(head, expectedAuthHeader, allowedTargets)) {
+            is ConnectValidationResult.Allowed -> res.host to res.port
+            is ConnectValidationResult.Rejected -> null
         }
 
         private fun generateSecret(): String {

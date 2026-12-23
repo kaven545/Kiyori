@@ -2,6 +2,8 @@ package com.kiyori.antigravityruntime
 
 import com.kiyori.engine.ipc.antigravity.*
 import com.kiyori.engine.ipc.antigravity.Result
+import com.kiyori.platform.engines.acp.AcpAgentCapabilities
+import com.kiyori.platform.engines.acp.AcpSessionInfo
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -21,11 +23,23 @@ class ProbeTest {
         override suspend fun logout() { loggedIn = false }
         override suspend fun version() {}
         override suspend fun signedIn() = loggedIn
-        override suspend fun handshake(requireSession: Boolean) {
+        override suspend fun handshake(requireSession: Boolean): AcpHandshakeEvidence {
+            val caps = AcpAgentCapabilities(
+                protocolVersion = 1,
+                loadSession = true,
+                resumeSession = false,
+                promptImage = false,
+                promptAudio = false,
+                promptEmbeddedContext = false,
+                agentName = "antigravity",
+                agentVersion = "test",
+            )
             if (requireSession) {
                 sessions++
                 if (failSession) throw IllegalStateException("private information")
+                return AcpHandshakeEvidence(caps, AcpSessionInfo(sessionId = "s-$sessions"))
             }
+            return AcpHandshakeEvidence(caps, null)
         }
         override suspend fun login(answer: suspend (String) -> String) {
             submissions++
@@ -112,5 +126,48 @@ class ProbeTest {
         for (invalid in listOf("", "a\nb", "a\rb", "x".repeat(4096), allowed)) {
             assertFalse(LoginInput.validCode(invalid))
         }
+    }
+
+    @Test fun identityStorePreservesEpochOnPlainCheckAndRotatesOnLoginOrLogout() {
+        val store = AntigravityIdentityStore(File(dir.root, "identity.json"))
+        val initial = store.read()
+        assertFalse(initial.signedInVerified)
+        assertEquals(0L, initial.grantEpoch)
+
+        val firstVerified = store.recordVerifiedSignIn(freshLogin = false, nowMillis = 1000L)
+        assertTrue(firstVerified.signedInVerified)
+        assertEquals(1L, firstVerified.grantEpoch)
+        assertEquals(initial.installationId, firstVerified.installationId)
+
+        // Plain re-check keeps exact registrationId & grantEpoch
+        val rechecked = store.recordVerifiedSignIn(freshLogin = false, nowMillis = 2000L)
+        assertEquals(firstVerified.registrationId, rechecked.registrationId)
+        assertEquals(1L, rechecked.grantEpoch)
+
+        // Logout invalidates and increments epoch
+        val loggedOut = store.recordSignedOut(nowMillis = 3000L)
+        assertFalse(loggedOut.signedInVerified)
+        assertEquals(2L, loggedOut.grantEpoch)
+        assertNotEquals(firstVerified.registrationId, loggedOut.registrationId)
+
+        // Fresh login rotates registrationId & increments epoch
+        val freshLogin = store.recordVerifiedSignIn(freshLogin = true, nowMillis = 4000L)
+        assertTrue(freshLogin.signedInVerified)
+        assertEquals(3L, freshLogin.grantEpoch)
+        assertNotEquals(loggedOut.registrationId, freshLogin.registrationId)
+    }
+
+    @Test fun coordinatorEnforcesSingleExclusiveLeaseAcrossServices() {
+        val lease1 = AntigravityCoordinator.tryAcquire("op1", AntigravityCoordinator.LeaseKind.ACCOUNT_OPERATION)
+        assertNotNull(lease1)
+        try {
+            assertNull(AntigravityCoordinator.tryAcquire("op2", AntigravityCoordinator.LeaseKind.CATALOG_PROBE))
+            assertNull(AntigravityCoordinator.tryAcquire("op3", AntigravityCoordinator.LeaseKind.TURN_SESSION))
+        } finally {
+            assertTrue(AntigravityCoordinator.release(lease1!!))
+        }
+        val lease2 = AntigravityCoordinator.tryAcquire("op4", AntigravityCoordinator.LeaseKind.TURN_SESSION)
+        assertNotNull(lease2)
+        assertTrue(AntigravityCoordinator.release(lease2!!))
     }
 }

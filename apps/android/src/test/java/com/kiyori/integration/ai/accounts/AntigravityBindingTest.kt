@@ -36,7 +36,12 @@ class AntigravityBindingTest {
     }
 
     @Suppress("DEPRECATION")
-    private fun install(pkg: String, signer: String = "0102", checkPermission: String? = PERMISSION) {
+    private fun install(
+        pkg: String,
+        signer: String = "0102",
+        checkPermission: String? = PERMISSION,
+        includeSessionService: Boolean = false,
+    ) {
         val info = PackageInfo().apply {
             packageName = pkg
             signatures = arrayOf(Signature(signer))
@@ -46,13 +51,25 @@ class AntigravityBindingTest {
             }
         }
         if (pkg != hostPackage) {
-            info.services = arrayOf(ServiceInfo().apply {
-                packageName = pkg
-                name = SERVICE
-                exported = true
-                permission = PERMISSION
-                applicationInfo = info.applicationInfo
-            })
+            val services = mutableListOf(
+                ServiceInfo().apply {
+                    packageName = pkg
+                    name = SERVICE
+                    exported = true
+                    permission = PERMISSION
+                    applicationInfo = info.applicationInfo
+                },
+            )
+            if (includeSessionService) {
+                services += ServiceInfo().apply {
+                    packageName = pkg
+                    name = AntigravitySessionContract.SESSION_SERVICE
+                    exported = true
+                    permission = PERMISSION
+                    applicationInfo = info.applicationInfo
+                }
+            }
+            info.services = services.toTypedArray()
             info.activities = arrayOf(ActivityInfo().apply {
                 packageName = pkg
                 name = CHECK_ACTIVITY
@@ -119,5 +136,18 @@ class AntigravityBindingTest {
             PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
         assertTrue(binding.inspect().issue.orEmpty().contains("停用"))
         assertNull(binding.checkIntent())
+    }
+
+    @Test fun distinguishesAccountOnlyCompanionFromSessionCapableCompanion() {
+        install(hostPackage)
+        install(COMPONENT, includeSessionService = false)
+        val oldInfo = AntigravityBinding(host).inspect()
+        assertNull(oldInfo.issue)
+        assertFalse("Old companion without AntigravitySessionService must report supportsSession=false", oldInfo.supportsSession)
+
+        install(COMPONENT, includeSessionService = true)
+        val newInfo = AntigravityBinding(host).inspect()
+        assertNull(newInfo.issue)
+        assertTrue("Upgraded companion with AntigravitySessionService must report supportsSession=true", newInfo.supportsSession)
     }
 }

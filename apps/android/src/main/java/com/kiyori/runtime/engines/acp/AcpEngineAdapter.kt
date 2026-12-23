@@ -26,6 +26,7 @@ import com.kiyori.capability.engines.RunId
 import com.kiyori.capability.engines.RuntimeId
 import com.kiyori.capability.engines.RuntimeInstallState
 import com.kiyori.capability.engines.SecurityLevel
+import com.kiyori.capability.engines.SessionIdentity
 import com.kiyori.capability.engines.TurnPlan
 import com.kiyori.capability.engines.UserDecision
 import com.kiyori.platform.engines.acp.AcpAgentCapabilities
@@ -37,8 +38,11 @@ import com.kiyori.platform.engines.acp.AcpPermissionRequest
 import com.kiyori.platform.engines.acp.AcpSessionClient
 import com.kiyori.platform.engines.acp.AcpStdioTransport
 import java.security.MessageDigest
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -107,6 +111,7 @@ class AcpEngineAdapter(
             plan = plan,
             resumeRef = resume,
             clientVersion = clientVersion,
+            runtimeId = runtimeId,
         )
     }
 
@@ -166,9 +171,9 @@ class AcpEngineAdapter(
             functionTools = cap(false),
             webSearch = cap(false),
             structuredOutput = cap(false),
-            attachments = cap(caps.promptImage),
+            attachments = cap(false),
             interrupt = cap(true),
-            resume = cap(caps.loadSession),
+            resume = cap(caps.loadSession || caps.resumeSession),
             workspaceRead = cap(false),
             patchProposal = cap(false),
             commandExecution = cap(false),
@@ -179,17 +184,44 @@ class AcpEngineAdapter(
     }
 }
 
+internal enum class AcpSessionPhase {
+    OPENING,
+    INITIALIZING,
+    LOAD_REPLAY,
+    CONFIGURING,
+    PROMPT_ACTIVE,
+    CANCELLING,
+    SETTLED,
+    CLOSED,
+}
+
 internal class LiveAcpSession(
     private val transport: AcpStdioTransport,
     private val plan: TurnPlan,
     private val resumeRef: ResumeRef?,
     private val clientVersion: String,
+    private val runtimeId: RuntimeId = RuntimeId("acp_stdio"),
     private val hostEpoch: Long = 1L,
+    private val sessionInstanceId: String = "acp_${UUID.randomUUID().toString().replace("-", "").take(16)}",
+    private val workspaceCwdOverride: String? = null,
+    private val allowInteractivePermissions: Boolean = true,
+    private val strictModelVerification: Boolean = true,
+    private val onCloseTransport: (suspend (CloseReason) -> Unit)? = null,
 ) : EngineSession {
+    override val sessionIdentity: SessionIdentity = SessionIdentity(
+        sessionInstanceId = sessionInstanceId,
+        hostEpoch = hostEpoch,
+        runtimeId = runtimeId,
+        policyRevision = plan.policyRevision,
+    )
+
     private val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val closed = AtomicBoolean(false)
     private val inFlightPrompt = AtomicBoolean(false)
     private val terminalEmitted = AtomicBoolean(false)
+    private val cancelSent = AtomicBoolean(false)
+    private val phase = AtomicReference(AcpSessionPhase.OPENING)
+    private val replayedUpdateCount = AtomicInteger(0)
 
     @Volatile
     private var activeSessionId: String? = resumeRef?.threadId
@@ -203,20 +235,30 @@ internal class LiveAcpSession(
     private var client: AcpSessionClient? = null
     @Volatile
     private var latestConfigOptions: List<AcpConfigOption> = emptyList()
+    @Volatile
+    private var promptDispatched: Boolean = false
 
     private data class PendingPermissionEntry(
         val request: AcpPermissionRequest,
         val deferred: CompletableDeferred<JSONObject>,
     )
 
+    private data class ConfirmedConfig(
+        val modelId: String?,
+        val effortId: String?,
+    )
+
     private val pendingPermissions = ConcurrentHashMap<String, PendingPermissionEntry>()
 
     fun currentConfigOptions(): List<AcpConfigOption> = latestConfigOptions
+
+    fun observedReplayUpdateCount(): Int = replayedUpdateCount.get()
 
     override suspend fun start(run: AdmittedRun, sink: EngineEventSink) {
         check(inFlightPrompt.compareAndSet(false, true)) { "ACP_CONCURRENT_PROMPT_NOT_ALLOWED" }
         activeRunId = run.runId
         activeSink = sink
+        phase.set(AcpSessionPhase.INITIALIZING)
 
         val conn = AcpConnection(
             transport = transport,
@@ -225,16 +267,22 @@ internal class LiveAcpSession(
             onServerRequest = { req -> handleServerRequest(req) },
             onDisconnected = { reason ->
                 failPendingPermissions()
-                if (terminalEmitted.compareAndSet(false, true)) {
-                    // Connection dropped before stopReason settled -> UNCERTAIN.
+                val curPhase = phase.get()
+                if (curPhase != AcpSessionPhase.SETTLED && curPhase != AcpSessionPhase.CLOSED &&
+                    terminalEmitted.compareAndSet(false, true)
+                ) {
+                    phase.set(AcpSessionPhase.SETTLED)
+                    // Before prompt was written, disconnect is a clean FAILED; after prompt write -> UNCERTAIN.
+                    val status = if (promptDispatched) EngineTerminalStatus.UNCERTAIN else EngineTerminalStatus.FAILED
+                    val safeMsg = if (promptDispatched) "ACP 连接已断开，结果待核对" else "ACP 连接在发送前断开，原稿已保留"
                     runCatching {
                         kotlinx.coroutines.runBlocking {
                             sink.onEvent(
                                 EngineEvent.Terminal(
                                     runId = run.runId,
-                                    status = EngineTerminalStatus.UNCERTAIN,
+                                    status = status,
                                     errorCode = "ACP_DISCONNECTED:$reason",
-                                    safeMessage = "ACP 连接已断开，结果待核对",
+                                    safeMessage = safeMsg,
                                 ),
                             )
                         }
@@ -250,31 +298,52 @@ internal class LiveAcpSession(
 
         try {
             val caps = acpClient.initialize()
-            val cwd = plan.workspaceBindings.firstOrNull()?.hostPath ?: "/"
+            val cwd = workspaceCwdOverride?.takeIf { it.isNotBlank() }
+                ?: plan.workspaceBindings.firstOrNull()?.hostPath
+                ?: "/"
             val existingId = activeSessionId?.takeIf { it.isNotBlank() }
             val sessionInfo = if (existingId != null) {
                 // F16 / B10-05: NEVER silently call createSession (`session/new`) when resuming a
-                // bound conversation on an ACP peer that lacks `loadSession`!
-                if (!caps.loadSession) {
-                    throw IllegalStateException("ACP_RESUME_UNSUPPORTED")
+                // bound conversation on an ACP peer that lacks both `loadSession` and `resumeSession`!
+                when {
+                    caps.resumeSession -> {
+                        phase.set(AcpSessionPhase.CONFIGURING)
+                        acpClient.resumeSession(existingId, cwd)
+                    }
+                    caps.loadSession -> {
+                        // Strict LOAD_REPLAY isolation: historical session/update notifications emitted
+                        // during session/load MUST NOT leak into the current turn's text/tools/approvals!
+                        phase.set(AcpSessionPhase.LOAD_REPLAY)
+                        acpClient.loadSession(existingId, cwd)
+                    }
+                    else -> throw IllegalStateException("ACP_RESUME_UNSUPPORTED")
                 }
-                acpClient.loadSession(existingId, cwd)
             } else {
+                phase.set(AcpSessionPhase.CONFIGURING)
                 acpClient.createSession(cwd)
             }
             activeSessionId = sessionInfo.sessionId
             latestConfigOptions = sessionInfo.configOptions
 
-            // Apply requested model / thought_level via dynamic config options when advertised.
-            applyRequestedConfigOptions(acpClient, sessionInfo.sessionId)
+            // Strictly validate & confirm requested model / thought_level BEFORE dispatching prompt!
+            phase.set(AcpSessionPhase.CONFIGURING)
+            val confirmed = applyAndVerifyConfigOptions(acpClient, sessionInfo.sessionId)
 
+            // Transition to PROMPT_ACTIVE immediately before writing session/prompt so only current-turn
+            // notifications enter the sink.
+            phase.set(AcpSessionPhase.PROMPT_ACTIVE)
+            promptDispatched = true
+
+            // Never fabricate remoteTurnId from local runId; pass empty string so RunJournal uses
+            // session-correlated tracking while keeping Codex's strict remoteTurnId invariant intact.
             sink.onEvent(
                 EngineEvent.Started(
                     runId = run.runId,
                     threadId = sessionInfo.sessionId,
-                    remoteTurnId = run.runId.value,
+                    remoteTurnId = "",
                     hostEpoch = hostEpoch,
-                    confirmedModelId = plan.modelId.takeIf { it.isNotBlank() },
+                    confirmedModelId = confirmed.modelId,
+                    confirmedEffortId = confirmed.effortId,
                     confirmedProviderId = caps.agentName ?: "acp",
                 ),
             )
@@ -301,6 +370,7 @@ internal class LiveAcpSession(
                 "refusal" -> "ACP 代理拒绝了本次请求"
                 else -> null
             }
+            phase.set(AcpSessionPhase.SETTLED)
             if (terminalEmitted.compareAndSet(false, true)) {
                 sink.onEvent(
                     EngineEvent.Terminal(
@@ -312,26 +382,39 @@ internal class LiveAcpSession(
                 )
             }
         } catch (cancel: CancellationException) {
+            phase.set(AcpSessionPhase.SETTLED)
             throw cancel
         } catch (e: AcpDisconnectedException) {
+            phase.set(AcpSessionPhase.SETTLED)
+            val status = if (promptDispatched) EngineTerminalStatus.UNCERTAIN else EngineTerminalStatus.FAILED
+            val safeMsg = if (promptDispatched) "ACP 连接中断，结果待核对" else "ACP 连接在发送前中断，原稿已保留"
             if (terminalEmitted.compareAndSet(false, true)) {
                 sink.onEvent(
                     EngineEvent.Terminal(
                         runId = run.runId,
-                        status = EngineTerminalStatus.UNCERTAIN,
+                        status = status,
                         errorCode = "ACP_DISCONNECTED",
-                        safeMessage = "ACP 连接中断，结果待核对",
+                        safeMessage = safeMsg,
                     ),
                 )
             }
         } catch (e: Throwable) {
+            phase.set(AcpSessionPhase.SETTLED)
+            val code = e.message?.take(64)?.ifBlank { "ACP_ERROR" } ?: "ACP_ERROR"
+            val safeMsg = when (code) {
+                "ACP_MODEL_UNAVAILABLE" -> "所选模型在当前账号目录中不可用，未发送消息"
+                "ACP_MODEL_MISMATCH" -> "运行时未能确认所选模型，已在发送前中止"
+                "ACP_EFFORT_UNAVAILABLE", "ACP_EFFORT_MISMATCH" -> "所选思考强度在当前模型上不可用，未发送消息"
+                "ACP_RESUME_UNSUPPORTED" -> "原会话不支持恢复，请保留记录并新建分支"
+                else -> "ACP 执行失败"
+            }
             if (terminalEmitted.compareAndSet(false, true)) {
                 sink.onEvent(
                     EngineEvent.Terminal(
                         runId = run.runId,
                         status = EngineTerminalStatus.FAILED,
-                        errorCode = e.message?.take(64) ?: "ACP_ERROR",
-                        safeMessage = "ACP 执行失败",
+                        errorCode = code,
+                        safeMessage = safeMsg,
                     ),
                 )
             }
@@ -341,32 +424,112 @@ internal class LiveAcpSession(
         }
     }
 
-    private suspend fun applyRequestedConfigOptions(acpClient: AcpSessionClient, sessionId: String) {
-        val modelOpt = latestConfigOptions.firstOrNull { it.category == "model" || it.id == "model" }
-        if (modelOpt != null && plan.modelId.isNotBlank() &&
-            modelOpt.options.any { it.value == plan.modelId } &&
-            modelOpt.currentValue != plan.modelId
-        ) {
-            latestConfigOptions = acpClient.setConfigOption(sessionId, modelOpt.id, plan.modelId)
+    private suspend fun applyAndVerifyConfigOptions(
+        acpClient: AcpSessionClient,
+        sessionId: String,
+    ): ConfirmedConfig {
+        val requestedModel = plan.modelId.trim()
+        var modelOpt = latestConfigOptions.firstOrNull { it.category == "model" || it.id == "model" }
+        var confirmedModel: String? = modelOpt?.currentValue
+
+        if (requestedModel.isNotEmpty()) {
+            if (modelOpt == null) {
+                if (strictModelVerification) throw IllegalStateException("ACP_MODEL_UNAVAILABLE")
+            } else {
+                val listedValues = modelOpt.options.map { it.value }.toSet()
+                val matchesAdvertised = requestedModel in listedValues ||
+                    (listedValues.isEmpty() && modelOpt.currentValue == requestedModel)
+                if (!matchesAdvertised) {
+                    throw IllegalStateException("ACP_MODEL_UNAVAILABLE")
+                }
+                if (modelOpt.currentValue != requestedModel) {
+                    val updated = acpClient.setConfigOption(sessionId, modelOpt.id, requestedModel)
+                    if (updated.isNotEmpty()) {
+                        latestConfigOptions = updated
+                    }
+                    modelOpt = latestConfigOptions.firstOrNull { it.category == "model" || it.id == "model" }
+                    // If server returned updated configOptions, strictly verify currentValue matches requestedModel!
+                    if (updated.isNotEmpty()) {
+                        val actual = modelOpt?.currentValue
+                        if (actual != null && actual != requestedModel) {
+                            throw IllegalStateException("ACP_MODEL_MISMATCH")
+                        }
+                        confirmedModel = actual ?: requestedModel
+                    } else {
+                        // Server acknowledged set_config_option with empty options array (legacy/minimal peer)
+                        confirmedModel = requestedModel
+                    }
+                } else {
+                    confirmedModel = modelOpt.currentValue
+                }
+            }
         }
-        val effortOpt = latestConfigOptions.firstOrNull { it.category == "thought_level" || it.id == "thought_level" }
-        val requestedEffort = plan.effortId
-        if (effortOpt != null && !requestedEffort.isNullOrBlank() &&
-            effortOpt.options.any { it.value == requestedEffort } &&
-            effortOpt.currentValue != requestedEffort
-        ) {
-            latestConfigOptions = acpClient.setConfigOption(sessionId, effortOpt.id, requestedEffort)
+
+        val requestedEffort = plan.effortId?.trim()?.takeIf { it.isNotEmpty() }
+        var effortOpt = latestConfigOptions.firstOrNull { it.category == "thought_level" || it.id == "thought_level" }
+        var confirmedEffort: String? = effortOpt?.currentValue
+
+        if (requestedEffort != null) {
+            if (effortOpt == null) {
+                if (strictModelVerification) throw IllegalStateException("ACP_EFFORT_UNAVAILABLE")
+            } else {
+                val allowedEfforts = effortOpt.options.map { it.value }.toSet()
+                if (allowedEfforts.isNotEmpty() && requestedEffort !in allowedEfforts) {
+                    throw IllegalStateException("ACP_EFFORT_UNAVAILABLE")
+                }
+                if (effortOpt.currentValue != requestedEffort) {
+                    val updated = acpClient.setConfigOption(sessionId, effortOpt.id, requestedEffort)
+                    if (updated.isNotEmpty()) {
+                        latestConfigOptions = updated
+                    }
+                    effortOpt = latestConfigOptions.firstOrNull { it.category == "thought_level" || it.id == "thought_level" }
+                    if (updated.isNotEmpty()) {
+                        val actual = effortOpt?.currentValue
+                        if (actual != null && actual != requestedEffort) {
+                            throw IllegalStateException("ACP_EFFORT_MISMATCH")
+                        }
+                        confirmedEffort = actual ?: requestedEffort
+                    } else {
+                        confirmedEffort = requestedEffort
+                    }
+                } else {
+                    confirmedEffort = effortOpt.currentValue
+                }
+            }
         }
+
+        return ConfirmedConfig(modelId = confirmedModel, effortId = confirmedEffort)
     }
 
     private suspend fun handleNotification(method: String, params: JSONObject) {
         if (method != "session/update") return
-        val runId = activeRunId ?: return
-        val sink = activeSink ?: return
         val sessionId = params.optString("sessionId")
         if (sessionId.isNotBlank() && activeSessionId != null && sessionId != activeSessionId) return
         val update = params.optJSONObject("update") ?: return
-        when (update.optString("sessionUpdate").trim()) {
+        val updateType = update.optString("sessionUpdate").trim()
+
+        if (updateType == "config_options_update") {
+            val parsed = AcpSessionClient.parseConfigOptions(update.optJSONArray("configOptions"))
+            if (parsed.isNotEmpty()) {
+                latestConfigOptions = parsed
+            }
+            return
+        }
+
+        val currentPhase = phase.get()
+        // Strict phase isolation: ignore all historical replay updates during LOAD_REPLAY
+        // and any updates before PROMPT_ACTIVE or after SETTLED/CLOSED!
+        if (currentPhase == AcpSessionPhase.LOAD_REPLAY) {
+            replayedUpdateCount.incrementAndGet()
+            return
+        }
+        if (currentPhase != AcpSessionPhase.PROMPT_ACTIVE && currentPhase != AcpSessionPhase.CANCELLING) {
+            return
+        }
+
+        val runId = activeRunId ?: return
+        val sink = activeSink ?: return
+        when (updateType) {
             "agent_message_chunk" -> {
                 val content = update.optJSONObject("content")
                 val text = content?.optString("text").orEmpty()
@@ -378,12 +541,13 @@ internal class LiveAcpSession(
                 val content = update.optJSONObject("content")
                 val text = content?.optString("text").orEmpty()
                 if (text.isNotEmpty()) {
-                    sink.onEvent(EngineEvent.ReasoningDelta(runId = runId, itemId = "acp_thought_${runId.value}", delta = text, isSummary = true))
+                    sink.onEvent(EngineEvent.ReasoningDelta(runId = runId, itemId = "acp_thought_${runId.value}", delta = text, isSummary = false))
                 }
             }
             "tool_call" -> {
-                val callId = update.optString("toolCallId").ifBlank { "acp_tool" }
-                val title = update.optString("title").ifBlank { update.optString("kind").ifBlank { "ACP Tool" } }
+                val callId = update.optString("toolCallId").trim()
+                if (callId.isEmpty()) return
+                val title = update.optString("title").ifBlank { update.optString("kind").ifBlank { "ACP Tool" } }.take(256)
                 val status = normalizeAcpToolStatus(update.optString("status"))
                 sink.onEvent(
                     EngineEvent.ItemUpsert(
@@ -392,13 +556,14 @@ internal class LiveAcpSession(
                         kind = EngineItemKind.DYNAMIC_TOOL,
                         state = status,
                         safeSummary = title,
-                        toolName = update.optString("kind").takeIf { it.isNotBlank() } ?: title,
+                        toolName = update.optString("kind").takeIf { it.isNotBlank() }?.take(64) ?: title.take(64),
                     ),
                 )
             }
             "tool_call_update" -> {
-                val callId = update.optString("toolCallId").ifBlank { "acp_tool" }
-                val title = update.optString("title").ifBlank { "ACP Tool" }
+                val callId = update.optString("toolCallId").trim()
+                if (callId.isEmpty()) return
+                val title = update.optString("title").ifBlank { "ACP Tool" }.take(256)
                 val status = normalizeAcpToolStatus(update.optString("status"))
                 sink.onEvent(
                     EngineEvent.ItemUpsert(
@@ -407,12 +572,9 @@ internal class LiveAcpSession(
                         kind = EngineItemKind.DYNAMIC_TOOL,
                         state = status,
                         safeSummary = title,
-                        toolName = title,
+                        toolName = update.optString("kind").takeIf { it.isNotBlank() }?.take(64),
                     ),
                 )
-            }
-            "config_options_update" -> {
-                latestConfigOptions = AcpSessionClient.parseConfigOptions(update.optJSONArray("configOptions"))
             }
         }
     }
@@ -420,21 +582,54 @@ internal class LiveAcpSession(
     private suspend fun handleServerRequest(req: com.kiyori.platform.engines.acp.AcpIncomingRequest): JSONObject? {
         // Default client policy: strictly reject unauthorized phone fs/* or terminal/* calls.
         if (req.method != "session/request_permission") return null
+        val currentPhase = phase.get()
+        // Never allow permissions during replay, initialization, cancelling, or after settlement!
+        if (currentPhase != AcpSessionPhase.PROMPT_ACTIVE) {
+            return AcpSessionClient.buildPermissionCancelledOutcome()
+        }
         val runId = activeRunId ?: return AcpSessionClient.buildPermissionCancelledOutcome()
         val sink = activeSink ?: return AcpSessionClient.buildPermissionCancelledOutcome()
         val parsed = AcpSessionClient.parsePermissionRequest(req)
         if (parsed.sessionId.isNotBlank() && activeSessionId != null && parsed.sessionId != activeSessionId) {
             return AcpSessionClient.buildPermissionCancelledOutcome()
         }
+        // Under strict L1_TEXT_ONLY policy, deny all native tool permission requests automatically
+        // (preferring explicit reject_once if offered, else cancelled) and emit a safe audit item.
+        if (!allowInteractivePermissions) {
+            val rejectOpt = parsed.options.firstOrNull { it.kind == "reject_once" }
+            val safeTitle = parsed.title.take(128)
+            runCatching {
+                sink.onEvent(
+                    EngineEvent.ItemUpsert(
+                        runId = runId,
+                        itemId = parsed.toolCallId ?: "acp_denied_${parsed.rpcId.canonicalKey}",
+                        kind = EngineItemKind.DYNAMIC_TOOL,
+                        state = "FAILED",
+                        safeSummary = "已按纯文本安全策略拒绝工具请求：$safeTitle",
+                        toolName = "acp_policy_guard",
+                    ),
+                )
+            }
+            return if (rejectOpt != null) {
+                AcpSessionClient.buildPermissionSelectedOutcome(rejectOpt.optionId)
+            } else {
+                AcpSessionClient.buildPermissionCancelledOutcome()
+            }
+        }
+
         val rpcKey = parsed.rpcId.canonicalKey
         val deferred = CompletableDeferred<JSONObject>()
-        pendingPermissions[rpcKey] = PendingPermissionEntry(parsed, deferred)
+        if (pendingPermissions.putIfAbsent(rpcKey, PendingPermissionEntry(parsed, deferred)) != null) {
+            // Duplicate in-flight rpcId must never overwrite an existing pending approval!
+            return AcpSessionClient.buildPermissionCancelledOutcome()
+        }
 
         val digest = sha256Hex("acp|${parsed.sessionId}|$rpcKey|${parsed.title}")
-        // S15 / P07: Only advertise "accept" when an explicit `allow_once` option exists;
-        // NEVER map `allow_always` into one-time approval!
-        val hasAllowOnce = parsed.options.any { it.kind == "allow_once" }
-        val decisions = if (hasAllowOnce) listOf("accept", "decline") else listOf("decline")
+        // S15 / P07: Only advertise "accept" when an explicit, unique `allow_once` option exists;
+        // NEVER map `allow_always` or blank `kind` into one-time approval!
+        val allowOnceOptions = parsed.options.filter { it.kind == "allow_once" }
+        val hasUniqueAllowOnce = allowOnceOptions.size == 1
+        val decisions = if (hasUniqueAllowOnce) listOf("accept", "decline") else listOf("decline")
         sink.onEvent(
             EngineEvent.ApprovalRequested(
                 runId = runId,
@@ -449,6 +644,7 @@ internal class LiveAcpSession(
                     requestKind = "acp/permission",
                     summary = parsed.title.take(256),
                     availableDecisions = decisions,
+                    sessionInstanceId = sessionInstanceId,
                 ),
             ),
         )
@@ -466,8 +662,11 @@ internal class LiveAcpSession(
         if (terminalEmitted.get()) return InterruptReceipt(run, InterruptAckState.ALREADY_TERMINAL)
         val sid = activeSessionId ?: return InterruptReceipt(run, InterruptAckState.NOT_FOUND)
         return try {
-            client?.cancel(sid)
+            phase.set(AcpSessionPhase.CANCELLING)
             failPendingPermissions()
+            if (cancelSent.compareAndSet(false, true)) {
+                client?.cancel(sid)
+            }
             InterruptReceipt(run, InterruptAckState.ACCEPTED_WAITING_TERMINAL)
         } catch (e: Throwable) {
             InterruptReceipt(run, InterruptAckState.FAILED, e.message)
@@ -477,14 +676,23 @@ internal class LiveAcpSession(
     override suspend fun decideConfirmed(request: PendingRequestRef, decision: UserDecision): DecideOutcome {
         val entry = pendingPermissions[request.rpcId] ?: return DecideOutcome.NOT_FOUND
         if (request.hostEpoch != hostEpoch) return DecideOutcome.STALE_EPOCH
+        if (request.sessionInstanceId.isNotEmpty() && request.sessionInstanceId != sessionInstanceId) {
+            return DecideOutcome.STALE_EPOCH
+        }
         if (entry.request.sessionId.isNotBlank() && activeSessionId != null && entry.request.sessionId != activeSessionId) {
             return DecideOutcome.STALE_EPOCH
         }
         val payload = when (decision) {
-            UserDecision.DECLINE, UserDecision.CANCEL -> AcpSessionClient.buildPermissionCancelledOutcome()
+            UserDecision.DECLINE -> {
+                val rejectOnce = entry.request.options.firstOrNull { it.kind == "reject_once" }?.optionId
+                if (rejectOnce != null) AcpSessionClient.buildPermissionSelectedOutcome(rejectOnce)
+                else AcpSessionClient.buildPermissionCancelledOutcome()
+            }
+            UserDecision.CANCEL -> AcpSessionClient.buildPermissionCancelledOutcome()
             UserDecision.ACCEPT -> {
-                // S15 / P07: Strictly match `allow_once` ONLY; never fall back to `allow_always` or any `allow*` prefix!
-                val chosenOptionId = entry.request.options.firstOrNull { it.kind == "allow_once" }?.optionId
+                // S15 / P07: Strictly match unique `allow_once` ONLY; never fall back to `allow_always` or blank kind!
+                val allowOnce = entry.request.options.filter { it.kind == "allow_once" }
+                val chosenOptionId = allowOnce.singleOrNull()?.optionId
                 if (chosenOptionId != null) {
                     AcpSessionClient.buildPermissionSelectedOutcome(chosenOptionId)
                 } else {
@@ -504,8 +712,10 @@ internal class LiveAcpSession(
 
     override suspend fun close(reason: CloseReason) {
         if (!closed.compareAndSet(false, true)) return
+        phase.set(AcpSessionPhase.CLOSED)
         failPendingPermissions()
         runCatching { connection?.close() }
+        runCatching { onCloseTransport?.invoke(reason) }
         sessionScope.cancel()
     }
 

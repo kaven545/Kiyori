@@ -19,5 +19,11 @@
                 <action android:name="com.kiyori.engine.action.BIND_ANTIGRAVITY_RUNTIME" />
             </intent-filter>
         </service>
+        <service android:name=".AntigravitySessionService" android:enabled="true" android:exported="true"
+            android:permission="com.kiyori.permission.BIND_ANTIGRAVITY_RUNTIME">
+            <intent-filter>
+                <action android:name="com.kiyori.engine.action.BIND_ANTIGRAVITY_SESSION" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

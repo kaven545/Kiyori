@@ -111,6 +111,19 @@ internal fun EngineManagementPage(
         com.kiyori.integration.ai.accounts.AntigravityAccountOwner.get(context)
     }
     val antigravity by antigravityOwner.overview.collectAsStateWithLifecycle()
+    val antigravityInstall = remember(context, antigravity.checkedAtMillis, antigravity.sessionServiceSupported) {
+        antigravityOwner.connector.inspectInstallation()
+    }
+    val antigravityInstance = RuntimeStatusProjection.projectAntigravity(
+        checking = antigravity.report.busy,
+        componentIssue = antigravityInstall.issue ?: antigravity.failure,
+        sessionServiceSupported = antigravityInstall.supportsSession || antigravity.sessionServiceSupported,
+        signedIn = antigravity.connected,
+        catalogLoading = antigravity.catalogLoading,
+        modelCount = antigravity.catalog?.models?.size ?: 0,
+        catalogError = antigravity.catalogError,
+        cliVersion = antigravity.cliVersion,
+    )
 
     KiyoriCollapsingSettingsPage(
         title = stringResource(R.string.kiyori_engines_title),
@@ -151,16 +164,25 @@ internal fun EngineManagementPage(
                             tone = dshInstance.tone.toSemanticTone(),
                             onClick = onOpenDshRuntime,
                         )
+                        EngineId.ANTIGRAVITY -> RuntimeDirectoryRow(
+                            title = antigravityInstance.displayName,
+                            status = antigravityInstance.statusSummary,
+                            icon = Icons.Outlined.RocketLaunch,
+                            tone = if (antigravityInstance.canStartConversation) KiyoriSemanticTone.GREEN else KiyoriSemanticTone.PURPLE,
+                            onClick = onOpenAntigravity,
+                        )
                         else -> Unit
                     }
                 }
-                RuntimeDirectoryRow(
-                    title = "Antigravity",
-                    status = "${antigravity.summary} · 账号与组件自检，聊天暂未开放",
-                    icon = Icons.Outlined.RocketLaunch,
-                    tone = KiyoriSemanticTone.PURPLE,
-                    onClick = onOpenAntigravity,
-                )
+                if (EngineId.ANTIGRAVITY !in otherRuntimes) {
+                    RuntimeDirectoryRow(
+                        title = antigravityInstance.displayName,
+                        status = antigravityInstance.statusSummary,
+                        icon = Icons.Outlined.RocketLaunch,
+                        tone = KiyoriSemanticTone.PURPLE,
+                        onClick = onOpenAntigravity,
+                    )
+                }
             }
         }
 

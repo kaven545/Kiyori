@@ -21,6 +21,7 @@ data class AcpClientCapabilities(
 data class AcpAgentCapabilities(
     val protocolVersion: Int,
     val loadSession: Boolean,
+    val resumeSession: Boolean = false,
     val promptImage: Boolean,
     val promptAudio: Boolean,
     val promptEmbeddedContext: Boolean,
@@ -32,6 +33,7 @@ data class AcpConfigOptionValue(
     val value: String,
     val name: String,
     val description: String? = null,
+    val groupName: String? = null,
 )
 
 data class AcpConfigOption(
@@ -102,10 +104,14 @@ class AcpSessionClient(
         }
         val agentCaps = result.optJSONObject("agentCapabilities") ?: JSONObject()
         val promptCaps = agentCaps.optJSONObject("promptCapabilities") ?: JSONObject()
+        val sessionCaps = agentCaps.optJSONObject("sessionCapabilities") ?: JSONObject()
         val agentInfo = result.optJSONObject("agentInfo")
+        val supportsResume = agentCaps.optBoolean("resumeSession", false) ||
+            sessionCaps.opt("resume") != null && sessionCaps.optBoolean("resume", true)
         return AcpAgentCapabilities(
             protocolVersion = serverVersion,
             loadSession = agentCaps.optBoolean("loadSession", false),
+            resumeSession = supportsResume,
             promptImage = promptCaps.optBoolean("image", false),
             promptAudio = promptCaps.optBoolean("audio", false),
             promptEmbeddedContext = promptCaps.optBoolean("embeddedContext", false),
@@ -144,8 +150,31 @@ class AcpSessionClient(
             .put("cwd", cwd)
             .put("mcpServers", mcpServers)
         val result = connection.request("session/load", params, timeoutMs)
+        val returnedId = result.optString("sessionId").trim().ifEmpty { sessionId }
+        check(returnedId == sessionId) { "ACP_SESSION_ID_MISMATCH" }
         return AcpSessionInfo(
-            sessionId = sessionId,
+            sessionId = returnedId,
+            configOptions = parseConfigOptions(result.optJSONArray("configOptions")),
+        )
+    }
+
+    suspend fun resumeSession(
+        sessionId: String,
+        cwd: String,
+        mcpServers: JSONArray = JSONArray(),
+        timeoutMs: Long = 15_000L,
+    ): AcpSessionInfo {
+        val caps = negotiatedCapabilities
+        check(caps?.resumeSession == true) { "ACP_RESUME_SESSION_UNSUPPORTED" }
+        val params = JSONObject()
+            .put("sessionId", sessionId)
+            .put("cwd", cwd)
+            .put("mcpServers", mcpServers)
+        val result = connection.request("session/resume", params, timeoutMs)
+        val returnedId = result.optString("sessionId").trim().ifEmpty { sessionId }
+        check(returnedId == sessionId) { "ACP_SESSION_ID_MISMATCH" }
+        return AcpSessionInfo(
+            sessionId = returnedId,
             configOptions = parseConfigOptions(result.optJSONArray("configOptions")),
         )
     }
@@ -198,20 +227,22 @@ class AcpSessionClient(
             val title = toolCall?.optString("title")?.takeIf { it.isNotBlank() }
                 ?: p.optString("title").ifBlank { "ACP 权限确认" }
             val optionsArr = p.optJSONArray("options") ?: JSONArray()
-            val options = buildList {
-                for (i in 0 until optionsArr.length()) {
-                    val opt = optionsArr.optJSONObject(i) ?: continue
-                    val optionId = opt.optString("optionId").trim()
-                    if (optionId.isEmpty()) continue
-                    add(
-                        AcpPermissionOption(
-                            optionId = optionId,
-                            name = opt.optString("name").ifBlank { optionId },
-                            kind = opt.optString("kind").ifBlank { "allow_once" },
-                        ),
-                    )
-                }
+            // Fail-closed: NEVER default missing `kind` to `allow_once`, and drop duplicate optionIds
+            // so malformed or adversarial permission payloads cannot smuggle an approval.
+            val rawOptions = mutableListOf<AcpPermissionOption>()
+            val seenCounts = LinkedHashMap<String, Int>()
+            for (i in 0 until optionsArr.length()) {
+                val opt = optionsArr.optJSONObject(i) ?: continue
+                val optionId = opt.optString("optionId").trim()
+                if (optionId.isEmpty()) continue
+                seenCounts[optionId] = (seenCounts[optionId] ?: 0) + 1
+                rawOptions += AcpPermissionOption(
+                    optionId = optionId,
+                    name = opt.optString("name").ifBlank { optionId },
+                    kind = opt.optString("kind").trim(),
+                )
             }
+            val options = rawOptions.filter { (seenCounts[it.optionId] ?: 0) == 1 && it.kind.isNotEmpty() }
             return AcpPermissionRequest(
                 rpcId = req.id,
                 sessionId = sessionId,
@@ -243,19 +274,32 @@ class AcpSessionClient(
                     val id = obj.optString("id").trim()
                     if (id.isEmpty()) continue
                     val valuesArr = obj.optJSONArray("options") ?: JSONArray()
-                    val values = buildList {
-                        for (j in 0 until valuesArr.length()) {
-                            val v = valuesArr.optJSONObject(j) ?: continue
-                            val valStr = v.optString("value").trim()
-                            if (valStr.isNotEmpty()) {
-                                add(
-                                    AcpConfigOptionValue(
-                                        value = valStr,
-                                        name = v.optString("name").ifBlank { valStr },
-                                        description = v.optString("description").takeIf { it.isNotBlank() },
-                                    ),
-                                )
+                    val values = mutableListOf<AcpConfigOptionValue>()
+                    val seenValues = LinkedHashSet<String>()
+                    fun appendValue(v: JSONObject, groupName: String?) {
+                        val valStr = v.optString("value").trim()
+                        if (valStr.isNotEmpty() && seenValues.add(valStr)) {
+                            values += AcpConfigOptionValue(
+                                value = valStr,
+                                name = v.optString("name").ifBlank { valStr },
+                                description = v.optString("description").takeIf { it.isNotBlank() },
+                                groupName = groupName,
+                            )
+                        }
+                    }
+                    for (j in 0 until valuesArr.length()) {
+                        val entry = valuesArr.optJSONObject(j) ?: continue
+                        val nestedOptions = entry.optJSONArray("options")
+                        if (nestedOptions != null) {
+                            // ACP v1 SessionConfigSelectGroup: { "group": "...", "name": "...", "options": [...] }
+                            val groupLabel = entry.optString("name").takeIf { it.isNotBlank() }
+                                ?: entry.optString("group").takeIf { it.isNotBlank() }
+                            for (k in 0 until nestedOptions.length()) {
+                                val nested = nestedOptions.optJSONObject(k) ?: continue
+                                appendValue(nested, groupLabel)
                             }
+                        } else {
+                            appendValue(entry, null)
                         }
                     }
                     add(

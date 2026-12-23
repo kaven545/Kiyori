@@ -27,18 +27,22 @@ class DefaultConnectionDirectory private constructor(
     val chatGptOwner: ChatGptConnectionOwner,
     val deepSeekBridge: DeepSeekAccountBridge,
     val deepSeekApiProjection: DeepSeekApiProjection,
+    internal val antigravityOwner: AntigravityAccountOwner,
 ) : ConnectionDirectory {
 
     override val chatGpt: StateFlow<ProviderConnectionOverview> = chatGptOwner.overview
     override val deepSeek: StateFlow<ProviderConnectionOverview> = deepSeekBridge.overview
+    override val antigravity: StateFlow<ProviderConnectionOverview> = antigravityOwner.connectionOverview
 
     override fun cachedCatalog(connectionId: ConnectionId): AccountModelCatalog? =
         chatGptOwner.getCachedCatalog(connectionId)
+            ?: antigravityOwner.cachedAccountModelCatalog(connectionId)
 
     override suspend fun selectActiveRegistration(provider: ConnectionProvider, connectionId: ConnectionId) {
         when (provider) {
             ConnectionProvider.CHATGPT -> chatGptOwner.selectActive(connectionId)
             ConnectionProvider.DEEPSEEK -> Unit
+            ConnectionProvider.ANTIGRAVITY -> Unit
         }
     }
 
@@ -46,6 +50,7 @@ class DefaultConnectionDirectory private constructor(
         when (provider) {
             ConnectionProvider.CHATGPT -> chatGptOwner.signOut(connectionId)
             ConnectionProvider.DEEPSEEK -> deepSeekBridge.signOut()
+            ConnectionProvider.ANTIGRAVITY -> antigravityOwner.start(com.kiyori.engine.ipc.antigravity.Operation.LOGOUT)
         }
     }
 
@@ -53,6 +58,7 @@ class DefaultConnectionDirectory private constructor(
         when (provider) {
             ConnectionProvider.CHATGPT -> chatGptOwner.removeFromDevice(connectionId)
             ConnectionProvider.DEEPSEEK -> deepSeekBridge.signOut()
+            ConnectionProvider.ANTIGRAVITY -> antigravityOwner.start(com.kiyori.engine.ipc.antigravity.Operation.LOGOUT)
         }
     }
 
@@ -77,10 +83,12 @@ class DefaultConnectionDirectory private constructor(
                     )
                     val deepSeekBridge = DeepSeekAccountBridge(LocalDshClient(BuildConfig.VERSION_NAME))
                     val deepSeekApiProjection = DeepSeekApiProjection(ModelConfigManager(appCtx))
+                    val antigravityOwner = AntigravityAccountOwner.get(appCtx)
                     DefaultConnectionDirectory(
                         chatGptOwner = chatGptOwner,
                         deepSeekBridge = deepSeekBridge,
                         deepSeekApiProjection = deepSeekApiProjection,
+                        antigravityOwner = antigravityOwner,
                     ).also { instance = it }
                 }
             }

@@ -953,6 +953,12 @@ fun KiyoriApp(
                 rootPathResolver = { rootKey, _ -> engineAssemblyForOpen.resolveArtifactOpenRoot(rootKey) },
             )
         }
+        var antigravityOpenedFromChat by remember { mutableStateOf(false) }
+        LaunchedEffect(currentScreen) {
+            if (currentScreen !is Screen.AntigravityAccount && antigravityOpenedFromChat) {
+                antigravityOpenedFromChat = false
+            }
+        }
         CompositionLocalProvider(
             com.kiyori.integration.ai.navigation.LocalChatOpenRequest provides chatOpenRequest,
             com.kiyori.integration.ai.navigation.LocalConsumeChatOpenRequest provides onChatOpenHandled,
@@ -1003,6 +1009,12 @@ fun KiyoriApp(
             com.kiyori.app.ai.navigation.LocalOpenCodexSettings provides {
                 navigateTo(Screen.CodexSettings)
             },
+            com.kiyori.app.ai.navigation.LocalOpenAntigravityAccount provides {
+                antigravityOpenedFromChat = true
+                navigateTo(Screen.AntigravityAccount)
+            },
+            com.kiyori.app.ai.navigation.LocalAntigravityOpenedFromChat provides
+                (antigravityOpenedFromChat && currentScreen is Screen.AntigravityAccount),
             com.kiyori.app.ai.navigation.LocalSearchWebText provides { rawQuery ->
                 scope.launch {
                     val request =

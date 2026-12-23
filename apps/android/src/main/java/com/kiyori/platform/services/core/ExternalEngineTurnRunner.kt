@@ -319,6 +319,7 @@ class ExternalEngineTurnRunner(
     private val settlementCoordinator: RunSettlementCoordinator = RunSettlementCoordinator(runJournal),
     private val artifactIndex: com.kiyori.data.engines.ArtifactIndex? = null,
     private val deliveryCoordinator: com.kiyori.data.engines.RunDeliveryCoordinator? = null,
+    private val sessionArbiter: com.kiyori.platform.engines.RuntimeSessionArbiter? = null,
 ) {
     // A single companion owns a partition at a time. Wait before acquiring a lease or sending
     // any RPC, and keep the queue cancellable using the original per-chat admission job.
@@ -383,6 +384,7 @@ class ExternalEngineTurnRunner(
     private fun runtimeDisplayLabel(engine: com.kiyori.capability.engines.EngineId): String = when (engine) {
         com.kiyori.capability.engines.EngineId.CODEX -> "Codex"
         com.kiyori.capability.engines.EngineId.DEEPSEEK_HARNESS -> "DeepSeek Harness"
+        com.kiyori.capability.engines.EngineId.ANTIGRAVITY -> "Antigravity"
         com.kiyori.capability.engines.EngineId.KIYORI -> "Kiyori"
         else -> if (engine.value.startsWith("acp", ignoreCase = true)) "ACP" else "其他运行时"
     }
@@ -587,6 +589,7 @@ class ExternalEngineTurnRunner(
         var published: ChatMessage? = null
         var closeReason = CloseReason.IDLE_RECLAIM
         var finalState: InputProcessingState = InputProcessingState.Idle
+        var arbiterLease: com.kiyori.platform.engines.SessionLease? = null
         try {
             val binding = bindingRepository?.let { repo ->
                 repo.getResolvedBinding(plan.chatId) ?: repo.bindChat(
@@ -642,6 +645,26 @@ class ExternalEngineTurnRunner(
                 gate.lock(slot)
                 ownsGate = true
                 updateActivity(plan.chatId) { it.copy(queued = false) }
+                slot.job.ensureActive()
+            } else if (plan.engine == com.kiyori.capability.engines.EngineId.ANTIGRAVITY && sessionArbiter != null) {
+                check(waiting.putIfAbsent(plan.chatId, slot) == null)
+                val key = com.kiyori.capability.engines.RuntimeRegistration.COMPANION_ANTIGRAVITY.instanceKey()
+                if (sessionArbiter.activeLeaseCount(key) > 0) {
+                    updateActivity(plan.chatId) { it.copy(queued = true) }
+                }
+                when (val outcome = sessionArbiter.acquire(
+                    instanceKey = key,
+                    ownerRef = "turn:${plan.chatId}:${runId.value}",
+                    priority = com.kiyori.platform.engines.SessionRequestPriority.FOREGROUND_TURN,
+                )) {
+                    is com.kiyori.platform.engines.LeaseAcquireOutcome.Acquired -> {
+                        arbiterLease = outcome.lease
+                        updateActivity(plan.chatId) { it.copy(queued = false) }
+                    }
+                    is com.kiyori.platform.engines.LeaseAcquireOutcome.Rejected -> {
+                        error(outcome.code)
+                    }
+                }
                 slot.job.ensureActive()
             }
             session = adapter.open(plan, resumeRef)
@@ -731,13 +754,24 @@ class ExternalEngineTurnRunner(
                             toolDeclarationFingerprint = plan.toolDeclarationFingerprint.takeIf { it.isNotBlank() },
                         )
                         val markedRunning = if (runJournal != null) {
-                            runJournal.markRunningVerified(
-                                runId = runId,
-                                bindingId = plan.bindingId,
-                                remoteThreadId = event.threadId,
-                                remoteTurnId = event.remoteTurnId,
-                                hostEpoch = event.hostEpoch,
-                            ) !is com.kiyori.data.engines.RunJournalTransition.Conflict
+                            if (event.remoteTurnId.isNotBlank()) {
+                                runJournal.markRunningVerified(
+                                    runId = runId,
+                                    bindingId = plan.bindingId,
+                                    remoteThreadId = event.threadId,
+                                    remoteTurnId = event.remoteTurnId,
+                                    hostEpoch = event.hostEpoch,
+                                ) !is com.kiyori.data.engines.RunJournalTransition.Conflict
+                            } else {
+                                val corrKey = "${sessionIdInfo?.sessionInstanceId ?: "acp"}:${runId.value}"
+                                runJournal.markRunningSessionCorrelated(
+                                    runId = runId,
+                                    bindingId = plan.bindingId,
+                                    remoteThreadId = event.threadId,
+                                    localRpcCorrelationId = corrKey,
+                                    hostEpoch = event.hostEpoch,
+                                ) !is com.kiyori.data.engines.RunJournalTransition.Conflict
+                            }
                         } else if (runRepository != null) {
                             runRepository.markRunning(runId, event.threadId, event.remoteTurnId, event.hostEpoch)
                         } else {
@@ -889,7 +923,7 @@ class ExternalEngineTurnRunner(
                                     EngineItemKind.IMAGE_VIEW -> "codex_image_view"
                                     EngineItemKind.AUTO_APPROVAL_REVIEW -> "codex_auto_review"
                                     EngineItemKind.COLLAB_AGENT -> "codex_subagent"
-                                    else -> "codex_tool"
+                                    else -> if (plan.engine == com.kiyori.capability.engines.EngineId.CODEX) "codex_tool" else "acp_tool"
                                 }
                                 val paramKey = when (item.kind) {
                                     EngineItemKind.WEB_SEARCH -> "query"
@@ -1228,6 +1262,7 @@ class ExternalEngineTurnRunner(
                     pendingInteractions.clearChat(plan.chatId)
                     waiting.remove(plan.chatId, slot)
                     runCatching { session?.close(closeReason) }
+                    arbiterLease?.let { lease -> runCatching { sessionArbiter?.release(lease) } }
                     if (ownsGate) gate.unlock(slot)
                     if (terminalStatus == null) {
                         // S07: Route abnormal cleanup through the SAME shared RunSettlementCoordinator
@@ -1362,6 +1397,20 @@ class ExternalEngineTurnRunner(
             "CALL_BUDGET_EXHAUSTED",
             "DSH_SESSION_UNAVAILABLE",
             "ACP_SESSION_FAILED",
+            "ACP_MODEL_UNAVAILABLE",
+            "ACP_MODEL_MISMATCH",
+            "ACP_EFFORT_UNAVAILABLE",
+            "ACP_EFFORT_MISMATCH",
+            "ACP_RESUME_UNSUPPORTED",
+            "ACP_MAX_TOKENS",
+            "ACP_MAX_TURN_REQUESTS",
+            "ACP_REFUSAL",
+            "ANTIGRAVITY_SESSION_UNSUPPORTED",
+            "ANTIGRAVITY_AUTH_REQUIRED",
+            "ANTIGRAVITY_OPEN_FAILED",
+            "ANTIGRAVITY_BIND_FAILED",
+            "RUNTIME_BUSY",
+            "SESSION_CONTAMINATED",
         )
     }
 }

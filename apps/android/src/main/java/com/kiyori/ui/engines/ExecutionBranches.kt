@@ -43,6 +43,7 @@ internal fun BranchButton(execution: ConversationExecution, next: DefaultEngineP
     val label = stringResource(R.string.ex_branch, when (next.engineId) {
         "codex" -> "Codex"
         com.kiyori.capability.engines.EngineId.DEEPSEEK_HARNESS.value -> "DSH"
+        com.kiyori.capability.engines.EngineId.ANTIGRAVITY.value -> "Antigravity"
         else -> "Kiyori"
     })
     OutlinedButton(onClick = { show = true }, enabled = execution.editable, modifier = Modifier.fillMaxWidth()) {
@@ -88,8 +89,13 @@ internal fun RunningChats(execution: ConversationExecution, close: () -> Unit) {
                 execution.navigate?.invoke(run.chatId)
                 close()
             }) {
+                val fallbackEngineName = when (run.engineId) {
+                    com.kiyori.capability.engines.EngineId.ANTIGRAVITY.value -> "Antigravity"
+                    com.kiyori.capability.engines.EngineId.DEEPSEEK_HARNESS.value -> "DSH"
+                    else -> "Codex"
+                }
                 Text(stringResource(if (run.queued) R.string.ex_wait else R.string.ex_running,
-                    execution.titles[run.chatId].orEmpty().ifBlank { "Codex" }), maxLines = 2)
+                    execution.titles[run.chatId].orEmpty().ifBlank { fallbackEngineName }), maxLines = 2)
             }
             TextButton(enabled = !run.stopping, onClick = {
                 scope.launch { runner.interrupt(run.chatId, expectedRun = run.runId) }

@@ -22,6 +22,10 @@ val LocalOpenUrlInBrowser = compositionLocalOf<((String) -> Unit)?> { null }
 internal val LocalOpenCodexAccounts = compositionLocalOf<(() -> Unit)?> { null }
 val LocalOpenCodexSettings = compositionLocalOf<(() -> Unit)?> { null }
 
+/** Requests that the Kiyori host navigate to the Antigravity account page from chat model picker. */
+internal val LocalOpenAntigravityAccount = compositionLocalOf<(() -> Unit)?> { null }
+internal val LocalAntigravityOpenedFromChat = compositionLocalOf { false }
+
 /** Requests that the Kiyori host search selected text in the shared browser runtime. */
 val LocalSearchWebText = compositionLocalOf<((String) -> Unit)?> { null }
 

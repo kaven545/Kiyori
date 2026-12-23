@@ -1,7 +1,9 @@
 package com.kiyori.antigravityruntime
 
+import com.kiyori.platform.engines.acp.AcpAgentCapabilities
 import com.kiyori.platform.engines.acp.AcpConnection
 import com.kiyori.platform.engines.acp.AcpSessionClient
+import com.kiyori.platform.engines.acp.AcpSessionInfo
 import com.kiyori.platform.engines.acp.AcpStdioTransport
 import java.io.File
 import java.io.IOException
@@ -39,9 +41,14 @@ internal class CliPipe(input: InputStream, private val active: () -> Boolean) : 
     }
 }
 
+internal data class AcpHandshakeEvidence(
+    val capabilities: AcpAgentCapabilities,
+    val session: AcpSessionInfo? = null,
+)
+
 internal interface Cli {
     suspend fun version()
-    suspend fun handshake(requireSession: Boolean)
+    suspend fun handshake(requireSession: Boolean): AcpHandshakeEvidence
     suspend fun signedIn(): Boolean
     suspend fun logout()
     suspend fun login(answer: suspend (String) -> String)
@@ -58,13 +65,16 @@ internal class NativeCli(
 ) : Cli {
     private val workspace = File(home, "empty-workspace")
 
-    private fun start(args: List<String>, merge: Boolean): Process {
+    internal fun startInteractiveAcp(sessionWorkspace: File): Process =
+        start(listOf("acp"), merge = false, workingDir = sessionWorkspace)
+
+    private fun start(args: List<String>, merge: Boolean, workingDir: File = workspace): Process {
         if (!executable.canExecute()) throw ProbeFailure("找不到可执行的 ARM64 程序，请检查安装包")
-        listOf(home, workspace, temp).forEach {
+        listOf(home, workingDir, temp).forEach {
             if (!it.isDirectory && !it.mkdirs()) throw ProbeFailure("无法创建验证目录")
         }
         val builder = ProcessBuilder(listOf(executable.absolutePath) + args)
-            .directory(workspace).redirectErrorStream(merge)
+            .directory(workingDir).redirectErrorStream(merge)
         // 仅传 Android 系统环境，禁止继承其他来源的 API Key、代理、插件目录或登录方式。
         val env = builder.environment()
         env.keys.retainAll(setOf("ANDROID_ROOT", "ANDROID_DATA", "ANDROID_RUNTIME_ROOT",
@@ -144,7 +154,7 @@ internal class NativeCli(
         else -> throw ProbeFailure("查询登录状态失败，退出码 $exit")
     }
 
-    override suspend fun handshake(requireSession: Boolean) =
+    override suspend fun handshake(requireSession: Boolean): AcpHandshakeEvidence =
         runCli("acp", timeout = 90_000, merge = false) { process ->
             launch {
                 val bytes = ByteArray(4096)
@@ -161,11 +171,14 @@ internal class NativeCli(
             try {
                 connection.start()
                 val client = AcpSessionClient(connection)
-                client.initialize(30_000)
-                if (requireSession) {
-                    // 只建立空会话以验证官方认证。禁止发送 prompt，禁止提供文件和终端能力。
+                val caps = client.initialize(30_000)
+                val session = if (requireSession) {
+                    // 只建立空会话以验证官方认证并读取真实模型目录。禁止发送 prompt，禁止提供文件和终端能力。
                     client.createSession(workspace.absolutePath, timeoutMs = 55_000)
+                } else {
+                    null
                 }
+                AcpHandshakeEvidence(capabilities = caps, session = session)
             } finally {
                 process.outputStream.close()
                 if (!process.waitFor(500, TimeUnit.MILLISECONDS)) process.destroyForcibly()

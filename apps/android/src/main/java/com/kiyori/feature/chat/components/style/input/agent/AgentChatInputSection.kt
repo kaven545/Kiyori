@@ -48,6 +48,7 @@ import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Psychology
+import androidx.compose.material.icons.outlined.RocketLaunch
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Security
@@ -1009,6 +1010,14 @@ fun AgentChatInputSection(
                                             Icon(
                                                 imageVector = Icons.Outlined.Hub,
                                                 contentDescription = "DSH",
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(14.dp),
+                                            )
+                                        }
+                                        execution?.isAntigravity == true -> {
+                                            Icon(
+                                                imageVector = Icons.Outlined.RocketLaunch,
+                                                contentDescription = "Antigravity",
                                                 tint = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.size(14.dp),
                                             )

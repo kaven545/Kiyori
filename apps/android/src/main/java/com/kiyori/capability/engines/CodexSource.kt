@@ -233,6 +233,26 @@ object BindingSourceClassifier {
                 )
             }
 
+            EngineId.ANTIGRAVITY.value -> when {
+                entityFundingKind != "host_account" || cleanManaged != null -> BindingLinkClassification.Quarantined(
+                    code = "UNKNOWN_FUNDING_COMBINATION",
+                    userFacingReason = "无法识别此对话的运行方式，你可以查看历史记录或新建对话。",
+                )
+                cleanReg == null || validEpoch == null -> BindingLinkClassification.Quarantined(
+                    code = "MISSING_GRANT_EPOCH",
+                    userFacingReason = "这条对话缺少有效的 Google 登录授权版本，请重新验证或新建分支。",
+                )
+                else -> BindingLinkClassification.Valid(
+                    executionKind = ExecutionKind.HOSTED_ACP,
+                    funding = FundingRef.HostAccount(
+                        runtime = RuntimeId.ACP_ANTIGRAVITY,
+                        registration = ConnectionId(cleanReg),
+                        grantEpoch = validEpoch,
+                        displayAlias = "Antigravity",
+                    ),
+                )
+            }
+
             else -> BindingLinkClassification.Quarantined(
                 code = "UNKNOWN_BOUND_ENGINE:$entityEngineId",
                 userFacingReason = "无法识别此对话的运行方式，你可以查看历史记录或新建对话。",

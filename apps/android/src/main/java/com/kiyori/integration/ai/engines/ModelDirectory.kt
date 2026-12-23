@@ -381,6 +381,78 @@ object ModelDirectoryBuilder {
         )
     }
 
+    fun buildAntigravityDirectory(
+        sessionServiceSupported: Boolean,
+        signedIn: Boolean,
+        catalog: com.kiyori.engine.ipc.antigravity.AntigravityCatalogSnapshot?,
+        selectedKey: ChoiceKey?,
+        snapshotVersion: Long = 1L,
+        installRev: Long = 1L,
+    ): ModelDirectoryPage {
+        val instance = RuntimeRegistration.COMPANION_ANTIGRAVITY.instanceKey(installRev)
+        if (!signedIn || !sessionServiceSupported || catalog == null || catalog.models.isEmpty()) {
+            val summary = when {
+                !signedIn -> "Google 账号未登录"
+                !sessionServiceSupported -> "配套组件仅支持账号检查"
+                catalog == null -> "尚未读取可用模型"
+                else -> "当前登录未返回可用模型"
+            }
+            return ModelDirectoryPage(
+                engineId = EngineId.ANTIGRAVITY,
+                snapshotVersion = snapshotVersion,
+                catalogComplete = false,
+                rows = emptyList(),
+                contextSummary = summary,
+                warningBanner = if (signedIn && !sessionServiceSupported) {
+                    "此配套组件仅支持账号检查，更新组件后可使用对话功能。"
+                } else null,
+            )
+        }
+        val effortValues = catalog.thoughtLevels.map { it.value }
+        val rows = catalog.models.map { m ->
+            val key = ChoiceKey(
+                engine = EngineId.ANTIGRAVITY,
+                instance = instance,
+                fundingKind = "host_account",
+                ownerRef = catalog.registrationId,
+                providerRef = "antigravity_acp",
+                modelId = m.value,
+            )
+            val isSelected = selectedKey?.stableId == key.stableId
+            val subtitle = buildString {
+                append("支持文字对话")
+                if (effortValues.isNotEmpty()) append(" · 可选思考强度")
+                if (!m.groupName.isNullOrBlank()) append(" · ").append(m.groupName)
+            }
+            ModelRow(
+                rowKey = key,
+                group = if (isSelected) ModelRowGroup.CURRENT else ModelRowGroup.AVAILABLE,
+                title = m.displayName.ifBlank { m.value },
+                subtitle = subtitle,
+                iconKind = ModelRowIconKind.SPARK,
+                status = ModelRowStatus.READY,
+                supportedEfforts = effortValues,
+                costNotice = "发送时使用当前 Google 账号额度",
+                isSelected = isSelected,
+                directoryRevision = snapshotVersion,
+                fundingRef = FundingRef.HostAccount(
+                    runtime = RuntimeId.ACP_ANTIGRAVITY,
+                    registration = com.kiyori.capability.accounts.ConnectionId(catalog.registrationId),
+                    grantEpoch = catalog.grantEpoch,
+                    displayAlias = "Antigravity",
+                ),
+                rawRequestModelId = m.value,
+            )
+        }
+        return ModelDirectoryPage(
+            engineId = EngineId.ANTIGRAVITY,
+            snapshotVersion = snapshotVersion,
+            catalogComplete = true,
+            rows = rows.sortedWith(compareBy<ModelRow> { if (it.isSelected) 0 else 1 }),
+            contextSummary = "Google 账号 · 已登录",
+        )
+    }
+
     /**
      * Local search inside the active tab: trims leading/trailing whitespace, matches title,
      * request ID, subtitle, and provider using locale-independent lowercasing, while preserving

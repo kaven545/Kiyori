@@ -21,7 +21,7 @@ class AntigravityService : Service() {
     private val lock = Any()
     private var active: Attempt? = null
 
-    private class Attempt(val client: IBinder) : IBinder.DeathRecipient {
+    private class Attempt(val client: IBinder, val lease: AntigravityCoordinator.ActiveLease) : IBinder.DeathRecipient {
         lateinit var task: Job
         val answer = CompletableDeferred<String>()
         var waiting = false
@@ -42,7 +42,12 @@ class AntigravityService : Service() {
             verifyHost()
             val operation = Operation.entries.firstOrNull { it.name == action } ?: return false
             if (port !in 1..65535 || !secret.matches(Regex("[a-f0-9]{48}"))) return false
-            val attempt = Attempt(events.asBinder())
+            val lease = AntigravityCoordinator.tryAcquire(
+                id = "account_${UUID.randomUUID().toString().take(8)}",
+                kind = AntigravityCoordinator.LeaseKind.ACCOUNT_OPERATION,
+            ) ?: return false
+            val attempt = Attempt(events.asBinder(), lease)
+            val identityStore = AntigravityIdentityStore(File(noBackupFilesDir, "antigravity_identity.json"))
             // 先构造子任务并绑定死亡通知，再允许进程启动。取消与服务销毁共用同一任务。
             attempt.task = scope.launch(start = CoroutineStart.LAZY) {
                 try {
@@ -51,7 +56,13 @@ class AntigravityService : Service() {
                         File(noBackupFilesDir, "official"), File(cacheDir, "tmp"),
                         BuildConfig.AGY_VERSION, port, secret,
                     )
-                    val probe = Probe(cli, BuildConfig.AGY_VERSION, processNonce, File(noBackupFilesDir, "last-verified-process"))
+                    val probe = Probe(
+                        cli = cli,
+                        version = BuildConfig.AGY_VERSION,
+                        processId = processNonce,
+                        marker = File(noBackupFilesDir, "last-verified-process"),
+                        identityStore = identityStore,
+                    )
                     probe.check(
                         publish = { report ->
                             synchronized(lock) { attempt.waiting = report.url != null }
@@ -67,12 +78,14 @@ class AntigravityService : Service() {
             synchronized(lock) {
                 if (active != null) {
                     attempt.task.cancel()
+                    AntigravityCoordinator.release(lease)
                     return false
                 }
                 try {
                     attempt.client.linkToDeath(attempt, 0)
                 } catch (_: RemoteException) {
                     attempt.task.cancel()
+                    AntigravityCoordinator.release(lease)
                     return false
                 }
                 active = attempt
@@ -80,6 +93,7 @@ class AntigravityService : Service() {
             // 取消可能早于 IO 调度，清理不能只依赖协程体内的 finally。
             attempt.task.invokeOnCompletion {
                 synchronized(lock) { if (active === attempt) active = null }
+                AntigravityCoordinator.release(attempt.lease)
                 attempt.answer.cancel()
                 runCatching { attempt.client.unlinkToDeath(attempt, 0) }
                 attempt.finalReport?.let { report -> runCatching { events.onReport(report.encode()) } }

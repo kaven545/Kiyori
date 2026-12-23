@@ -311,6 +311,98 @@ object RuntimeStatusProjection {
         )
     }
 
+    fun projectAntigravity(
+        checking: Boolean,
+        componentIssue: String?,
+        sessionServiceSupported: Boolean,
+        signedIn: Boolean,
+        catalogLoading: Boolean,
+        modelCount: Int,
+        catalogError: String? = null,
+        cliVersion: String? = null,
+    ): RuntimeInstance {
+        val location = RuntimeLocation.Companion("com.kiyori.antigravityruntime")
+        val state: RuntimeLifecycleState
+        val summary: String
+        val detail: String?
+        val tone: RuntimeStatusTone
+        val action: String
+
+        when {
+            checking -> {
+                state = RuntimeLifecycleState.CHECKING
+                summary = "正在检查组件与登录"
+                detail = null
+                tone = RuntimeStatusTone.INFO
+                action = "查看"
+            }
+            componentIssue != null -> {
+                val missing = componentIssue.contains("安装")
+                state = if (missing) RuntimeLifecycleState.NOT_INSTALLED else RuntimeLifecycleState.ERROR
+                summary = if (missing) "尚未安装配套组件" else "组件状态异常"
+                detail = componentIssue
+                tone = if (missing) RuntimeStatusTone.WARNING else RuntimeStatusTone.ERROR
+                action = "查看组件"
+            }
+            !signedIn -> {
+                state = RuntimeLifecycleState.LOGIN_REQUIRED
+                summary = "Google 账号未登录"
+                detail = "登录后可查看当前账号支持的模型，并使用 Antigravity 进行对话。"
+                tone = RuntimeStatusTone.NEUTRAL
+                action = "使用 Google 账号登录"
+            }
+            !sessionServiceSupported -> {
+                state = RuntimeLifecycleState.PROTOCOL_UNVERIFIED
+                summary = "已登录 · 配套组件仅支持账号检查"
+                detail = "此配套组件仅支持账号检查。更新配套组件后可使用对话功能。"
+                tone = RuntimeStatusTone.WARNING
+                action = "查看配套组件"
+            }
+            catalogLoading -> {
+                state = RuntimeLifecycleState.CHECKING
+                summary = "已登录 · 正在读取可用模型"
+                detail = null
+                tone = RuntimeStatusTone.INFO
+                action = "管理"
+            }
+            modelCount > 0 -> {
+                state = RuntimeLifecycleState.READY
+                summary = "已登录 · $modelCount 个模型可用"
+                detail = "支持文字对话 · 使用当前 Google 账号额度"
+                tone = RuntimeStatusTone.SUCCESS
+                action = "管理"
+            }
+            catalogError != null -> {
+                state = RuntimeLifecycleState.ERROR
+                summary = "已登录 · 未能读取模型"
+                detail = catalogError
+                tone = RuntimeStatusTone.WARNING
+                action = "刷新"
+            }
+            else -> {
+                state = RuntimeLifecycleState.PROTOCOL_UNVERIFIED
+                summary = "已登录 · 点击读取可用模型"
+                detail = "当前登录尚未获取模型目录，可主动刷新以查看可用模型。"
+                tone = RuntimeStatusTone.INFO
+                action = "刷新模型"
+            }
+        }
+
+        return RuntimeInstance(
+            instanceId = "antigravity:companion",
+            engineId = EngineId.ANTIGRAVITY,
+            location = location,
+            displayName = "Antigravity",
+            version = cliVersion,
+            lifecycleState = state,
+            statusSummary = summary,
+            detailReason = detail,
+            tone = tone,
+            canStartConversation = state == RuntimeLifecycleState.READY,
+            primaryActionLabel = action,
+        )
+    }
+
     fun projectAntigravityPreview(): RuntimeInstance = RuntimeInstance(
         instanceId = "antigravity:preview",
         engineId = EngineId.ANTIGRAVITY,

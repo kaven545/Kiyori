@@ -9,7 +9,7 @@
 | 分组 | 服务 | 连接与使用范围 |
 | --- | --- | --- |
 | AI 与引擎 | Codex | 配套组件的官方设备码授权，支持多分区与额度查询 |
-| AI 与引擎 | Antigravity | Google 网页授权、官方凭据与空会话自检，暂不提供对话 |
+| AI 与引擎 | Antigravity | Google 网页授权、配套会话服务（`IAntigravitySession`）、真实 ACP 目录与受控文本对话 |
 | AI 与引擎 | DeepSeek Harness | 受信任的本机 Host 配对、登录与官方 API 密钥投影 |
 | AI 与引擎 | 豆包 | 语音转文字与文字转语音凭据 |
 | 应用服务 | GitHub | 扩展市场发布、管理与通知 |
@@ -40,7 +40,7 @@
 
 ## 2. 引擎注册、选择计划与 Room 37
 
-- **纯函数预检与冲突隔离**：`com.kiyori.capability.engines.ResolveTurnPlan` 为无 I/O 纯函数，生产模式严格拒绝未注册引擎与非法 `(EngineId × FundingRef)` 组合（含预览预留的 `Antigravity`）；`TrustedEngineRegistry` 与 `RouteHandlerRegistry` 均隔离重复 `EngineId` 冲突（禁止后写覆盖）。`EffectiveFeatures` 独立判定 `visionInput`、`nativeWebSearch`、`hostWebSearch`、`nativeImageGeneration`、`hostImageGeneration` 五项谓词，空证据保持 `UNKNOWN`，绝不从视觉输入推断原生生图授权。
+- **纯函数预检与冲突隔离**：`com.kiyori.capability.engines.ResolveTurnPlan` 为无 I/O 纯函数，生产模式严格拒绝未注册引擎与非法 `(EngineId × FundingRef)` 组合（`DEEPSEEK_HARNESS` 仅允许 `HostAccount(LOCAL_DSH_HOST)`，`ANTIGRAVITY` 仅允许已验证安装且目录匹配的 `HostAccount(ACP_ANTIGRAVITY)`，跨运行时串用一律拒绝）；`TrustedEngineRegistry` 与 `RouteHandlerRegistry` 均隔离重复 `EngineId` 冲突（禁止后写覆盖）。`EffectiveFeatures` 独立判定 `visionInput`、`nativeWebSearch`、`hostWebSearch`、`nativeImageGeneration`、`hostImageGeneration` 五项谓词，空证据保持 `UNKNOWN`，绝不从视觉输入推断原生生图授权。
 - **Room 37 增量表与主键内容修订 CAS**：`MIGRATION_34_35` 新增 `engine_bindings`、`engine_runs`、`engine_items`、`engine_actions`，`MIGRATION_35_36` 为 `engine_runs` 补齐 `localCommitId`/`projectionRevision`/`deliveryState` 并新增 `engine_artifacts`，`MIGRATION_36_37` 为 `messages` 与 `message_variants` 增加 `contentRevision` 并新增 `workspace_roots`、`turn_targets`、`artifact_objects`、`artifact_links`、`runtime_operations` 五张非秘密表。`RunDeliveryCoordinator` 通过 `turn_targets` 与主键 `contentRevision` CAS 写回原消息或指定非零变体（切换展示变体不劫持当前选择、手工编辑即使同前缀亦触发 `CONFLICT_SKIPPED`、旧路径多条同时间戳记录返回 `AMBIGUOUS_MESSAGE_TIMESTAMP`）；`DeliveryRecovery` 独立扫描终态 `deliveryState = 'PENDING'` 与未完成 `runtime_operations`，绝不重放付费推理。
 - **统一模型目录与单层只读浏览抽屉**：`ModelDirectoryBuilder`、`ConversationChoiceWriter`、`ModelPickerReducer` 与 `RuntimeModelSheet` 统一 Agent / Classic 输入栏与 `/model` 三入口：切换标签仅改变 `browseEngine`（零持久化写入、禁止加载后自动选模）；Kiyori 新会话仅展示 API 与本地模型；Codex 新对话默认直达官方登录（`codex_managed`），仅已绑定的旧套餐 Codex 线程保留兼容继续与新建官方分支入口；付费确认与开分支在单层抽屉内完成并校验单次消费 `ChoiceConsentToken` 与 `VersionStamp` CAS。`UsagePresentationBuilder` 仅在服务端明确证明同一 `(subject, billingWorkspace, poolId, windowId)` 时去重取最新权威快照（绝不求和、绝不按邮箱合并），缺失额度保持 `null`/未知而非 `0%`。
 - **统一工作区根、终端会话、受控产物导出与工具安全边界**：`WorkspaceRootRepository`、`WorkspaceAccessResolver` 与 `WorkspaceOpenCoordinator` 使用稳定随机 `rootKey`（不随顺序偏移）、最长前缀嵌套根最严边界、逐段拒绝符号链接逃逸、`chat_gallery` 独立路由及显式空根不回退；`TerminalSessionBroker` 按完整 `(chatId, bindingId, env, rootKey, mountRev, subject, epoch)` 隔离会话、核验物理 `cwd`、拦截只读未隔离 shell 并按环境探测 `rg`；`ArtifactIndex` 与 `ArtifactTransferService` 通过 `kiyori_artifact_list/stat/view/export` 64 KiB 常量流式导出透明原件（绝不经 `paramsJson` 搬运 Data URL、支持 `CREATE_ONLY` 冲突提示与 `operationId` 幂等）；`HostToolDispatcher` 强制显式 `ToolExecutionScope`、递归/别名禁用、UTF-8 字节预算分页及 `ToolFailure` 结构化错误保留（同步校验 Brave `llm_context` 的 `maximum_number_of_tokens ∈ [1024, 32768]`）；`RuntimeSessionArbiter` 按实例强制单会话容量并允许 `stop`/`approval`/`steer` 走独立控制通道避免自死锁；`DshProtocolProfile`、`AcpPeerProfile` 与 `DelegationBoundaryGuard` 严格校验回环配对、DSH 能力分级、ACP 缺 `loadSession` 拒绝静默 `session/new` 及离线模拟跨运行时委派环路/权限/死锁边界。
@@ -97,10 +97,13 @@ IPC 1.1 沿用 1.0 的 AIDL 与 Parcel 布局，通过 `RuntimeHello.statusCode`
 `apps/antigravity-runtime` 是 Android ARM64 配套 APK，包名 `com.kiyori.antigravityruntime`，分身使用 `.clone` 后缀。组件没有桌面入口，手机运行无需电脑、Termux 或 Ubuntu。
 主应用通过显式组件名和 `com.kiyori.engine.action.BIND_ANTIGRAVITY_RUNTIME` 动作绑定 `AntigravityService`，检查应用、组件启用状态、双方签名、服务配置及宿主实际持有的签名权限。服务仅接受检查、登录、提交本次授权码、取消和退出。授权按回调 Binder 隔离，断开时回收子进程。
 
-若系统返回 `BIND_RETURNED_FALSE`，主应用重新读取安装状态并释放本次连接。诊断中的 `stopped` 为绑定前后采集的系统标记，不能单独推断拒绝原因。若组件已通过身份校验且带有受保护的自检入口，绑定失败或等待连接超时后可点「启动配套组件并复查」。主应用按包名和签名权限显式打开 `RuntimeCheckActivity`。该入口仅响应配对的主应用，不接收账号数据，不出现在桌面或最近任务中。组件内部绑定成功后返回 Kiyori，主应用重新执行一次独立检查。自检不会重放登录、授权码或退出操作，也不能替代跨应用连接。
-Google 官方程序在独立 UID 的免备份目录管理凭据。主应用只在本轮内存中传递授权链接和授权码。暂不注册对话执行器，不发送模型提示或接入文件、终端工具。
+同进程配套服务 `AntigravitySessionService`（动作 `com.kiyori.engine.action.BIND_ANTIGRAVITY_SESSION`，受同一签名权限保护）提供有版本的 `IAntigravitySession` 合同（`hello`、`probeCatalog`、`openTurn`、`closeTurn`、`stopTurn`），与 `AntigravityService` 共用进程级排他协调器 `AntigravityCoordinator` 与本机不透明身份代际存储 `AntigravityIdentityStore`（普通复查保持代际，新登录或退出递增 `grantEpoch`）。旧版仅含 `AntigravityService` 的配套包保持账号检查可用，主应用明确区分并提示更新配套组件后使用对话功能。
+首版对话执行（`AntigravityEngineAdapter` + `LiveAcpSession`）严格执行 `L1_TEXT_ONLY`：零手机 `fs/` 与 `terminal/` 暴露、不接受交互式 CLI 工具授权（自动按 `reject_once`/`cancelled` 拒绝并留审计项）、发送前严格核对 `configOptions` 模型与思考强度一致（不符则 0 prompt 中止）、`session/load` 回放与当前回合严格阶段隔离（`LOAD_REPLAY` 不泄漏历史正文或旧审批）、按会话隔离配套私有空目录，并经 `RuntimeSessionArbiter` 独立排队而不与 Codex 互斥。
 
-主应用按操作创建仅监听本机的认证 CONNECT 中继。CLI 通过代理环境变量使用该中继，单独限制 Google 登录和会话服务的 443 端口。每次连接按内置浏览器的 `BROWSER` 路由及站点直连规则解析，组件不保存代理订阅。自检显示最近的中继观测，不能仅凭环境变量断定官方程序的全部请求均采用代理。
+若系统返回 `BIND_RETURNED_FALSE`，主应用重新读取安装状态并释放本次连接。诊断中的 `stopped` 为绑定前后采集的系统标记，不能单独推断拒绝原因。若组件已通过身份校验且带有受保护的自检入口，绑定失败或等待连接超时后可点「启动配套组件并复查」。主应用按包名和签名权限显式打开 `RuntimeCheckActivity`。该入口仅响应配对的主应用，不接收账号数据，不出现在桌面或最近任务中。组件内部绑定成功后返回 Kiyori，主应用重新执行一次独立检查。自检不会重放登录、授权码或退出操作，也不能替代跨应用连接。
+Google 官方程序在独立 UID 的免备份目录管理凭据。主应用只在本轮内存中传递授权链接和授权码，不在主应用复制 OAuth 令牌。
+
+主应用按操作创建仅监听本机的认证 CONNECT 中继。CLI 通过代理环境变量使用该中继，单独限制 Google 登录和会话服务的 443 端口。每次连接按内置浏览器的 `BROWSER` 路由及站点直连规则解析，组件不保存代理订阅。中继以结构化 `ProxyRelayObservation` 独立统计已放行连接与异常/拒绝类别（格式异常、鉴权失败、目标受限、上游失败），不拼接歧义文本且不外显未识别目标域名；不能仅凭环境变量断定官方程序的全部请求均采用代理。
 [Google 授权页面](https://developers.google.com/identity/protocols/oauth2/policies)交给外部浏览器，使用该浏览器的网络环境，无法继承应用内代理。
 
 在仓库根目录按锁定版本准备自己使用的官方程序。只对本地验证包签名，不把官方程序或 APK 放入 Git、CI 附件或公开下载。
@@ -139,7 +142,7 @@ Google 官方程序在独立 UID 的免备份目录管理凭据。主应用只�
 - **历史套餐授权**仅服务已绑定的 Kiyori 与 Codex 会话。模型目录和执行层同时限制新建，失效后不自动切换身份。
 - **单一状态投影与文件交付**：聊天输入区上方仅保留单一运行状态条（`ConversationStatusProjection`），已完成工具不参与活跃态选取，停滞计时使用单调时钟并在排队、审批和后台时暂停；验证落盘的文件改由助手消息交付条与工作台「变更」页承接，通过单次消费的 `WorkspaceOpenCoordinator` 路由，并经 `WorkspaceMutationCoordinator` 执行 SHA-256 基线校验与 BOM/CRLF 保留。
 - **48 次宿主调用预算与单次终态仲裁**：分段写入按草稿预留 F/Q/E 槽位（`used + reserved + ordinaryRemaining == 48`），终态由 `RunSettlementCoordinator` 与 `RunJournal` 统一仲裁，仅允许经手动对账将 `UNCERTAIN` 推进为确定终态。
-- **页面职责分离**：「我的账号 → Codex」管理设备码登录、多分区与额度，旧版套餐授权仅在存在历史记录时收纳于其底部；「智能体运行时」展示 Kiyori、Codex、DeepSeek Harness 及仅提供账号验证的 Antigravity；「Codex 工具连接」仅管理 Kiyori 宿主工具桥接开关，不影响 Codex 原生联网搜索与原生图片生成。
+- **页面职责分离**：「我的账号 → Codex」管理设备码登录、多分区与额度，旧版套餐授权仅在存在历史记录时收纳于其底部；「我的账号 → Antigravity」以单层分组卡片区分账号状态、对话能力、可折叠的「账号与组件检查」及结构化「网络路径」，仅从聊天进入时提供「返回选择模型」；「智能体运行时」统一消费 `RuntimeStatusProjection` 展示 Kiyori、Codex、DeepSeek Harness 与 Antigravity；「Codex 工具连接」仅管理 Kiyori 宿主工具桥接开关，不影响 Codex 原生联网搜索与原生图片生成。
 - **DeepSeek Harness 与 ACP v1**：DSH 对齐原生主机 `models/catalog`、`session/create`、`session/selectModel`、`session/follow`（含 `-1L` 初始空游标、`records`/`cursor`/`snapshot.assistantRevision`、缺口回补与同序号内容冲突检测）、`session/prompt`（显式 `accepted`）与日志对账；`session/capabilities` 失败仅降级 `session/list` 时必须保持 `sessionProtocolSupported = false`、`sessionTransportVerified = false`（诊断码 `SESSION_TRANSPORT_UNVERIFIED`），绝不误报会话协议就绪。通用 ACP v1 客户端（`AcpEngineAdapter`）默认关闭发布可见性（`productionVisible = false`），默认拒绝 `fs/` 与 `terminal/` 反向调用，审批仅接受显式 `kind == "allow_once"`（禁止向 `allow_always` 降级放行），并区分 `ACP_MAX_TOKENS` / `ACP_MAX_TURN_REQUESTS` 未完成终止态。
 - **多来源隔离额度、两阶段提交、类型化审批与持久化交付（2026-12-23 v3 加固）**：
   - 废除全局无主 `codex_rate_limits.enc`，由 `CodexQuotaRepository` + `EncryptedQuotaStore`（`v2_quota/slot_<sha256>.enc`，AAD 绑定 `QuotaKey`）按 `(engineId, fundingKind, opaqueAccountRef, grantEpoch, restoreGeneration)` 严格隔离额度读写、合并稀疏推送、合并并发刷新并在账号退出或换代时立即 Tombstone 清除且防迟到回包复活。

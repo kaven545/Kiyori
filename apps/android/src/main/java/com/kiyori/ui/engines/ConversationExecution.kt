@@ -196,11 +196,16 @@ internal fun restoreConversationChoice(
                 }
 
                 is FundingRef.HostAccount -> DefaultEnginePreference(
-                    engineId = EngineId.DEEPSEEK_HARNESS.value,
+                    engineId = when (funding.runtime) {
+                        RuntimeId.ACP_ANTIGRAVITY -> EngineId.ANTIGRAVITY.value
+                        else -> EngineId.DEEPSEEK_HARNESS.value
+                    },
                     fundingKind = "host_account",
                     registrationId = funding.registration.value,
                     modelId = link.actualModelId,
+                    effortId = link.effortId,
                     grantEpoch = funding.grantEpoch,
+                    firstChatGptPlanConfirmed = true,
                     tools = emptySet(),
                     toolsExplicitlyConfigured = true,
                     revision = 0,
@@ -244,7 +249,18 @@ internal fun resolveExecutionKind(engineId: String, fundingKind: String): Execut
     }
     EngineId.CODEX.value -> ExecutionKind.HOSTED_CODEX
     EngineId.DEEPSEEK_HARNESS.value -> ExecutionKind.HOSTED_DSH
+    EngineId.ANTIGRAVITY.value -> if (fundingKind == "host_account") ExecutionKind.HOSTED_ACP else ExecutionKind.UNKNOWN
     else -> ExecutionKind.UNKNOWN
+}
+
+internal enum class ConversationEditBlockReason {
+    NONE,
+    RESTORING,
+    SAVING,
+    RUNNING,
+    PENDING_QUEUE,
+    QUARANTINED,
+    BUSY,
 }
 
 internal class ConversationExecution(
@@ -265,9 +281,21 @@ internal class ConversationExecution(
     val quarantinedCode: String? = null,
     val quarantinedReason: String? = null,
     val actualModelId: String? = null,
+    val editBlockReason: ConversationEditBlockReason = if (editable) ConversationEditBlockReason.NONE else ConversationEditBlockReason.BUSY,
+    val pendingQueueCount: Int = 0,
     /** Mutates ONLY the current conversation's next-turn choice. Defaults are edited exclusively in Settings. */
     val applyChoice: (DefaultEnginePreference, () -> Unit) -> Unit,
 ) {
+    fun editBlockMessage(): String? = when (editBlockReason) {
+        ConversationEditBlockReason.NONE -> null
+        ConversationEditBlockReason.RESTORING -> "正在恢复本对话的选择，请稍候"
+        ConversationEditBlockReason.SAVING -> "正在保存当前选择，请稍候"
+        ConversationEditBlockReason.RUNNING -> "当前任务结束后可切换，可先浏览模型"
+        ConversationEditBlockReason.PENDING_QUEUE -> "还有 ${pendingQueueCount.coerceAtLeast(1)} 条待发送消息 · 可浏览模型，队列结束后再切换"
+        ConversationEditBlockReason.QUARANTINED -> quarantinedReason ?: "当前对话绑定异常，请核对连接或新建分支"
+        ConversationEditBlockReason.BUSY -> "暂时无法修改，请等待当前操作结束"
+    }
+
     val executionKind: ExecutionKind
         get() = resolveExecutionKind(choice.engineId, choice.fundingKind)
 
@@ -282,6 +310,7 @@ internal class ConversationExecution(
         get() = when (choice.engineId) {
             EngineId.CODEX.value -> EngineId.CODEX
             EngineId.DEEPSEEK_HARNESS.value -> EngineId.DEEPSEEK_HARNESS
+            EngineId.ANTIGRAVITY.value -> EngineId.ANTIGRAVITY
             EngineId.KIYORI.value -> EngineId.KIYORI
             else -> EngineId(choice.engineId)
         }
@@ -289,6 +318,7 @@ internal class ConversationExecution(
     val isKiyori: Boolean get() = engineId == EngineId.KIYORI
     val isCodex: Boolean get() = engineId == EngineId.CODEX
     val isDsh: Boolean get() = engineId == EngineId.DEEPSEEK_HARNESS
+    val isAntigravity: Boolean get() = engineId == EngineId.ANTIGRAVITY
     val isBuiltInPlan: Boolean get() = executionKind == ExecutionKind.BUILTIN_PLAN
 
     /** True when the conversation already has a persisted binding (may be BuiltInPlan or Hosted!). */
@@ -314,6 +344,7 @@ internal class ConversationExecution(
         get() = when (engineId) {
             EngineId.CODEX -> "Codex"
             EngineId.DEEPSEEK_HARNESS -> "DeepSeek Harness"
+            EngineId.ANTIGRAVITY -> "Antigravity"
             EngineId.KIYORI -> "Kiyori"
             else -> choice.engineId
         }
@@ -391,6 +422,17 @@ internal class ConversationExecution(
                     effortId = null,
                 )
             }
+            EngineId.ANTIGRAVITY -> {
+                val regId = choice.registrationId?.takeIf { it.isNotBlank() } ?: return null
+                val epoch = choice.grantEpoch?.takeIf { it > 0L } ?: return null
+                val model = choice.modelId?.takeIf { it.isNotBlank() } ?: return null
+                ExternalEngineComposerSelection(
+                    engineId = EngineId.ANTIGRAVITY,
+                    funding = FundingRef.HostAccount(RuntimeId.ACP_ANTIGRAVITY, ConnectionId(regId), epoch, "Antigravity"),
+                    modelId = model,
+                    effortId = choice.effortId,
+                )
+            }
             else -> null
         }
 
@@ -425,6 +467,7 @@ internal class ConversationExecution(
             EngineId.KIYORI.value,
             EngineId.CODEX.value,
             EngineId.DEEPSEEK_HARNESS.value,
+            EngineId.ANTIGRAVITY.value,
         )
         private val ACCOUNT_FUNDING_KINDS = setOf(
             "chatgpt_plan",
@@ -446,6 +489,8 @@ internal fun rememberConversationExecution(
     branch: (DefaultEnginePreference, String) -> Unit,
     navigate: (String) -> Unit,
     titles: Map<String, String>,
+    isRunning: Boolean = false,
+    pendingQueueCount: Int = 0,
 ): ConversationExecution? {
     val id = chatId?.takeIf(String::isNotBlank) ?: return null
     return key(id, binding?.revision) {
@@ -510,6 +555,16 @@ internal fun rememberConversationExecution(
             fundingKind = binding?.fundingKind ?: "existing_config",
             modelId = binding?.modelLabel,
         )
+        val effectiveEditable = editable && !saving && resolvedChoice != null && !failed
+        val blockReason = when {
+            failed -> ConversationEditBlockReason.QUARANTINED
+            resolvedChoice == null -> ConversationEditBlockReason.RESTORING
+            saving -> ConversationEditBlockReason.SAVING
+            pendingQueueCount > 0 -> ConversationEditBlockReason.PENDING_QUEUE
+            isRunning -> ConversationEditBlockReason.RUNNING
+            !editable -> ConversationEditBlockReason.BUSY
+            else -> ConversationEditBlockReason.NONE
+        }
         ConversationExecution(
             chatId = id,
             choice = value,
@@ -518,7 +573,7 @@ internal fun rememberConversationExecution(
             bindingRevision = binding?.revision ?: 0L,
             history = history,
             locked = locked,
-            editable = editable && !saving && resolvedChoice != null && !failed,
+            editable = effectiveEditable,
             ready = !saving && !failed && resolvedChoice != null &&
                 resolveExecutionKind(value.engineId, value.fundingKind) != ExecutionKind.UNKNOWN,
             workspace = workspace,
@@ -529,6 +584,8 @@ internal fun rememberConversationExecution(
             quarantinedCode = quarantinedCode,
             quarantinedReason = quarantinedReason,
             actualModelId = resolvedActualModelId ?: value.modelId,
+            editBlockReason = blockReason,
+            pendingQueueCount = pendingQueueCount,
         ) { next, done ->
             if (currentEditable && !saving && resolvedChoice != null && !failed) {
                 saving = true
@@ -597,6 +654,10 @@ internal fun composerModelLabel(
     serviceTier: String? = null,
 ): String {
     val name = model?.trim()?.takeIf { it.isNotEmpty() } ?: return title
-    val base = if (engine == EngineId.CODEX && !effort.isNullOrBlank()) "$name · $effort" else name
+    val base = if ((engine == EngineId.CODEX || engine == EngineId.ANTIGRAVITY) && !effort.isNullOrBlank()) {
+        "$name · $effort"
+    } else {
+        name
+    }
     return if (engine == EngineId.CODEX && serviceTier == "fast") "$base · 快速" else base
 }

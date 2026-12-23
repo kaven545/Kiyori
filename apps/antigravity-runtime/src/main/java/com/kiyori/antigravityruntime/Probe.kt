@@ -13,11 +13,13 @@ internal class Probe(
     private val version: String,
     private val processId: String,
     private val marker: File,
+    private val identityStore: AntigravityIdentityStore? = null,
 ) {
     suspend fun check(publish: (Report) -> Unit, logout: Boolean = false, login: (suspend (String) -> String)? = null) {
         var report = Report(busy = true)
         var step = Step.NATIVE
         var phase = ""
+        var performedFreshLogin = false
         fun record(result: Result, detail: String) {
             report = report.copy(checks = report.checks + (step to Check(result, detail)), url = null)
             publish(report)
@@ -40,12 +42,14 @@ internal class Probe(
                 cli.logout()
                 if (cli.signedIn()) throw ProbeFailure("官方程序仍报告已登录")
                 if (marker.exists() && !marker.delete()) throw ProbeFailure("未能清理验证标记")
+                identityStore?.recordSignedOut()
                 record(Result.ACTION, "已退出登录")
                 return
             }
             if (!cli.signedIn()) {
                 val previous = marker.exists()
                 if (previous && !marker.delete()) throw ProbeFailure("无法更新上次验证标记")
+                identityStore?.recordSignedOut()
                 if (login == null) {
                     record(Result.ACTION, "请使用系统浏览器授权")
                     if (previous) {
@@ -54,6 +58,7 @@ internal class Probe(
                     }
                     return
                 }
+                performedFreshLogin = true
                 begin(Step.LOGIN, "正在请求 Google 授权地址")
                 var submitted = false
                 val interrupted = try {
@@ -79,6 +84,7 @@ internal class Probe(
             }
             begin(Step.LOGIN, "正在新进程中验证空会话")
             cli.handshake(requireSession = true)
+            identityStore?.recordVerifiedSignIn(freshLogin = performedFreshLogin)
             record(Result.PASSED, "登录状态有效 · 空会话已建立")
             phase = "检查冷启动凭据"
             step = Step.PERSISTENCE

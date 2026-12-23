@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.RocketLaunch
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -24,6 +25,8 @@ import com.kiyori.capability.engines.RuntimeInstallState
 import com.kiyori.capability.engines.RuntimeLifecycleState
 import com.kiyori.capability.engines.RuntimeStatusProjection
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.engine.ipc.antigravity.AntigravityCatalogModel
+import com.kiyori.integration.ai.accounts.AntigravityAccountOwner
 import com.kiyori.integration.ai.accounts.DefaultConnectionDirectory
 import com.kiyori.integration.ai.engines.EngineAssembly
 import com.kiyori.platform.accounts.deepseek.DshSessionCapabilityProbe
@@ -108,14 +111,11 @@ internal fun EngineTabs(
 
     if (!execution.editable) {
         Spacer(Modifier.height(6.dp))
-        RuntimeWarningBanner(text = stringResource(R.string.ex_busy))
+        RuntimeWarningBanner(text = execution.editBlockMessage() ?: stringResource(R.string.ex_busy))
     }
     RunningChats(execution, close)
 
     when {
-        selectedEngine == EngineId.ANTIGRAVITY -> {
-            AntigravityPreviewPanel(execution)
-        }
         execution.bound && execution.usesHostedRunner && selectedEngine == EngineId.KIYORI -> {
             Spacer(Modifier.height(8.dp))
             RuntimeContextSummaryBar(
@@ -136,6 +136,9 @@ internal fun EngineTabs(
         }
         selectedEngine == EngineId.DEEPSEEK_HARNESS -> {
             DshUnifiedModelPanel(execution, close)
+        }
+        selectedEngine == EngineId.ANTIGRAVITY -> {
+            AntigravityUnifiedModelPanel(execution, close)
         }
     }
 }
@@ -207,62 +210,475 @@ private fun KiyoriPureHeaderSection(execution: ConversationExecution, close: () 
 }
 
 /**
- * Honest preview-only panel for Antigravity (`agy acp`), reserving the 4th runtime tab
- * without ever exposing fake runnable models or mutating conversation state.
+ * Unified Antigravity ACP model picker panel (single-layer Material 3 sheet):
+ * - Strictly browse-only on tab switch and catalog load (zero silent writes).
+ * - Displays real Google account state & companion session capability from [AntigravityAccountOwner].
+ * - Supports first-time blank confirmation and existing-history branch creation (with editable
+ *   draft preview & mode selector) inline inside the same sheet without stacking AlertDialogs.
+ * - Dynamically renders model-reported `thought_level` options when an Antigravity model is active.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AntigravityPreviewPanel(execution: ConversationExecution) {
-    val info = remember { RuntimeStatusProjection.projectAntigravityPreview() }
-    Spacer(Modifier.height(4.dp))
-    RuntimeContextSummaryBar(
-        summaryText = info.statusSummary,
-        activeEngineBadge = "当前使用 ${engineDisplayName(execution.engineId)}",
+private fun AntigravityUnifiedModelPanel(
+    execution: ConversationExecution,
+    close: () -> Unit,
+) {
+    val context = LocalContext.current
+    val owner = remember(context) { AntigravityAccountOwner.get(context) }
+    val overview by owner.overview.collectAsStateWithLifecycle()
+    val openAntigravityAccount = com.kiyori.app.ai.navigation.LocalOpenAntigravityAccount.current
+    val installed = remember(context, overview.checkedAtMillis, overview.sessionServiceSupported) {
+        owner.connector.inspectInstallation()
+    }
+    val sessionSupported = installed.supportsSession || overview.sessionServiceSupported
+
+    // Refresh catalog once on panel entry only when companion supports session service & cache is absent/expired.
+    LaunchedEffect(sessionSupported, overview.connected, overview.registrationId, overview.grantEpoch) {
+        if (installed.issue == null && sessionSupported && !overview.report.busy) {
+            val cat = overview.catalog
+            val expired = cat == null || cat.isExpired(System.currentTimeMillis())
+            if (expired && !overview.catalogLoading) {
+                owner.refreshCatalog(forceRefresh = false)
+            }
+        }
+    }
+
+    val status = RuntimeStatusProjection.projectAntigravity(
+        checking = overview.report.busy,
+        componentIssue = installed.issue ?: overview.failure,
+        sessionServiceSupported = sessionSupported,
+        signedIn = overview.connected,
+        catalogLoading = overview.catalogLoading,
+        modelCount = overview.catalog?.models?.size ?: 0,
+        catalogError = overview.catalogError,
+        cliVersion = overview.cliVersion,
     )
-    Surface(
-        shape = KiyoriUiShapes.card,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
+
+    val choice = execution.choice
+    val current = choice.takeIf { execution.isAntigravity }
+    val catalog = overview.catalog
+
+    var pendingFirstUse by remember(execution.chatId, catalog?.registrationId, catalog?.grantEpoch) {
+        mutableStateOf<Pair<AntigravityCatalogModel, DefaultEnginePreference>?>(null)
+    }
+    var pendingBranch by remember(execution.chatId, catalog?.registrationId, catalog?.grantEpoch) {
+        mutableStateOf<Pair<AntigravityCatalogModel, DefaultEnginePreference>?>(null)
+    }
+    var branchMode by remember(pendingBranch) { mutableIntStateOf(0) }
+    var branchDraftText by remember(pendingBranch) { mutableStateOf("") }
+    var branchDraftEdited by remember(pendingBranch) { mutableStateOf(false) }
+
+    // Inline review 1: First-time blank conversation confirmation
+    pendingFirstUse?.let { (model, candidate) ->
+        val thoughtLabel = candidate.effortId?.let { eff ->
+            catalog?.thoughtLevels?.firstOrNull { it.value == eff }?.displayName ?: eff
+        } ?: "由模型决定"
+        InlinePickerReviewSubpage(
+            title = "在本对话使用 Antigravity",
+            details = listOf(
+                "模型" to model.displayName,
+                "思考强度" to thoughtLabel,
+                "账号来源" to "Google 账号",
+                "内容范围" to "仅发送你提交的文字，不附带手机工作区",
+            ),
+            bodyText = "发送后可能使用当前 Google 账号额度。本次操作不会发送消息。",
+            primaryLabel = "使用此模型",
+            onConfirm = {
+                pendingFirstUse = null
+                execution.applyChoice(candidate.copy(firstChatGptPlanConfirmed = true)) { close() }
+            },
+            onBack = { pendingFirstUse = null },
+        )
+        return
+    }
+
+    // Inline review 2: Existing history branch creation (preserves original conversation!)
+    pendingBranch?.let { (model, candidate) ->
         Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            InlinePickerReviewSubpage(
+                title = "在新分支使用 Antigravity",
+                details = listOf(
+                    "目标模型" to model.displayName,
+                    "账号来源" to "Google 账号",
+                    "原对话处理" to "原对话将完整保留，不带入原历史或工作区",
+                ),
+                bodyText = "选择要带入新分支的文字内容（创建后仅填入草稿，不会自动发送）。",
+                primaryLabel = "创建分支",
+                onConfirm = {
+                    pendingBranch = null
+                    execution.branch?.invoke(candidate.copy(firstChatGptPlanConfirmed = true), branchDraftText)
+                    close()
+                },
+                onBack = { pendingBranch = null },
+            )
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.RocketLaunch,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp),
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Antigravity（预览预留）",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text = "独立运行时 APK · 官方 agy CLI · 标准 ACP 协议",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                listOf(
+                    0 to stringResource(R.string.ex_empty),
+                    1 to stringResource(R.string.ex_recent),
+                    2 to stringResource(R.string.ex_excerpt),
+                ).forEach { (idx, label) ->
+                    FilterChip(
+                        selected = branchMode == idx,
+                        onClick = {
+                            branchMode = idx
+                            if (!branchDraftEdited || branchDraftText.isBlank()) {
+                                branchDraftText = branchDraft(execution.messages, idx)
+                                branchDraftEdited = false
+                            } else {
+                                branchDraftText = branchDraft(execution.messages, idx)
+                                branchDraftEdited = false
+                            }
+                        },
+                        label = { Text(label) },
+                        modifier = Modifier.heightIn(min = 44.dp),
                     )
                 }
             }
-            Text(
-                text = info.detailReason.orEmpty(),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            OutlinedTextField(
+                value = branchDraftText,
+                onValueChange = {
+                    if (it.length <= 12000) {
+                        branchDraftText = it
+                        branchDraftEdited = true
+                    }
+                },
+                label = { Text("新分支草稿") },
+                placeholder = { Text("可编辑需要带入的文字") },
+                modifier = Modifier.fillMaxWidth(),
+                maxLines = 5,
             )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-            Text(
-                text = "已就绪的底层基建：标准 ACP 客户端与权限审批、稳定工作区路径映射、统一产物传输、会话容量仲裁及跨运行时委派边界。当前版本不可发送对话。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+        }
+        return
+    }
+
+    // Active engine context summary
+    RuntimeContextSummaryBar(
+        summaryText = "本对话使用 ${engineDisplayName(execution.engineId)}",
+        activeEngineBadge = null,
+    )
+
+    // Compact Google Account header bar
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = "Google 账号",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Medium,
+        )
+        Surface(
+            shape = KiyoriUiShapes.pill,
+            color = when {
+                overview.connected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                overview.failed -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f)
+                else -> MaterialTheme.colorScheme.surfaceContainerHigh
+            },
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (overview.connected) {
+                    Icon(
+                        imageVector = Icons.Outlined.CheckCircle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+                Text(
+                    text = overview.summary,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = when {
+                        overview.connected -> MaterialTheme.colorScheme.primary
+                        overview.failed -> MaterialTheme.colorScheme.error
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        if (openAntigravityAccount != null) {
+            TextButton(
+                onClick = {
+                    close()
+                    openAntigravityAccount()
+                },
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+            ) {
+                Text("管理")
+            }
+        }
+    }
+
+    // State 1: Component missing or untrusted
+    if (installed.issue != null) {
+        Spacer(Modifier.height(4.dp))
+        RuntimeWarningBanner(text = installed.issue, isError = !installed.issue.contains("安装"))
+        if (openAntigravityAccount != null) {
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { close(); openAntigravityAccount() },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                shape = KiyoriUiShapes.control,
+            ) {
+                Text("查看组件状态")
+            }
+        }
+        return
+    }
+
+    // State 2: Companion installed but old account-only APK without session service
+    if (!sessionSupported) {
+        Spacer(Modifier.height(4.dp))
+        Surface(
+            shape = KiyoriUiShapes.card,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "此配套组件仅支持账号检查。更新配套组件后可使用对话功能。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (openAntigravityAccount != null) {
+                    OutlinedButton(
+                        onClick = { close(); openAntigravityAccount() },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        shape = KiyoriUiShapes.control,
+                    ) {
+                        Text("查看配套组件")
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    // State 3: Not signed in (and not currently loading catalog)
+    if (!overview.connected && !overview.catalogLoading && catalog == null) {
+        Spacer(Modifier.height(4.dp))
+        Surface(
+            shape = KiyoriUiShapes.card,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = "登录后可查看当前账号支持的模型，并使用 Antigravity 进行对话。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (openAntigravityAccount != null) {
+                    Button(
+                        onClick = { close(); openAntigravityAccount() },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        shape = KiyoriUiShapes.control,
+                    ) {
+                        Text("使用 Google 账号登录")
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    // Header row: Available models + explicit Refresh
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = "可用模型",
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(
+            enabled = !overview.catalogLoading && !overview.report.busy,
+            onClick = { owner.refreshCatalog(forceRefresh = true) },
+        ) {
+            Text(stringResource(R.string.ex_refresh))
+        }
+    }
+
+    if (overview.catalogLoading || overview.report.busy) {
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
+
+    val models = catalog?.models.orEmpty()
+    if (models.isEmpty() && !overview.catalogLoading && !overview.report.busy) {
+        Spacer(Modifier.height(4.dp))
+        RuntimeWarningBanner(
+            text = overview.catalogError ?: status.detailReason ?: "此登录未返回可用模型，请点击刷新重试。",
+            isError = overview.catalogError != null,
+        )
+        return
+    }
+
+    var query by remember(catalog?.registrationId) { mutableStateOf("") }
+    if (models.size > 6) {
+        KiyoriSearchField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = stringResource(R.string.kiyori_engines_selector_search_hint),
+        )
+        Spacer(Modifier.height(4.dp))
+    }
+
+    val trimmed = query.trim()
+    val visibleModels = models.filter {
+        trimmed.isEmpty() ||
+            it.displayName.contains(trimmed, ignoreCase = true) ||
+            it.value.contains(trimmed, ignoreCase = true) ||
+            it.groupName.orEmpty().contains(trimmed, ignoreCase = true)
+    }
+
+    val regId = catalog?.registrationId ?: overview.registrationId
+    val grantEpoch = catalog?.grantEpoch ?: overview.grantEpoch
+    val sameBoundIdentity = execution.isAntigravity &&
+        current?.registrationId == regId &&
+        current?.grantEpoch == grantEpoch
+    val needsBranch = (!execution.isAntigravity || !sameBoundIdentity) && (execution.history || execution.bound)
+    val supportedEfforts = catalog?.thoughtLevels.orEmpty()
+
+    Column(
+        modifier = Modifier.fillMaxWidth().selectableGroup(),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        var lastGroup: String? = null
+        visibleModels.forEach { model ->
+            val groupLabel = model.groupName?.takeIf { it.isNotBlank() }
+            if (groupLabel != null && groupLabel != lastGroup) {
+                lastGroup = groupLabel
+                Text(
+                    text = groupLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp, bottom = 2.dp, start = 4.dp),
+                )
+            }
+            val checked = sameBoundIdentity && current?.modelId == model.value
+            val subtitle = buildString {
+                append("支持文字对话")
+                if (supportedEfforts.isNotEmpty()) append(" · 可选思考强度")
+                model.description?.takeIf { it.isNotBlank() }?.let { append(" · ").append(it) }
+            }
+            val candidate = DefaultEnginePreference(
+                engineId = EngineId.ANTIGRAVITY.value,
+                fundingKind = "host_account",
+                registrationId = regId,
+                grantEpoch = grantEpoch,
+                modelId = model.value,
+                effortId = current?.effortId?.takeIf { eff -> supportedEfforts.any { it.value == eff } },
+                firstChatGptPlanConfirmed = sameBoundIdentity && choice.firstChatGptPlanConfirmed,
+                tools = emptySet(),
+                toolsExplicitlyConfigured = true,
+                webSearch = "disabled",
+                revision = choice.revision,
+                parentChatId = choice.parentChatId,
+            )
+            UnifiedModelRowItem(
+                title = model.displayName,
+                subtitle = subtitle,
+                iconKind = ModelRowIconKind.SPARK,
+                selected = checked,
+                enabled = !overview.catalogLoading && execution.editable && !regId.isNullOrBlank() && grantEpoch > 0L,
+                onClick = {
+                    if (checked) {
+                        close()
+                        return@UnifiedModelRowItem
+                    }
+                    when {
+                        needsBranch -> {
+                            branchMode = 0
+                            branchDraftText = ""
+                            branchDraftEdited = false
+                            pendingBranch = model to candidate
+                        }
+                        candidate.firstChatGptPlanConfirmed -> {
+                            execution.applyChoice(candidate) { close() }
+                        }
+                        else -> {
+                            pendingFirstUse = model to candidate
+                        }
+                    }
+                },
             )
         }
     }
+
+    if (visibleModels.isEmpty() && models.isNotEmpty()) {
+        Text(stringResource(R.string.mnn_no_search_results), style = MaterialTheme.typography.bodyMedium)
+    }
+
+    // Dynamic thought_level selector when an Antigravity model is active on this conversation
+    if (sameBoundIdentity && current?.modelId != null && supportedEfforts.isNotEmpty()) {
+        val activeEffort = current.effortId?.takeIf { eff -> supportedEfforts.any { it.value == eff } }
+        Spacer(Modifier.height(10.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = stringResource(R.string.kiyori_engines_selector_effort_step),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(4.dp))
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            FilterChip(
+                selected = activeEffort == null,
+                enabled = execution.editable && !overview.catalogLoading,
+                onClick = {
+                    if (activeEffort != null) {
+                        execution.applyChoice(current.copy(effortId = null)) {}
+                    }
+                },
+                label = { Text("由模型决定") },
+                modifier = Modifier.heightIn(min = 48.dp),
+            )
+            supportedEfforts.forEach { level ->
+                val isSelected = activeEffort == level.value
+                FilterChip(
+                    selected = isSelected,
+                    enabled = execution.editable && !overview.catalogLoading,
+                    onClick = {
+                        if (!isSelected) {
+                            execution.applyChoice(current.copy(effortId = level.value)) {}
+                        }
+                    },
+                    label = { Text(level.displayName) },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                )
+            }
+        }
+    }
+
+    Spacer(Modifier.height(8.dp))
+    Text(
+        text = "发送时使用当前 Google 账号额度。",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 private data class CodexSelectableModel(

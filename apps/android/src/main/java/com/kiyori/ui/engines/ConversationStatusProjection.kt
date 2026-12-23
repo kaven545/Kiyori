@@ -102,6 +102,7 @@ internal object ConversationStatusProjection {
 
     private fun displayNameForEngine(engineId: String?): String = when (engineId) {
         "deepseek-harness" -> "DeepSeek Harness"
+        "antigravity" -> "Antigravity"
         "codex", null, "" -> "Codex"
         "kiyori" -> "Kiyori"
         else -> engineId
@@ -287,6 +288,17 @@ internal object ConversationStatusProjection {
         "CODEX_RUNTIME_BUSY" -> "另一场运行时任务正在执行，请稍候"
         "TOOL_DECLARATION_CHANGED" -> "当前对话的工具连接声明已变化，请新建对话后再使用新增工具。"
         "APPROVAL_REPLY_FAILED" -> "审批结果未能送达运行时，请检查状态。"
+        "ACP_MODEL_UNAVAILABLE" -> "所选模型在当前 Antigravity 目录中不可用，未发送消息。"
+        "ACP_MODEL_MISMATCH" -> "运行时未能确认所选模型，已在发送前中止。"
+        "ACP_EFFORT_UNAVAILABLE", "ACP_EFFORT_MISMATCH" -> "所选思考强度在当前模型上不可用，未发送消息。"
+        "ACP_RESUME_UNSUPPORTED" -> "原会话不支持恢复，请保留记录并新建分支。"
+        "ACP_MAX_TOKENS" -> "回答未完成（达到输出上限），如需继续请手动发送。"
+        "ACP_MAX_TURN_REQUESTS" -> "回答未完成（达到本轮请求上限），如需继续请手动发送。"
+        "ACP_REFUSAL" -> "Antigravity 拒绝了本次请求。"
+        "ANTIGRAVITY_SESSION_UNSUPPORTED" -> "配套组件仅支持账号检查，请更新配套组件后再试。"
+        "ANTIGRAVITY_AUTH_REQUIRED" -> "Google 登录已失效，请前往「我的账号 → Antigravity」重新登录。"
+        "RUNTIME_BUSY" -> "另一场 Antigravity 任务正在执行，请稍候。"
+        "SESSION_CONTAMINATED" -> "上一会话停止结果未确认，请检查组件状态后再试。"
         else -> "未能完成本轮任务（$code）"
     }
 }

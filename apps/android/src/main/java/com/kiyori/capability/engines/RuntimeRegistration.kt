@@ -151,12 +151,29 @@ data class RuntimeRegistration(
             defaultInstanceRef = "127.0.0.1",
         )
 
+        val COMPANION_ANTIGRAVITY = RuntimeRegistration(
+            engineId = EngineId.ANTIGRAVITY,
+            runtimeId = RuntimeId.ACP_ANTIGRAVITY,
+            displayName = "Antigravity",
+            distribution = RuntimeDistribution.COMPANION,
+            transport = RuntimeTransportKind.BINDER_PIPE,
+            productTier = RuntimeProductTier.EXPERIMENTAL,
+            supportedFundingKinds = setOf("host_account"),
+            supportedOrigins = INTERACTIVE_ORIGINS,
+            minProtocolVersion = "1.0",
+            maxProtocolVersion = "1.0",
+            sessionModes = setOf(RuntimeSessionMode.NEW, RuntimeSessionMode.LOAD, RuntimeSessionMode.RESUME),
+            supportsWorkspaceBroker = false,
+            maxConcurrentSessions = 1,
+            defaultInstanceRef = "com.kiyori.antigravityruntime",
+        )
+
         val PREVIEW_ANTIGRAVITY = RuntimeRegistration(
             engineId = EngineId.ANTIGRAVITY,
             runtimeId = RuntimeId.ACP_ANTIGRAVITY,
             displayName = "Antigravity",
-            distribution = RuntimeDistribution.REMOTE_HOST,
-            transport = RuntimeTransportKind.STDIO,
+            distribution = RuntimeDistribution.COMPANION,
+            transport = RuntimeTransportKind.BINDER_PIPE,
             productTier = RuntimeProductTier.PREVIEW_ONLY,
             supportedFundingKinds = emptySet(),
             supportedOrigins = emptySet(),
@@ -165,7 +182,7 @@ data class RuntimeRegistration(
             sessionModes = setOf(RuntimeSessionMode.NEW, RuntimeSessionMode.LOAD, RuntimeSessionMode.RESUME),
             supportsWorkspaceBroker = false,
             maxConcurrentSessions = 1,
-            defaultInstanceRef = "preview-disabled",
+            defaultInstanceRef = "com.kiyori.antigravityruntime",
         )
     }
 }

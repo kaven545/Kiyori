@@ -10,6 +10,7 @@ value class ConnectionId(val value: String) {
 enum class ConnectionProvider(val stableId: String) {
     CHATGPT("chatgpt"),
     DEEPSEEK("deepseek"),
+    ANTIGRAVITY("antigravity"),
     ;
 
     companion object {

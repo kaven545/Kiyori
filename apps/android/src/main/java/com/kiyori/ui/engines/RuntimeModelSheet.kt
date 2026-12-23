@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Hub
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.RocketLaunch
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -318,10 +319,14 @@ internal fun UnifiedModelRowItem(
                 )
             }
             Icon(
-                imageVector = if (selected) Icons.Outlined.Check else Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                imageVector = when {
+                    selected -> Icons.Outlined.Check
+                    !enabled -> Icons.Outlined.Lock
+                    else -> Icons.AutoMirrored.Outlined.KeyboardArrowRight
+                },
                 contentDescription = null,
                 tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(if (!enabled && !selected) 16.dp else 20.dp),
             )
         }
     }

@@ -60,14 +60,27 @@ class PrepareTurnUseCase(
                 connectionDirectory.overviewFor(ConnectionProvider.CHATGPT).value.registrations
                     .firstOrNull { it.connectionId == funding.registration }
             is FundingRef.CodexManaged -> null
-            is FundingRef.HostAccount ->
-                connectionDirectory.overviewFor(ConnectionProvider.DEEPSEEK).value.registrations
-                    .firstOrNull { it.connectionId == funding.registration }
+            is FundingRef.HostAccount -> {
+                val provider = when (funding.runtime) {
+                    com.kiyori.capability.engines.RuntimeId.LOCAL_DSH_HOST -> ConnectionProvider.DEEPSEEK
+                    com.kiyori.capability.engines.RuntimeId.ACP_ANTIGRAVITY -> ConnectionProvider.ANTIGRAVITY
+                    else -> null
+                }
+                provider?.let { p ->
+                    connectionDirectory.overviewFor(p).value.registrations
+                        .firstOrNull { it.connectionId == funding.registration && it.provider == p }
+                }
+            }
             is FundingRef.ExistingConfig -> null
         }
 
         val catalog = when (val funding = request.requestedFunding) {
             is FundingRef.ChatGptPlan -> connectionDirectory.cachedCatalog(funding.registration)
+            is FundingRef.HostAccount -> if (funding.runtime == com.kiyori.capability.engines.RuntimeId.ACP_ANTIGRAVITY) {
+                connectionDirectory.cachedCatalog(funding.registration)
+            } else {
+                null
+            }
             else -> null
         }
 

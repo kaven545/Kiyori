@@ -843,7 +843,12 @@ private fun ExternalEngineStatisticsSheet(
     val numberFormat = remember(locale) { NumberFormat.getIntegerInstance(locale) }
     val openInAppBrowser = com.kiyori.app.ai.navigation.LocalOpenUrlInBrowser.current
     val isCodex = engineId == com.kiyori.capability.engines.EngineId.CODEX.value
-    val engineTitle = if (isCodex) "Codex" else "DeepSeek Harness"
+    val engineTitle = when (engineId) {
+        com.kiyori.capability.engines.EngineId.CODEX.value -> "Codex"
+        com.kiyori.capability.engines.EngineId.ANTIGRAVITY.value -> "Antigravity"
+        com.kiyori.capability.engines.EngineId.DEEPSEEK_HARNESS.value -> "DeepSeek Harness"
+        else -> engineId.ifBlank { "外部运行时" }
+    }
     val sheetScope = rememberCoroutineScope()
     val assembly = remember(context) { com.kiyori.integration.ai.engines.EngineAssembly.getInstance(context) }
 

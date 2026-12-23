@@ -1,0 +1,413 @@
+package com.kiyori.antigravityruntime
+
+import android.app.Service
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Binder
+import android.os.IBinder
+import android.os.ParcelFileDescriptor
+import android.os.RemoteException
+import com.kiyori.engine.ipc.IAntigravitySession
+import com.kiyori.engine.ipc.antigravity.*
+import com.kiyori.platform.engines.acp.AcpRpcErrorException
+import java.io.File
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+
+/**
+ * Versioned ACP session execution service co-located with [AntigravityService] in the isolated
+ * companion UID. Shares [AntigravityCoordinator] and [AntigravityIdentityStore] so account checks,
+ * catalog discovery, and live chat turns never contend on the same CLI HOME.
+ */
+class AntigravitySessionService : Service() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val hostEpoch: Long = SecureRandom().nextLong().let { if (it == 0L) 1L else kotlin.math.abs(it) }
+    private val lock = Any()
+    private var activeTurn: ActiveTurn? = null
+
+    private inner class ActiveTurn(
+        val channelId: String,
+        val callingUid: Int,
+        val lease: AntigravityCoordinator.ActiveLease,
+        val process: Process,
+        val pump: AntigravityStdioPump,
+        val deathToken: IBinder?,
+    ) : IBinder.DeathRecipient {
+        override fun binderDied() {
+            closeTurnInternal(callingUid, channelId, hostEpoch, force = true)
+        }
+    }
+
+    private fun identityStore(): AntigravityIdentityStore =
+        AntigravityIdentityStore(File(noBackupFilesDir, "antigravity_identity.json"))
+
+    private fun executableFile(): File = File(applicationInfo.nativeLibraryDir, "libantigravity_cli.so")
+
+    private fun verifyHost(expectedClientPackage: String? = null): Int {
+        val host = if (packageName == "$COMPONENT.clone") "com.kiyori.clone" else "com.kiyori"
+        val uid = Binder.getCallingUid()
+        if (uid == android.os.Process.myUid()) throw SecurityException("LOCAL_CALL_REJECTED")
+        if (packageManager.getPackagesForUid(uid)?.singleOrNull() != host ||
+            packageManager.checkSignatures(packageName, host) != PackageManager.SIGNATURE_MATCH
+        ) {
+            throw SecurityException("UNTRUSTED_HOST")
+        }
+        if (expectedClientPackage != null && expectedClientPackage != host) {
+            throw SecurityException("CALLER_PACKAGE_MISMATCH")
+        }
+        return uid
+    }
+
+    private val binder = object : IAntigravitySession.Stub() {
+        override fun hello(client: AntigravityClientHello): AntigravitySessionHello {
+            verifyHost(client.clientPackage)
+            if (client.contractMajor != AntigravitySessionContract.MAJOR) {
+                throw SecurityException("INCOMPATIBLE_CONTRACT_MAJOR")
+            }
+            val exe = executableFile()
+            val binaryReady = exe.isFile && exe.canExecute()
+            val identity = identityStore().read()
+            val statusCode = if (binaryReady) "READY" else "BINARY_NOT_BUNDLED"
+            return AntigravitySessionHello(
+                contractMajor = AntigravitySessionContract.MAJOR,
+                contractMinor = AntigravitySessionContract.MINOR,
+                runtimeId = "acp:antigravity",
+                installationId = identity.installationId,
+                companionVersion = BuildConfig.VERSION_NAME,
+                cliVersion = BuildConfig.AGY_VERSION,
+                hostEpoch = hostEpoch,
+                binaryReady = binaryReady,
+                signedIn = identity.signedInVerified && identity.grantEpoch > 0L,
+                registrationId = identity.registrationId,
+                grantEpoch = identity.grantEpoch,
+                statusCode = statusCode,
+                echoedNonce = client.requestNonce,
+                supportedCapabilities = if (binaryReady) {
+                    listOf("acp_v1", "catalog_probe", "text_turn", "cancel", "host_proxy_relay")
+                } else {
+                    emptyList()
+                },
+            )
+        }
+
+        override fun probeCatalog(
+            relayPort: Int,
+            relaySecret: String,
+            expectedHostEpoch: Long,
+        ): AntigravityCatalogResult {
+            verifyHost()
+            val store = identityStore()
+            val prevIdentity = store.read()
+            if (expectedHostEpoch != hostEpoch) {
+                return failedCatalog("HOST_EPOCH_MISMATCH", prevIdentity)
+            }
+            if (relayPort !in 1..65535 || !AntigravitySessionContract.RELAY_SECRET_REGEX.matches(relaySecret)) {
+                return failedCatalog("INVALID_RELAY_CONFIG", prevIdentity)
+            }
+            val exe = executableFile()
+            if (!exe.isFile || !exe.canExecute()) {
+                return failedCatalog("BINARY_NOT_BUNDLED", prevIdentity)
+            }
+            val lease = AntigravityCoordinator.tryAcquire(
+                id = "catalog_${UUID.randomUUID().toString().take(8)}",
+                kind = AntigravityCoordinator.LeaseKind.CATALOG_PROBE,
+            ) ?: return failedCatalog("RUNTIME_BUSY", prevIdentity)
+
+            return try {
+                runBlocking(Dispatchers.IO) {
+                    val cli = NativeCli(
+                        executable = exe,
+                        home = File(noBackupFilesDir, "official"),
+                        temp = File(cacheDir, "tmp"),
+                        version = BuildConfig.AGY_VERSION,
+                        relayPort = relayPort,
+                        relaySecret = relaySecret,
+                    )
+                    if (!cli.signedIn()) {
+                        val signedOut = store.recordSignedOut()
+                        return@runBlocking failedCatalog("AUTH_REQUIRED", signedOut)
+                    }
+                    val evidence = cli.handshake(requireSession = true)
+                    val verifiedIdentity = store.recordVerifiedSignIn(freshLogin = false)
+                    val options = evidence.session?.configOptions.orEmpty()
+                    val modelOpt = options.firstOrNull { it.category == "model" || it.id == "model" }
+                    val thoughtOpt = options.firstOrNull { it.category == "thought_level" || it.id == "thought_level" }
+                    val models = modelOpt?.options.orEmpty().mapIndexed { idx, opt ->
+                        AntigravityCatalogModel(
+                            value = opt.value,
+                            displayName = opt.name,
+                            description = opt.description,
+                            groupName = opt.groupName,
+                            serverOrder = idx,
+                            isDefault = opt.value == modelOpt?.currentValue,
+                        )
+                    }.ifEmpty {
+                        // If CLI only reports a currentValue without an explicit option list, surface it honestly.
+                        val current = modelOpt?.currentValue?.takeIf { it.isNotBlank() }
+                        if (current != null) {
+                            listOf(
+                                AntigravityCatalogModel(
+                                    value = current,
+                                    displayName = current,
+                                    serverOrder = 0,
+                                    isDefault = true,
+                                ),
+                            )
+                        } else {
+                            emptyList()
+                        }
+                    }
+                    val thoughts = thoughtOpt?.options.orEmpty().map { opt ->
+                        AntigravityThoughtOption(
+                            value = opt.value,
+                            displayName = opt.name,
+                            description = opt.description,
+                        )
+                    }
+                    val encoded = AntigravityCatalogCodec.encode(
+                        defaultModelValue = modelOpt?.currentValue,
+                        models = models,
+                        defaultThoughtLevel = thoughtOpt?.currentValue,
+                        thoughtLevels = thoughts,
+                    )
+                    AntigravityCatalogResult(
+                        accepted = true,
+                        errorCode = null,
+                        cliVersion = evidence.capabilities.agentVersion ?: BuildConfig.AGY_VERSION,
+                        installationId = verifiedIdentity.installationId,
+                        registrationId = verifiedIdentity.registrationId,
+                        grantEpoch = verifiedIdentity.grantEpoch,
+                        loadSessionSupported = evidence.capabilities.loadSession,
+                        resumeSessionSupported = evidence.capabilities.resumeSession,
+                        promptImageSupported = evidence.capabilities.promptImage,
+                        catalogJson = encoded,
+                        observedAtMillis = System.currentTimeMillis(),
+                    )
+                }
+            } catch (e: AcpRpcErrorException) {
+                val code = if (e.code == -32000) {
+                    store.recordSignedOut()
+                    "AUTH_REQUIRED"
+                } else {
+                    "ACP_RPC_ERROR_${e.code}"
+                }
+                failedCatalog(code, store.read())
+            } catch (_: Throwable) {
+                failedCatalog("CATALOG_PROBE_FAILED", store.read())
+            } finally {
+                AntigravityCoordinator.release(lease)
+            }
+        }
+
+        override fun openTurn(spec: AntigravityTurnOpenSpec): AntigravityTurnChannel {
+            val callingUid = verifyHost()
+            if (spec.hostEpoch != hostEpoch) {
+                return rejectedTurn(spec.channelId, "HOST_EPOCH_MISMATCH")
+            }
+            val identity = identityStore().read()
+            if (!identity.signedInVerified || identity.grantEpoch <= 0L) {
+                return rejectedTurn(spec.channelId, "AUTH_REQUIRED")
+            }
+            if (spec.expectedRegistrationId != identity.registrationId ||
+                spec.expectedGrantEpoch != identity.grantEpoch
+            ) {
+                return rejectedTurn(spec.channelId, "IDENTITY_EPOCH_MISMATCH")
+            }
+            val exe = executableFile()
+            if (!exe.isFile || !exe.canExecute()) {
+                return rejectedTurn(spec.channelId, "BINARY_NOT_BUNDLED")
+            }
+            val lease = AntigravityCoordinator.tryAcquire(
+                id = "turn_${spec.channelId.take(24)}",
+                kind = AntigravityCoordinator.LeaseKind.TURN_SESSION,
+            ) ?: return rejectedTurn(spec.channelId, "RUNTIME_BUSY")
+
+            val sessionWorkspace = isolatedSessionWorkspace(identity.registrationId, spec.bindingScopeKey)
+            val hostToRuntime = ParcelFileDescriptor.createReliablePipe()
+            val runtimeToHost = ParcelFileDescriptor.createReliablePipe()
+            val process = try {
+                val cli = NativeCli(
+                    executable = exe,
+                    home = File(noBackupFilesDir, "official"),
+                    temp = File(cacheDir, "tmp"),
+                    version = BuildConfig.AGY_VERSION,
+                    relayPort = spec.relayPort,
+                    relaySecret = spec.relaySecret,
+                )
+                cli.startInteractiveAcp(sessionWorkspace)
+            } catch (_: Throwable) {
+                AntigravityCoordinator.release(lease)
+                closePipes(hostToRuntime, runtimeToHost)
+                return rejectedTurn(spec.channelId, "PROCESS_LAUNCH_FAILED")
+            }
+
+            val pump = AntigravityStdioPump(
+                scope = scope,
+                process = process,
+                incomingFromHost = hostToRuntime[0],
+                outgoingToHost = runtimeToHost[1],
+                onStopped = { _, _ -> clearTurnIfMatches(spec.channelId) },
+            )
+            val turn = ActiveTurn(
+                channelId = spec.channelId,
+                callingUid = callingUid,
+                lease = lease,
+                process = process,
+                pump = pump,
+                deathToken = spec.clientDeathToken,
+            )
+            synchronized(lock) {
+                if (activeTurn != null) {
+                    AntigravityCoordinator.release(lease)
+                    pump.close()
+                    runCatching { process.destroyForcibly() }
+                    closePipes(hostToRuntime, runtimeToHost)
+                    return rejectedTurn(spec.channelId, "RUNTIME_BUSY")
+                }
+                if (turn.deathToken != null) {
+                    try {
+                        turn.deathToken.linkToDeath(turn, 0)
+                    } catch (_: RemoteException) {
+                        AntigravityCoordinator.release(lease)
+                        pump.close()
+                        runCatching { process.destroyForcibly() }
+                        closePipes(hostToRuntime, runtimeToHost)
+                        return rejectedTurn(spec.channelId, "CLIENT_DEAD")
+                    }
+                }
+                activeTurn = turn
+            }
+            pump.start()
+            return AntigravityTurnChannel(
+                channelId = spec.channelId,
+                hostEpoch = hostEpoch,
+                accepted = true,
+                errorCode = null,
+                workspaceCwd = sessionWorkspace.absolutePath,
+                protocolReadFd = runtimeToHost[0],
+                protocolWriteFd = hostToRuntime[1],
+            )
+        }
+
+        override fun closeTurn(channelId: String, hostEpoch: Long) {
+            val callingUid = verifyHost()
+            closeTurnInternal(callingUid, channelId, hostEpoch, force = false)
+        }
+
+        override fun stopTurn(channelId: String, hostEpoch: Long) {
+            val callingUid = verifyHost()
+            closeTurnInternal(callingUid, channelId, hostEpoch, force = true)
+        }
+    }
+
+    override fun onBind(intent: Intent?): IBinder? {
+        if (intent?.action != AntigravitySessionContract.SESSION_BIND_ACTION) return null
+        return binder
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        closeActiveTurn(force = true)
+        return false
+    }
+
+    override fun onDestroy() {
+        closeActiveTurn(force = true)
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    private fun isolatedSessionWorkspace(registrationId: String, bindingScopeKey: String): File {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest("$registrationId|$bindingScopeKey".toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+            .take(32)
+        return File(noBackupFilesDir, "sessions/$digest/empty-workspace").apply { mkdirs() }
+    }
+
+    private fun closeTurnInternal(callingUid: Int, channelId: String, expectedEpoch: Long, force: Boolean) {
+        val target = synchronized(lock) {
+            val cur = activeTurn ?: return
+            if (cur.callingUid != callingUid || cur.channelId != channelId || expectedEpoch != hostEpoch) {
+                return
+            }
+            activeTurn = null
+            cur
+        }
+        terminateTurn(target, force)
+    }
+
+    private fun clearTurnIfMatches(channelId: String) {
+        val target = synchronized(lock) {
+            val cur = activeTurn ?: return
+            if (cur.channelId != channelId) return
+            activeTurn = null
+            cur
+        }
+        terminateTurn(target, force = false)
+    }
+
+    private fun closeActiveTurn(force: Boolean) {
+        val target = synchronized(lock) {
+            val cur = activeTurn ?: return
+            activeTurn = null
+            cur
+        }
+        terminateTurn(target, force)
+    }
+
+    private fun terminateTurn(turn: ActiveTurn, force: Boolean) {
+        turn.deathToken?.let { runCatching { it.unlinkToDeath(turn, 0) } }
+        turn.pump.close()
+        runCatching {
+            if (force) {
+                turn.process.destroyForcibly()
+                turn.process.waitFor(1500, TimeUnit.MILLISECONDS)
+            } else {
+                if (turn.process.isAlive) turn.process.destroy()
+                if (!turn.process.waitFor(800, TimeUnit.MILLISECONDS)) {
+                    turn.process.destroyForcibly()
+                    turn.process.waitFor(1500, TimeUnit.MILLISECONDS)
+                }
+            }
+        }
+        AntigravityCoordinator.release(turn.lease)
+    }
+
+    private fun failedCatalog(errorCode: String, identity: AntigravityIdentityState): AntigravityCatalogResult =
+        AntigravityCatalogResult(
+            accepted = false,
+            errorCode = errorCode,
+            cliVersion = BuildConfig.AGY_VERSION,
+            installationId = identity.installationId,
+            registrationId = identity.registrationId,
+            grantEpoch = identity.grantEpoch,
+            loadSessionSupported = false,
+            resumeSessionSupported = false,
+            promptImageSupported = false,
+            catalogJson = "",
+            observedAtMillis = System.currentTimeMillis(),
+        )
+
+    private fun rejectedTurn(channelId: String, errorCode: String): AntigravityTurnChannel =
+        AntigravityTurnChannel(
+            channelId = channelId,
+            hostEpoch = hostEpoch,
+            accepted = false,
+            errorCode = errorCode,
+            workspaceCwd = null,
+            protocolReadFd = null,
+            protocolWriteFd = null,
+        )
+
+    private fun closePipes(a: Array<ParcelFileDescriptor>, b: Array<ParcelFileDescriptor>) {
+        a.forEach { AntigravityTurnChannel.closeQuietly(it) }
+        b.forEach { AntigravityTurnChannel.closeQuietly(it) }
+    }
+}

@@ -6,6 +6,35 @@ last_updated: 2026-12-24
 
 # 统一账号与智能体引擎融合专项
 
+## 2026-12-24 Antigravity 正式对话引擎集成（B0–B6）
+
+起点 `1fe60fccd`。结合用户真机 4/4 登录与冷启动正向截图证据及源码审阅，完成 Antigravity 作为第四独立智能体引擎的端到端接入（`:app`、`:agent-runtime-contract` 与 `:antigravity-runtime` 均保持 `0.1.0 / 1`）：
+
+1. **ACP 协议与网络中继根因修复（B0–B1）**：
+   - 修复 `AcpSessionClient.parsePermissionRequest` 缺失 `kind` 时默认补 `allow_once` 的缺陷，严格拒绝缺失 `kind` 与重复 `optionId`；扩展 `parseConfigOptions` 支持 ACP v1 分组选项（`SessionConfigSelectGroup`）并新增 `resumeSession` 支持。
+   - 强化 `LiveAcpSession` 明确阶段状态机（`OPENING → INITIALIZING → LOAD_REPLAY → CONFIGURING → PROMPT_ACTIVE → CANCELLING → SETTLED → CLOSED`）：`session/load` 回放更新严格隔离不泄漏至当前回合、发送 `session/prompt` 前严格回读确认 `model` 与 `thought_level`（不符即 0 prompt 中止）、真实暴露 `SessionIdentity` 且不再伪造 `remoteTurnId = runId`、首版 `L1_TEXT_ONLY` 自动按 `reject_once`/`cancelled` 拦截非授权 CLI 权限请求。
+   - 重构 `HostRuntimeProxyRelay` 为结构化 `ProxyRelayObservation` 与 `ProxyRelayFailureCategory`（独立区分请求格式、鉴权失败、目标受限、上游失败），消除成功与失败拼接歧义并严格隐藏未授权外部域名。
+2. **配套会话服务与排他协调器（B2）**：
+   - 在 `:agent-runtime-contract` 保持 `IAntigravityRuntime` 原样兼容，新增有版本 `IAntigravitySession.aidl` 及 `AntigravitySessionParcels`（`hello`、`probeCatalog`、`openTurn`、`closeTurn`、`stopTurn`、`AntigravityCatalogCodec`）。
+   - 在 `:antigravity-runtime` 新增 `AntigravityCoordinator`（`AntigravityService` 与 `AntigravitySessionService` 共用唯一排他租约）、`AntigravityIdentityStore`（免备份目录持久化不透明 `installationId` / `registrationId` / 单调 `grantEpoch`，普通复查不变、退出/新登录递增）、`AntigravityStdioPump`（PFD 双向流 + 有界脱敏 stderr + 客户端死亡回收）与 `AntigravitySessionService`（按绑定隔离空工作区，同签名 UID 校验）。
+3. **宿主连接、身份归属、执行路由与账本闭合（B3–B4）**：
+   - 新增 `ConnectionProvider.ANTIGRAVITY` 并接入 `ConnectionDirectory` / `DefaultConnectionDirectory`；修复 `PrepareTurnUseCase` 按 `FundingRef.HostAccount.runtime` 分派 DSH 与 Antigravity；收紧 `ResolveTurnPlan`、`BindingSourceClassifier` 与 `restoreConversationChoice` 严格隔离跨运行时资金来源并校验目录模型。
+   - 新增 `AntigravityRuntimeConnector` 与 `AntigravityEngineAdapter` 并注册进 `TrustedEngineRegistry` 与 `ConversationRouteResolver`；`RunJournal` 新增 `markRunningSessionCorrelated`（保留 Codex 强校验同时支持 ACP 会话级关联）；`ExternalEngineTurnRunner` 接入 `RuntimeSessionArbiter` 独立排队、修正 `EngineAssembly.syncThreadLifecycle` / `reconcileChatStatus` 引擎分派，消除非 Codex 串调。
+4. **账号详情页、模型抽屉与全入口体验重构（B5）**：
+   - 重构 `AntigravityAccountPage`：分离账号状态与「对话能力」、仅聊天来源显示「返回选择模型」、默认折叠「账号与组件检查」（区分 `3 项通过 · 冷启动待复查` 与失败态）与结构化「网络路径」、底部「退出登录」增加运行中任务防护。
+   - 以 `AntigravityUnifiedModelPanel` 替换预览卡片：支持只读浏览、准确区分旧配套包/未登录/加载中/空目录/可用模型、单层内联首次确认与已有历史新建分支（空白/最近/提取问题 + 可编辑草稿）、动态 `thought_level` 选择；统一 Agent / Classic 与 `/model` 斜杠抽屉锁定及排队限制（`ConversationEditBlockReason`），补齐模型胶囊 `RocketLaunch` 图标、`ChatStatisticsSheet` 与 `ConversationStatusProjection` 的 Antigravity 展示及 `EngineManagementPage` 的统一 `RuntimeStatusProjection.projectAntigravity`。
+
+### 本轮验证与候选包（2026-12-24）
+
+- 单元测试：`:antigravity-runtime:testDebugUnitTest`（2 类 15 例）+ `:app:testDebugUnitTest` 定向 14 类 65 例（含 `AcpTranscriptTest`、`AntigravityIntegrationTest`、`AntigravityBindingTest`、`AntigravityAccountTest`、`ResolveTurnPlanTest`、`ProductionRegistrationMatrixTest`、`RuntimeArchitectureAndWiringTest`、`ModelPickerReducerTest`、`RuntimeSessionArbiterTest`、`RunSettlementAndRouteTest`、`ExternalEngineTurnRunnerTest` 等），合计 **16 类 80 例，0 失败 / 0 错误 / 0 跳过**。
+- 串行双包 Debug 构建与二进制校验：`:antigravity-runtime:assembleDebug`、`prepare_antigravity_runtime.py --apk`（内置 CLI 1.6.3 SHA-256 与锁文件一致）与 `:app:assembleDebug`（含单启动器、脚本代理与播放器校验）全部通过。
+- `verification_pending`：真机同签名双包覆盖安装、旧配套包兼容降级提示、真实 Google 账号拉取 1.6.3 实际模型目录与 `thought_level`、真机首轮真实推理、第二轮 `session/load` 不重复历史验证、生成中停止与断网待核对恢复、切换账号隔离、320/360/412dp/大字体/深浅色与 TalkBack 无障碍验收。
+
+| 2026-12-24 Antigravity 正式集成 Debug 包 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| app-debug.apk | 584064326 | `20dd84fd92992e70685b57e9db70982408eed599c8a42372a03d790763e48c1b` |
+| antigravity-runtime-debug.apk | 90145274 | `a9ddcf62ecf2c14c83d93a674bdbd719917bf33d628d86ed731f1bf56ef12492` |
+
 ## 2026-12-24 默认浏览器与账号登录返回
 
 - 用户反馈已进入等待 Google 授权阶段。手机将 Kiyori 设为默认浏览器时，系统选择器未显示候选项，尚未验证此次授权码交换。
