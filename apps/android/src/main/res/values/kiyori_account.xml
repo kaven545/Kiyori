@@ -233,4 +233,6 @@
     <string name="kiyori_account_detail_deepseek_api_empty">尚未在“模型 API”中配置 DeepSeek 密钥。</string>
     <string name="kiyori_account_detail_check_balance">查询单密钥余额</string>
     <string name="kiyori_account_detail_verify_models">校验官方模型</string>
+    <string name="kiyori_account_other_platforms">其他平台</string>
+    <string name="kiyori_account_isolated_auth_note">网页、客户端和本机服务分别授权。更改默认账号不会切换已有对话。</string>
 </resources>

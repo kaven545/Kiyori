@@ -310,7 +310,7 @@ class EngineAssembly private constructor(
     private fun describeSourceForUi(source: com.kiyori.capability.engines.CodexSource): Pair<String, String?> =
         when (val f = source.funding) {
             is FundingRef.CodexManaged -> {
-                val rec = managedCodexOwner.overview.value.active?.takeIf {
+                val rec = managedCodexOwner.overview.value.directory.find(f.partitionId)?.takeIf {
                     it.partitionId == f.partitionId && it.grantEpoch == f.grantEpoch
                 }
                 "Codex 官方登录" to (rec?.workspaceName ?: rec?.displayLabel)
@@ -762,6 +762,7 @@ class EngineAssembly private constructor(
             }
         }
 
+        check(current != null || resolvedFunding is FundingRef.CodexManaged) { "CODEX_MANAGED_SIGN_IN_REQUIRED" }
         val defaults = bindingRepository.codexPreset.value
         val preset = CodexPermissionPreset.parse(access?.permissionPreset ?: defaults.permissionPreset)
 
@@ -783,15 +784,17 @@ class EngineAssembly private constructor(
                 check(managedCodexOwner.isPartitionAuthorized(resolvedFunding.partitionId, resolvedFunding.grantEpoch)) {
                     "CODEX_MANAGED_SIGN_IN_REQUIRED"
                 }
-                if (managedCodexOwner.overview.value.catalog?.partitionId != resolvedFunding.partitionId) {
-                    managedCodexOwner.checkConnection()
+                if (managedCodexOwner.overview.value.catalogFor(managedId) == null) {
+                    managedCodexOwner.checkConnection(managedId)
                 }
-                val snap = managedCodexOwner.toConnectionSnapshot() ?: error("CODEX_MANAGED_SIGN_IN_REQUIRED")
+                val snap = managedCodexOwner.toConnectionSnapshot(resolvedFunding.partitionId)
+                    ?: error("CODEX_MANAGED_SIGN_IN_REQUIRED")
+                check(snap.grantEpoch == grantEpoch) { "BINDING_STALE" }
                 managedSnapshot = snap
-                val cachedModels = managedCodexOwner.overview.value.catalog?.models.orEmpty()
-                val matchedMeta = cachedModels.firstOrNull { it.id == requestedModelId }
-                if (cachedModels.isNotEmpty() && matchedMeta == null) error("MODEL_UNAVAILABLE")
-                if (matchedMeta != null && requestedEffortId != null &&
+                val cachedModels = managedCodexOwner.overview.value.catalogFor(managedId)?.models.orEmpty()
+                val matchedMeta = cachedModels.firstOrNull { !it.hidden && it.model == requestedModelId }
+                    ?: error("MODEL_UNAVAILABLE")
+                if (requestedEffortId != null &&
                     matchedMeta.supportedEfforts.isNotEmpty() && requestedEffortId !in matchedMeta.supportedEfforts
                 ) {
                     error("MODEL_UNAVAILABLE")
@@ -799,11 +802,11 @@ class EngineAssembly private constructor(
                 modelSlug = requestedModelId
                 modelSupportsTools = true
                 // F04: Never optimistically infer vision/webSearch/nativeImageGen from missing metadata.
-                modelSupportsVision = matchedMeta?.supportsVision == true
-                modelSupportsWebSearch = matchedMeta != null && snap.ready
-                modelSupportsNativeImageGen = matchedMeta != null && snap.ready &&
+                modelSupportsVision = "image" in matchedMeta.inputModalities
+                modelSupportsWebSearch = snap.ready
+                modelSupportsNativeImageGen = snap.ready &&
                     defaults.imageSourceMode == CodexImageSourceMode.CODEX_OFFICIAL.id
-                modelOfferedServiceTiers = matchedMeta?.serviceTiers?.toSet().orEmpty()
+                modelOfferedServiceTiers = matchedMeta.serviceTiers.toSet()
             }
             is FundingRef.ChatGptPlan -> {
                 managedSnapshot = null
@@ -1173,6 +1176,11 @@ class EngineAssembly private constructor(
                         },
                     )
                     managedOwner = com.kiyori.integration.ai.accounts.CodexManagedConnectionOwner(
+                        isRuntimeBusy = {
+                            assemblyRef?.externalTurnRunner?.activityByChat?.value?.values?.any {
+                                it.engineId == EngineId.CODEX.value && !it.phase.isTerminal
+                            } == true
+                        },
                         linkStore = linkStore,
                         runDeviceLogin = { partitionId, onCode ->
                             com.kiyori.runtime.engines.codex.ManagedCodexLogin.runDetailed(
@@ -1196,15 +1204,15 @@ class EngineAssembly private constructor(
                             }.getOrDefault(false)
                         },
                         fetchCatalog = { partitionId ->
-                            val activeRec = linkStore.readManagedCodexConnection()
-                            val epoch = activeRec?.grantEpoch ?: 1L
+                            val activeRec = managedOwner.overview.value.directory.find(partitionId)?.takeIf { it.authorized }
+                            val epoch = activeRec?.grantEpoch ?: error("CODEX_MANAGED_SIGN_IN_REQUIRED")
                             codexAdapter.listRuntimeModelCatalogWithCompleteness(
                                 funding = FundingRef.CodexManaged(partitionId, epoch, "Codex"),
                                 managedLoginId = partitionId,
                             ).getOrThrow()
                         },
                         fetchRateLimits = { partitionId ->
-                            val activeRec = linkStore.readManagedCodexConnection()
+                            val activeRec = managedOwner.overview.value.directory.find(partitionId)?.takeIf { it.authorized }
                             val epoch = activeRec?.grantEpoch?.takeIf { it > 0L } ?: return@CodexManagedConnectionOwner null
                             val source = com.kiyori.capability.engines.CodexSource.resolve(
                                 FundingRef.CodexManaged(partitionId, epoch, activeRec.displayLabel),
@@ -1234,6 +1242,7 @@ class EngineAssembly private constructor(
                             }
                         },
                         onPartitionRevoked = { partitionId, _ ->
+                            bindingRepo.revokeManagedPreset(partitionId)
                             quotaRepository.revoke(
                                 com.kiyori.data.engines.QuotaRevokeScope.ByAccountRef(
                                     fundingKind = "codex_managed",

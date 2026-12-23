@@ -73,8 +73,8 @@ internal fun EngineManagementPage(
     val directory = remember(context) { DefaultConnectionDirectory.getInstance(context) }
     val inspection by assembly.componentDiagnostics.inspection.collectAsStateWithLifecycle()
     val managedCodex by assembly.managedCodexOwner.overview.collectAsStateWithLifecycle()
-    val chatGptOverview by directory.chatGpt.collectAsStateWithLifecycle()
     val deepSeekOverview by directory.deepSeek.collectAsStateWithLifecycle()
+    val chatGptOverview by directory.chatGpt.collectAsStateWithLifecycle()
 
     var dshProbe by remember { mutableStateOf<DshSessionCapabilityProbe?>(null) }
     var dshChecking by remember { mutableStateOf(false) }

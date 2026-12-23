@@ -70,7 +70,7 @@ import com.kiyori.capability.engines.RuntimeInstallState
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
-import com.kiyori.integration.ai.accounts.DefaultConnectionDirectory
+import com.kiyori.platform.engines.forManagedAccount
 import com.kiyori.integration.ai.engines.CodexConnectionPlugin
 import com.kiyori.integration.ai.engines.EngineAssembly
 import com.kiyori.platform.engines.DefaultEnginePreference
@@ -82,11 +82,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-private enum class CodexSettingsSource(val id: String) {
-    CHATGPT_PLAN("chatgpt_plan"),
-    CODEX_OFFICIAL("codex_managed"),
-}
 
 private data class CodexSettingsModelItem(
     val slug: String,
@@ -100,7 +95,7 @@ private data class CodexSettingsModelItem(
  *
  * Clear separation of responsibilities:
  * - Runtime component health (blocking card when broken; compact single row when ready)
- * - New-chat defaults (source: ChatGPT Plan or Codex Official Login; model; effort; speed)
+ * - New-chat defaults (Codex client authorization; model; effort; speed)
  * - Native capabilities (Web Search + Native Image Generation with explicit consent dialog)
  * - Host tool bridge entry ("Codex 工具连接")
  * - Permission presets, guidance, reply/follow-up behavior, workspace & config preview
@@ -119,14 +114,13 @@ internal fun CodexSettingsPage(
     val scope = rememberCoroutineScope()
 
     val assembly = remember(context) { EngineAssembly.getInstance(context) }
-    val directory = remember(context) { DefaultConnectionDirectory.getInstance(context) }
     val diagnostics = assembly.componentDiagnostics
     val inspection by diagnostics.inspection.collectAsStateWithLifecycle()
     val managedOverview by assembly.managedCodexOwner.overview.collectAsStateWithLifecycle()
     val managedRec = managedOverview.active
 
-    val pref by assembly.bindingRepository.codexPreset.collectAsStateWithLifecycle()
-    val chatGptOverview by directory.chatGpt.collectAsStateWithLifecycle()
+    val stored by assembly.bindingRepository.codexPreset.collectAsStateWithLifecycle()
+    val pref = stored.forManagedAccount(managedRec)
 
     val probe = inspection.result
     val probing = inspection.checking
@@ -134,35 +128,14 @@ internal fun CodexSettingsPage(
     var confirmFullAccessDefault by remember { mutableStateOf(false) }
     var confirmNativeImageConsent by remember { mutableStateOf(false) }
     var catalogRefreshTick by remember { mutableIntStateOf(0) }
-    var models by remember { mutableStateOf<List<CodexSettingsModelItem>>(emptyList()) }
-    var loadingCatalog by remember { mutableStateOf(false) }
+    var models by remember(managedRec?.partitionId, managedRec?.grantEpoch) { mutableStateOf<List<CodexSettingsModelItem>>(emptyList()) }
+    var loadingCatalog by remember(managedRec?.partitionId, managedRec?.grantEpoch) { mutableStateOf(false) }
     var saveFailed by remember { mutableStateOf(false) }
 
     val proxySummary = remember(context, inspection) { HostCodexProxyRelay.currentProxySummary(context) }
-    val activePlanAccount = if (pref.registrationId == null) {
-        chatGptOverview.activeRegistration
-    } else {
-        chatGptOverview.registrations.firstOrNull { it.connectionId.value == pref.registrationId }
-    }?.takeIf { it.hasInferenceGrant }
-    val hasPlanSource = activePlanAccount != null
-    val hasManagedSource = managedOverview.isConnected && managedRec != null
-
-    val currentSource = when {
-        hasManagedSource -> CodexSettingsSource.CODEX_OFFICIAL
-        pref.fundingKind == "chatgpt_plan" && hasPlanSource -> CodexSettingsSource.CHATGPT_PLAN
-        else -> CodexSettingsSource.CODEX_OFFICIAL
-    }
-    val hasActiveSource = when (currentSource) {
-        CodexSettingsSource.CODEX_OFFICIAL -> hasManagedSource
-        CodexSettingsSource.CHATGPT_PLAN -> hasPlanSource
-    }
-    val managedCapabilityMissing = probe.state == RuntimeInstallState.READY &&
-        "codex_managed" !in probe.supportedCapabilities
-    // §8.3: Missing `codex_managed` capability only restricts the Codex Official Login source;
-    // when ChatGPT Plan is active and usable, do NOT mark the entire Codex page unavailable.
-    val requiresUpdate = currentSource == CodexSettingsSource.CODEX_OFFICIAL &&
-        hasManagedSource &&
-        managedCapabilityMissing
+    val hasManagedSource = managedRec != null
+    val hasActiveSource = hasManagedSource
+    val requiresUpdate = probe.state == RuntimeInstallState.READY && "codex_managed" !in probe.supportedCapabilities
 
     LaunchedEffect(diagnostics) {
         diagnostics.onDetailEntered()
@@ -175,44 +148,18 @@ internal fun CodexSettingsPage(
         }
     }
 
-    LaunchedEffect(currentSource, activePlanAccount?.connectionId, activePlanAccount?.grantEpoch, managedRec?.partitionId, catalogRefreshTick) {
+    LaunchedEffect(managedRec?.partitionId, managedRec?.grantEpoch, catalogRefreshTick, probe.state) {
+        models = emptyList()
+        loadingCatalog = false
+        if (managedRec == null || probe.state != RuntimeInstallState.READY || requiresUpdate) return@LaunchedEffect
         loadingCatalog = true
+        val id = managedRec.partitionId
         models = withContext(Dispatchers.IO) {
-            when (currentSource) {
-                CodexSettingsSource.CHATGPT_PLAN -> {
-                    val acc = activePlanAccount ?: return@withContext emptyList()
-                    val cached = directory.cachedCatalog(acc.connectionId)
-                    val catalog = if (catalogRefreshTick == 0 && cached != null &&
-                        !cached.isExpired(System.currentTimeMillis()) &&
-                        cached.grantEpoch == acc.grantEpoch
-                    ) {
-                        cached
-                    } else {
-                        directory.chatGptOwner.refreshCatalog(acc.connectionId).getOrNull()
-                    }
-                    catalog?.models.orEmpty().map { m ->
-                        CodexSettingsModelItem(
-                            slug = m.slug,
-                            displayName = m.displayName,
-                            supportedEfforts = m.supportedEfforts,
-                            supportsPriorityTier = m.supportsPriorityTier,
-                        )
-                    }
-                }
-                CodexSettingsSource.CODEX_OFFICIAL -> {
-                    if (!hasManagedSource) return@withContext emptyList()
-                    if (catalogRefreshTick > 0 || managedOverview.catalog?.models.isNullOrEmpty()) {
-                        assembly.managedCodexOwner.checkConnection()
-                    }
-                    assembly.managedCodexOwner.overview.value.catalog?.models.orEmpty().filterNot { it.hidden }.map { m ->
-                        CodexSettingsModelItem(
-                            slug = m.model,
-                            displayName = m.displayName,
-                            supportedEfforts = m.supportedReasoningEfforts,
-                            supportsPriorityTier = m.supportsPriorityTier,
-                        )
-                    }
-                }
+            if (catalogRefreshTick > 0 || managedOverview.catalogFor(id) == null) {
+                assembly.managedCodexOwner.checkConnection(id)
+            }
+            assembly.managedCodexOwner.overview.value.catalogFor(id)?.models.orEmpty().filterNot { it.hidden }.map { m ->
+                CodexSettingsModelItem(m.model, m.displayName, m.supportedReasoningEfforts, m.supportsPriorityTier)
             }
         }
         loadingCatalog = false
@@ -221,7 +168,12 @@ internal fun CodexSettingsPage(
     fun updatePreset(transform: (DefaultEnginePreference) -> DefaultEnginePreference) {
         scope.launch {
             try {
-                withContext(Dispatchers.IO) { assembly.bindingRepository.updateCodexPreset(transform = transform) }
+                withContext(Dispatchers.IO) {
+                    assembly.bindingRepository.updateCodexPreset { current ->
+                        check(assembly.managedCodexOwner.overview.value.directory.defaultId == managedRec?.partitionId)
+                        transform(current.forManagedAccount(managedRec))
+                    }
+                }
                 saveFailed = false
             } catch (cancel: CancellationException) {
                 throw cancel
@@ -273,7 +225,7 @@ internal fun CodexSettingsPage(
         val preset = CodexPermissionPreset.parse(pref.permissionPreset)
         val previewToml = buildString {
             appendLine("# 新对话偏好，实际能力还取决于模型与账号权限")
-            appendLine("""source = "${currentSource.id}"""")
+            appendLine("""source = "codex_managed"""")
             appendLine("""approval_policy = "${preset.approvalPolicy}"""")
             preset.approvalsReviewer?.let { appendLine("""approvals_reviewer = "$it"""") }
             appendLine("""sandbox_mode = "${preset.sandboxMode}"""")
@@ -376,7 +328,7 @@ internal fun CodexSettingsPage(
                     probe.issue != null -> Triple(stringResource(requireNotNull(probe.issue).explanation), "重新检测", triggerProbe)
                     probe.state != RuntimeInstallState.READY -> Triple("运行启动检查，验证签名、连接与协议", "检测组件", triggerProbe)
                     requiresUpdate -> Triple("当前配套组件缺少官方登录能力，请更新", "重新检测", triggerProbe)
-                    !hasActiveSource -> Triple("配套组件就绪 · 请先完成 Codex 官方登录", "前往登录", onOpenAccounts)
+                    !hasActiveSource -> Triple("配套组件就绪 · 请先选择 Codex 默认账号", "前往登录", onOpenAccounts)
                     loadingCatalog -> Triple("正在读取可用模型目录…", "管理账号", onOpenAccounts)
                     models.isEmpty() -> Triple("配套组件与账号已就绪 · 模型目录待拉取", "刷新模型", triggerRefresh)
                     else -> Triple("默认模型已不在目录中，请重新选择", "刷新模型", triggerRefresh)
@@ -414,7 +366,7 @@ internal fun CodexSettingsPage(
 
         // 2. New Conversation Defaults (Source + Model + Effort + Speed)
         item(key = "codex_new_chat_defaults") {
-            val sourceLabel = if (currentSource == CodexSettingsSource.CODEX_OFFICIAL) "Codex 官方登录" else "ChatGPT 套餐"
+            val sourceLabel = managedRec?.title ?: "未设置默认账号"
             val speedLabel = if (pref.serviceTier == "fast") "快速" else "标准"
             val summary = pref.modelId?.let { "$sourceLabel · $it · ${pref.effortId ?: "自动"} · $speedLabel" }
                 ?: "$sourceLabel · 选择新对话默认模型"
@@ -432,19 +384,10 @@ internal fun CodexSettingsPage(
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.secondaryText,
                 )
-                // 2.1 Official Login summary (Codex new chats default cleanly to Official Login; zero competing source toggle)
-                Text(
-                    text = when {
-                        managedCapabilityMissing -> "登录方式：Codex 官方登录（需更新配套组件）"
-                        hasManagedSource -> "登录方式：Codex 官方登录 · ${managedRec?.workspaceName ?: managedRec?.displayLabel ?: "个人"}"
-                        hasPlanSource -> "当前仅检测到旧版 ChatGPT 套餐授权（历史线程仍兼容）；建议在「我的账号」完成 Codex 官方登录以启用全部新对话能力。"
-                        else -> "尚未完成 Codex 官方登录，请前往「我的账号」通过设备码登录。"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.secondaryText,
-                )
+                Text("默认账号", style = MaterialTheme.typography.labelLarge)
+                Text(managedRec?.title ?: "未设置", style = MaterialTheme.typography.bodyLarge)
                 OutlinedButton(onClick = onOpenAccounts, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
-                    Text("在「我的账号」管理 Codex 官方登录与额度")
+                    Text("管理 Codex 账号")
                 }
 
                 if (hasActiveSource) {
@@ -467,11 +410,6 @@ internal fun CodexSettingsPage(
                                 ) {
                                     updatePreset {
                                         it.copy(
-                                            fundingKind = currentSource.id,
-                                            registrationId = if (currentSource == CodexSettingsSource.CHATGPT_PLAN) activePlanAccount?.connectionId?.value else null,
-                                            grantEpoch = if (currentSource == CodexSettingsSource.CHATGPT_PLAN) activePlanAccount?.grantEpoch else managedRec?.grantEpoch,
-                                            managedLoginId = if (currentSource == CodexSettingsSource.CODEX_OFFICIAL) managedRec?.partitionId else null,
-                                            managedIdentity = if (currentSource == CodexSettingsSource.CODEX_OFFICIAL) managedRec?.displayLabel else null,
                                             modelId = m.slug,
                                             effortId = it.effortId?.takeIf { e -> e in m.supportedEfforts },
                                             serviceTier = if (m.supportsPriorityTier) it.serviceTier else "standard",
@@ -496,7 +434,7 @@ internal fun CodexSettingsPage(
                         }
 
                         Text("默认响应速度", style = MaterialTheme.typography.labelLarge)
-                        val priorityAllowed = selectedModel == null || selectedModel.supportsPriorityTier
+                        val priorityAllowed = selectedModel?.supportsPriorityTier == true
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(
                                 selected = pref.serviceTier != "fast",
@@ -549,7 +487,7 @@ internal fun CodexSettingsPage(
                     subtitle = if (hasManagedSource) {
                         "仅在 Codex 官方登录 + 非只读模式下生效，独立于 Kiyori 工具连接"
                     } else {
-                        "需先在「我的账号 → ChatGPT 登录」完成 Codex 官方登录"
+                        "需先在「我的账号 → OpenAI → Codex」完成 Codex 官方登录"
                     },
                     checked = nativeImageOn,
                     enabled = hasManagedSource,

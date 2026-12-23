@@ -91,15 +91,40 @@ class BilibiliAccountTest {
         try { repository.requireCredential(); fail() } catch (_: BilibiliLoggedOutException) { }
     }
 
+    @Test fun switchAndRemoveKeepOtherCredentialsAndNeverAutoSelect() = runBlocking {
+        val storage = MemoryStorage()
+        val api = FakeApi()
+        val repo = BilibiliAccountRepository(storage, api)
+        repo.login("SESSDATA=first")
+        repo.rename(42, "个人")
+        api.uid = 99
+        repo.login("SESSDATA=second")
+        repo.switchTo(42)
+        assertEquals("SESSDATA=first", repo.requireCredential().header)
+        val restarted = BilibiliAccountRepository(storage, api)
+        restarted.load()
+        assertEquals("个人", restarted.accounts.value.first().note)
+        restarted.logout()
+        assertNull(restarted.account.value)
+        assertFalse(storage.directory.credentials.containsKey(42L))
+        assertEquals(2, restarted.accounts.value.size)
+        restarted.switchTo(99)
+        restarted.disconnect(42, remove = true)
+        assertEquals(1, restarted.accounts.value.size)
+        assertEquals("SESSDATA=second", restarted.requireCredential().header)
+    }
+
     private class MemoryStorage : BilibiliAccountStorage {
-        var record: BilibiliAccountRecord? = null
+        var directory = BilibiliDirectory()
+        val record get() = directory.active
         var failWrite = false
-        override fun read() = record
-        override fun write(record: BilibiliAccountRecord) { if (failWrite) error("storage"); this.record = record }
-        override fun clear() { record = null }
+        override fun read() = directory
+        override fun write(directory: BilibiliDirectory) { if (failWrite) error("storage"); this.directory = directory }
+        override fun clear() { directory = BilibiliDirectory() }
     }
 
     private class FakeApi : BilibiliLoginApi {
+        var uid = 42L
         var failure: Exception? = null
         var wait: CompletableDeferred<Unit>? = null
         override suspend fun generateQr() = BilibiliQrChallenge("https://passport.bilibili.com/", "fixture")
@@ -107,7 +132,7 @@ class BilibiliAccountTest {
         override suspend fun verify(credential: BilibiliCredential): BilibiliAccount {
             failure?.let { throw it }
             wait?.let { it.complete(Unit); CompletableDeferred<Unit>().await() }
-            return BilibiliAccount(42, "测试账号", 5, false, 100)
+            return BilibiliAccount(uid, "测试账号", 5, false, 100)
         }
     }
 }

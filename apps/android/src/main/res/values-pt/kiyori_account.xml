@@ -234,4 +234,6 @@
     <string name="kiyori_account_detail_deepseek_api_empty">Nenhuma chave DeepSeek configurada em API de modelos ainda.</string>
     <string name="kiyori_account_detail_check_balance">Consultar saldo de uma chave</string>
     <string name="kiyori_account_detail_verify_models">Verificar modelos oficiais</string>
+    <string name="kiyori_account_other_platforms">Outras plataformas</string>
+    <string name="kiyori_account_isolated_auth_note">Espaços web, autorizações de cliente e serviços locais são isolados. Alterar a conta padrão não troca conversas existentes.</string>
 </resources>

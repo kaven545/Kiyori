@@ -234,4 +234,6 @@
     <string name="kiyori_account_detail_deepseek_api_empty">모델 API에 설정된 DeepSeek 키가 아직 없습니다.</string>
     <string name="kiyori_account_detail_check_balance">단일 키 잔액 조회</string>
     <string name="kiyori_account_detail_verify_models">공식 모델 확인</string>
+    <string name="kiyori_account_other_platforms">기타 플랫폼</string>
+    <string name="kiyori_account_isolated_auth_note">웹 공간, 클라이언트 인증 및 로컬 서비스는 서로 분리됩니다. 기본 계정을 변경해도 기존 대화는 전환되지 않습니다.</string>
 </resources>

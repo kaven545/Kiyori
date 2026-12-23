@@ -146,7 +146,7 @@ object RuntimeStatusProjection {
         displayName = "Kiyori",
         version = "0.1.0",
         lifecycleState = RuntimeLifecycleState.READY,
-        statusSummary = if (configCount > 0) "内置 · 默认 · $configCount 项模型配置" else "内置 · 默认",
+        statusSummary = if (configCount > 0) "内置 · 默认 · $configCount 项模型配置" else "内置 · 默认 · API 与本地模型",
         tone = RuntimeStatusTone.INFO,
         canStartConversation = true,
         primaryActionLabel = "管理",
@@ -212,7 +212,7 @@ object RuntimeStatusProjection {
             else -> {
                 state = RuntimeLifecycleState.LOGIN_REQUIRED
                 summary = "待登录 Codex 账号"
-                detail = "组件已就绪，请前往「我的账号 → ChatGPT 登录」完成 Codex 官方登录。"
+                detail = "组件已就绪，请前往「我的账号 → OpenAI → Codex」完成 Codex 官方登录。"
                 tone = RuntimeStatusTone.WARNING
                 action = "前往登录"
             }

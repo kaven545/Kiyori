@@ -6,6 +6,28 @@ last_updated: 2026-12-23
 
 # 统一账号与智能体引擎融合专项
 
+## 2026-12-23 按产品管理账号（合入 `codex/kiyori-product-accounts` 并集成优化）
+
+基线 `c0b06ce8`。将远端分支 `codex/kiyori-product-accounts`（`16e70fd1f`）与本地多运行时纯净交互及全链路接线收口（`8223896f1`）合并至 `main`，并完成以下集成优化与修复（`:app`、`:agent-runtime-contract` 与 `:codex-runtime` 均保持 `0.1.0 (1)`）：
+
+1. **账号中心按产品重组与多语言合规**：合并 6 处代码与文档冲突，保留四标签纯净模型抽屉、`RuntimeStatusProjection` 单一状态源、条件性历史授权入口与多账号身份切换分支保护；消除 `KiyoriApplicationSettingsPages.kt` 中两处硬编码中文，补齐 7 套 `kiyori_account.xml` 资源（`kiyori_account_other_platforms`、`kiyori_account_isolated_auth_note`）并纳入 `KiyoriApplicationSettingsLocalizationTest` 守卫。
+2. **Codex 多账号按分区隔离额度与设备码安全复制**：升级 `CodexManagedConnectionOwner` 将额度快照按 `(partitionId, grantEpoch)` 严格分槽缓存（`rateLimitsByPartition` + `rateLimitsFor(id)`），非默认账号刷新不再丢弃额度且切换默认/撤销断连时互不串账；`CodexAccountsPage` 接入 `ChatStatisticsFormatter` 展示各账号规范额度窗口与余额，并在设备码授权卡片补充带 `EXTRA_IS_SENSITIVE` 标记的一键复制按钮。
+3. **路径与编译告警收口**：同步 `RuntimeArchitecture.kt` 引导路径至「我的账号 → OpenAI → Codex」，清理 `ModelDirectory.kt`、`EngineModelPanel.kt` 与 `ModelDirectoryIdentityTest.kt` 编译告警，并在 `ProductAccountIsolationTest` 新增跨默认切换与撤销的每分区额度隔离单测。
+
+### 合并验收与候选包（2026-12-23）
+
+- 定向 JVM 与 Robolectric 单元测试（含 `ProductAccountIsolationTest`、`ModelDirectoryIdentityTest`、`BilibiliAccountTest`、`KiyoriAccountCenterUiTest`、`KiyoriAccountCenterNavigationTest`、`KiyoriApplicationSettingsLocalizationTest` 与 `RuntimeArchitectureAndWiringTest`）：`:app:testDebugUnitTest` 覆盖 **99 类 528 例，0 失败 / 0 错误 / 0 跳过**。
+- 文档与正式准备检查：`check_documentation.py --base c0b06ce85`（806 文件、0 问题）与 `check_formal_readiness.py --repository . --require-main`（PASS）。
+- 串行主包构建：`.\gradlew.bat :app:assembleDebug --no-daemon --console=plain` 通过（含单启动器、脚本代理与播放器打包校验）。
+- 尚未验证边界（`verification_pending`）：
+  1. 在保留原数据的设备上覆盖安装。确认原 Codex 与哔哩哔哩登录可见，添加 B 后确认 A 原有授权仍可使用。默认选 B 后续聊 A、冷启动再打开 A，核对账号、线程、模型和额度。切换身份须先确认新分支。验证退出、断网重试、移除与重新登录。
+  2. 在支持多配置文件的 WebView 打开同一产品的两个空间，登录后交替打开并清除其中之一。另一空间、普通窗口、其他产品与客户端授权不应变化。在不支持的设备上应明确阻止打开。若站点拒绝登录，保持原限制。
+  3. 检查 320/360/412dp、大字体、深浅主题、TalkBack 与返回栈。核对搜索能直达具体产品，主列表无邮箱、UID、套餐或设备码。核对备份与诊断不包含网页数据和账号凭据。
+
+| 2026-12-23 合并优化 Debug 包 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| app-debug.apk | 570638479 | `b33e3dcb652530579d8ad4605c0343b2320c2a838bf66e39badef8becc13929c` |
+
 ## 2026-12-23 多运行时纯净交互与全链路实接线收口（Kiyori / Codex / DSH / Antigravity）
 
 起点 `c0b06ce85`。针对底部模型胶囊抽屉与全链路生产接线进行深度优化与彻底闭环（`:app`、`:agent-runtime-contract` 与 `:codex-runtime` 均保持 `0.1.0 (1)`）：
@@ -15,7 +37,7 @@ last_updated: 2026-12-23
    - 顶部横向可滚动四标签升级为 `Kiyori | Codex | DSH | Antigravity`（`Antigravity` 呈现诚实预览预留卡片，零写入、`ResolveTurnPlan` 仍 fail-closed）；补齐 `/model` 斜杠抽屉（`AIChatScreen`）的 Kiyori 自有模型列表；升级底部左下角模型胶囊（`AgentChatInputSection`）按运行时展示明确图标（Kiyori 思考星芒/圆点、Codex 终端、DSH 节点）；修复 `AgentChatInputSection` 与 `ClassicChatSettingsBar` 切回 Kiyori 时隐藏本地/API 模型列表的分支缺陷。
 2. **五维运行时架构与单一状态源**：
    - 新增 `RuntimeArchitecture.kt`（`RuntimeLocation`、`RuntimeInstance`、`RuntimeLifecycleState`、`UnifiedAgentCapabilities`、`WorkspaceFileId` / `kiyori://workspace/<rootKey>/<relPath>` URI 与 `<rootKey>:<relPath>` 前缀编解码、单一权威 `RuntimeStatusProjection`）。
-   - `EngineManagementPage`、`KiyoriRuntimePage`、`CodexSettingsPage`、`DshRuntimePage` 与 `EngineModelPanel` 统一消费 `RuntimeStatusProjection`（消除 DSH 列表与详情页绿/橙状态冲突，修正 `KiyoriRuntimePage` 过时两层文案）；`CodexSettingsPage` 与 `ConnectedServicePages` 移除显眼的「ChatGPT 套餐 vs Codex 官方登录」双来源竞争开关，新对话默认直达 Codex 官方登录，并在 `ConnectedServicePages` 接入 `UsagePresentationBuilder` 展示额度窗口。
+   - `EngineManagementPage`、`KiyoriRuntimePage`、`CodexSettingsPage`、`DshRuntimePage` 与 `EngineModelPanel` 统一消费 `RuntimeStatusProjection`（消除 DSH 列表与详情页绿/橙状态冲突，修正 `KiyoriRuntimePage` 过时两层文案）；`CodexSettingsPage` 与 `ConnectedServicePages` 移除显眼的「ChatGPT 套餐 vs Codex 官方登录」双来源竞争开关，新对话默认直达 Codex 官方登录。
 3. **生产链路实接线闭环（工作区、产物、投递、终端、预算、仲裁与 DSH 官方协议）**：
    - `EngineAssembly` 正式装配 `WorkspaceRootRepository`、`WorkspaceAccessResolver`、`ArtifactIndex`、`ArtifactTransferService`、`TerminalSessionBroker` 与 `RuntimeSessionArbiter`，并在启动时后台触发 `deliveryRecovery.recoverPendingTerminalDeliveries()`，删聊同步清理 `ArtifactIndex` 私有原件（保留用户工作区导出副本）；`KiyoriApp` 为 `WorkspaceOpenCoordinator` 注入真实 `resolveArtifactOpenRoot`（支持稳定 `rootKey` 与 `chat_gallery`，未映射旧 `root_0` 触发 `ROOT_RELOCATE_REQUIRED`）。
    - `ConversationTools` 正式实现 `kiyori_artifact_list`、`kiyori_artifact_stat`、`kiyori_artifact_view`（透传 `degradationNotice`）与 `kiyori_artifact_export`（同步在 `EngineToolCatalog` 声明读写风险分级），并升级 `resolveBoundRoots` / `resolveTargetFile` 支持稳定 `rootKey`、`kiyori://workspace/...` 与 `<rootKey>:<relPath>` 解码；`handleTerminalExec` 接入 `TerminalSessionBroker` 与缺失 `rg` 结构化提示；`ExternalEngineTurnRunner` 自动登记 Room 37 `TurnTargetEntity` 与生图 `ArtifactIndex`。

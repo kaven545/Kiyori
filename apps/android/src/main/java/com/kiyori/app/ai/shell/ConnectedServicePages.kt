@@ -74,131 +74,6 @@ import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import kotlinx.coroutines.launch
 
-@Composable
-internal fun KiyoriAiCloudServicesSectionHeader() {
-    val colors = LocalKiyoriSettingsColors.current
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(
-            text = stringResource(R.string.kiyori_account_group_ai_cloud),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.primaryText,
-            modifier = Modifier.semantics { heading() },
-        )
-        Text(
-            text = stringResource(R.string.kiyori_account_group_ai_cloud_desc),
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.secondaryText,
-        )
-    }
-}
-
-@Composable
-internal fun KiyoriGoogleAccountSummaryCard(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val context = LocalContext.current
-    val directory = remember(context) { DefaultConnectionDirectory.getInstance(context) }
-    val overview by directory.google.collectAsStateWithLifecycle()
-    val (statusText, statusStyle) = resolveGoogleStatus(overview)
-    val subtitle = overview.activeRegistration?.maskedIdentity
-        ?: if (!overview.hostAvailable) stringResource(R.string.kiyori_account_gms_unavailable)
-        else stringResource(R.string.kiyori_account_provider_google_desc)
-
-    KiyoriConnectedAccountSummaryCard(
-        title = stringResource(R.string.kiyori_account_provider_google),
-        subtitle = subtitle,
-        statusText = statusText,
-        statusStyle = statusStyle,
-        icon = Icons.Outlined.AccountCircle,
-        iconTone = KiyoriSemanticTone.BLUE,
-        onClick = onClick,
-        modifier = modifier,
-    )
-}
-
-@Composable
-internal fun KiyoriChatGptAccountSummaryCard(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val context = LocalContext.current
-    val directory = remember(context) { DefaultConnectionDirectory.getInstance(context) }
-    val assembly = remember(context) { com.kiyori.integration.ai.engines.EngineAssembly.getInstance(context) }
-    val overview by directory.chatGpt.collectAsStateWithLifecycle()
-    val managedOverview by assembly.managedCodexOwner.overview.collectAsStateWithLifecycle()
-    val managedRec = managedOverview.active
-    val (planStatusText, planStatusStyle) = resolveChatGptStatus(overview)
-    val active = overview.activeRegistration
-    val hasPlan = active?.hasInferenceGrant == true
-    val hasManaged = managedOverview.isConnected
-
-    val (statusText, statusStyle) = when {
-        hasPlan && hasManaged -> "已连接 2 种方式" to AccountBadgeStyle.SUCCESS
-        hasManaged && !hasPlan -> "Codex 官方登录" to AccountBadgeStyle.SUCCESS
-        else -> planStatusText to planStatusStyle
-    }
-    val subtitle = when {
-        hasPlan && hasManaged -> listOfNotNull(
-            active?.workspaceLabel ?: active?.maskedIdentity,
-            managedRec?.workspaceName ?: managedRec?.displayLabel,
-        ).distinct().joinToString(" · ").ifBlank { "套餐授权与 Codex 官方登录均已连接" }
-        hasPlan -> when {
-            active != null && !active.workspaceLabel.isNullOrBlank() ->
-                "${active.maskedIdentity ?: active.displayLabel} · ${active.workspaceLabel}"
-            active != null -> active.maskedIdentity ?: active.displayLabel
-            else -> stringResource(R.string.kiyori_account_provider_chatgpt_desc)
-        }
-        hasManaged -> managedRec?.workspaceName ?: managedRec?.displayLabel ?: "Codex 官方登录"
-        else -> stringResource(R.string.kiyori_account_provider_chatgpt_desc)
-    }
-
-    KiyoriConnectedAccountSummaryCard(
-        title = stringResource(R.string.kiyori_account_provider_chatgpt),
-        subtitle = subtitle,
-        statusText = statusText,
-        statusStyle = statusStyle,
-        icon = Icons.Outlined.AutoAwesome,
-        iconTone = KiyoriSemanticTone.GREEN,
-        onClick = onClick,
-        modifier = modifier,
-    )
-}
-
-@Composable
-internal fun KiyoriDeepSeekAccountSummaryCard(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val context = LocalContext.current
-    val directory = remember(context) { DefaultConnectionDirectory.getInstance(context) }
-    val overview by directory.deepSeek.collectAsStateWithLifecycle()
-    LaunchedEffect(directory) {
-        val configs = runCatching { directory.deepSeekApiProjection.listConfigs() }.getOrDefault(emptyList())
-        directory.deepSeekBridge.updateApiConfigCount(configs.size)
-    }
-    val (statusText, statusStyle) = resolveDeepSeekStatus(overview)
-    val subtitle = overview.activeRegistration?.maskedIdentity
-        ?: stringResource(R.string.kiyori_account_provider_deepseek_desc)
-
-    KiyoriConnectedAccountSummaryCard(
-        title = stringResource(R.string.kiyori_account_provider_deepseek),
-        subtitle = subtitle,
-        statusText = statusText,
-        statusStyle = statusStyle,
-        icon = Icons.Outlined.Hub,
-        iconTone = KiyoriSemanticTone.CYAN,
-        onClick = onClick,
-        modifier = modifier,
-    )
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun GoogleAccountDetailPage(
@@ -304,25 +179,9 @@ internal fun ChatGptAccountDetailPage(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val directory = remember(context) { DefaultConnectionDirectory.getInstance(context) }
-    val assembly = remember(context) { com.kiyori.integration.ai.engines.EngineAssembly.getInstance(context) }
     val overview by directory.chatGpt.collectAsStateWithLifecycle()
-    val managedOverview by assembly.managedCodexOwner.overview.collectAsStateWithLifecycle()
-    val managedRec = managedOverview.active
-    val codexPreset by assembly.bindingRepository.codexPreset.collectAsStateWithLifecycle()
     val active = overview.activeRegistration
     val (statusText, statusStyle) = resolveChatGptStatus(overview)
-    var confirmManagedSignOut by remember { mutableStateOf(false) }
-    if (confirmManagedSignOut) {
-        KiyoriConfirmDialog(
-            title = "退出 Codex 官方登录？",
-            message = "退出后，依赖该官方登录的旧 Codex 线程将无法继续续聊（本地聊天记录保留），原生图片生成将自动关闭。ChatGPT 套餐授权不受影响。",
-            onConfirm = {
-                confirmManagedSignOut = false
-                scope.launch(Dispatchers.IO) { assembly.managedCodexOwner.logout() }
-            },
-            onDismiss = { confirmManagedSignOut = false },
-        )
-    }
     var catalogCount by remember(active?.connectionId, active?.grantEpoch) {
         mutableStateOf(active?.let { registration ->
             directory.cachedCatalog(registration.connectionId)?.takeIf {
@@ -338,7 +197,7 @@ internal fun ChatGptAccountDetailPage(
     confirmSignOut?.let { target ->
         KiyoriConfirmDialog(
             title = stringResource(R.string.kiyori_account_logout),
-            message = "退出后，使用这个套餐授权的对话将无法继续。配套组件中的官方登录需在 Codex引擎连接中单独退出。",
+            message = "退出后，使用这个套餐授权的对话将无法继续。Codex 客户端授权与网页会话不受影响。",
             onConfirm = {
                 confirmSignOut = null
                 scope.launch(Dispatchers.IO) { directory.signOut(ConnectionProvider.CHATGPT, target) }
@@ -397,7 +256,7 @@ internal fun ChatGptAccountDetailPage(
     }
 
     KiyoriCollapsingSettingsPage(
-        title = stringResource(R.string.kiyori_account_provider_chatgpt),
+        title = "ChatGPT 历史授权",
         onBack = navigation.onClick,
         navigationIcon = navigation.icon,
         modifier = modifier,
@@ -469,7 +328,7 @@ internal fun ChatGptAccountDetailPage(
                     val canAuthorize = overview.eligibilityMode == ChatGptEligibilityMode.LOCAL_PERSONAL_OR_OSS
                     if (!canAuthorize) LoginNotice(R.string.kiyori_account_status_unsupported_build)
                     if (active == null && !overview.busy && canAuthorize) {
-                        Text("先在浏览器授权 ChatGPT 套餐，再返回 Kiyori 选择模型。原生绘图需在 Codex引擎连接中另行开启。",
+                        Text("尚无选中的历史授权。新的对话请使用 API、本地模型或 Codex 客户端授权。",
                             style = MaterialTheme.typography.bodyMedium)
                     }
                     if (browserFailed) LoginNotice(R.string.account_no_browser)
@@ -499,13 +358,12 @@ internal fun ChatGptAccountDetailPage(
                         OutlinedButton(onClick = directory.chatGptOwner::cancelActiveAttempt, modifier = Modifier.fillMaxWidth()) {
                             Text(stringResource(R.string.codex_cancel_auth))
                         }
-                    } else if (canAuthorize && active?.hasInferenceGrant != true) {
+                    } else if (canAuthorize && active != null && !active.hasInferenceGrant) {
                         Button(
-                            onClick = { connect(active?.connectionId) },
+                            onClick = { connect(active.connectionId) },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         ) {
-                            Text(stringResource(if (active == null) R.string.kiyori_account_provider_chatgpt_sign_in
-                                else R.string.account_reconnect))
+                            Text(stringResource(R.string.account_reconnect))
                         }
                     }
                     if (overview.attempt == AttemptState.ERROR) LoginNotice(when (overview.attemptMessageCode) {
@@ -577,9 +435,6 @@ internal fun ChatGptAccountDetailPage(
                         }
                     }
                     if (!overview.busy && !loadingCatalog && active != null) {
-                        if (canAuthorize) OutlinedButton(onClick = { connect(null) }, modifier = Modifier.fillMaxWidth()) {
-                            Text(stringResource(R.string.account_add_workspace))
-                        }
                         TextButton(onClick = { managing = !managing }, modifier = Modifier.fillMaxWidth()) {
                             Text(stringResource(if (managing) R.string.cancel else R.string.kiyori_account_provider_manage_account))
                         }
@@ -611,206 +466,6 @@ internal fun ChatGptAccountDetailPage(
                         }
                     }
                     if (catalogError) LoginNotice(R.string.account_catalog_failed)
-                }
-            }
-        }
-        item(key = "chatgpt_codex_official") {
-            KiyoriSettingsGroupSection(
-                title = "Codex 官方登录（设备码）",
-                description = "Codex 新对话默认使用官方登录；凭据仅由配套组件隔离保管，支持官方模型目录、联网搜索与原生绘图。",
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    val hasPlan = active?.hasInferenceGrant == true
-                    val hasManaged = managedOverview.isConnected
-                    if (hasPlan && hasManaged && managedRec != null) {
-                        Text(
-                            text = "已同时连接旧版套餐与 Codex 官方登录。新建 Codex 对话默认使用官方登录；历史套餐线程保持兼容不受影响，同一工作区共享额度不会重复叠加。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = LocalKiyoriSettingsColors.current.secondaryText,
-                        )
-                    }
-
-                    if (managedOverview.isBusy) {
-                        androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
-                    }
-                    managedOverview.pendingUserCode?.let { userCode ->
-                        Text(
-                            text = "请在本人设备打开官方授权页并输入下方一次性授权码（请勿分享）：",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        Surface(
-                            shape = KiyoriUiShapes.control,
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            androidx.compose.foundation.text.selection.SelectionContainer {
-                                Text(
-                                    text = userCode,
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                )
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            OutlinedButton(
-                                onClick = {
-                                    val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-                                    val clip = android.content.ClipData.newPlainText("Codex Device Code", userCode).apply {
-                                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                                            description.extras = android.os.PersistableBundle().apply {
-                                                putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
-                                            }
-                                        }
-                                    }
-                                    cm?.setPrimaryClip(clip)
-                                    android.widget.Toast.makeText(context, "已复制授权码", android.widget.Toast.LENGTH_SHORT).show()
-                                },
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                            ) { Text("复制授权码") }
-                            Button(
-                                onClick = {
-                                    browserFailed = runCatching {
-                                        launchUrl(com.kiyori.runtime.engines.codex.ManagedCodexLogin.DEVICE_URL, forceExternal = true)
-                                    }.isFailure
-                                },
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                            ) { Text("打开授权页") }
-                        }
-                        OutlinedButton(
-                            onClick = { assembly.managedCodexOwner.cancelActiveAttempt() },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        ) { Text("取消本次登录") }
-                    }
-
-                    if (managedOverview.isConnected && managedRec != null) {
-                        Text(
-                            text = listOfNotNull(
-                                "已连接",
-                                managedRec.workspaceName,
-                                managedRec.displayLabel,
-                            ).distinct().joinToString(" · "),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        val limits = managedOverview.rateLimits
-                        if (limits != null) {
-                            val nowWall = System.currentTimeMillis()
-                            val quotaKey = com.kiyori.capability.engines.QuotaKey(
-                                runtimeId = com.kiyori.capability.engines.RuntimeId.COMPANION_CODEX.value,
-                                fundingKind = "codex_managed",
-                                opaqueAccountRef = managedRec.partitionId,
-                                grantEpoch = managedRec.grantEpoch,
-                                restoreGeneration = "active",
-                                billingWorkspaceRef = managedRec.workspaceName,
-                            )
-                            val records = buildList {
-                                limits.primary?.let { w ->
-                                    add(
-                                        com.kiyori.integration.ai.accounts.QuotaSourceRecord(
-                                            quotaKey = quotaKey,
-                                            sourceLabel = "Codex 官方登录",
-                                            workspaceLabel = managedRec.workspaceName,
-                                            serverSubjectRef = null,
-                                            serverPoolId = null,
-                                            windowId = com.kiyori.feature.chat.components.ChatStatisticsFormatter.formatQuotaWindowTitle(
-                                                w.windowDurationMins,
-                                                isPrimary = true,
-                                            ),
-                                            usedPercent = w.usedPercent?.toInt(),
-                                            resetsAtEpochSeconds = w.resetsAtEpochSeconds,
-                                            observedAtMillis = nowWall,
-                                        ),
-                                    )
-                                }
-                                limits.secondary?.let { w ->
-                                    add(
-                                        com.kiyori.integration.ai.accounts.QuotaSourceRecord(
-                                            quotaKey = quotaKey,
-                                            sourceLabel = "Codex 官方登录",
-                                            workspaceLabel = managedRec.workspaceName,
-                                            serverSubjectRef = null,
-                                            serverPoolId = null,
-                                            windowId = com.kiyori.feature.chat.components.ChatStatisticsFormatter.formatQuotaWindowTitle(
-                                                w.windowDurationMins,
-                                                isPrimary = false,
-                                            ),
-                                            usedPercent = w.usedPercent?.toInt(),
-                                            resetsAtEpochSeconds = w.resetsAtEpochSeconds,
-                                            observedAtMillis = nowWall,
-                                        ),
-                                    )
-                                }
-                            }
-                            val groups = com.kiyori.integration.ai.accounts.UsagePresentationBuilder.build(records)
-                            val quotaLine = when (limits.ordinaryUsageAllowed) {
-                                true -> "常规额度：正常"
-                                false -> "常规额度：已达限额"
-                                null -> "常规额度：待刷新"
-                            }
-                            val windowTexts = groups.mapNotNull { g ->
-                                val label = g.windowId ?: return@mapNotNull null
-                                val remStr = g.remainingPercent?.let {
-                                    com.kiyori.feature.chat.components.ChatStatisticsFormatter.formatQuotaPercent(it.toDouble())
-                                } ?: "暂无额度信息"
-                                "$label 剩 $remStr"
-                            }
-                            val credits = when {
-                                limits.creditsUnlimited || limits.creditsBalance.equals("unlimited", ignoreCase = true) -> "额外额度：无限"
-                                !limits.creditsBalance.isNullOrBlank() -> "余额：${limits.creditsBalance}"
-                                else -> null
-                            }
-                            Text(
-                                text = (listOf(quotaLine) + windowTexts + listOfNotNull(credits)).joinToString(" · "),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (limits.ordinaryUsageAllowed == false) MaterialTheme.colorScheme.error
-                                else LocalKiyoriSettingsColors.current.secondaryText,
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            OutlinedButton(
-                                enabled = !managedOverview.isBusy,
-                                onClick = {
-                                    scope.launch(Dispatchers.IO) { assembly.managedCodexOwner.checkConnection() }
-                                },
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                            ) { Text("检查连接与额度") }
-                            OutlinedButton(
-                                enabled = !managedOverview.isBusy,
-                                onClick = { confirmManagedSignOut = true },
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                            ) { Text("退出此连接") }
-                        }
-                    } else if (managedOverview.pendingUserCode == null) {
-                        Button(
-                            enabled = !managedOverview.isBusy,
-                            onClick = { assembly.managedCodexOwner.startDeviceCodeLogin() },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        ) { Text("获取设备码并登录 Codex") }
-                    }
-
-                    managedOverview.attemptErrorCode?.let { errCode ->
-                        val msg = when (errCode) {
-                            "CODEX_RUNTIME_BUSY" -> "Codex 当前有任务正在运行，请稍后重试。"
-                            "CODEX_UPDATE_REQUIRED" -> "当前配套组件不支持官方登录，请先更新同签名配套组件。"
-                            "CODEX_MANAGED_SIGN_IN_REQUIRED" -> "官方登录已失效，请重新获取设备码登录。"
-                            "CODEX_LOGIN_TIMEOUT" -> "设备码授权超时，请重新获取。"
-                            "USER_CANCELLED", "CODEX_LOGIN_CANCELLED" -> "已取消本次登录。"
-                            "REMOTE_LOGOUT_UNCONFIRMED" -> "本机已停用，远端退出待确认。"
-                            else -> "操作未完成（$errCode），请检查配套组件与网络后重试。"
-                        }
-                        Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                    }
                 }
             }
         }
@@ -883,7 +538,7 @@ internal fun DeepSeekAccountDetailPage(
     }
 
     KiyoriCollapsingSettingsPage(
-        title = stringResource(R.string.kiyori_account_provider_deepseek),
+        title = "DeepSeek Harness",
         onBack = navigation.onClick,
         navigationIcon = navigation.icon,
         modifier = modifier,
@@ -892,7 +547,7 @@ internal fun DeepSeekAccountDetailPage(
             ConnectedAccountDetailHero(
                 icon = Icons.Outlined.Hub,
                 iconTone = KiyoriSemanticTone.CYAN,
-                title = stringResource(R.string.kiyori_account_provider_deepseek),
+                title = "DeepSeek Harness",
                 subtitle = stringResource(R.string.kiyori_account_provider_deepseek_desc),
                 statusText = statusText,
                 statusStyle = statusStyle,

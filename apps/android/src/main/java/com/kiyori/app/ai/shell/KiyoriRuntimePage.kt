@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -11,35 +12,45 @@ import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kiyori.app.ai.components.LocalKiyoriEmbeddedSettingsNavigation
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.integration.ai.accounts.DefaultConnectionDirectory
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 
 /**
  * Detail page for the built-in Kiyori agent runtime.
- * Purely owns Kiyori's native API & Local models, functional assignments, and tool permissions —
- * zero Codex / Official Login clutter.
+ * Owns Kiyori's native API & Local models, functional assignments, tool permissions,
+ * and shows a conditional legacy authorization link only when historical grants exist.
  */
 @Composable
 internal fun KiyoriRuntimePage(
     onOpenModelConfig: () -> Unit,
     onOpenFunctionalConfig: () -> Unit,
     onOpenToolPermissions: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") onOpenChatGptAccount: () -> Unit = {},
+    onOpenChatGptAccount: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val navigation = LocalKiyoriEmbeddedSettingsNavigation.current
+    val context = LocalContext.current
     val colors = LocalKiyoriSettingsColors.current
+    val directory = remember(context) { DefaultConnectionDirectory.getInstance(context) }
+    val chatGptOverview by directory.chatGpt.collectAsStateWithLifecycle()
+    val hasPlan = chatGptOverview.registrations.any { it.hasInferenceGrant }
 
     KiyoriCollapsingSettingsPage(
         title = "Kiyori",
@@ -114,6 +125,25 @@ internal fun KiyoriRuntimePage(
                     iconTone = KiyoriSemanticTone.ORANGE,
                     onClick = onOpenToolPermissions,
                 )
+            }
+        }
+        if (hasPlan) item(key = "kiyori_plan_direct") {
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                shape = KiyoriUiShapes.card,
+                color = colors.cardBackground,
+            ) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("历史对话授权", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text("旧套餐仅用于继续原有对话。新的 Codex 对话需在「我的账号」中单独授权。",
+                        style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
+                    OutlinedButton(
+                        onClick = onOpenChatGptAccount,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    ) {
+                        Text("管理历史授权")
+                    }
+                }
             }
         }
     }

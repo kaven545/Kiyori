@@ -57,6 +57,26 @@ class KiyoriAccountCenterUiTest {
     val rule = createComposeRule()
 
     @Test
+    fun platformRowsOpenProductsIndependentlyAtLargeFont() {
+        val platform = com.kiyori.capability.accounts.AccountPlatform.OPENAI
+        var opened = ""
+        rule.setContent {
+            KiyoriTheme(colorScheme = resolveKiyoriColorScheme(true)) {
+                KiyoriSettingsTheme {
+                    CompositionLocalProvider(LocalDensity provides Density(1f, 1.5f)) {
+                        PlatformCard(platform, com.kiyori.capability.accounts.ProductRegistry.groups.getValue(platform),
+                            status = { "未连接" }, onOpen = { opened = it.name })
+                    }
+                }
+            }
+        }
+        rule.onNodeWithText("Codex").assertIsDisplayed().performClick()
+        rule.runOnIdle { assertEquals("CODEX", opened) }
+        rule.onNodeWithText("ChatGPT").assertIsDisplayed().performClick()
+        rule.runOnIdle { assertEquals("CHATGPT", opened) }
+    }
+
+    @Test
     fun accountCenterSummaryCardsStayReadableAndClickableAtNarrowWidthAndLargeFont() {
         var clicked = ""
         rule.setContent {
@@ -125,7 +145,9 @@ class KiyoriAccountCenterUiTest {
         }
 
         rule.onNodeWithText("雾岛清野").assertIsDisplayed()
-        rule.onNodeWithText("UID：1048576").assertIsDisplayed()
+        rule.onNodeWithText("UID：1048576").assertDoesNotExist()
+        rule.onNodeWithText("专业版订阅").assertDoesNotExist()
+        rule.onNodeWithText("@kiyori_artisan").assertDoesNotExist()
         rule.onNodeWithText("雾岛清野").performClick()
         assertEquals("kiyori", clicked)
         rule.onNodeWithText("需重新登录").assertIsDisplayed()

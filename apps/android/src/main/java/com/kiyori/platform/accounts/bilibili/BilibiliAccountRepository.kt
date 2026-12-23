@@ -12,6 +12,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+data class BilibiliAccountSummary(val account: BilibiliAccount, val note: String, val signedIn: Boolean)
+
 /** 产品账号唯一所有者；UI 只订阅不含凭据的投影，未来原生工具复用此 owner。 */
 class BilibiliAccountRepository internal constructor(
     private val storage: BilibiliAccountStorage,
@@ -19,7 +21,10 @@ class BilibiliAccountRepository internal constructor(
 ) {
     private val mutex = Mutex()
     private var loaded = false
-    private var record: BilibiliAccountRecord? = null
+    private var directory = BilibiliDirectory()
+    private val record get() = directory.active
+    private val mutableAccounts = MutableStateFlow<List<BilibiliAccountSummary>>(emptyList())
+    val accounts = mutableAccounts.asStateFlow()
     private val mutableAccount = MutableStateFlow<BilibiliAccount?>(null)
     val account = mutableAccount.asStateFlow()
 
@@ -53,15 +58,35 @@ class BilibiliAccountRepository internal constructor(
         }
     }
 
-    suspend fun logout() = withContext(Dispatchers.IO) {
+    suspend fun logout() = mutate { old ->
+        old.activeUid?.let { old.disconnect(it, remove = false) } ?: old
+    }
+
+    suspend fun disconnect(uid: Long, remove: Boolean) = mutate { it.disconnect(uid, remove) }
+
+    suspend fun rename(uid: Long, note: String) = mutate { old ->
+        require(uid in old.accounts)
+        BilibiliDirectory(old.activeUid, old.accounts, old.credentials, old.notes + (uid to note.trim().take(40)))
+    }
+
+    suspend fun switchTo(uid: Long) = mutate { old ->
+        if (uid !in old.credentials || old.accounts[uid]?.valid != true) throw BilibiliLoggedOutException()
+        BilibiliDirectory(uid, old.accounts, old.credentials, old.notes)
+    }
+
+    private suspend fun mutate(transform: (BilibiliDirectory) -> BilibiliDirectory) = withContext(Dispatchers.IO) {
         mutex.withLock {
+            loadLocked()
             currentCoroutineContext().ensureActive()
-            withContext(NonCancellable) {
-                try { storage.clear() } catch (_: Exception) { throw BilibiliAccountException("移除账号失败，请重试") }
-                record = null
-                loaded = true
-                mutableAccount.value = null
-            }
+            persistLocked(transform(directory))
+        }
+    }
+
+    suspend fun clearUnreadable() = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            check(!loaded)
+            storage.clear()
+            publishLocked(BilibiliDirectory())
         }
     }
 
@@ -99,18 +124,28 @@ class BilibiliAccountRepository internal constructor(
 
     private fun loadLocked() {
         if (loaded) return
-        try { record = storage.read() } catch (_: Exception) {
-            throw BilibiliAccountException("无法读取本机加密账号，请移除本地账号后重新登录")
+        try { publishLocked(storage.read()) } catch (_: Exception) {
+            throw BilibiliAccountException("无法读取本机加密账号，请检查设备密钥或清除本地记录")
         }
-        loaded = true
-        mutableAccount.value = record?.account
     }
 
-    private suspend fun saveLocked(updated: BilibiliAccountRecord) = withContext(NonCancellable) {
-        // 文件提交与状态发布构成同一次操作；取消不能留下“磁盘已更新、UI 仍旧”的分叉。
-        try { storage.write(updated) } catch (_: Exception) { throw BilibiliAccountException("账号保存失败，原有账号保持不变") }
-        record = updated
-        mutableAccount.value = updated.account
+    private fun publishLocked(next: BilibiliDirectory) {
+        directory = next
+        loaded = true
+        mutableAccount.value = next.active?.account
+        mutableAccounts.value = next.accounts.map { (uid, account) ->
+            BilibiliAccountSummary(account, next.notes[uid].orEmpty(), uid in next.credentials)
+        }
+    }
+
+    private suspend fun saveLocked(updated: BilibiliAccountRecord) = persistLocked(directory.save(updated))
+
+    private suspend fun persistLocked(next: BilibiliDirectory) = withContext(NonCancellable) {
+        // Never publish a switch before every retained credential and the active pointer commit together.
+        try {
+            if (next.accounts.isEmpty()) storage.clear() else storage.write(next)
+        } catch (_: Exception) { throw BilibiliAccountException("账号保存失败，原有账号保持不变") }
+        publishLocked(next)
     }
 
     companion object {

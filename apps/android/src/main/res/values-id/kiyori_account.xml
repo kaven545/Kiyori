@@ -234,4 +234,6 @@
     <string name="kiyori_account_detail_deepseek_api_empty">Belum ada kunci API DeepSeek yang dikonfigurasi di Model API.</string>
     <string name="kiyori_account_detail_check_balance">Cek saldo satu kunci</string>
     <string name="kiyori_account_detail_verify_models">Verifikasi model resmi</string>
+    <string name="kiyori_account_other_platforms">Platform lainnya</string>
+    <string name="kiyori_account_isolated_auth_note">Ruang web, otorisasi klien, dan layanan lokal diisolasi. Mengubah akun default tidak mengalihkan percakapan yang ada.</string>
 </resources>

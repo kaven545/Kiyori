@@ -36,6 +36,7 @@
 | [2026-12-23-codex-v3-hardening.md](../.agents/project-memory/2026-12-23-codex-v3-hardening.md) | 2026-12-23 Codex v3 全面加固与稳定性事实 |
 | [2026-12-23-dual-runtime-architecture-b01-b10.md](../.agents/project-memory/2026-12-23-dual-runtime-architecture-b01-b10.md) | 2026-12-23 Kiyori 与 Codex 双运行时深度重构（B01–B10） |
 | [2026-12-23-multi-runtime-delivery-refactor.md](../.agents/project-memory/2026-12-23-multi-runtime-delivery-refactor.md) | Kiyori Multi-Runtime & Conversation Delivery Refactor (2026-12-23) |
+| [2026-12-23-product-accounts-and-codex-multi-partition.md](../.agents/project-memory/2026-12-23-product-accounts-and-codex-multi-partition.md) | 2026-12-23 按产品账号中心、多分区 Codex 授权与网页隔离空间 |
 
 ## .agents/rules
 

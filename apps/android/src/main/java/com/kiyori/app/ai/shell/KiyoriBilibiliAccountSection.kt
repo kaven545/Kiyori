@@ -70,6 +70,7 @@ internal fun KiyoriBilibiliAccountSummaryCard(
     val context = LocalContext.current
     val repository = remember(context) { BilibiliAccountRepository.getInstance(context.applicationContext) }
     val account by repository.account.collectAsState()
+    val accounts by repository.accounts.collectAsState()
     var loading by remember { mutableStateOf(true) }
     var loadFailed by remember { mutableStateOf(false) }
     LaunchedEffect(repository) {
@@ -92,17 +93,12 @@ internal fun KiyoriBilibiliAccountSummaryCard(
         current != null -> R.string.kiyori_account_connection_status_reauth to AccountBadgeStyle.WARNING
         else -> R.string.kiyori_account_connection_status_disconnected to AccountBadgeStyle.NEUTRAL
     }
-    val subtitle = when {
-        current != null -> buildString {
-            append(current.name)
-            if (current.valid) append(" · UID ${current.uid} · Lv.${current.level}")
-        }
-        else -> stringResource(R.string.kiyori_account_provider_bilibili_desc)
-    }
+    val subtitle = "视频、番剧与工具授权"
+    val count = accounts.count { it.signedIn && it.account.valid }
     KiyoriConnectedAccountSummaryCard(
         title = stringResource(R.string.kiyori_account_provider_bilibili),
         subtitle = subtitle,
-        statusText = stringResource(status.first),
+        statusText = if (count > 0) "$count 个账号" else stringResource(status.first),
         statusStyle = status.second,
         icon = Icons.Outlined.LiveTv,
         iconTone = KiyoriSemanticTone.PINK,
@@ -117,12 +113,25 @@ internal fun KiyoriBilibiliAccountSection() {
     val context = LocalContext.current
     val repository = remember(context) { BilibiliAccountRepository.getInstance(context) }
     val account by repository.account.collectAsState()
+    val accounts by repository.accounts.collectAsState()
     val scope = rememberCoroutineScope()
     var loading by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var showLogin by remember { mutableStateOf(false) }
     var showRemove by remember { mutableStateOf(false) }
+    var target by remember { mutableStateOf<Pair<Long, Boolean>?>(null) }
+    var editId by remember { mutableStateOf<Long?>(null) }
+    fun perform(action: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        error = null
+        scope.launch {
+            try { action() } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { error = accountErrorMessage(failure) }
+            finally { busy = false }
+        }
+    }
     LaunchedEffect(repository) {
         try { repository.load() } catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) { error = accountErrorMessage(failure) }
@@ -182,8 +191,8 @@ internal fun KiyoriBilibiliAccountSection() {
                 }
             } else {
                 KiyoriSettingsActionRow(
-                    title = stringResource(R.string.kiyori_account_provider_manage_account),
-                    description = "切换账号、扫码登录或更新浏览器导入凭据",
+                    title = "添加账号",
+                    description = "扫码登录或导入，同一 UID 会更新原有凭据",
                     icon = Icons.Outlined.ManageAccounts,
                     iconTone = KiyoriSemanticTone.PINK,
                     enabled = !busy,
@@ -210,16 +219,42 @@ internal fun KiyoriBilibiliAccountSection() {
             }
         }
 
-        if (current != null || error != null) {
-            KiyoriSettingsGroupSection(title = "", description = "") {
-                KiyoriSettingsActionRow(
-                    title = if (current != null) "移除本地账号" else "清除无法读取的本地账号",
-                    description = "仅清除 Kiyori 本地加密凭据，不影响浏览器登录态",
-                    icon = Icons.Outlined.DeleteOutline,
-                    destructive = true,
-                    enabled = !busy && !showLogin,
-                    onClick = { showRemove = true },
-                )
+        if (accounts.isNotEmpty()) {
+            KiyoriSettingsGroupSection("本机账号", "切换后，视频、番剧与使用设置账号的工具将使用所选身份。") {
+                accounts.forEachIndexed { index, entry ->
+                    val uid = entry.account.uid
+                    val selected = uid == current?.uid
+                    val valid = entry.signedIn && entry.account.valid
+                    val name = entry.note.ifBlank { entry.account.name }
+                    if (index > 0) KiyoriSettingsDivider()
+                    KiyoriSettingsActionRow(
+                        title = name,
+                        description = "UID $uid · " + when {
+                            !entry.signedIn -> "已退出"
+                            !valid -> "登录失效"
+                            selected -> "当前账号"
+                            else -> "已连接"
+                        },
+                        trailingText = if (!valid) "重新登录" else if (!selected) "切换" else null,
+                        enabled = !busy && !showLogin,
+                        onClick = {
+                            when {
+                                !valid -> showLogin = true
+                                !selected -> perform { repository.switchTo(uid) }
+                                else -> editId = uid
+                            }
+                        },
+                    )
+                    FlowRow(Modifier.padding(horizontal = 8.dp)) {
+                        TextButton(enabled = !busy, onClick = { editId = uid }) { Text("备注") }
+                        if (entry.signedIn) TextButton(enabled = !busy, onClick = { target = uid to false }) { Text("退出登录") }
+                        TextButton(enabled = !busy, onClick = { target = uid to true }) { Text("移除账号", color = MaterialTheme.colorScheme.error) }
+                    }
+                }
+            }
+        } else if (error != null && !loading) {
+            KiyoriSettingsGroupSection("", "") {
+                KiyoriSettingsActionRow("清除无法读取的本地账号", destructive = true, enabled = !busy) { showRemove = true }
             }
         }
 
@@ -245,9 +280,21 @@ internal fun KiyoriBilibiliAccountSection() {
         }
     }
     if (showLogin) BilibiliLoginDialog(repository) { showLogin = false; error = null }
+    accounts.firstOrNull { it.account.uid == editId }?.let { selected ->
+        AccountLabelDialog(selected.note, "编辑备注", true, { editId = null }) { note ->
+            editId = null
+            perform { repository.rename(selected.account.uid, note) }
+        }
+    }
+    target?.let { (uid, remove) ->
+        AccountRemovalDialog(remove, "UID $uid", "仅清除此账号的本机凭据，不影响网页和官方客户端。", { target = null }) {
+            target = null
+            perform { repository.disconnect(uid, remove) }
+        }
+    }
     if (showRemove) {
         KiyoriConfirmDialog(
-            title = "移除哔哩哔哩账号",
+            title = "清除全部无法读取的哔哩哔哩账号",
             message = "将删除 Kiyori 保存的哔哩哔哩账号与凭据。浏览器及哔哩哔哩客户端的登录状态不受影响。",
             confirmText = "移除",
             dismissText = "取消",
@@ -256,7 +303,7 @@ internal fun KiyoriBilibiliAccountSection() {
                 showRemove = false
                 busy = true
                 scope.launch {
-                    try { repository.logout(); error = null } catch (cancelled: CancellationException) { throw cancelled }
+                    try { repository.clearUnreadable(); error = null } catch (cancelled: CancellationException) { throw cancelled }
                     catch (failure: Exception) { error = accountErrorMessage(failure) }
                     finally { busy = false }
                 }

@@ -8,13 +8,13 @@
 - **Cookie 登录**：粘贴包含 `SESSDATA` 的单行 Cookie 请求头，点击“验证并登录”。输入默认遮蔽，不自动读取剪贴板、不写入界面恢复状态。
 - **从 Kiyori 浏览器获取并登录**：先在 Kiyori 的普通浏览模式登录哔哩哔哩，再点击此按钮。仅取默认 WebView CookieManager 中 `https://www.bilibili.com/` 的 Cookie；不读取无痕 Profile、外部浏览器或其他应用数据，不改变浏览器的登录状态。
 - Cookie 面板提供“打开 Kiyori 浏览器登录”，沿用主 Activity 的浏览器导航请求。用户在普通模式登录后返回面板显式导入；网页登录、换号和退出不会自动覆盖产品账号，产品账号也不自动写回网页。
-- 已连接时显示昵称、UID、等级、会员与上次验证时间，可重新验证、重新登录以切换账号、移除本地账号。移除只删除产品账号，不向远端登出，不影响浏览器或官方客户端。
+- 验证通过后按 UID 新增或更新本机账号并选中。已有账号可添加备注并直接切换。退出清除当前条目的凭据并保留资料，移除同时删除资料和备注。两者不影响浏览器或官方客户端。退出当前账号不会自动选中其他账号。
 
 ## 所有权与凭据
 
-`BilibiliAccountRepository` 是产品账号唯一所有者。Compose 只消费不含凭据的 `StateFlow<BilibiliAccount?>`；登录控制器仅管理一次可见面板的操作，不持久化第二份账号。
+`BilibiliAccountRepository` 是产品账号唯一所有者。Compose 只消费不含凭据的当前账号和列表投影；登录控制器仅管理一次可见面板的操作，不持久化第二份账号。
 
-账号与凭据通过 Android Keystore AES-256-GCM 加密并以 `AtomicFile` 写入 `noBackupFilesDir/accounts/bilibili.v1`。每次写入由 Keystore 生成新 IV，固定版本 AAD 绑定格式；不导出、不备份。解密或持久化失败明确显示，用户可移除损坏的本地记录后重新登录。
+账号与凭据通过 Android Keystore AES-256-GCM 加密并以 `AtomicFile` 写入 `noBackupFilesDir/accounts/bilibili.v1`。沿用原有密钥、AAD 与文件位置。兼容版本 1 的单记录，首次修改时写为版本 2 的账号集合与当前 UID。每次写入由 Keystore 生成新 IV。账号和指针一起提交，成功后才更新界面，不导出、不备份。解密或持久化失败明确显示，用户可移除损坏的本地记录后重新登录。
 
 Cookie 仅保留 `SESSDATA / bili_jct / DedeUserID / DedeUserID__ckMd5 / sid`，保留原始编码，拒绝换行、冲突字段和超长输入；扫码从 JSON Cookie 数组取值。不会将账号凭据写入日志、异常原文、URL、脚本环境、工具结果或公共下载参数。
 

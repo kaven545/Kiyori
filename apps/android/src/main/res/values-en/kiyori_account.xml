@@ -233,4 +233,6 @@
     <string name="kiyori_account_detail_deepseek_api_empty">No DeepSeek API key configured under Model API yet.</string>
     <string name="kiyori_account_detail_check_balance">Check single-key balance</string>
     <string name="kiyori_account_detail_verify_models">Verify official models</string>
+    <string name="kiyori_account_other_platforms">Other platforms</string>
+    <string name="kiyori_account_isolated_auth_note">Web spaces, client authorizations, and local services are isolated. Changing the default account does not switch existing conversations.</string>
 </resources>

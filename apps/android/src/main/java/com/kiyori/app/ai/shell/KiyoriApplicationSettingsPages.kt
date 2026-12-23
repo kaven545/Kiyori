@@ -345,6 +345,8 @@ internal val KIYORI_ACCOUNT_SETTINGS_PAGE_TITLE_RES = R.string.kiyori_account_se
 internal val KIYORI_DATA_SETTINGS_PAGE_TITLE_RES = R.string.kiyori_data_settings_title
 
 internal enum class KiyoriAccountCenterAction {
+    OPEN_CODEX,
+    OPEN_ENGINES,
     OPEN_KIYORI,
     OPEN_GOOGLE,
     OPEN_CHATGPT,
@@ -974,6 +976,7 @@ internal fun KiyoriDataSettingsPage(
 @Composable
 internal fun KiyoriAccountConnectionsSettingsPage(
     onAction: (KiyoriAccountCenterAction) -> Unit,
+    onOpenWeb: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val navigation = LocalKiyoriEmbeddedSettingsNavigation.current
@@ -1003,29 +1006,11 @@ internal fun KiyoriAccountConnectionsSettingsPage(
                 loading = !accountInitialized,
             )
         }
-        item(key = "ai_cloud_services_header") {
-            KiyoriAiCloudServicesSectionHeader()
-        }
-        item(key = "google_account") {
-            KiyoriGoogleAccountSummaryCard(
-                onClick = { onAction(KiyoriAccountCenterAction.OPEN_GOOGLE) },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
-        }
-        item(key = "chatgpt_account") {
-            KiyoriChatGptAccountSummaryCard(
-                onClick = { onAction(KiyoriAccountCenterAction.OPEN_CHATGPT) },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
-        }
-        item(key = "deepseek_account") {
-            KiyoriDeepSeekAccountSummaryCard(
-                onClick = { onAction(KiyoriAccountCenterAction.OPEN_DEEPSEEK) },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
+        item(key = "account_platforms") {
+            AccountPlatforms(onAction, onOpenWeb)
         }
         item(key = "connected_services_header") {
-            KiyoriConnectedServicesSectionHeader()
+            AccountHeading(stringResource(R.string.kiyori_account_other_platforms))
         }
         item(key = "github_account") {
             KiyoriGitHubAccountSummaryCard(
@@ -1072,7 +1057,7 @@ internal fun KiyoriAccountConnectionsSettingsPage(
                         modifier = Modifier.size(18.dp),
                     )
                     Text(
-                        text = stringResource(R.string.kiyori_account_connected_services_desc),
+                        text = stringResource(R.string.kiyori_account_isolated_auth_note),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.secondaryText,
                     )

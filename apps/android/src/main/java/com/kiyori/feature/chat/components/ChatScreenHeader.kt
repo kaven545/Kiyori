@@ -205,10 +205,15 @@ fun ChatScreenHeader(
         ?: execution?.choice?.fundingKind
         ?: observedHeaderChoice?.fundingKind
     // S09: Look up context window strictly in the SAME source's catalog (never cross-source!).
-    val catalogContextWindow = remember(activeCodexModelId, activeCodexFundingKind, managedCodexOverview.catalog) {
+    val currentCatalog = managedCodexOverview.catalogFor(
+        externalStoredBinding?.localLink?.managedLoginId ?: execution?.choice?.managedLoginId ?: observedHeaderChoice?.managedLoginId,
+    )?.takeIf {
+        it.grantEpoch == (externalStoredBinding?.localLink?.grantEpoch ?: execution?.choice?.grantEpoch ?: observedHeaderChoice?.grantEpoch)
+    }
+    val catalogContextWindow = remember(activeCodexModelId, activeCodexFundingKind, currentCatalog) {
         if (activeCodexModelId.isNullOrBlank()) null
         else when (activeCodexFundingKind) {
-            "codex_managed" -> managedCodexOverview.catalog?.models?.firstOrNull {
+            "codex_managed" -> currentCatalog?.models?.firstOrNull {
                 it.model == activeCodexModelId || it.id == activeCodexModelId
             }?.contextWindow
             else -> null

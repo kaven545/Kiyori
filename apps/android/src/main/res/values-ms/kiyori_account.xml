@@ -234,4 +234,6 @@
     <string name="kiyori_account_detail_deepseek_api_empty">Belum ada kunci API DeepSeek dikonfigurasi dalam Model API.</string>
     <string name="kiyori_account_detail_check_balance">Semak baki satu kunci</string>
     <string name="kiyori_account_detail_verify_models">Sahkan model rasmi</string>
+    <string name="kiyori_account_other_platforms">Platform lain</string>
+    <string name="kiyori_account_isolated_auth_note">Ruang web, kebenaran klien dan perkhidmatan setempat diasingkan. Menukar akaun lalai tidak menukar perbualan sedia ada.</string>
 </resources>

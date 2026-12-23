@@ -73,6 +73,8 @@ class KiyoriApplicationSettingsLocalizationTest {
             "kiyori_account_status_identity_only",
             "kiyori_account_status_api_only",
             "kiyori_account_detail_model_count",
+            "kiyori_account_other_platforms",
+            "kiyori_account_isolated_auth_note",
         )
 
     private val expectedKeys = listOf(

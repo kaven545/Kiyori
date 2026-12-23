@@ -315,6 +315,22 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
         "退出登录 退出账号 注销本机",
     )
     addEntry(
+        "account.gemini.web", "Gemini", "$accountRoot › Google", "管理独立网页空间",
+        detail(KiyoriSettingsDetail.GEMINI_WEB), "谷歌 网页 会话 多账号",
+    )
+    addEntry(
+        "account.chatgpt.web", "ChatGPT", "$accountRoot › OpenAI", "管理独立网页空间",
+        detail(KiyoriSettingsDetail.CHATGPT_WEB), "网页 会话 多账号",
+    )
+    addEntry(
+        "account.codex", "Codex", "$accountRoot › OpenAI", "管理客户端授权和默认账号",
+        detail(KiyoriSettingsDetail.CODEX_ACCOUNTS), "官方登录 设备码 多账号 工作区 切换 额度",
+    )
+    addEntry(
+        "account.deepseek.web", "DeepSeek Chat", "$accountRoot › DeepSeek", "管理独立网页空间",
+        detail(KiyoriSettingsDetail.DEEPSEEK_WEB), "深度求索 网页 会话 多账号",
+    )
+    addEntry(
         "account.google",
         resolveString(R.string.kiyori_account_provider_google),
         accountRoot,
@@ -324,15 +340,15 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
     )
     addEntry(
         "account.chatgpt",
-        resolveString(R.string.kiyori_account_provider_chatgpt),
+        "ChatGPT 历史授权",
         accountRoot,
-        resolveString(R.string.kiyori_account_provider_chatgpt_desc),
+        "管理已绑定对话的旧套餐授权",
         detail(KiyoriSettingsDetail.CHATGPT_ACCOUNT_DETAIL),
-        "ChatGPT OpenAI 套餐 Codex 订阅 工作区 5 小时额度 周额度 设备码 上下文与统计",
+        "ChatGPT OpenAI 套餐 订阅 工作区 历史",
     )
     addEntry(
         "account.deepseek",
-        resolveString(R.string.kiyori_account_provider_deepseek),
+        "DeepSeek Harness",
         accountRoot,
         resolveString(R.string.kiyori_account_provider_deepseek_desc),
         detail(KiyoriSettingsDetail.DEEPSEEK_ACCOUNT_DETAIL),

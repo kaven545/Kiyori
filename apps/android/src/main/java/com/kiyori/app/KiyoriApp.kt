@@ -987,6 +987,9 @@ fun KiyoriApp(
                     ),
                 )
             },
+            com.kiyori.app.ai.navigation.LocalOpenCodexAccounts provides {
+                navigateTo(Screen.CodexAccounts)
+            },
             com.kiyori.app.ai.navigation.LocalOpenCodexSettings provides {
                 navigateTo(Screen.CodexSettings)
             },
@@ -1245,6 +1248,10 @@ internal fun resolveKiyoriSettingsSearchDetail(detail: KiyoriSettingsDetail): Sc
     KiyoriSettingsDetail.KIYORI_ACCOUNT_DETAIL -> Screen.KiyoriAccountDetail
     KiyoriSettingsDetail.KIYORI_ACCOUNT_ACCESS -> Screen.KiyoriAccountAccess
     KiyoriSettingsDetail.KIYORI_ACCOUNT_SECURITY -> Screen.KiyoriAccountSecurity
+    KiyoriSettingsDetail.GEMINI_WEB -> Screen.WebAccounts("GEMINI")
+    KiyoriSettingsDetail.CHATGPT_WEB -> Screen.WebAccounts("CHATGPT")
+    KiyoriSettingsDetail.DEEPSEEK_WEB -> Screen.WebAccounts("DEEPSEEK_CHAT")
+    KiyoriSettingsDetail.CODEX_ACCOUNTS -> Screen.CodexAccounts
     KiyoriSettingsDetail.GOOGLE_ACCOUNT_DETAIL -> Screen.GoogleAccount
     KiyoriSettingsDetail.CHATGPT_ACCOUNT_DETAIL -> Screen.ChatGptAccount
     KiyoriSettingsDetail.DEEPSEEK_ACCOUNT_DETAIL -> Screen.DeepSeekAccount
