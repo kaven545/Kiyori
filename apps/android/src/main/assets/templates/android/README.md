@@ -50,6 +50,11 @@ android-project/
 Build Tools 36.0.0。JDK 17 是 Android Gradle Plugin 的官方默认运行基线；终端 Ubuntu
 环境的 OpenJDK 25 属于另一套工具链合同，不在此处强行替换。
 
+先在终端环境配置中检查 Java、zip、unzip 和下载工具。脚本不执行 APT 操作。
+默认复用 `$HOME/.local/opt/gradle-9.7.1`，Wrapper 使用的压缩包保留在
+`$HOME/.local/share/kiyori/distributions/gradle/`，请勿作为临时缓存删除。
+Android SDK、项目配置和 ARM64 AAPT2 仍由本模板处理。
+
 ### 2. 构建项目
 
 #### 使用 Kiyori 内置命令按钮

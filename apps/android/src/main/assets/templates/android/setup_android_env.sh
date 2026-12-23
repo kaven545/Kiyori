@@ -29,13 +29,12 @@ speed_to_int() {
 
 GRADLE_VERSION="9.7.1"
 GRADLE_SHA256="acd53f1edaf02f1a8ff99879f8a34b302661a057d9b063ae9e35b552f804d20a"
-GRADLE_ROOT="${GRADLE_ROOT:-$HOME/gradle}"
+GRADLE_ROOT="${GRADLE_ROOT:-$HOME/.local/opt}"
 GRADLE_DIST="gradle-${GRADLE_VERSION}"
-GRADLE_ZIP="${GRADLE_ROOT}/${GRADLE_DIST}-bin.zip"
+GRADLE_ZIP="$HOME/.local/share/kiyori/distributions/gradle/${GRADLE_DIST}-bin.zip"
 GRADLE_USER_HOME="${GRADLE_USER_HOME:-$HOME/.gradle}"
 SCRIPT_DIR=""
 export GRADLE_USER_HOME
-APT_UPDATED=0
 
 ping_host() {
   local host="$1"
@@ -195,34 +194,12 @@ verify_gradle_archive() {
   fi
 }
 
-install_packages() {
-  local packages=("$@")
-  if command_exists apt-get; then
-    local sudo_cmd=""
-    if command_exists sudo; then
-      sudo_cmd="sudo"
-    fi
-    log "Installing packages: ${packages[*]}"
-    if [[ "$APT_UPDATED" -eq 0 ]]; then
-      $sudo_cmd apt-get update
-      APT_UPDATED=1
-    fi
-    $sudo_cmd apt-get install -y "${packages[@]}"
-  else
-    log "apt-get not found; please install: ${packages[*]}"
-  fi
-}
-
-ensure_ping() {
-  if command_exists ping || command_exists busybox; then
-    return
-  fi
-  if command_exists apt-get; then
-    install_packages iputils-ping
-  fi
-  if ! command_exists ping && ! command_exists busybox; then
-    log "ping still unavailable; mirror selection will be skipped"
-  fi
+require_host_tools() {
+  local tool
+  for tool in unzip zip; do
+    command_exists "$tool" || fail "Missing $tool. Open Kiyori Terminal Environment Setup before running this script."
+  done
+  command_exists curl || command_exists wget || fail "Install curl or wget in Terminal Environment Setup."
 }
 
 ensure_java() {
@@ -237,11 +214,8 @@ ensure_java() {
       log "Java $version detected"
       return
     fi
-    log "Java version $version is below 17; upgrading"
-  else
-    log "Java not found; installing OpenJDK 17"
   fi
-  install_packages openjdk-17-jdk
+  fail "JDK 17+ required. Select OpenJDK 25 in Kiyori Terminal Environment Setup."
 }
 
 resolve_java_home() {
@@ -263,7 +237,6 @@ ensure_android_tools() {
 
   if [[ ! -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]]; then
     log "Downloading Android command line tools"
-    install_packages unzip
     mkdir -p "$ANDROID_HOME/cmdline-tools"
     local tmp_dir
     tmp_dir=$(mktemp -d)
@@ -289,8 +262,7 @@ ensure_android_tools() {
 }
 
 ensure_gradle() {
-  install_packages unzip
-  mkdir -p "$GRADLE_ROOT"
+  mkdir -p "$GRADLE_ROOT" "$(dirname "$GRADLE_ZIP")"
   if command_exists gradle; then
     local installed_version
     installed_version=$(gradle --version 2>/dev/null | grep -oP 'Gradle \K[0-9.]+' | head -1 || true)
@@ -531,7 +503,7 @@ export ANDROID_HOME=$ANDROID_HOME
 export ANDROID_SDK_ROOT=$ANDROID_HOME
 export PATH=\$ANDROID_HOME/cmdline-tools/latest/bin:\$ANDROID_HOME/platform-tools:\$JAVA_HOME/bin:\$PATH
 export GRADLE_USER_HOME=$GRADLE_USER_HOME
-export GRADLE_HOME=${GRADLE_HOME:-$HOME/gradle/gradle-9.7.1}
+export GRADLE_HOME=${GRADLE_HOME:-$HOME/.local/opt/gradle-9.7.1}
 export PATH=\$GRADLE_HOME/bin:\$PATH
 # <<< kiyori android env <<<
 EOF
@@ -630,8 +602,7 @@ main() {
     chmod +x "./gradlew"
   fi
 
-  install_packages wget curl unzip zip
-  ensure_ping
+  require_host_tools
   ensure_java
   resolve_java_home
   ensure_android_tools

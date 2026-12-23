@@ -15,8 +15,8 @@
         {
             "name": "convert_file",
             "description": {
-                "zh": "调用 FFmpeg、ImageMagick 和 Pandoc 等外部命令行工具，转换文件的格式。支持音视频、图像和文档等多种类型。如果检测到工具未安装，会尝试自动安装。",
-                "en": "Convert files using external CLI tools such as FFmpeg, ImageMagick, and Pandoc. Supports audio/video, images, and documents. If a required tool is missing, it will attempt to install it automatically."
+                "zh": "调用 FFmpeg、ImageMagick 和 Pandoc 等外部命令行工具，转换文件的格式。支持音视频、图像和文档等多种类型。缺少组件时请在终端环境配置中安装。",
+                "en": "Convert files using external CLI tools such as FFmpeg, ImageMagick, and Pandoc. Supports audio/video, images, and documents. Install missing components in Terminal Environment Setup."
             },
             "parameters": [
                 { "name": "input_path", "description": { "zh": "输入文件的路径。", "en": "Input file path." }, "type": "string", "required": true },
@@ -31,8 +31,6 @@ const fileConverter = (function () {
 
     let terminalSessionId: string | null = null;
     const TOOL_CHECK_TIMEOUT_MS = 15_000;
-    const PACKAGE_UPDATE_TIMEOUT_MS = 120_000;
-    const PACKAGE_INSTALL_TIMEOUT_MS = 300_000;
     const CONVERSION_TIMEOUT_MS = 600_000;
 
     async function getTerminalSessionId(): Promise<string> {
@@ -131,44 +129,17 @@ const fileConverter = (function () {
         return `type=${type}, messageChars=${errorMessage(error).length}`;
     }
 
-    /**
-     * Checks if a command-line tool is installed, and attempts to install it if not found.
-     * @param toolName The name of the command (e.g., "ffmpeg").
-     * @param packageName The name of the package to install (e.g., "ffmpeg").
-     * @returns A promise that resolves to true if the tool is available.
-     * @throws An error if the tool is not found and installation fails.
-     */
-    async function checkAndInstall(toolName: string, packageName: string): Promise<boolean> {
-        console.log(`Checking for ${toolName}...`);
-        const checkCmd = `command -v ${toolName}`;
-        const checkResult = await executeTerminalCommand(checkCmd, TOOL_CHECK_TIMEOUT_MS);
-
-        if (checkResult.exitCode === 0 && checkResult.output.trim() !== '') {
-            console.log(`${toolName} is already installed (path ${describeSensitiveTextForLog(checkResult.output.trim())}).`);
-            return true;
+    class MissingComponent extends Error {
+        constructor(readonly component: string) {
+            super(`E_ENV_MISSING: ${component} · 请在终端环境管理 → 媒体与文件转换中安装，完成后重试`);
         }
+    }
 
-        console.log(`${toolName} not found. Attempting to install package: ${packageName}...`);
-
-        // Assuming an apt-based system (like Debian/Ubuntu).
-        const updateCmd = 'apt-get update';
-        console.log("Updating the package index.");
-        const updateResult = await executeTerminalCommand(updateCmd, PACKAGE_UPDATE_TIMEOUT_MS);
-        if (updateResult.exitCode !== 0) {
-            console.warn(`Package index update failed: exitCode=${updateResult.exitCode}, output=${describeSensitiveTextForLog(updateResult.output)}.`);
-        }
-
-        const installCmd = `apt-get install -y ${packageName}`;
-        console.log(`Installing package ${packageName}.`);
-        const installResult = await executeTerminalCommand(installCmd, PACKAGE_INSTALL_TIMEOUT_MS);
-
-        if (installResult.exitCode !== 0) {
-            console.error(`Failed to install ${packageName}: exitCode=${installResult.exitCode}, output=${describeSensitiveTextForLog(installResult.output)}.`);
-            throw new Error(`Failed to install required tool: ${toolName} (package: ${packageName}). Please try installing it manually.`);
-        }
-
-        console.log(`${packageName} installed successfully.`);
-        return true;
+    async function requireConverter(toolName: string, packageName: string): Promise<void> {
+        const check = await executeTerminalCommand(`if command -v ${toolName} >/dev/null; then echo READY; else echo MISSING; fi`, TOOL_CHECK_TIMEOUT_MS);
+        if (check.exitCode !== 0) throw new Error("E_ENV_UNKNOWN: 未能检测转换工具");
+        if (check.output.trim() === "MISSING") throw new MissingComponent(packageName);
+        if (check.output.trim() !== "READY") throw new Error("E_ENV_UNKNOWN: 转换工具状态未知");
     }
 
     /**
@@ -245,7 +216,7 @@ const fileConverter = (function () {
 
         const converter = getConverterInfo(input_path, output_path, normalizedOptions);
 
-        await checkAndInstall(converter.tool, converter.pkg);
+        await requireConverter(converter.tool, converter.pkg);
 
         console.log(`Executing ${converter.tool} conversion (${describeSensitiveTextForLog(converter.command)}).`);
         const result = await executeTerminalCommand(converter.command, CONVERSION_TIMEOUT_MS);
@@ -275,6 +246,11 @@ const fileConverter = (function () {
             const result = await func(params);
             complete({ success: true, message: successMessage, data: result });
         } catch (error: unknown) {
+            if (error instanceof MissingComponent) {
+                complete({ success: false, message: error.message, code: "E_ENV_MISSING",
+                    action: { type: "open_environment_setup", category: "media", components: [error.component] } });
+                return;
+            }
             const message = errorMessage(error);
             console.error(`Function ${func.name} failed (${describeErrorForLog(error)}).`);
             complete({ success: false, message: `${failMessage}: ${message}`, error_stack: errorStack(error) });

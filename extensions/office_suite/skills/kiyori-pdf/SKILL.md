@@ -32,7 +32,7 @@ ReportLab 创建支持 `image`（`image_path/width_cm/caption`）和可换行、
 - `pdf_create(engine=weasyprint)` 依赖 Tier2 的 `weasyprint`，可先生成 `office_env_setup(tier=2,components=["weasyprint"])` 计划。`pdf_create` 与 `office_convert` 顶层 `engine` 表示实际执行引擎。
 
 - **中文缺 CJK 字体**会渲染成方框：`pdf_create` / `pdf_watermark` 生成前会探测并拦截（`E_ENV_MISSING`）。
-  优先从 Android `/system/fonts` 复制字体到 Linux `~/.fonts` 再 `fc-cache -f`，不要无脑 apt 装几百 MB。
+  使用终端环境管理的办公字体检测，确认字体文件与 Fontconfig 字族可用。缺失时请用户在页面核准字体配置。
 - **缺 poppler-data 会让中文 PDF 预览静默变空白图**：`pdftoppm` 只打印
   `Missing language pack for 'Adobe-GB1' mapping` 并以 0 退出，产出的 JPEG 只有背景。
   `office_render_preview` / `pdf_to_images` 会在转图前拦截并报 `E_ENV_MISSING`；

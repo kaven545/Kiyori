@@ -58,12 +58,12 @@ exports.OFFICE_TOOLS = {
     "office_env_setup": {
         meta: {
             name: "office_env_setup",
-            zh: "\u8fd4\u56de\u5b89\u88c5\u8ba1\u5212\uff1bconfirm=true \u65f6\u7528\u53ef\u89c1\u7ec8\u7aef\u6d41\u5f0f\u6267\u884c\uff0c\u5931\u8d25\u4fdd\u7559\u73b0\u573a\u4e0d\u56de\u6eda\u3002",
-            en: "Return an install plan; with confirm=true execute it in a visible terminal, keeping failures in place.",
+            zh: "\u8fd4\u56de\u4f9d\u8d56\u6e05\u5355\uff1bconfirm=true \u8bf7\u6c42\u6253\u5f00\u672c\u5730\u73af\u5883\u7ba1\u7406\u9875\uff0c\u7528\u6237\u6838\u51c6\u540e\u7531\u53ef\u89c1\u7ec8\u7aef\u6267\u884c\u3002executed=false \u65f6\u4ecd\u9700\u7528\u6237\u786e\u8ba4\u5e76\u590d\u68c0\u3002",
+            en: "List dependencies. confirm=true requests local environment management. The user reviews and runs the plan in a visible terminal. Check again after confirmation.",
             params: [
                 { name: "tier", zh: "\u73af\u5883\u5206\u5c42 1-4\uff0c\u9ed8\u8ba4 1", en: "Tier 1-4; default 1", type: "number", required: false },
                 { name: "components", zh: "\u53ea\u5b89\u88c5\u6307\u5b9a\u7ec4\u4ef6", en: "Install only these components", type: "array", required: false },
-                { name: "confirm", zh: "\u662f\u5426\u786e\u8ba4\u6267\u884c", en: "Confirm execution", type: "boolean", required: false },
+                { name: "confirm", zh: "\u662f\u5426\u8bf7\u6c42\u5728\u73af\u5883\u7ba1\u7406\u9875\u786e\u8ba4", en: "Request review in Environment Manager", type: "boolean", required: false },
                 { name: "visible", zh: "\u662f\u5426\u4f7f\u7528\u53ef\u89c1\u7ec8\u7aef", en: "Use a visible terminal", type: "boolean", required: false },
                 { name: "timeout_ms", zh: "\u5b89\u88c5\u8d85\u65f6\u6beb\u79d2\uff0c\u9ed8\u8ba4 600000", en: "Install timeout in ms; default 600000", type: "number", required: false },
             ]

@@ -16,9 +16,7 @@ from __future__ import annotations
 import glob
 import os
 import shutil
-import shlex
 import subprocess
-import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -301,11 +299,12 @@ def detect(verbose: bool = False) -> Dict[str, Any]:
         complete = True
         for component in components:
             if component in PYTHON_MODULES:
-                state = _module_state(PYTHON_MODULES[component])
+                state = ({"available": False, "detail": "独立办公环境未安装"}
+                         if os.environ.get("KIYORI_OFFICE_MANAGED") == "0" else _module_state(PYTHON_MODULES[component]))
             elif component == "cjk-fonts":
                 state = {
-                    "available": fonts["cjk_available"],
-                    "families": fonts["font_families"],
+                    "available": bool(fonts["system_font_families"]),
+                    "families": fonts["system_font_families"],
                 }
             elif component == "poppler-utils":
                 pdftoppm = _binary_state("pdftoppm")
@@ -323,6 +322,15 @@ def detect(verbose: bool = False) -> Dict[str, Any]:
                 state = detect_libreoffice()
             else:
                 state = _binary_state(COMPONENT_BINARIES.get(component, component))
+            if component in COMPONENT_BINARIES and state.get("available"):
+                command = (["tesseract", "--list-langs"] if component == "tesseract-ocr"
+                           else ["kpsewhich", "xeCJK.sty"])
+                try:
+                    result = subprocess.run(command, capture_output=True, text=True, timeout=8, check=False)
+                    state["complete"] = result.returncode == 0 and (
+                        "chi_sim" in result.stdout.splitlines() if component == "tesseract-ocr" else bool(result.stdout.strip()))
+                except (OSError, subprocess.TimeoutExpired) as exc:
+                    state.update(complete=False, detail=type(exc).__name__)
             entries[component] = state
             # 组件自身的 complete 优先于「可执行文件存在」：LibreOffice 只有部分
             # 组件时，soffice 可用但 xlsx/pptx 路线仍然不可用。
@@ -465,7 +473,7 @@ def require_cjk_fonts(*, purpose: str) -> Dict[str, Any]:
             detail="no Noto CJK / DroidSansFallback font found",
             remedy=(
                 "优先用 office_env_setup 从 Android /system/fonts 复制 NotoSansCJK*.ttc "
-                "到 Linux ~/.fonts 后执行 fc-cache -f；否则再安装 fonts-noto-cjk"
+                "到 Linux ~/.local/share/fonts/kiyori 后执行 fc-cache -f；否则再安装 fonts-noto-cjk"
             ),
         )
     return fonts
@@ -482,7 +490,7 @@ def require_cjk_font_files(*, purpose: str) -> Dict[str, Any]:
             detail="no Noto CJK / DroidSansFallback font file found",
             remedy=(
                 "优先用 office_env_setup 从 Android /system/fonts 复制 NotoSansCJK*.ttc "
-                "到 Linux ~/.fonts 后执行 fc-cache -f；否则再安装 fonts-noto-cjk"
+                "到 Linux ~/.local/share/fonts/kiyori 后执行 fc-cache -f；否则再安装 fonts-noto-cjk"
             ),
         )
     return fonts
@@ -502,6 +510,8 @@ def select_system_cjk_font(fonts: Dict[str, Any], requested: Optional[str] = Non
 
 
 def build_plan(tier: int, components: Optional[List[str]] = None) -> Dict[str, Any]:
+    if components is not None and (not components or not all(isinstance(c, str) for c in components)):
+        raise OfficeError("E_INPUT_SCHEMA", "components 必须是非空字符串数组")
     if tier not in TIER_COMPONENTS:
         raise OfficeError(
             "E_INPUT_SCHEMA",
@@ -517,50 +527,21 @@ def build_plan(tier: int, components: Optional[List[str]] = None) -> Dict[str, A
             detail="allowed=%s" % ", ".join(TIER_COMPONENTS[tier]),
         )
 
-    commands: List[str] = []
-    python_packages = [name for name in selected if name in PYTHON_MODULES]
-    if python_packages:
-        # 与探测/执行使用同一解释器；venv 禁止 --user，否则安装成功也不可导入。
-        user_flag = " --user" if sys.prefix == sys.base_prefix else ""
-        commands.append(shlex.quote(sys.executable) + " -m pip install" + user_flag + " " + " ".join(python_packages))
-    apt_packages: List[str] = []
-    if "pandoc" in selected:
-        apt_packages.append("pandoc")
-    if "poppler-utils" in selected:
-        apt_packages.append("poppler-utils")
-    if "poppler-data" in selected:
-        # 缺它会让中文 PDF 预览静默变成空白图，必须与 poppler-utils 一起装。
-        apt_packages.append("poppler-data")
-    if "weasyprint" in selected:
-        # pdf_create(engine=weasyprint) 之前把 remedy 指向 Tier2，但 Tier2 的
-        # 安装计划里从未包含 weasyprint，用户按提示装完仍然失败（D4）。
-        # weasyprint 需要 pango/cairo/gdk-pixbuf，用 apt 装比 pip 更省心。
-        apt_packages.append("weasyprint")
-    if "libreoffice" in selected:
-        apt_packages.append("libreoffice-core libreoffice-writer libreoffice-calc libreoffice-impress")
-    if "tesseract-ocr" in selected:
-        apt_packages.append("tesseract-ocr tesseract-ocr-chi-sim")
-    if "texlive-xetex" in selected:
-        # Pandoc 的 CJKmainfont 会加载 xeCJK，只有 xelatex 二进制并不足够。
-        apt_packages.append("texlive-xetex texlive-lang-chinese texlive-fonts-recommended")
-    if "cjk-fonts" in selected:
-        apt_packages.append('fontconfig')
-        android_fonts = detect_cjk_fonts()["android_fonts_visible"]
-        if android_fonts:
-            commands.append(
-                "mkdir -p ~/.fonts && cp %s ~/.fonts/ && fc-cache -f"
-                % " ".join(shlex.quote(path) for path in android_fonts)
-            )
-        else:
-            apt_packages.append("fonts-noto-cjk")
-    if apt_packages:
-        commands.insert(0, "apt-get install -y " + " ".join(apt_packages))
-
+    # The host accepts catalog IDs only. Never pass executable shell fragments across the bridge.
+    aliases = {"libreoffice": "office-libreoffice", "cjk-fonts": "office-fonts",
+               "tesseract-ocr": "office-ocr", "texlive-xetex": "office-tex"}
+    component_ids = list(dict.fromkeys("office-python" if name in PYTHON_MODULES else aliases.get(name, name)
+                                       for name in selected))
     state = detect(verbose=False)
+    if ("office-fonts" in component_ids and state["fonts"].get("android_fonts_visible")
+            and not state["fonts"].get("system_font_families")):
+        component_ids[component_ids.index("office-fonts")] = "office-device-fonts"
+    commands = ["environment_plan " + name for name in component_ids]
     return {
         "tier": tier,
         "components": selected,
         "commands": commands,
+        "component_ids": component_ids,
         "estimated_bytes": (200 * 1024 * 1024 if tier == 4 and 'texlive-xetex' not in selected else TIER_ESTIMATED_BYTES[tier]),
         "disk_free_bytes": state["disk_free_bytes"],
         "fonts": state["fonts"],
@@ -581,7 +562,7 @@ def office_env_check(args: Dict[str, Any]) -> Dict[str, Any]:
 
 @register("office_env_setup", schema="office_env_setup", next_actions=["office_env_check"])
 def office_env_setup(args: Dict[str, Any]) -> Dict[str, Any]:
-    """只返回安装计划；真正的执行由 JS 层可见 PTY 完成。"""
+    """只返回安装计划；用户在宿主环境管理页确认并执行。"""
 
     tier = int(args.get("tier") or 1)
     components = args.get("components")
@@ -594,7 +575,7 @@ def office_env_setup(args: Dict[str, Any]) -> Dict[str, Any]:
     if args.get("confirm") is True:
         plan["executed"] = False
         plan["note"] = (
-            "confirm=true 已记录；命令必须由 JS 层在可见终端逐条执行，"
+            "confirm=true 已记录；请在环境管理页核对并通过可见终端执行，"
             "Python 侧不直接调用 apt/pip。"
         )
     return {"data": plan}

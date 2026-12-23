@@ -22,6 +22,7 @@ function screenHost(callTool = async () => ({ success: true, data: {} }), option
     },
     UI: new Proxy({}, { get: (_, type) => (props, children = []) => ({ type, props, children }) }),
     openFilePicker: async () => { if (options.pickerError) throw options.pickerError; return options.selection ?? { cancelled: true, files: [] }; },
+    navigate: (tool, params) => calls.push({tool, params}),
     callTool: async (tool, params) => { calls.push({ tool, params }); return await callTool(tool, params); }
   };
   const render = () => context.exports.default(ctx);
@@ -46,20 +47,15 @@ test('file source changes clear stale paths and one primary action sends explici
   assert.equal(host.nodes(host.render()).filter(n => n.type === 'Button').length, 1);
 });
 
-test('install plans display commands before explicit confirmation and tier status is accurate', async () => {
-  const host = screenHost(async tool => ({ success: true, data: tool.endsWith('office_env_check')
-    ? { tiers: { tier1: { complete: true }, tier2: { complete: false } } }
-    : { tier: 2, commands: ['apt-get install poppler-utils'] } }));
+test('office status opens the local manager and cannot submit shell installation commands', async () => {
+  const host = screenHost(async () => ({ success: true, data: { tiers: { tier1: { complete: true }, tier2: { complete: false } } } }));
   await host.click('环境与帮助');
   await host.click('检查办公环境');
   assert.match(host.texts(), /T1 · 已就绪/);
   assert.match(host.texts(), /T2 · 有缺失项/);
-  await host.click('查看 T2 安装计划');
-  assert.equal(host.calls[1].params.confirm, undefined);
-  assert.match(host.texts(), /apt-get install poppler-utils/);
-  await host.click('确认执行安装计划');
-  assert.equal(host.calls[2].params.confirm, true);
-  assert.equal(host.calls[2].params.tier, 2);
+  await host.click('管理办公环境');
+  assert.equal(host.calls[1].tool, 'native.environment_setup');
+  assert.equal(host.calls[1].params.category, 'office');
   assert.equal(host.button('确认执行安装计划'), undefined);
 });
 

@@ -1922,6 +1922,24 @@ sealed class Screen(
         }
     }
 
+    data class EnvironmentSetup(val category: String = "", val components: String = "") :
+            Screen(navItem = NavItem.Toolbox, titleRes = R.string.screen_title_terminal) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            val ids = components.split(',').filter { it.matches(Regex("[a-z0-9-]{1,64}")) }.toSet()
+            TerminalToolScreen(navController = navController, forceShowSetup = true,
+                request = com.ai.assistance.operit.terminal.ui.EnvironmentRequest(category, ids, category == "office" || ids.any { it.startsWith("office-") }))
+        }
+    }
+
     data object TerminalAutoConfig :
             Screen(navItem = NavItem.Toolbox, titleRes = R.string.screen_title_terminal_auto_config) {
         @Composable

@@ -64,6 +64,17 @@ Location ID 和坐标；天气工具接受城市名、ID 或经度,纬度，重�
 `com.kiyori.office_suite` 由 ToolPkg 管理；TypeScript 层只处理参数、文件搬运与工具结果，
 格式处理统一在 `kiyori_office`。结构化块中的图片也通过同一搬运入口，遵循实际输入与输出环境。
 
+办公程序位于 `~/.local/share/kiyori/runtimes/office`。每次调用重新解析 `~/.local/share/kiyori/venvs/office/current`，
+普通文档操作固定到该次解析的发行目录。未安装时，系统 Python 仅可用于引导、环境和存储管理。
+基础库在兼容范围内只安装二进制包，发布前执行 `pip check` 和核心导入。用户确认检查更新时使用同一范围的
+`pip install --dry-run --upgrade --report -`，不对个人代码运行器环境执行此检查。
+工作区与控制文件保留在 `~/kiyori_office`。占用标记仍存在时阻止涉及该环境的变更。
+
+`office_env_setup` 返回分级计划与 `component_ids`。`confirm=true` 只请求打开 `native.environment_setup`，
+`executed=false` 和 `completed=false` 不能当成安装结果。`environment_list`、`environment_check`、
+`environment_plan`、`environment_status` 供 AI 查询，`environment_open` 只发起导航。实际执行须用户在页面核准。
+办公、文件转换及侧栏工具不自行安装系统依赖。独立 SSH 连接的显式远端操作不使用本地安装记录。
+
 动态引擎命令 `office_convert` / `pdf_create` 的顶层 `engine` 返回实际执行引擎。
 DOCX/PPTX 缺模板变量报 `E_TEMPLATE_VAR_MISSING`，PDF 未知字段报 `E_FORM_FIELD_NOT_FOUND`；
 锚点定位继续使用 `E_ANCHOR_NOT_FOUND`。PDF 按钮以实际外观状态填写，歧义或不可填写状态显式拒绝。

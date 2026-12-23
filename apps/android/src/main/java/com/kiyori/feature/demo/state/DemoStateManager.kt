@@ -14,13 +14,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.ai.assistance.operit.R
-import com.ai.assistance.operit.terminal.TerminalEnvironmentContract
-import com.kiyori.data.mcp.plugins.MCPSharedSession
+import com.ai.assistance.operit.terminal.ui.EnvironmentAccess
 import com.kiyori.data.repository.UIHierarchyManager
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.tools.system.RootAuthorizer
 import com.kiyori.runtime.tools.system.ShizukuAuthorizer
-import com.kiyori.runtime.tools.system.Terminal
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,13 +29,8 @@ import kotlinx.coroutines.launch
 
 private const val TAG = "DemoStateManager"
 
-private suspend fun checkNodejsToolchainReady(terminal: Terminal, sessionId: String): Boolean {
-    val output = terminal.executeCommand(
-        sessionId,
-        TerminalEnvironmentContract.NODE_TOOLCHAIN_CHECK_COMMAND
-    )
-    return TerminalEnvironmentContract.isNodeToolchainReady(output)
-}
+private suspend fun developmentReadiness(context: Context) =
+    EnvironmentAccess(context, emptyList()).developmentReadiness()
 
 /**
  * Consolidated state management for the demo screens. Handles state initialization, updates, and
@@ -278,51 +271,12 @@ class DemoStateManager(private val context: Context, private val coroutineScope:
      */
     suspend fun refreshNodejsPythonEnvironment() {
         try {
-            val sessionId = MCPSharedSession.getOrCreateSharedSession(context)
-            if (sessionId == null) {
-                isPnpmInstalled.value = false
-                isPythonInstalled.value = false
-                isNodejsPythonEnvironmentReady.value = false
-                return
-            }
-
-            val terminal = Terminal.getInstance(context)
-            
-            // pnpm 状态代表 Node.js、pnpm 和 TypeScript 三项均可实际执行。
-            isPnpmInstalled.value = checkNodejsToolchainReady(terminal, sessionId)
-            
-            // 检查python安装状态
-            val pythonResult = terminal.executeCommand(sessionId, "command -v python")
-            var hasPython = pythonResult != null && (pythonResult.contains("python") || pythonResult.contains("/python"))
-            
-            // 如果python不存在，检查python3
-            if (!hasPython) {
-                val python3Result = terminal.executeCommand(sessionId, "command -v python3")
-                hasPython = python3Result != null && (python3Result.contains("python3") || python3Result.contains("/python3"))
-            }
-
-            // 检查pip安装状态 - 只有python存在时才检查pip
-            var hasPip = false
-            if (hasPython) {
-                // 尝试检查pip
-                val pipResult = terminal.executeCommand(sessionId, "command -v pip")
-                hasPip = pipResult != null && pipResult.contains("pip")
-                
-                // 如果pip不存在，检查pip3
-                if (!hasPip) {
-                    val pip3Result = terminal.executeCommand(sessionId, "command -v pip3")
-                    hasPip = pip3Result != null && pip3Result.contains("pip3")
-                }
-            }
-
-            // 只有python和pip都可用时，python环境才算准备好
-            isPythonInstalled.value = hasPython && hasPip
-
-            // 更新环境就绪状态 - 只有pnpm和python(包含pip)都准备好时才为true
-            isNodejsPythonEnvironmentReady.value = isPnpmInstalled.value && isPythonInstalled.value
-            
-            AppLogger.d(TAG, "NodeJS环境检查 - pnpm: ${isPnpmInstalled.value}, python: $hasPython, pip: $hasPip, python环境: ${isPythonInstalled.value}, 整体ready: ${isNodejsPythonEnvironmentReady.value}")
-            
+            val (node, python) = developmentReadiness(context)
+            isPnpmInstalled.value = node
+            isPythonInstalled.value = python
+            isNodejsPythonEnvironmentReady.value = node && python
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             AppLogger.e(TAG, "检查NodeJS和Python环境时出错", e)
             isPnpmInstalled.value = false
@@ -365,38 +319,10 @@ suspend fun refreshPermissionsAndStatus(
 
     // 检查NodeJS和Python环境是否就绪（替代OperitTerminal安装检查）
     val isNodejsPythonEnvironmentReady = try {
-        val sessionId = MCPSharedSession.getOrCreateSharedSession(context)
-        if (sessionId != null) {
-            val terminal = Terminal.getInstance(context)
-            val isPnpmInstalled = checkNodejsToolchainReady(terminal, sessionId)
-            
-            val pythonResult = terminal.executeCommand(sessionId, "command -v python")
-            var hasPython = pythonResult != null && (pythonResult.contains("python") || pythonResult.contains("/python"))
-            
-            if (!hasPython) {
-                val python3Result = terminal.executeCommand(sessionId, "command -v python3")
-                hasPython = python3Result != null && (python3Result.contains("python3") || python3Result.contains("/python3"))
-            }
-            
-            // 检查pip安装状态 - 只有python存在时才检查pip
-            var hasPip = false
-            if (hasPython) {
-                // 尝试检查pip
-                val pipResult = terminal.executeCommand(sessionId, "command -v pip")
-                hasPip = pipResult != null && pipResult.contains("pip")
-                
-                // 如果pip不存在，检查pip3
-                if (!hasPip) {
-                    val pip3Result = terminal.executeCommand(sessionId, "command -v pip3")
-                    hasPip = pip3Result != null && pip3Result.contains("pip3")
-                }
-            }
-            
-            // 只有pnpm和python(包含pip)都准备好时才为true
-            isPnpmInstalled && hasPython && hasPip
-        } else {
-            false
-        }
+        val (node, python) = developmentReadiness(context)
+        node && python
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
     } catch (e: Exception) {
         AppLogger.e(TAG, "检查NodeJS和Python环境时出错", e)
         false

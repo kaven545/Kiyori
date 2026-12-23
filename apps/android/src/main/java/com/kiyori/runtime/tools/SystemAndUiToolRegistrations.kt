@@ -50,6 +50,38 @@ internal fun ToolRegistrationContext.registerSystemAndUiTools() {
             }
     )
 
+    listOf("environment_list", "environment_check", "environment_plan", "environment_status", "environment_open").forEach { operation ->
+        handler.registerSuspendTool(
+            name = operation,
+            descriptionGenerator = { operation },
+            executor = { tool ->
+                try {
+                    val access = com.ai.assistance.operit.terminal.ui.EnvironmentAccess(
+                        context, com.kiyori.integration.ai.KiyoriEnvironmentCatalog.categories
+                    )
+                    val components = tool.parameters.firstOrNull { it.name == "components" }?.value.orEmpty()
+                    val category = tool.parameters.firstOrNull { it.name == "category" }?.value.orEmpty()
+                    val request = access.request(components.split(',').filter { it.isNotBlank() }.toSet(), category)
+                    val data = if (operation == "environment_open") {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                            com.kiyori.app.ai.navigation.AppRouterGateway.navigate(
+                                "native.environment_setup", mapOf("category" to request.category,
+                                    "components" to request.components.joinToString(","))
+                            )
+                        }
+                        org.json.JSONObject().put("executed", false).put("confirmation_required", true)
+                    } else access.query(operation, request)
+                    ToolResult(toolName = tool.name, success = true, result = StringResultData(data.toString()))
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    ToolResult(toolName = tool.name, success = false, result = StringResultData(""),
+                        error = failure.message ?: "无法读取环境状态")
+                }
+            }
+        )
+    }
+
     // 终端命令执行工具 - 一次性收集输出
     handler.registerSuspendTool(
             name = "create_terminal_session",

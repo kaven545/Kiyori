@@ -50,6 +50,7 @@ fun ComputerScreen(
         }
     }
     val terminalEnv = rememberTerminalEnv(terminalManager)
+    terminalEnv.environmentCategories = com.kiyori.integration.ai.KiyoriEnvironmentCatalog.categories
     
     Box(
         modifier = Modifier

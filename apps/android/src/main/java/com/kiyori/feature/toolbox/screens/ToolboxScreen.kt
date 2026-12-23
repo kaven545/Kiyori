@@ -41,7 +41,9 @@ fun FileManagerToolScreen(navController: NavController, onOpenSettings: () -> Un
 
 /** 显示终端工具屏幕 */
 @Composable
-fun TerminalToolScreen(navController: NavController, forceShowSetup: Boolean = false) {
+fun TerminalToolScreen(navController: NavController, forceShowSetup: Boolean = false,
+    request: com.ai.assistance.operit.terminal.ui.EnvironmentRequest = com.ai.assistance.operit.terminal.ui.EnvironmentRequest(),
+) {
     val context = LocalContext.current
     val terminalManager = remember {
         TerminalManager.getInstance(context).also {
@@ -49,6 +51,8 @@ fun TerminalToolScreen(navController: NavController, forceShowSetup: Boolean = f
         }
     }
     val terminalEnv = rememberTerminalEnv(terminalManager = terminalManager, forceShowSetup = forceShowSetup)
+    terminalEnv.environmentCategories = com.kiyori.integration.ai.KiyoriEnvironmentCatalog.categories
+    terminalEnv.environmentRequest = request
     ToolboxToolBody {
         TerminalViewScreen(env = terminalEnv, onClose = { navController.popBackStack() })
     }

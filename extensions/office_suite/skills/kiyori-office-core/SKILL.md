@@ -37,7 +37,7 @@ description: 处理 Word/Excel/PPT/PDF 的总入口。任何涉及 .docx/.xlsx/.
 ## 路径、安装与真实状态
 
 - 文件工具显式传 `env=android` 或 `env=linux`，它指定输入文件位置，**引擎始终运行在本机 Ubuntu**。手机输入先暂存到 Ubuntu；`output_env` 独立决定输出位置。返回的 `artifacts[].env/path` 是后续调用依据。多步编辑优先 `output_env=linux` 并指定工作区输出路径，最终交付才搬到 Android。
-- `office_env_setup(tier=...)` 先返回计划；只有用户授权安装后才传 `confirm=true`。确认会在可见终端执行并复检，检查 `success` 与 `data.completed`；失败保留终端，禁止自动重试。
+- `office_env_setup(tier=...)` 提供组件清单。用户同意安装后才能传 `confirm=true` 请求打开本地环境管理。返回 `executed=false` 表示尚未执行，等用户在页面核准后重新调用 `office_env_check`，组件含 `complete` 时必须为真。不要执行清单文本或自动重试。
 - T4 的 apt 包名是 `tesseract-ocr` / `texlive-xetex`，实际二进制是 `tesseract` / `xelatex`。Tier 完整表示所列组件探测通过，不等于全部语言包、OCR 准确率或中文 TeX 已验收。中文 Pandoc PDF 还需要 `texlive-lang-chinese` 提供 `xeCJK.sty`，T4 安装计划已包含它；包内路径可能是小写 `tex/xelatex/xecjk/`，应使用 `kpsewhich xeCJK.sty` 查找，不猜路径。
 - TeX 安装的 `mktexlsr` / `updmap-sys` / `fmtutil --all` 可能持续数分钟；无新输出不表示死锁。先只读查看进程、锁和日志；不要用可能取消前台命令的超时等待来代替进度检查，不自动终止 apt/dpkg 或重装。安装空间是保守估计，以实际计划和磁盘状态为准。
 - `fonts.system_font_families` 是 fontconfig 确认的系统中文字体族，供 XeLaTeX 选择；`fonts.reportlab_font_families` 是 ReportLab CID 字体。`font_families` 是兼容汇总，不可直接把第一项当作所有引擎的通用字体。只发现文件、尚未注册字体时按 `fontconfig_detail` 排查，不能从文件名猜族名。

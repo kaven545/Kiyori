@@ -37,7 +37,6 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
   const [details, setDetails] = ctx.useState("details", false);
   const [storage, setStorage] = ctx.useState<Data | null>("storage", null);
   const [plan, setPlan] = ctx.useState<Plan | null>("cleanupPlan", null);
-  const [planTier, setPlanTier] = ctx.useState<number | null>("planTier", null);
   const [environment, setEnvironment] = ctx.useState<Data | null>("environment", null);
   const [picked, setPicked] = ctx.useState<Array<{ path: string; name: string }>>("pickedCopies", handoffPath ? [{ path: handoffPath, name: handoffName || handoffPath.split("/").pop() || "file" }] : []);
   const [confirmCopies, setConfirmCopies] = ctx.useState("confirmCopies", false);
@@ -62,7 +61,7 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
   }
   async function run(tool: string, params: Record<string, unknown>, label: string) {
     if (lock.current) return;
-    lock.current = true; setBusy(true); setResult(null); setDetails(false); setTitle(label); setPlan(null); setPlanTier(null); setConfirmCopies(false);
+    lock.current = true; setBusy(true); setResult(null); setDetails(false); setTitle(label); setPlan(null); setConfirmCopies(false);
     try {
       if (ctx.importPackage && ctx.isPackageImported && !(await ctx.isPackageImported("office"))) await ctx.importPackage("office");
       if (ctx.usePackage) await ctx.usePackage("office");
@@ -74,7 +73,6 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
       if (value.success) {
         if (tool === "office_workspace_status") setStorage(value.data ?? null);
         if (tool === "office_env_check") setEnvironment(value.data ?? null);
-        if (tool === "office_env_setup" && params.confirm !== true && Array.isArray(value.data?.commands)) { setPlanTier(value.data?.tier ?? null); setDetails(true); }
         if (tool === "office_workspace_clean") {
           if (params.confirm !== true) setPlan(value.data as Plan);
           else setStorage(null); // 完成后重新扫描，不能把旧占用量显示为当前状态。
@@ -135,7 +133,7 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
     if (action === "preview") return run("office_render_preview", { path: path.trim(), env, max_pages: 8, ...output, ...(pages.trim() ? { pages: pages.trim() } : {}) }, actionLabel);
     return run("office_convert", { from_path: path.trim(), env, engine: "libreoffice", to_format: "pdf", ...output }, actionLabel);
   }
-  const navigate = (next: Page) => { if (next === tab) return; setTab(next); setResult(null); setPlan(null); setPlanTier(null); setConfirmCopies(false); };
+  const navigate = (next: Page) => { if (next === tab) return; setTab(next); setResult(null); setPlan(null); setConfirmCopies(false); };
   const changeAction = (next: Action) => { if (next === action) return; setAction(next); setOutputPath(""); setResult(null); };
   const nodes: ComposeNode[] = [row([chip(t("文件操作", "Files"), tab === "files", () => navigate("files")), chip(t("存储管理", "Storage"), tab === "storage", () => navigate("storage")), chip(t("环境与帮助", "Help"), tab === "help", () => navigate("help"))])];
   if (tab === "files") {
@@ -181,7 +179,7 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
     nodes.push(card(t("环境状态", "Environment"), [secondary(t("检查办公环境", "Check environment"), () => run("office_env_check", {}, t("环境检查", "Environment check"))),
       ...(environment ? [1,2,3,4].map(tier => text(`T${tier} · ${environment.tiers?.[`tier${tier}`]?.complete ? t("已就绪", "Ready") : t("有缺失项", "Missing components")}`)) : [hint(t("检测依赖，不会安装软件。", "Check dependencies without installing software."))]),
       hint(t("T1 基础读写 · T2 转换/图片/字体 · T3 LibreOffice · T4 OCR/TeX（按需）", "T1 libraries · T2 images/fonts/conversion · T3 LibreOffice · T4 OCR/TeX (optional)")),
-      ...[1,2,3].map(tier => secondary(t(`查看 T${tier} 安装计划`, `View Tier ${tier} install plan`), () => run("office_env_setup", { tier }, t(`T${tier} 安装计划`, `Tier ${tier} install plan`))))]));
+      primary(t("管理办公环境", "Manage office environment"), () => ctx.navigate("native.environment_setup", { category: "office" }))]));
     nodes.push(card(t("路径与清理说明", "Paths and cleanup"), [text(t("手机文件 → Ubuntu 暂存与处理 → 手机交付（默认）", "Phone input → Ubuntu processing → phone delivery (default)")),
       hint(t("Ubuntu /root/kiyori_office 通常对应 rootfs 存放位置下的 root/kiyori_office；手机挂载路径因设备配置而异，不能直接当 Ubuntu 内路径使用。", "Ubuntu /root/kiyori_office maps under the rootfs location. Phone-side mounts vary and are not Ubuntu paths.")),
       hint(t("runtime、runtime.zip、unzip_runtime.py 是程序；work/<任务>/in 是输入副本，tmp 是中间文件，out 是输出。删除任务前先保留需要的输出。", "runtime, runtime.zip and unzip_runtime.py are program files. work/<task>/in holds inputs, tmp intermediates, out outputs. Preserve needed outputs before deletion."))]));
@@ -195,7 +193,7 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
       ...(result.data?.work_dir ? [hint(`${t("Ubuntu 工作目录", "Ubuntu work directory")}: ${result.data.work_dir}`)] : []),
       ...(result.data?.content ? [ctx.UI.Markdown({ text: result.data.content })] : [secondary(t(details ? "收起详情" : "查看详情", details ? "Hide details" : "Show details"), () => setDetails(!details)), ...(details || !result.success ? [hint(body.slice(0,16000))] : [])]),
       ...(body.length > 16000 || result.truncated ? [hint(t("结果已截断，请按完整输出路径继续读取。", "Truncated; continue at the full output path."))] : []), ...(result.full_output_path ? [hint(`Ubuntu: ${result.full_output_path}`)] : []),
-      ...(planTier != null ? [text(t("安装将下载依赖并修改 Ubuntu，请先查看详情核对计划；过程显示在终端。", "Installation downloads dependencies and modifies Ubuntu. Review details; execution appears in Terminal.")), primary(t("确认执行安装计划", "Confirm installation"), () => run("office_env_setup", { tier: planTier, confirm: true }, t("安装结果", "Installation result")))] : [])]));
+    ]));
     for (const item of result.artifacts ?? []) nodes.push(card(item.path.split("/").pop() ?? t("产物", "Artifact"), [hint(`${item.env === "android" ? t("手机", "Phone") : "Ubuntu"}: ${item.path}`),
       ...(item.env === "android" ? [secondary(t(/\.(png|jpe?g)$/i.test(item.path) ? "查看预览图" : "打开文件", "Open file"), () => open(item))] : []),
       ...(/\.(docx|xlsx|xlsm|pptx|pdf)$/i.test(item.path) && ["android","linux"].includes(item.env) ? [secondary(t("作为输入继续处理", "Use as input"), () => { setPath(item.path); setEnv(item.env as Location); setTab("files"); setAction("read"); setPages(""); setResult(null); })] : [])]));

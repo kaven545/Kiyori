@@ -110,7 +110,7 @@
     },
     {
       name: install_python_packages
-      description: { zh: "在持久虚拟环境(~/.code_runner/py)中安装 Python 包（使用 pip）", en: "Install Python packages in the persistent virtual environment (~/.code_runner/py) using pip." }
+      description: { zh: "在持久虚拟环境（新建于 ~/.local/share/kiyori/venvs/code-runner/current）中安装 Python 包（使用 pip）", en: "Install Python packages in the persistent code-runner virtual environment using pip." }
       parameters: [
         {
           name: packages
@@ -531,9 +531,15 @@ const codeRunner = (function () {
     return terminalOutcome(session.sessionId, `mkdir -p -- '${escapeForShell(directory)}' && ${buildSubshellCommand(directory, command)}`, timeoutMs);
   }
 
-  // Ensure a persistent Python venv under ~/.code_runner/py and return python/pip paths
+  // Keep existing user environments in place. Only new installs use the managed layout.
+  async function pythonEnvironmentDir(): Promise<string> {
+    const result = await executeFromHome("if [ -e ~/.local/share/kiyori/venvs/code-runner/current ] || [ -L ~/.local/share/kiyori/venvs/code-runner/current ]; then echo CURRENT; elif [ -e ~/.code_runner/py ]; then echo LEGACY; else echo CURRENT; fi");
+    if (result.exitCode !== 0 || !["CURRENT", "LEGACY"].includes(result.output.trim())) throw new Error("无法识别持久 Python 环境");
+    return result.output.trim() === "LEGACY" ? "~/.code_runner/py" : "~/.local/share/kiyori/venvs/code-runner/current";
+  }
+
   async function ensurePersistentVenv(): Promise<{ pythonBin: string; pipBin: string }> {
-    const venvDir = "~/.code_runner/py";
+    const venvDir = await pythonEnvironmentDir();
     const pythonBin = `${venvDir}/bin/python`;
     const pipBin = `${venvDir}/bin/pip`;
 
@@ -542,28 +548,12 @@ const codeRunner = (function () {
       return { pythonBin, pipBin };
     }
 
-    const directoryState = await executeFromHome(`[ -e ${venvDir} ] && printf PRESENT || printf ABSENT`);
-    if (directoryState.exitCode !== 0) {
-      throw new Error(`检查持久 venv 目录失败：\n${directoryState.output}`);
-    }
-    if (directoryState.output.trim() === "PRESENT") {
-      throw new Error(`持久 venv 不完整：${venvDir}。请修复或移除该目录后重试。`);
-    }
-
-    const setup = await executeFromHome(`python3 -m venv ${venvDir}`);
-    if (setup.exitCode !== 0) {
-      throw new Error(`创建持久 venv 失败：\n${setup.output}`);
-    }
-    const verify = await executeFromHome(`[ -x ${pythonBin} ] && ${pythonBin} -m pip --version`);
-    if (verify.exitCode !== 0) {
-      throw new Error(`持久 venv 创建后校验失败：\n${verify.output}`);
-    }
-    return { pythonBin, pipBin };
+    throw new Error("E_ENV_MISSING: 请在终端环境配置 → 代码运行器中初始化或检查 Python 项目环境（runner-python）。");
   }
 
   async function get_environment_info() {
     // 查询不能创建 venv，Python 缺失也不应阻断其余工具链的探测。
-    const pythonBin = "~/.code_runner/py/bin/python";
+    const pythonBin = (await pythonEnvironmentDir()) + "/bin/python";
     const probeCommand = [
       `printf 'session_name=${CODE_RUNNER_SESSION_NAME}\\n'`,
       "printf 'cwd='; pwd",
@@ -907,7 +897,7 @@ const codeRunner = (function () {
       const { pythonBin } = await ensurePersistentVenv();
       const pythonCheckResult = await executeFromHome(`${pythonBin} --version`);
       if (pythonCheckResult.exitCode !== 0 || hasError(pythonCheckResult.output)) {
-        return { success: false, message: "Python venv 不可用，请检查 ~/.code_runner/py" };
+        return { success: false, message: "Python venv 不可用，请检查 get_environment_info 的 python_bin" };
       }
 
       // 测试简单的Python代码
@@ -998,7 +988,7 @@ func main() {
   // 检查并配置Rust环境
   async function ensureRustConfigured(): Promise<{ success: boolean; message: string }> {
     // 在有效目录中运行，避免 "Could not locate working directory" 错误
-    let rustCheckResult = await executeTerminalCommand(
+    const rustCheckResult = await executeTerminalCommand(
       buildSubshellCommand("/tmp", `${RUST_TOOLCHAIN_ENV} && rustc --version && cargo --version`)
     );
 
@@ -1006,23 +996,7 @@ func main() {
       return { success: true, message: "Rust环境已配置" };
     }
 
-    // 如果未配置默认工具链，则尝试设置
-    if (rustCheckResult.output.includes("no default is configured")) {
-      const setupResult = await executeFromHome(`${RUST_TOOLCHAIN_ENV} && export RUSTUP_DIST_SERVER="https://mirrors.ustc.edu.cn/rust-static" && export RUSTUP_UPDATE_ROOT="https://mirrors.ustc.edu.cn/rust-static/rustup" && rustup default stable`);
-      if (setupResult.exitCode !== 0 || hasError(setupResult.output)) {
-        return { success: false, message: `运行 'rustup default stable' 失败: ${setupResult.output}` };
-      }
-
-      // 再次检查
-      rustCheckResult = await executeTerminalCommand(
-        buildSubshellCommand("/tmp", `${RUST_TOOLCHAIN_ENV} && rustc --version && cargo --version`)
-      );
-      if (rustCheckResult.exitCode === 0 && !hasError(rustCheckResult.output)) {
-        return { success: true, message: "Rust环境已自动配置" };
-      }
-    }
-
-    return { success: false, message: `Rust环境检查失败: ${rustCheckResult.output}` };
+    return { success: false, message: "E_ENV_MISSING: 请在终端环境配置中检查 Rust 工具链（rust）。" };
   }
 
   // 测试Rust执行功能

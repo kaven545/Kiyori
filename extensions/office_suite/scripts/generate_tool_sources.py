@@ -142,8 +142,11 @@ def render_specs(tools: list[dict]) -> str:
 
 def render_package(group: str, tools: list[dict]) -> str:
     meta = GROUP_META[group]
+    manifest = json.loads((PACKAGE_ROOT / "manifest.json").read_text(encoding="utf-8"))
     metadata = {
         "name": group,
+        "version": manifest["version"],
+        "api_version": manifest["api_version"],
         "display_name": {"zh": meta["zh"], "en": meta["en"]},
         "description": {"zh": meta["desc_zh"], "en": meta["desc_en"]},
         "enabledByDefault": False,

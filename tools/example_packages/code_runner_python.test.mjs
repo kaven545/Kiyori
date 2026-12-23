@@ -290,3 +290,15 @@ pty("run_python rejects invalid or missing cwd before running Python or writing 
     assert.equal((await f.exec("test ! -e unexpected")).exitCode, 0, 'cwd must be quoted rather than executed as shell text');
     assert.equal((await f.exec(`test ! -e ${"'" + `${f.artifactRoot}/it's-not-a-dir; touch unexpected`.replaceAll("'", "'\\''") + "'"}`)).exitCode, 0);
 });
+
+
+pty("new runner environment takes precedence without deleting legacy Python", async t => {
+    const f = await fixture(t);
+    const setup = await f.exec('mkdir -p "$HOME/.local/share/kiyori/venvs/code-runner/current/bin" && ln -s "$(command -v python3)" "$HOME/.local/share/kiyori/venvs/code-runner/current/bin/python"');
+    assert.equal(setup.exitCode, 0);
+    const result = await f.run({ script: "import sys; print(sys.executable)" });
+    assert.equal(result.success, true, JSON.stringify(result));
+    assert.match(result.data, /venvs\/code-runner\/current\/bin\/python/);
+    assert.equal((await f.exec('test -x "$HOME/.code_runner/py/bin/python"')).exitCode, 0);
+    assert.ok(!f.calls.some(command => command.includes("python3 -m venv")));
+});

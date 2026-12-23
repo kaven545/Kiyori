@@ -184,7 +184,7 @@ class TerminalSessionBroker(
      */
     suspend fun probeRipgrep(environmentKey: String, forceRefresh: Boolean = false): EnvironmentToolProbe {
         if (!forceRefresh) {
-            envProbes[environmentKey]?.let { return it }
+            envProbes[environmentKey]?.takeIf { clockMillis() - it.probedAtMillis in 0..29_999 }?.let { return it }
         }
         val version = runCatching { backend.probeRipgrepVersion(environmentKey) }.getOrNull()?.takeIf { it.isNotBlank() }
         val probe = EnvironmentToolProbe(
@@ -200,7 +200,7 @@ class TerminalSessionBroker(
     }
 
     fun missingRipgrepGuidance(): String =
-        "当前 Ubuntu 环境未检测到 rg（ripgrep）。已切换为有上限的宿主文本搜索；如需使用 rg，请在终端手动安装。"
+        "当前 Ubuntu 环境未检测到 rg（ripgrep）。已切换为有上限的宿主文本搜索；如需使用 rg，请前往终端环境管理 → 常用工具 → ripgrep。"
 
     private fun generateOpaqueShortName(): String {
         val bytes = ByteArray(4)

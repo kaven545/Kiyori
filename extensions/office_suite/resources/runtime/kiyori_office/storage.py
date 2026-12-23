@@ -155,7 +155,7 @@ def list_tasks(offset=0, limit=20):
                           'active':active, 'cleanable':not active})
         except (OfficeError, OSError) as exc:
             tasks.append({'task_id':path.name,'path':str(path),'cleanable':False,'error':str(exc)})
-    return {'execution_env':'linux','work_root':str(root),'runtime_root':str(root.parent/'runtime'),
+    return {'execution_env':'linux','work_root':str(root),'runtime_root':str(Path(__file__).resolve().parent.parent),
             'tasks':tasks,'total_tasks':len(candidates),'offset':offset,
             'next_offset':offset+limit if offset+limit < len(candidates) else None,
             'listed_bytes':sum(t.get('bytes',0) for t in tasks),

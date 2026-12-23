@@ -19,6 +19,11 @@ def fontconfig_fixture(tmp_path, monkeypatch):
 
 def test_tier4_uses_installed_binary_names(monkeypatch):
     monkeypatch.setattr(env.shutil, 'which', lambda name: '/usr/bin/' + name if name in ('tesseract', 'xelatex') else None)
+    monkeypatch.setattr(subprocess, 'run', lambda command, **kwargs:
+                        subprocess.CompletedProcess(command, 0, 'eng\n' if command[0] == 'tesseract' else '', ''))
+    assert not env.detect()['tiers']['tier4']['complete']
+    monkeypatch.setattr(subprocess, 'run', lambda command, **kwargs:
+                        subprocess.CompletedProcess(command, 0, 'chi_sim\n' if command[0] == 'tesseract' else '/tex/xeCJK.sty', ''))
     state = env.detect()['tiers']['tier4']
     assert state['complete'] is True
     assert state['components']['tesseract-ocr']['path'] == '/usr/bin/tesseract'
@@ -71,7 +76,8 @@ def test_unregistered_font_file_does_not_select_cid_for_xelatex(tmp_path, monkey
 
 def test_install_plan_contains_chinese_tex_package():
     plan = env.build_plan(4, ['texlive-xetex'])
-    assert any('texlive-lang-chinese' in command for command in plan['commands'])
+    assert plan['component_ids'] == ['office-tex']
+    assert all('apt-get' not in command for command in plan['commands'])
 
 
 def test_watermark_default_uses_reportlab_font_after_noto_install(tmp_path, monkeypatch):
@@ -134,3 +140,17 @@ def test_watermark_preserves_form_and_metadata(tmp_path):
     reader = PdfReader(output)
     assert reader.get_fields()['author']['/V'] == 'Kiyori'
     assert reader.metadata.title == 'Research form'
+
+
+def test_external_python_and_reportlab_cid_do_not_satisfy_managed_tiers(monkeypatch):
+    monkeypatch.setenv("KIYORI_OFFICE_MANAGED", "0")
+    monkeypatch.setattr(env, "_module_state", lambda name: {"available": True})
+    monkeypatch.setattr(env, "detect_cjk_fonts", lambda: {
+        "cjk_available": True, "system_font_families": [], "android_fonts_visible": ["/system/fonts/NotoSansCJK.ttc"]
+    })
+    state = env.detect()
+    assert not state["tiers"]["tier1"]["complete"]
+    assert not state["tiers"]["tier2"]["components"]["cjk-fonts"]["available"]
+    assert env.build_plan(1)["component_ids"] == ["office-python"]
+    assert env.build_plan(2, ["cjk-fonts"])["component_ids"] == ["office-device-fonts"]
+    assert env.build_plan(4)["component_ids"] == ["office-ocr", "office-tex"]

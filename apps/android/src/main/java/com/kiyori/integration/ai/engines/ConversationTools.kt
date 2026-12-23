@@ -1998,7 +1998,7 @@ class ConversationTools internal constructor(
                     output.contains("rg: not found", ignoreCase = true) ||
                     output.contains("No such file or directory", ignoreCase = true))
             ) {
-                output = "$output\n[KIYORI_ENV_HINT] 当前终端环境未安装 ripgrep (rg)。请改用宿主受控工具 kiyori_fs_search 或标准 grep，无需自动执行 apt 安装。"
+                output = "$output\n[KIYORI_ENV_HINT] 当前终端环境未安装 ripgrep (rg)。请改用宿主受控工具 kiyori_fs_search 或标准 grep，如需 rg，请前往终端环境管理 → 常用工具 → ripgrep，禁止自动执行 apt 安装。"
             }
             CodexDynamicTools.result(execRes.success, output)
         }
@@ -3552,6 +3552,14 @@ class ConversationTools internal constructor(
                     parametersStructured = params.toList(),
                 )
             return listOf(
+                t("environment_list", "枚举终端环境目录与组件 ID，不安装。", p("category", "string", "可选分类 ID")),
+                t("environment_check", "检测实际终端目标。办公限定本地 Ubuntu。",
+                    p("components", "string", "逗号分隔的组件 ID"), p("category", "string", "可选分类 ID")),
+                t("environment_plan", "计算缺件与安装计划，不执行变更。",
+                    p("components", "string", "逗号分隔的组件 ID", true)),
+                t("environment_status", "检查最近一次环境管理操作的进度及复检结果。"),
+                t("environment_open", "请求用户打开环境管理核准计划。仅导航，不能作为执行成功的证据。",
+                    p("components", "string", "逗号分隔的组件 ID"), p("category", "string", "可选分类 ID")),
                 t(
                     "convert_timezone",
                     "使用 Android 原生 java.time.ZoneId / ZoneRules 精确换算 IANA 时区与夏令时。",

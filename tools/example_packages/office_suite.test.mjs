@@ -61,6 +61,7 @@ function createHost(options = {}) {
       }
       throw new Error(`unexpected require: ${id}`);
     },
+    toolCall: async (name, params) => { calls.navigation = { name, params }; },
     getEnv: () => '',
     getArtifactPath: env => { if (options.artifactError) throw new Error(options.artifactError); return (options.artifactPaths ?? { android: "/storage/emulated/0/Download/Kiyori/workspace", linux: "/workspace" })[env]; },
     getArtifactPaths: () => options.artifactPaths ?? ({ android: '/storage/emulated/0/Download/Kiyori/workspace', linux: '/workspace' }),
@@ -78,7 +79,7 @@ function createHost(options = {}) {
           hiddenExec: async (command, opts) => {
             calls.hidden.push({ command, opts });
             if (command.includes('printf "%s\\n" "$HOME"')) {
-              return { output: '/root\n/root/.code_runner/py/bin/python\n', exitCode: 0 };
+              return { output: '/root\n/root/.local/share/kiyori/venvs/office/releases/fixture/bin/python\n', exitCode: 0 };
             }
             if (command.includes('unzip_runtime.py')) {
               return { output: '__KIYORI_OFFICE_READY__\n', exitCode: 0 };
@@ -382,37 +383,34 @@ test('conversion default delivery retains actual output extension and publishes 
   assert.ok(operations.indexOf('info') < operations.indexOf('move'));
 });
 
-test('confirmed install streams guarded local commands and verifies selected components', async () => {
-  const { host, result } = await runTool('office_env_setup', { tier: 1, confirm: true }, {
-    envelope: command => command.includes('office_env_check')
-      ? envelope({ ok: true, command: 'office_env_check', data: { tiers: { tier1: { components: { openpyxl: { available: true } } } } } })
-      : envelope({ ok: true, command: 'office_env_setup', data: { tier: 1, components: ['openpyxl'], commands: ['install-openpyxl'], estimated_bytes: 1, disk_free_bytes: 10 } })
+test('confirmed setup requests host review, never executes returned shell strings or reports success', async () => {
+  const { host, result } = await runTool('office_env_setup', { tier: 3, confirm: true }, {
+    envelope: envelope({ ok: true, command: 'office_env_setup', data: {
+      tier: 3, components: ['libreoffice'], component_ids: ['office-libreoffice'], commands: ['UNTRUSTED']
+    } })
   });
-  assert.equal(result.success, true, JSON.stringify(result));
-  assert.equal(result.data.completed, true);
-  assert.equal(host.calls.streaming.length, 1);
-  assert.match(host.calls.streaming[0].command, /^test .*local-install-marker.*&& \(install-openpyxl\)$/);
-});
-
-test('installation failure stops without retrying later commands', async () => {
-  const { host, result } = await runTool('office_env_setup', { tier: 1, confirm: true }, {
-    installExitCode: 1,
-    envelope: envelope({ ok: true, command: 'office_env_setup', data: { tier: 1, commands: ['first', 'second'], components: ['openpyxl'] } })
-  });
+  assert.equal(host.calls.navigation.name, 'environment_open');
+  assert.equal(host.calls.navigation.params.components, 'office-libreoffice');
+  assert.equal(host.calls.streaming.length, 0);
   assert.equal(result.success, false);
   assert.equal(result.data.completed, false);
-  assert.equal(host.calls.streaming.length, 1);
+  assert.equal(result.data.executed, false);
+  assert.equal(result.data.confirmation_required, true);
 });
 
-test('successful envelope cannot conceal a nonzero install verification exit', async () => {
-  const { result } = await runTool('office_env_setup', { tier: 1, confirm: true }, {
-    checkExitCode: 2,
-    envelope: command => command.includes('office_env_check')
-      ? envelope({ ok: true, command: 'office_env_check', data: { tiers: { tier1: { components: { openpyxl: { available: true } } } } } })
-      : envelope({ ok: true, command: 'office_env_setup', data: { tier: 1, components: ['openpyxl'], commands: ['install'] } })
+test('invalid plan cannot submit arbitrary commands via component IDs', async () => {
+  const { host, result } = await runTool('office_env_setup', { tier: 1, confirm: true }, {
+    envelope: envelope({ ok: true, command: 'office_env_setup', data: { component_ids: ['id; cmd'] } })
   });
   assert.equal(result.success, false);
-  assert.equal(result.code, 'E_ENGINE_FAILED');
+  assert.equal(host.calls.navigation, undefined);
+  assert.equal(host.calls.streaming.length, 0);
+});
+
+test('business execution resolves its own immutable venv without code runner', async () => {
+  const { host } = await runTool('office_read', { env: 'android', path: '/sdcard/a.docx' });
+  assert.ok(host.calls.hidden.some(({command}) => command.includes('/venvs/office/releases/fixture/bin/python')));
+  assert.ok(host.calls.hidden.every(({command}) => !command.includes('.code_runner/')));
 });
 
 test('wrong Linux file provider stops before runtime archive or user input copy', async () => {

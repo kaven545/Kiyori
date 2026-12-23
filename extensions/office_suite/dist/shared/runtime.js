@@ -87,8 +87,7 @@ function usesFilePaths(spec) {
         declaresParam(spec, "output_path") ||
         declaresParam(spec, "dir"));
 }
-let cachedPaths = null;
-let runtimeReady = false;
+let deployedRuntime = "";
 const BOOTSTRAP_SCRIPT = [
     "import os",
     "import shutil",
@@ -234,10 +233,8 @@ function assertFileOperation(result, operation, target) {
     }
 }
 async function resolvePaths() {
-    if (cachedPaths) {
-        return cachedPaths;
-    }
-    const probe = await runHidden('printf "%s\\n" "$HOME"; if [ -x "$HOME/.code_runner/py/bin/python" ]; then printf "%s\\n" "$HOME/.code_runner/py/bin/python"; else command -v python3; fi', 20000);
+    // Resolve every invocation. An update switches current, while in-flight tasks keep their release.
+    const probe = await runHidden('printf "%s\\n" "$HOME"; base="$HOME/.local/share/kiyori/venvs/office"; if [ -x "$base/current/bin/python" ]; then printf "%s/bin/python\\n" "$(readlink -f "$base/current")"; else command -v python3; fi', 20000);
     const lines = probe.output
         .split(/\r?\n/g)
         .map((line) => line.trim())
@@ -247,33 +244,36 @@ async function resolvePaths() {
     if (!home || !python) {
         throw new Error(`E_ENV_MISSING: 无法解析 Linux HOME 或 Python 解释器（output=${probe.output.slice(0, 400)}）`);
     }
-    cachedPaths = {
+    const program = `${home}/.local/share/kiyori/runtimes/office`;
+    return {
         home,
-        runtimeDir: `${home}/kiyori_office/runtime`,
-        zipPath: `${home}/kiyori_office/runtime.zip`,
-        bootstrapPath: `${home}/kiyori_office/unzip_runtime.py`,
+        runtimeDir: `${program}/runtime`,
+        zipPath: `${program}/runtime.zip`,
+        bootstrapPath: `${program}/unzip_runtime.py`,
+        managed: python.startsWith(`${home}/.local/share/kiyori/venvs/office/releases/`),
         python
     };
-    return cachedPaths;
 }
 async function ensureRuntime() {
     const paths = await resolvePaths();
     await verifyLocalFileProvider(paths);
-    if (runtimeReady) {
-        return paths;
+    if (deployedRuntime === paths.python) {
+        const exists = await runHidden(`test -f ${shellQuote(paths.runtimeDir + "/kiyori_office/__main__.py")}`, 10000);
+        if (exists.exitCode === 0)
+            return paths;
     }
     const resourcePath = await ToolPkg.readResource(RUNTIME_RESOURCE_KEY, RUNTIME_ZIP_NAME, true);
     if (!(0, protocol_1.asText)(resourcePath).trim()) {
         throw new Error("E_ENV_MISSING: 无法读取 kiyori_office 运行时资源");
     }
-    assertFileOperation(await Tools.Files.mkdir(`${paths.home}/kiyori_office`, true, "linux"), "创建运行时目录", paths.runtimeDir);
+    assertFileOperation(await Tools.Files.mkdir(`${paths.home}/.local/share/kiyori/runtimes/office`, true, "linux"), "创建运行时目录", paths.runtimeDir);
     assertFileOperation(await Tools.Files.copy(resourcePath, paths.zipPath, false, "android", "linux"), "复制 office 运行时资源", paths.zipPath);
     assertFileOperation(await Tools.Files.write(paths.bootstrapPath, BOOTSTRAP_SCRIPT, false, "linux"), "写入运行时引导脚本", paths.bootstrapPath);
     const result = await runHidden(`${shellQuote(paths.python)} ${shellQuote(paths.bootstrapPath)} ${shellQuote(paths.zipPath)} ${shellQuote(paths.runtimeDir)}`, 120000);
     if (result.exitCode !== 0 || !result.output.includes("__KIYORI_OFFICE_READY__")) {
         throw new Error(`E_ENV_MISSING: kiyori_office 运行时解压失败: ${result.output.slice(0, 800)}`);
     }
-    runtimeReady = true;
+    deployedRuntime = paths.python;
     return paths;
 }
 async function verifyLocalFileProvider(paths) {
@@ -507,9 +507,23 @@ async function runOfficeTool(spec, params) {
     const deliveryRoot = producesArtifacts && !(0, protocol_1.asText)(input.output_path).trim() && input.in_place !== true
         ? getArtifactPath(declaredOutput === "linux" ? "linux" : "android") : undefined;
     const paths = await ensureRuntime();
-    if (["office_workspace_status", "office_workspace_clean", "office_env_check", "pptx_measure_text"].includes(command)) {
-        return await runControlCommand(paths, spec, input);
+    if (["office_workspace_status", "office_workspace_clean", "office_env_check", "office_env_setup"].includes(command)) {
+        const result = await runControlCommand(paths, spec, input);
+        if (command !== "office_env_setup" || input.confirm !== true || !result.success)
+            return result;
+        const plan = result.data;
+        if (!Array.isArray(plan.component_ids) || !plan.component_ids.every(id => typeof id === "string" && /^[a-z0-9-]+$/.test(id))) {
+            throw new Error("E_PROTOCOL: 缺少环境组件标识");
+        }
+        await toolCall("environment_open", { category: "office", components: plan.component_ids.join(",") });
+        return { success: false, command, code: "E_ENV_MISSING", message: "请在本地环境管理页确认计划并安装，完成后重新检查",
+            data: { ...plan, executed: false, completed: false, confirmation_required: true }, next_actions: ["office_env_check"] };
     }
+    if (!paths.managed) {
+        throw new Error("E_ENV_MISSING: 请在终端环境管理 → 办公文档中安装基础文档读写环境");
+    }
+    if (command === "pptx_measure_text")
+        return await runControlCommand(paths, spec, input);
     const leaseToken = newTaskId();
     await changeTaskLease(paths, taskId, leaseToken, "acquire");
     let outcome;
@@ -540,7 +554,7 @@ async function runOfficeTool(spec, params) {
     return outcome;
 }
 async function changeTaskLease(paths, taskId, token, action) {
-    const executed = await runHidden(`PYTHONPATH=${shellQuote(paths.runtimeDir)} ${shellQuote(paths.python)} -m kiyori_office.storage ${action} ${shellQuote(taskId)} ${shellQuote(token)}`, 20000);
+    const executed = await runHidden(`PYTHONNOUSERSITE=1 PYTHONPATH=${shellQuote(paths.runtimeDir)} ${shellQuote(paths.python)} -m kiyori_office.storage ${action} ${shellQuote(taskId)} ${shellQuote(token)}`, 20000);
     const result = (0, protocol_1.parseEnvelope)(executed.output);
     if (!result.ok || executed.exitCode !== 0)
         throw new Error(`${result.error?.code ?? "E_ENGINE_FAILED"}: ${result.error?.message ?? "任务占用操作失败"}`);
@@ -557,7 +571,7 @@ async function runControlCommand(paths, spec, input) {
     let completed = false;
     let outcome;
     try {
-        const executed = await runHidden(`PYTHONPATH=${shellQuote(paths.runtimeDir)} ${shellQuote(paths.python)} -m kiyori_office ${shellQuote(spec.command)} --args-file ${shellQuote(argsPath)}`, spec.timeoutMs ?? 120000);
+        const executed = await runHidden(`KIYORI_OFFICE_MANAGED=${paths.managed ? 1 : 0} PYTHONNOUSERSITE=1 PYTHONPATH=${shellQuote(paths.runtimeDir)} ${shellQuote(paths.python)} -m kiyori_office ${shellQuote(spec.command)} --args-file ${shellQuote(argsPath)}`, spec.timeoutMs ?? 120000);
         completed = true;
         const envelope = (0, protocol_1.parseEnvelope)(executed.output);
         if (envelope.ok && executed.exitCode !== 0)
@@ -715,7 +729,7 @@ async function runPreparedOfficeTool(spec, input, env, paths, taskId, leaseToken
     assertFileOperation(await Tools.Files.write(argsPath, JSON.stringify(payload), false, "linux"), "写入 office 参数文件", argsPath);
     const timeoutMs = Number(input.timeoutMs || spec.timeoutMs || 300000);
     const commandLine = [
-        `PYTHONPATH=${shellQuote(paths.runtimeDir)}`,
+        `PYTHONNOUSERSITE=1 PYTHONPATH=${shellQuote(paths.runtimeDir)}`,
         `KIYORI_OFFICE_LEASE_TOKEN=${shellQuote(leaseToken)}`,
         shellQuote(paths.python),
         "-m",
@@ -740,9 +754,6 @@ async function runPreparedOfficeTool(spec, input, env, paths, taskId, leaseToken
         return (0, protocol_1.toFailure)(command, new Error(`E_ENGINE_FAILED: 运行时退出码 ${executed.exitCode}，未发布产物`));
     }
     const data = (envelope.data || {});
-    if (command === "office_env_setup" && input.confirm === true) {
-        return await executeSetup(paths, taskDir, taskId, data);
-    }
     let artifacts = envelope.artifacts || [];
     if (hasArtifacts(envelope)) {
         try {
@@ -817,44 +828,4 @@ async function readOfficeGuide(input) {
     }
     return { success: true, command: "office_read_guide", data: { format, content: file.content },
         next_actions: ["office_env_check"], artifacts: [] };
-}
-async function executeSetup(paths, taskDir, taskId, plan) {
-    if (!Array.isArray(plan.commands) || !plan.commands.every((item) => typeof item === "string")) {
-        throw new Error("E_PROTOCOL: 安装计划缺少 commands");
-    }
-    const available = Number(plan.disk_free_bytes);
-    if (plan.disk_free_bytes != null && available < Number(plan.estimated_bytes)) {
-        throw new Error("E_ENV_MISSING: 可用空间小于安装计划预估，请释放空间后重试");
-    }
-    // 可见终端可能配置了 SSH。随机标记只写在已确认的本地运行时中，逐条执行前
-    // 验证同一文件的内容，防止把安装命令投递到另一台机器或错误环境。
-    const marker = `${taskDir}/local-install-marker`;
-    const token = newTaskId();
-    assertFileOperation(await Tools.Files.write(marker, token, false, "linux"), "写入本地安装身份", marker);
-    const session = await Tools.System.terminal.create(`Office setup ${taskId}`, paths.home);
-    if (!session.sessionId)
-        throw new Error("E_ENGINE_FAILED: 无法创建可见安装终端");
-    for (const command of plan.commands) {
-        const guarded = `test "$(cat ${shellQuote(marker)} 2>/dev/null)" = ${shellQuote(token)} && (${command})`;
-        const result = await Tools.System.terminal.execStreaming(session.sessionId, guarded, { timeoutMs: 1200000 });
-        if (result.timedOut || result.exitCode !== 0) {
-            return { success: false, command: "office_env_setup", code: result.timedOut ? "E_TIMEOUT" : "E_ENGINE_FAILED",
-                message: "安装未完成，请查看可见终端；不会自动重试或切换环境", data: { ...plan, executed: true, completed: false, session_id: session.sessionId },
-                remedy: "确认可见终端是本地 Ubuntu，检查网络、磁盘和命令输出后重新获取计划" };
-        }
-    }
-    // 重新生成计划读取实际组件状态，随后显式探测；退出码 0 不代表依赖可导入。
-    assertFileOperation(await Tools.Files.write(`${taskDir}/check.json`, "{}", false, "linux"), "写入环境复检参数", taskDir);
-    const probe = await runHidden(`PYTHONPATH=${shellQuote(paths.runtimeDir)} ${shellQuote(paths.python)} -m kiyori_office office_env_check --args-file ${shellQuote(taskDir + "/check.json")}`, 120000);
-    const checked = (0, protocol_1.parseEnvelope)(probe.output);
-    if (probe.exitCode !== 0)
-        return (0, protocol_1.toFailure)("office_env_setup", new Error("E_ENGINE_FAILED: 安装复检进程异常退出，未确认安装完成"));
-    if (!checked.ok)
-        return (0, protocol_1.envelopeFailure)(checked);
-    const tiers = checked.data?.tiers;
-    const tier = tiers?.[`tier${plan.tier}`];
-    const completed = Array.isArray(plan.components) && plan.components.every((name) => typeof name === "string" && tier?.components?.[name]?.available === true);
-    return { success: completed, command: "office_env_setup", message: completed ? "安装完成并已复检" : "安装命令结束，但组件复检未通过",
-        ...(completed ? {} : { code: "E_ENV_MISSING" }),
-        data: { ...plan, executed: true, completed, session_id: session.sessionId, environment: checked.data }, next_actions: ["office_env_check"] };
 }

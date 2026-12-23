@@ -222,7 +222,7 @@ Shizuku UI 事件监控由同一结构化会话拥有 stdout、stderr 和进程�
 - `code_runner` 通过既有 Linux 文件提供者直接写入 UTF-8 源码，`$HOME/` 内部路径投影为该
   提供者支持的 `~/` 路径；PTY 只承载执行命令与输出，避免大段中文源码经命令包装膨胀后截断。
   文件写入失败明确终止，不执行残缺源码；环境和默认产物目录继续由原所有者解析。
-- `code_runner_session` 是可见 PTY。Python/pip 使用 `~/.code_runner/py/bin/python`，Node 安装位于 `~/.code_runner/node`；环境信息工具报告实际会话、cwd、解释器、包路径与 rootfs。
+- `code_runner_session` 是可见 PTY。Python/pip 新环境使用 `~/.local/share/kiyori/venvs/code-runner/current/bin/python`。尚未迁移时继续使用已有 `~/.code_runner/py/bin/python`。缺失时引导到环境配置，不在运行用户代码时初始化。Node 安装位于 `~/.code_runner/node`；环境信息工具报告实际会话、cwd、解释器、包路径与 rootfs。
 - `run_python` 接收原始 Python 源码并以临时文件执行，无需调用方进行 Shell 转义。它与 `run_python_file` 都是非交互批处理：stdin 为 EOF、输出默认 `-u` 无缓冲；需要按键输入或 REPL 时使用 `super_admin:terminal` / `terminal_input`。
 - `run_python` 支持可选 `cwd`，只接受非空 Linux 绝对目录路径，拒绝 NUL、换行及 `.`/`..` 路径段，
   并在写入源码或启动解释器前确认目录存在且可读、可进入；路径按字面量引用。省略时仍使用本次产物根的
@@ -252,6 +252,10 @@ Shizuku UI 事件监控由同一结构化会话拥有 stdout、stderr 和进程�
 - 新 APK 只包含 Resolute rootfs，Noble 保留在 `libraries/terminal/tools/rootfs/legacy`，不打包。安装路径仍为 `installed-rootfs/ubuntu`，活动 marker 为 `.kiyori_installed_ok`，旧 marker 仅用于一次迁移。
 - staging 先验证 release、目录、链接和 executable mode，失败保留旧 rootfs。使用 BusyBox stat 位，不能用 Android host 的 access 检查替代；真实执行另做 PRoot 验收。
 - 解包隔离 `umask 022`，防止 app 的 `077` 改写归档模式；这只能证明文件模式保留，不能证明设备执行。
+- `SetupScreen` 统一管理 Linux 工具。宿主只在 `KiyoriEnvironmentCatalog` 注入业务配方。`TerminalManager` 共享操作与维护边界，安装记录按真实目标指纹隔离，身份或软件源变化需重新确认。
+- Ubuntu 系统包归 dpkg 管理。随包清单及既有外部安装受保护。仅对可证实的本地托管项执行定向升级或移除，APT 再模拟与原计划不符时停止，不执行全局升级或自动清理依赖。
+- Node、Gradle 发行包在 `~/.local/opt`，入口在 `~/.local/bin`。模板 Wrapper 持久 ZIP 在 `~/.local/share/kiyori/distributions/gradle`。虚拟环境在 `~/.local/share/kiyori/venvs/<id>/releases/<uuid>` 验证后切换 `current`。根文件系统迁移不复制这些解释器，迁移前单独记录项目依赖。
+- 可清理范围为有凭据的旧发行目录与 `~/.cache/kiyori/pip` 下载缓存。用户工作区、办公产物、项目包、外部安装和个人配置不纳入清理。
 - 终端环境版本统一读取 `libraries/terminal/TerminalEnvironmentContract` 源码；当前 pnpm 是 `12.3.4`，旧 CONTEXT 的 `11.25.0` 已失效。工具准备需要真实命令执行和官方归档 SHA-256，不能仅凭目录存在报告就绪。
 - Android 主仓构建、Ubuntu 开发工具、通用 Android/Java 工作区及 Flutter 模板是不同版本合同，不机械统一 Gradle/JDK/Node 版本。
 - Ubuntu/chroot/proot 的 `env -i` 入口携带 Android IANA 时区；静态 fake `/proc` fixture 不表示当前启动时刻。

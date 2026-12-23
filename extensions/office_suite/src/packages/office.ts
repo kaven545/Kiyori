@@ -62,8 +62,8 @@
     {
       "name": "office_env_setup",
       "description": {
-        "zh": "返回安装计划；confirm=true 时用可见终端流式执行，失败保留现场不回滚。",
-        "en": "Return an install plan; with confirm=true execute it in a visible terminal, keeping failures in place."
+        "zh": "返回依赖清单；confirm=true 请求打开本地环境管理页，用户核准后由可见终端执行。executed=false 时仍需用户确认并复检。",
+        "en": "List dependencies. confirm=true requests local environment management. The user reviews and runs the plan in a visible terminal. Check again after confirmation."
       },
       "parameters": [
         {
@@ -87,8 +87,8 @@
         {
           "name": "confirm",
           "description": {
-            "zh": "是否确认执行",
-            "en": "Confirm execution"
+            "zh": "是否请求在环境管理页确认",
+            "en": "Request review in Environment Manager"
           },
           "type": "boolean",
           "required": false
