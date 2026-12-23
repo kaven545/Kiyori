@@ -458,7 +458,28 @@ const BraveSearch = (function () {
         return runTool("web_search", () => requestWithRotation("search", querySpec("/res/v1/web/search", params.q, params.params, params.method)));
     }
     async function llmContext(params) {
-        return runTool("llm_context", () => requestWithRotation("search", querySpec("/res/v1/llm/context", params.q, params.params, params.method, params.headers)));
+        return runTool("llm_context", async () => {
+            const rawMaxTokens = params.params ? params.params.maximum_number_of_tokens : undefined;
+            if (rawMaxTokens !== undefined && rawMaxTokens !== null) {
+                const parsed = typeof rawMaxTokens === "number" ? rawMaxTokens : Number(rawMaxTokens);
+                if (!Number.isInteger(parsed) || parsed < 1024 || parsed > 32768) {
+                    return {
+                        success: false,
+                        code: "INVALID_ARGUMENT",
+                        stage: "validation",
+                        provider: "brave",
+                        tool: "llm_context",
+                        field: "maximum_number_of_tokens",
+                        range: [1024, 32768],
+                        httpStatus: null,
+                        attempts: [],
+                        retryPolicy: "change_input",
+                        message: "maximum_number_of_tokens must be an integer between 1024 and 32768 (or omitted)."
+                    };
+                }
+            }
+            return requestWithRotation("search", querySpec("/res/v1/llm/context", params.q, params.params, params.method, params.headers));
+        });
     }
     async function newsSearch(params) {
         return runTool("news_search", () => requestWithRotation("search", querySpec("/res/v1/news/search", params.q, params.params, params.method)));

@@ -172,7 +172,15 @@ class ToolPkgRuntimeFilesTest(unittest.TestCase):
         self.assertIn("function parseTimeout(timeoutMs: number | undefined, defaultTimeoutMs: number): number", source)
         self.assertIn("Number.isInteger(timeoutMs)", source)
         self.assertIn("backgroundSessionSequence += 1", source)
-        self.assertIn("background !== undefined && typeof background !== \"boolean\"", source)
+        # The bridge may transport booleans as strings. Reject non-boolean text before execution.
+        self.assertIn('typeof params.background === "boolean"', source)
+        self.assertIn('typeof params.background === "string"', source)
+        self.assertIn('const lowered = params.background.trim().toLowerCase()', source)
+        self.assertIn('if (lowered === "true") background = true;', source)
+        self.assertIn('else if (lowered === "false") background = false;', source)
+        self.assertIn('else throw new Error("background必须是布尔值")', source)
+        self.assertIn("const isBackground = background === true;", source)
+        self.assertIn(r"/^\d+$/.test(params.timeoutMs.trim())", source)
         self.assertIn("isBackground && timeoutMs !== undefined", source)
         self.assertIn("timeoutMsIgnored = parseTimeout(timeoutMs, MIN_TIMEOUT_MS)", source)
         self.assertIn(

@@ -1310,7 +1310,21 @@ def source_braced_block(code: str, pattern: str) -> str:
     match = re.search(pattern, code)
     if match is None:
         return ""
-    opening = code.find("{", match.end())
+    start = match.end()
+    # A default callback such as onOpenWeather: () -> Unit = {} is not the function body.
+    if re.match(r"fun\s+", match.group()) and re.match(r"\s*\(", code[start:]):
+        depth = 0
+        for index in range(start, len(code)):
+            if code[index] == "(":
+                depth += 1
+            elif code[index] == ")":
+                depth -= 1
+                if depth == 0:
+                    start = index + 1
+                    break
+        else:
+            return ""
+    opening = code.find("{", start)
     if opening < 0:
         return ""
     depth = 0
@@ -1384,12 +1398,14 @@ def check_shell_presentation_contracts(root: Path, errors: list[str]) -> None:
     )):
         errors.append("ARCH049 software home must dispatch search, AI and windows through shell callbacks")
     actions = source_braced_block(home, r"\bfun\s+KiyoriHomeTopActions\b")
-    shared_weather = "remember(context){KiyoriWeatherRepository.getInstance(context.applicationContext)}"
+    shared_weather = "remember(context){WeatherRepository.getInstance(context.applicationContext)}"
     if (
         shared_weather not in compact(actions)
-        or "valweatherStatebyweatherRepository.state.collectAsState()" not in compact(actions)
-        or re.search(r"\bKiyoriWeatherRepository\s*\(", home)
-        or re.search(r"\b(?:mutableStateOf|MutableStateFlow)\s*<\s*KiyoriWeatherState\s*>", home)
+        or "valweatherSummarybyweatherRepository.homeSummary.collectAsState()" not in compact(actions)
+        or "valworkspaceStatebyweatherRepository.workspaceState.collectAsState()" not in compact(actions)
+        or "KiyoriWeatherButton(state=weatherSummary," not in compact(actions)
+        or re.search(r"\bWeatherRepository\s*\(", home)
+        or re.search(r"\b(?:mutableStateOf|MutableStateFlow)\s*<\s*WeatherHomeSummary\s*>", home)
     ):
         errors.append("ARCH049 software home must consume the shared weather state without a second owner")
     refresh_effect = source_braced_block(
@@ -1398,7 +1414,7 @@ def check_shell_presentation_contracts(root: Path, errors: list[str]) -> None:
     started = source_braced_block(
         refresh_effect, r"\brepeatOnLifecycle\s*\(Lifecycle\.State\.STARTED\s*\)",
     )
-    periodic = "while(true){weatherRepository.refresh()delay(KiyoriWeatherRepository.REFRESH_INTERVAL_MILLIS)}"
+    periodic = "while(true){weatherRepository.refreshPrimary(force=false)delay(WeatherRepository.HOME_REFRESH_INTERVAL_MILLIS)}"
     if periodic not in compact(started) or len(re.findall(r"\bwhile\s*\(", home)) != 1:
         errors.append("ARCH049 periodic weather refresh must remain inside the STARTED lifecycle")
 

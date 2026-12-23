@@ -214,9 +214,21 @@ class FFmpegRuntimeContractTest(unittest.TestCase):
         for text in (prompts, source_package, generated_package, asset_package, definitions):
             self.assertIn("h264_aac_mp4", text)
             self.assertIn("video_bitrate", text)
-            self.assertNotIn("video_codec", text)
-            self.assertNotIn("audio_codec", text)
+            # Legacy codec hints are validated locally, never advertised or forwarded to the host.
+            public_contract = text.split("*/", 1)[0] if "/* METADATA" in text else text
+            self.assertNotIn("video_codec", public_contract)
+            self.assertNotIn("audio_codec", public_contract)
         for text in (source_package, generated_package, asset_package):
+            self.assertIn("if (!['h264', 'libx264', 'avc'].includes(vc)) {", text)
+            self.assertIn("if (!['aac', 'libfdk_aac'].includes(ac)) {", text)
+            for codec in ("video_codec", "audio_codec"):
+                self.assertIn("throw new Error(`Unsupported " + codec, text)
+            self.assertEqual(text.count("Tools.FFmpeg.convert("), 1)
+            self.assertIn(
+                "Tools.FFmpeg.convert(params.input_path,params.output_path,"
+                "{profile:params.profile,resolution:params.resolution,video_bitrate:effectiveBitrate,});",
+                re.sub(r"\s+", "", text),
+            )
             self.assertIn("ffmpeg_probe", text)
             self.assertIn("data: result", text)
             self.assertNotIn("data: result.output", text)

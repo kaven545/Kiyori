@@ -41,7 +41,7 @@ class ShellPresentationContractsTest(unittest.TestCase):
         self.assertEqual(self.check(), [])
 
     def test_visual_changes_do_not_freeze_source(self) -> None:
-        self.assertEqual(self.mutated(SIDE_DRAWER_PATH, "0.32f * visibilityFraction", "0.3f * visibilityFraction"), [])
+        self.assertEqual(self.mutated(SIDE_DRAWER_PATH, "KiyoriSurfaceTokens.modalScrimAlpha * visibilityFraction", "0.3f * visibilityFraction"), [])
         self.assertEqual(self.mutated(M04B_SOFTWARE_HOME_PATH, "120\n", "124\n"), [])
 
     def test_drawer_back_cannot_capture_hidden_pages_or_skip_dismiss(self) -> None:
@@ -93,8 +93,10 @@ class ShellPresentationContractsTest(unittest.TestCase):
 
     def test_weather_must_use_shared_repository_and_its_state(self) -> None:
         for before, after in (
-            ("KiyoriWeatherRepository.getInstance(context.applicationContext)", "KiyoriWeatherRepository(context.applicationContext)"),
-            ("weatherRepository.state.collectAsState()", "mutableStateOf<KiyoriWeatherState>(KiyoriWeatherState.Loading)"),
+            ("WeatherRepository.getInstance(context.applicationContext)", "WeatherRepository(context.applicationContext)"),
+            ("weatherRepository.workspaceState.collectAsState()", "localState"),
+            ("state = weatherSummary,", "state = localSummary,"),
+            ("weatherRepository.homeSummary.collectAsState()", "mutableStateOf<WeatherHomeSummary>(WeatherHomeSummary.Loading)"),
         ):
             with self.subTest(change=before):
                 self.assertTrue(any("shared weather state" in error for error in self.mutated(M04B_SOFTWARE_HOME_PATH, before, after)))
@@ -103,7 +105,8 @@ class ShellPresentationContractsTest(unittest.TestCase):
         for before, after in (
             ("repeatOnLifecycle(Lifecycle.State.STARTED)", "repeatOnLifecycle(Lifecycle.State.CREATED)"),
             ("repeatOnLifecycle(Lifecycle.State.STARTED) {", "repeatOnLifecycle(Lifecycle.State.STARTED) {}\n        run {"),
-            ("delay(KiyoriWeatherRepository.REFRESH_INTERVAL_MILLIS)", "Unit"),
+            ("weatherRepository.refreshPrimary(force = false)", "Unit"),
+            ("delay(WeatherRepository.HOME_REFRESH_INTERVAL_MILLIS)", "Unit"),
         ):
             with self.subTest(change=before):
                 self.assertTrue(any("STARTED lifecycle" in error for error in self.mutated(M04B_SOFTWARE_HOME_PATH, before, after)))
