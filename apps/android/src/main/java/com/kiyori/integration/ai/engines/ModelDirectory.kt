@@ -59,8 +59,7 @@ data class CodexManagedDirectoryItem(
 /**
  * Pure, deterministic directory builder assembling unified flat [ModelRow] lists per runtime tab
  * (Chapter 03.1 & 03.2):
- * - **Kiyori tab**: merges Existing API / Local configs + enabled ChatGPT Plan models into ONE
- *   unified list with clear source subtitles (eliminates two-level source toggle, F18).
+ * - **Kiyori tab**: offers API / local configs. Only the selected legacy registration can show Plan models.
  * - **Codex tab**: shows Official Login (`codex_managed`) models by default for all new chats.
  *   Legacy `chatgpt_plan` Codex threads appear ONLY as a `LEGACY_COMPAT` row when the current chat
  *   is already bound to one (B03-04 / B03-05).
@@ -156,9 +155,12 @@ object ModelDirectoryBuilder {
             }
         }
 
-        // Append ChatGPT Plan direct models ONLY when an authorized registration exists (Chapter 03.2 #7)
-        // OR keep a repair row if the currently selected model belonged to an expired Plan connection.
-        if (planRegistration != null && planRegistration.hasInferenceGrant) {
+        // Existing subscription threads can inspect their own models. Authorizing an account
+        // must never inject that billing route into an unrelated or empty Kiyori conversation.
+        val legacy = selectedKey?.engine == EngineId.KIYORI && selectedKey.fundingKind == "chatgpt_plan"
+        if (legacy && planRegistration != null && planRegistration.hasInferenceGrant &&
+            selectedKey?.ownerRef == planRegistration.connectionId.value
+        ) {
             val wsLabel = planRegistration.workspaceLabel?.takeIf { it.isNotBlank() } ?: "个人"
             for (pm in planModels) {
                 val key = ChoiceKey(
@@ -210,14 +212,14 @@ object ModelDirectoryBuilder {
         }
 
         val sorted = deduplicateAndSort(rawRows)
-        val warning = if (planRegistration?.hasInferenceGrant == true && !planCatalogComplete) {
+        val warning = if (legacy && planRegistration?.hasInferenceGrant == true && !planCatalogComplete) {
             "套餐模型清单尚未加载完，可点击刷新重新获取。"
         } else null
 
         return ModelDirectoryPage(
             engineId = EngineId.KIYORI,
             snapshotVersion = snapshotVersion,
-            catalogComplete = planCatalogComplete,
+            catalogComplete = !legacy || planCatalogComplete,
             rows = sorted,
             contextSummary = "选择本轮使用的模型",
             warningBanner = warning,

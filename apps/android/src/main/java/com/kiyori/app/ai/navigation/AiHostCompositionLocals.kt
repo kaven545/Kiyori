@@ -19,6 +19,7 @@ val LocalOpenBrowser = compositionLocalOf<() -> Unit> { {} }
 val LocalOpenUrlInBrowser = compositionLocalOf<((String) -> Unit)?> { null }
 
 /** Requests that the Kiyori host navigate to the dedicated Codex configuration page. */
+internal val LocalOpenCodexAccounts = compositionLocalOf<(() -> Unit)?> { null }
 val LocalOpenCodexSettings = compositionLocalOf<(() -> Unit)?> { null }
 
 /** Requests that the Kiyori host search selected text in the shared browser runtime. */

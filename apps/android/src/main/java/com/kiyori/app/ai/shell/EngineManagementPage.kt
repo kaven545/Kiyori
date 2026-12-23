@@ -66,11 +66,9 @@ internal fun EngineManagementPage(
     val directory = remember(context) { DefaultConnectionDirectory.getInstance(context) }
     val inspection by assembly.componentDiagnostics.inspection.collectAsStateWithLifecycle()
     val managedCodex by assembly.managedCodexOwner.overview.collectAsStateWithLifecycle()
-    val chatGptOverview by directory.chatGpt.collectAsStateWithLifecycle()
     val deepSeekOverview by directory.deepSeek.collectAsStateWithLifecycle()
 
-    val hasChatGptPlan = chatGptOverview.registrations.any { it.hasInferenceGrant }
-    val hasCodexSource = hasChatGptPlan || managedCodex.isConnected
+    val hasCodexSource = managedCodex.isConnected
 
     val codexStatus = when {
         inspection.checking -> "检查中"
@@ -108,7 +106,7 @@ internal fun EngineManagementPage(
             DirectorySectionHeader("新对话默认")
             RuntimeDirectoryRow(
                 title = "Kiyori",
-                status = if (hasChatGptPlan) "默认 · 支持直连 ChatGPT 套餐" else "内置 · 默认",
+                status = "默认 · API 与本地模型",
                 icon = Icons.Outlined.AutoAwesome,
                 tone = KiyoriSemanticTone.BLUE,
                 onClick = onOpenKiyoriRuntime,

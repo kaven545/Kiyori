@@ -49,7 +49,43 @@ data class ManagedCodexConnectionRecord(
     val lastVerifiedAtMillis: Long = 0L,
     val active: Boolean = true,
     val logoutPendingRemoteConfirm: Boolean = false,
-)
+    val note: String = "",
+) {
+    val authorized: Boolean get() = active && !logoutPendingRemoteConfirm && grantEpoch > 0
+    val title: String get() = note.ifBlank { displayLabel }
+}
+
+/** Only the default is mutable across conversations. A missing default never picks a sibling. */
+@Serializable
+data class ManagedCodexDirectory(
+    val records: List<ManagedCodexConnectionRecord>,
+    val defaultId: String?,
+) {
+    init {
+        require(records.all { it.partitionId.isNotBlank() && it.grantEpoch > 0L })
+        require(records.distinctBy { it.partitionId }.size == records.size)
+        require(defaultId == null || records.any { it.partitionId == defaultId && it.authorized })
+    }
+
+    fun find(id: String?) = records.firstOrNull { it.partitionId == id }
+
+    fun replace(record: ManagedCodexConnectionRecord): ManagedCodexDirectory {
+        val old = find(record.partitionId)
+        val next = if (old == null) records + record else records.map { if (it == old) record else it }
+        val default = when {
+            defaultId == record.partitionId && !record.authorized -> null
+            defaultId == null && old == null && record.authorized && records.none { it.authorized } -> record.partitionId
+            else -> defaultId
+        }
+        return ManagedCodexDirectory(next, default)
+    }
+
+    fun remove(id: String): ManagedCodexDirectory {
+        val record = requireNotNull(find(id))
+        require(!record.active && !record.logoutPendingRemoteConfirm)
+        return copy(records = records.filterNot { it.partitionId == id })
+    }
+}
 
 @Serializable
 data class LocalRunLink(
@@ -413,6 +449,12 @@ class LocalEngineLinkStore(
     }
 
     @Synchronized
+    fun deleteEnginePreset(scopeKey: String) {
+        val file = File(File(rootDir, "presets"), "preset_${presetKey(scopeKey)}.enc")
+        java.nio.file.Files.deleteIfExists(file.toPath())
+    }
+
+    @Synchronized
     fun saveEnginePreset(
         scopeKey: String,
         expectedRevision: Long?,
@@ -487,29 +529,26 @@ class LocalEngineLinkStore(
     }
 
     @Synchronized
-    fun readManagedCodexConnection(): ManagedCodexConnectionRecord? {
+    fun readManagedDirectory(): ManagedCodexDirectory {
         val file = File(rootDir, "managed_codex.enc")
-        if (!file.isFile) return null
-        return runCatching {
-            val raw = cipher.decrypt(aad("managed_codex", "primary"), file.readBytes())
-            json.decodeFromString<ManagedCodexConnectionRecord>(String(raw, Charsets.UTF_8))
-        }.getOrNull()
+        if (!file.isFile) return ManagedCodexDirectory(emptyList(), null)
+        val plain = cipher.decrypt(aad("managed_codex", "primary"), file.readBytes()).decodeToString()
+        // Upgrade the existing encrypted file in place on first mutation. Never leave a legacy
+        // shadow copy that could resurrect a signed-out partition after process restart.
+        val payload = json.parseToJsonElement(plain) as kotlinx.serialization.json.JsonObject
+        if ("records" in payload) return json.decodeFromString<ManagedCodexDirectory>(plain)
+        val old = json.decodeFromString<ManagedCodexConnectionRecord>(plain)
+        return ManagedCodexDirectory(listOf(old), old.partitionId.takeIf { old.authorized })
     }
 
     @Synchronized
-    fun saveManagedCodexConnection(record: ManagedCodexConnectionRecord) {
+    fun saveManagedDirectory(directory: ManagedCodexDirectory) {
         rootDir.mkdirs()
         writeEncryptedAtomic(
             File(rootDir, "managed_codex.enc"),
             aad("managed_codex", "primary"),
-            json.encodeToString(record).toByteArray(Charsets.UTF_8),
+            json.encodeToString(directory).toByteArray(Charsets.UTF_8),
         )
-    }
-
-    @Synchronized
-    fun clearManagedCodexConnection() {
-        java.nio.file.Files.deleteIfExists(File(rootDir, "managed_codex.enc").toPath())
-        clearCodexRateLimits()
     }
 
     /**
@@ -594,4 +633,25 @@ class LocalEngineLinkStore(
         const val KEY_ALIAS = "kiyori_engine_links_v1_aes_gcm"
         private val SAFE_ID = Regex("^[A-Za-z0-9._-]{1,96}$")
     }
+}
+
+/** Display and edit defaults only for the account whose capabilities were actually reviewed. */
+fun DefaultEnginePreference.forManagedAccount(account: ManagedCodexConnectionRecord?): DefaultEnginePreference {
+    val same = account != null && fundingKind == "codex_managed" &&
+        managedLoginId == account.partitionId && grantEpoch == account.grantEpoch
+    return copy(
+        engineId = "codex",
+        registrationId = null,
+        fundingKind = "codex_managed",
+        managedLoginId = account?.partitionId,
+        managedIdentity = account?.displayLabel,
+        grantEpoch = account?.grantEpoch,
+        modelId = modelId.takeIf { same },
+        effortId = effortId.takeIf { same },
+        serviceTier = if (same) serviceTier else "standard",
+        firstChatGptPlanConfirmed = false,
+        hostGrantId = null,
+        permissionPreset = if (same) permissionPreset else "ask",
+        imageSourceMode = if (same) imageSourceMode else com.kiyori.capability.engines.CodexImageSourceMode.DISABLED.id,
+    )
 }

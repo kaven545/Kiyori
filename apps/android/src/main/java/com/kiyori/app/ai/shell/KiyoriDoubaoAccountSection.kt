@@ -63,7 +63,7 @@ internal fun KiyoriDoubaoAccountSummaryCard(
     }
     KiyoriConnectedAccountSummaryCard(
         title = stringResource(R.string.kiyori_account_provider_doubao),
-        subtitle = account?.name ?: stringResource(R.string.kiyori_account_provider_doubao_desc),
+        subtitle = stringResource(R.string.kiyori_account_provider_doubao_desc),
         statusText = stringResource(status.first),
         statusStyle = status.second,
         icon = Icons.Outlined.RecordVoiceOver,

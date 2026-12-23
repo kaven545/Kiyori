@@ -74,7 +74,7 @@ internal object ManagedCodexLogin {
         val account = peer.request("account/read", JSONObject().put("refreshToken", false)).optJSONObject("account")
         check(account?.optString("type") == "chatgpt") { "CODEX_MANAGED_SIGN_IN_REQUIRED" }
         val masked = IdentityRedactor.maskEmail(account.optString("email")) ?: "ChatGPT"
-        val plan = account.optString("planType").trim().take(32).takeIf { it.isNotEmpty() }
+        val plan = account.optString("planType").trim().take(32).takeIf { it.isNotEmpty() && !it.equals("null", true) }
         val workspaceName = account.optString("workspaceName").trim().take(64)
             .takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
         val label = if (plan != null) "$masked · $plan" else masked

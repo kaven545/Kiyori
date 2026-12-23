@@ -55,13 +55,8 @@ internal fun KiyoriGitHubAccountSummaryCard(
     val auth = remember(context) { GitHubAuthPreferences.getInstance(context.applicationContext) }
     val state by auth.accountState.collectAsState(initial = GitHubAccountState())
     val deviceLogin by auth.deviceLoginState.collectAsState()
-    val user = state.user
     val status = githubAccountSummaryStatus(state, deviceLogin.running)
-    val subtitle = when {
-        state.problem != null -> state.problem!!.publicMessage
-        user != null -> "@${user.login}"
-        else -> stringResource(R.string.kiyori_account_provider_github_desc)
-    }
+    val subtitle = stringResource(R.string.kiyori_account_provider_github_desc)
     KiyoriConnectedAccountSummaryCard(
         title = stringResource(R.string.kiyori_account_provider_github),
         subtitle = subtitle,

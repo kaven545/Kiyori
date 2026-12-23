@@ -43,11 +43,7 @@ internal fun KiyoriBangumiAccountSummaryCard(
         state.profile != null -> R.string.kiyori_account_connection_status_connected to AccountBadgeStyle.SUCCESS
         else -> R.string.kiyori_account_connection_status_disconnected to AccountBadgeStyle.NEUTRAL
     }
-    val subtitle = when {
-        state.error != null -> state.error.orEmpty()
-        state.profile != null -> "${state.profile?.nickname} · @${state.profile?.username}"
-        else -> stringResource(R.string.kiyori_account_provider_bangumi_desc)
-    }
+    val subtitle = "番剧收藏与进度同步"
     KiyoriConnectedAccountSummaryCard(
         title = stringResource(R.string.kiyori_account_provider_bangumi),
         subtitle = subtitle,

@@ -62,8 +62,8 @@ class BilibiliLoginControllerTest {
     }
 
     private class EmptyStorage : BilibiliAccountStorage {
-        override fun read(): BilibiliAccountRecord? = null
-        override fun write(record: BilibiliAccountRecord) = Unit
+        override fun read() = BilibiliDirectory()
+        override fun write(directory: BilibiliDirectory) = Unit
         override fun clear() = Unit
     }
     private class FakeQrApi : BilibiliLoginApi {

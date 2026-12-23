@@ -62,7 +62,6 @@ internal fun KiyoriAccountCompactIdentityCard(
     ) {
         if (view.uid != null) {
             val displayName = view.nickname?.takeIf { it.isNotBlank() }
-                ?: view.username
                 ?: stringResource(R.string.kiyori_account_title)
             val initial = displayName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "K"
             Row(
@@ -89,15 +88,6 @@ internal fun KiyoriAccountCompactIdentityCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    view.username?.let { username ->
-                        Text(
-                            text = "@$username",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.secondaryText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -106,21 +96,6 @@ internal fun KiyoriAccountCompactIdentityCard(
                             text = stringResource(accountStatus(view.state)),
                             style = accountStateBadgeStyle(view.state),
                         )
-                        view.plan?.let { plan ->
-                            AccountStatusPill(text = plan, style = AccountBadgeStyle.BRAND)
-                        }
-                        Surface(
-                            shape = KiyoriUiShapes.small,
-                            color = colors.pageBackground,
-                            contentColor = colors.secondaryText,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.kiyori_account_uid, view.uid.orEmpty()),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontFamily = FontFamily.Monospace,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            )
-                        }
                     }
                 }
                 Icon(

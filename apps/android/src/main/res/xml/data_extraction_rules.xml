@@ -5,6 +5,8 @@
 -->
 <data-extraction-rules>
     <cloud-backup>
+        <!-- WebView 管理的网页账号和普通浏览器站点数据只留在本机。 -->
+        <exclude domain="root" path="app_webview/"/>
         <!-- 原版禁止自动备份；内置后只排除其独立数据，保留宿主既有规则。 -->
         <exclude domain="file" path="nightmare/"/>
         <exclude domain="sharedpref" path="nightmare.embedded.locale.xml"/>
@@ -59,6 +61,8 @@
         -->
     </cloud-backup>
     <device-transfer>
+        <!-- WebView 管理的网页账号和普通浏览器站点数据只留在本机。 -->
+        <exclude domain="root" path="app_webview/"/>
         <!-- 原版禁止自动备份；内置后只排除其独立数据，保留宿主既有规则。 -->
         <exclude domain="file" path="nightmare/"/>
         <exclude domain="sharedpref" path="nightmare.embedded.locale.xml"/>

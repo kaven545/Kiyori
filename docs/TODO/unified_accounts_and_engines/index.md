@@ -6,6 +6,27 @@ last_updated: 2026-12-23
 
 # 统一账号与智能体引擎融合专项
 
+## 2026-12-23 按产品管理账号
+
+基线 `c0b06ce8`。按顺序实现并核验以下路径。
+
+1. Codex 单记录兼容与多分区授权。分开默认账号、浏览选择和已绑定会话，检查跨账号模型、额度、撤销与迟到回调。
+2. 按平台展示产品。接通搜索、详情、独立网页空间、哔哩哔哩账号切换与引擎入口，保留 Kiyori 权益和旧授权管理。
+3. 以定向单测、文档检查、Debug 构建和设备验收分层记录结果。未接入的运行时不展示已连接，不复制网页登录凭证。
+
+### 本轮验收记录
+
+- 已实现产品直达、Codex 多分区、网页隔离空间、哔哩哔哩多账号、旧授权续聊限制与设置搜索。设计与边界见[统一账号契约](../../doc-src/contracts/unified_accounts_and_engines.md)和[哔哩哔哩账号契约](../../doc-src/contracts/bilibili_account.md)。
+- 本轮通过 GitHub 连接器按固定提交检出相关文件。全仓文档检查受部分检出限制，按本轮修改的文档核查格式和直接引用。产品版本、Room、AIDL、配套 APK 和主分支不变。
+- `verification_pending`。云端执行 `./gradlew :app:assembleDebug --no-daemon --console=plain` 在获取 Gradle 9.9.2 时网络不可达，未开始编译。以下测试已加入源码，不能引用下方旧基线的构建与测试结果作为本轮通过证据。
+
+### 合并验收
+
+1. 运行 `:app:testDebugUnitTest`，重点检查 `ProductAccountIsolationTest`、`ModelDirectoryIdentityTest`、`BilibiliAccountTest`、`KiyoriAccountCenterUiTest` 与 `KiyoriAccountCenterNavigationTest`。
+2. 在保留原数据的设备上覆盖安装。确认原 Codex 与哔哩哔哩登录可见，添加 B 后确认 A 原有授权仍可使用。默认选 B 后续聊 A、冷启动再打开 A，核对账号、线程、模型和额度。切换身份须先确认新分支。验证退出、断网重试、移除与重新登录。
+3. 在支持多配置文件的 WebView 打开同一产品的两个空间，登录后交替打开并清除其中之一。另一空间、普通窗口、其他产品与客户端授权不应变化。在不支持的设备上应明确阻止打开。若站点拒绝登录，保持原限制。
+4. 检查 320/360/412dp、大字体、深浅主题、TalkBack 与返回栈。核对搜索能直达具体产品，主列表无邮箱、UID、套餐或设备码。核对备份与诊断不包含网页数据和账号凭据。
+
 ## 2026-12-23 Kiyori 与 Codex 双运行时全链路架构重构（B00–B11 / F01–F18）
 
 起点 `29e33277f`。对照《Kiyori 与 Codex 双运行时工程实施书》（`Kiyori-Gemini-Kit`）完整实施 B00–B11 全部批次，全面消除 F01–F18 架构与交互矛盾（`:app`、`:agent-runtime-contract` 与 `:codex-runtime` 均保持未发布开发期 `versionName = "0.1.0"`、`versionCode = 1`）：

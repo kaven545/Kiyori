@@ -20,6 +20,7 @@ import com.kiyori.integration.ai.accounts.DefaultConnectionDirectory
 import com.kiyori.integration.ai.engines.EngineAssembly
 import com.kiyori.platform.accounts.deepseek.DshSessionCapabilityProbe
 import com.kiyori.platform.engines.DefaultEnginePreference
+import com.kiyori.platform.engines.forManagedAccount
 import com.kiyori.ui.components.KiyoriSearchField
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -34,7 +35,7 @@ import kotlinx.coroutines.withContext
  *    loading, and NEVER alters billing source until the user explicitly taps a valid model row
  *    (and confirms any required billing consent or branch creation).
  * 2. **No two-level source toggles (F18)**:
- *    - Under **Kiyori**, existing API/Local models and authorized ChatGPT Plan models live cleanly
+ *    - Under **Kiyori**, existing API/Local models and already-bound legacy models live
  *      in one unified list with unmistakable source subtitles.
  *    - Under **Codex**, new chats default straight to **Codex Official Login** (`codex_managed`).
  *      Legacy `chatgpt_plan` Codex threads appear ONLY as a compatibility banner/row for chats
@@ -108,7 +109,7 @@ internal fun EngineTabs(
             BranchButton(execution, DefaultEnginePreference(), close)
         }
         selectedEngine == EngineId.KIYORI -> {
-            KiyoriUnifiedPlanSection(execution, close)
+            KiyoriModelSection(execution, close)
         }
         selectedEngine != EngineId.KIYORI && execution.locked -> {
             Spacer(Modifier.height(8.dp))
@@ -139,12 +140,14 @@ private fun engineDisplayName(id: EngineId): String = when (id) {
  * browsing the Kiyori tab performs 0 writes!
  */
 @Composable
-private fun KiyoriUnifiedPlanSection(execution: ConversationExecution, close: () -> Unit) {
+private fun KiyoriModelSection(execution: ConversationExecution, close: () -> Unit) {
     val context = LocalContext.current
     val directory = remember(context) { DefaultConnectionDirectory.getInstance(context) }
     val overview by directory.chatGpt.collectAsStateWithLifecycle()
-    val activePlan = overview.activeRegistration?.takeIf { it.hasInferenceGrant }
-        ?: overview.registrations.firstOrNull { it.hasInferenceGrant }
+    val activePlan = overview.registrations.firstOrNull {
+        execution.bound && it.hasInferenceGrant && it.connectionId.value == execution.choice.registrationId &&
+            it.grantEpoch == execution.choice.grantEpoch
+    }
     val usingBuiltInPlan = execution.isKiyori && execution.choice.fundingKind == "chatgpt_plan"
     val usingExistingKiyori = execution.isKiyori && execution.choice.fundingKind != "chatgpt_plan"
 
@@ -208,15 +211,11 @@ private fun KiyoriUnifiedPlanSection(execution: ConversationExecution, close: ()
         Spacer(Modifier.height(6.dp))
     }
 
-    // Do NOT render an empty Plan section when no authorized Plan connection exists (Chapter 03.2 #7)
-    if (activePlan == null && !usingBuiltInPlan) return
-
-    val account = overview.registrations.firstOrNull {
-        it.connectionId.value == (execution.choice.registrationId ?: activePlan?.connectionId?.value)
-    }
+    if (!usingBuiltInPlan || !execution.bound) return
+    val account = activePlan
     if (account == null || !account.hasInferenceGrant) {
         RuntimeWarningBanner(
-            text = "ChatGPT 套餐授权已失效，请前往「设置 → 我的账号 → ChatGPT 登录」重新授权，或选用上方现有 API / 本地模型。",
+            text = "ChatGPT 套餐授权已失效，请前往「设置 → 我的账号 → ChatGPT 历史授权」重新授权，或选用上方现有 API / 本地模型。",
             isError = true,
         )
         return
@@ -340,7 +339,6 @@ private fun CodexUnifiedModelPanel(
     val overview by directory.chatGpt.collectAsStateWithLifecycle()
     val managedOverview by assembly.managedCodexOwner.overview.collectAsStateWithLifecycle()
     val inspection by assembly.componentDiagnostics.inspection.collectAsStateWithLifecycle()
-    val managedRec = managedOverview.active
     val codexPreset by assembly.bindingRepository.codexPreset.collectAsStateWithLifecycle()
 
     val choice = execution.choice
@@ -352,7 +350,17 @@ private fun CodexUnifiedModelPanel(
             it.connectionId.value == choice.registrationId && it.hasInferenceGrant && it.grantEpoch == choice.grantEpoch
         }
     } else null
-    val hasManagedSource = managedOverview.isConnected && managedRec != null && managedRec.active && managedRec.grantEpoch > 0L
+    val pinnedId = current?.managedLoginId
+    var browsingId by remember(execution.chatId, pinnedId) { mutableStateOf(pinnedId) }
+    val accountId = browsingId ?: managedOverview.directory.defaultId
+    val managedRec = managedOverview.directory.find(accountId)?.takeIf { it.authorized }
+    val hasManagedSource = managedRec != null
+    val switchIdentity = pinnedId != null && pinnedId != managedRec?.partitionId
+    val openAccounts = com.kiyori.app.ai.navigation.LocalOpenCodexAccounts.current
+    val caption = managedRec?.let { listOfNotNull(it.title, it.workspaceName).joinToString(" · ") }
+    if (openAccounts != null) {
+        TextButton(onClick = { close(); openAccounts() }) { Text("管理 Codex 账号") }
+    }
 
     // Component install / signature check banner (Chapter 04.4 / B04-04)
     val installState = inspection.result.state
@@ -374,16 +382,16 @@ private fun CodexUnifiedModelPanel(
     }
 
     // Inline review states (single-layer sheet, no stacked AlertDialog)
-    var pendingConsent by remember(execution.chatId) { mutableStateOf<Pair<CodexSelectableModel, DefaultEnginePreference>?>(null) }
-    var pendingBranch by remember(execution.chatId) { mutableStateOf<Pair<CodexSelectableModel, DefaultEnginePreference>?>(null) }
-    var pendingFastConfirm by remember(execution.chatId) { mutableStateOf<DefaultEnginePreference?>(null) }
+    var pendingConsent by remember(execution.chatId, managedRec?.partitionId, managedRec?.grantEpoch) { mutableStateOf<Pair<CodexSelectableModel, DefaultEnginePreference>?>(null) }
+    var pendingBranch by remember(execution.chatId, managedRec?.partitionId, managedRec?.grantEpoch) { mutableStateOf<Pair<CodexSelectableModel, DefaultEnginePreference>?>(null) }
+    var pendingFastConfirm by remember(execution.chatId, managedRec?.partitionId, managedRec?.grantEpoch) { mutableStateOf<DefaultEnginePreference?>(null) }
 
     pendingConsent?.let { (model, candidate) ->
         InlinePickerReviewSubpage(
             title = "确认使用来源",
             details = listOf(
                 "目标模型" to model.displayName,
-                "费用来源" to "Codex 官方登录 · ${managedRec?.workspaceName ?: managedRec?.displayLabel ?: "个人"}",
+                "费用来源" to "Codex 官方登录 · ${caption ?: "未连接"}",
                 "作用范围" to "仅当前对话（不修改新对话默认）",
             ),
             bodyText = "本轮将使用 Codex 官方登录账号及对应额度，与 Kiyori API 配置独立。",
@@ -402,7 +410,7 @@ private fun CodexUnifiedModelPanel(
             title = "另开对话分支",
             details = listOf(
                 "目标模型" to model.displayName,
-                "费用来源" to "Codex 官方登录 · ${managedRec?.workspaceName ?: managedRec?.displayLabel ?: "个人"}",
+                "费用来源" to "Codex 官方登录 · ${caption ?: "未连接"}",
                 "原对话处理" to "保持不变，不跨身份续接原线程",
             ),
             bodyText = "只带入当前未发送的草稿。历史、附件、权限及原线程不会自动带入。",
@@ -436,12 +444,32 @@ private fun CodexUnifiedModelPanel(
     }
 
     // Context summary header
-    val wsCaption = managedRec?.workspaceName ?: managedRec?.displayLabel ?: "个人账户"
+    val wsCaption = caption ?: "未连接"
+    val available = managedOverview.directory.records.filter { it.authorized }
+    if (available.size > 1 || (available.isNotEmpty() && managedRec == null)) {
+        Text("本次使用的账号", style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            available.forEach { account ->
+                FilterChip(
+                    selected = account.partitionId == accountId,
+                    onClick = { browsingId = account.partitionId },
+                    label = {
+                        Text(listOfNotNull(account.title, account.workspaceName,
+                            "默认".takeIf { account.partitionId == managedOverview.directory.defaultId },
+                        ).joinToString(" · "))
+                    },
+                )
+            }
+        }
+        if (switchIdentity && (execution.bound || execution.history)) {
+            Text("选择模型后将另开分支，原对话继续使用原账号。", style = MaterialTheme.typography.bodySmall)
+        }
+    }
     RuntimeContextSummaryBar(
         summaryText = when {
             isLegacyBoundPlanThread -> "当前会话 · 原套餐连接（兼容模式）"
             hasManagedSource -> "$wsCaption · 官方登录"
-            else -> "此设备还没有可用的 Codex 登录"
+            else -> "尚未选择可用账号"
         },
         activeEngineBadge = if (!execution.isCodex) "当前使用 ${engineDisplayName(execution.engineId)}" else null,
     )
@@ -456,7 +484,7 @@ private fun CodexUnifiedModelPanel(
     // If neither official login nor legacy bound plan is ready, show clean empty state (Chapter 04.4)
     if (!hasManagedSource && !isLegacyBoundPlanThread) {
         RuntimeWarningBanner(
-            text = "此设备还没有可用的 Codex 登录。请前往「设置 → 我的账号 → ChatGPT 登录」完成 Codex 官方设备码登录，即可查看可用模型。",
+            text = "请在「我的账号 → OpenAI → Codex」添加账号，或选择已连接的账号。",
         )
         return
     }
@@ -476,12 +504,12 @@ private fun CodexUnifiedModelPanel(
         loading = true
         val (fetchedManaged, fetchedLegacy) = withContext(Dispatchers.IO) {
             val mList = if (hasManagedSource) {
-                val cached = managedOverview.catalog?.models.orEmpty()
+                val cached = managedOverview.catalogFor(accountId)?.models.orEmpty()
                 val raw = if (refreshTick == 0 && cached.isNotEmpty()) {
                     cached
                 } else {
-                    assembly.managedCodexOwner.checkConnection()
-                    assembly.managedCodexOwner.overview.value.catalog?.models.orEmpty()
+                    assembly.managedCodexOwner.checkConnection(accountId)
+                    assembly.managedCodexOwner.overview.value.catalogFor(accountId)?.models.orEmpty()
                 }
                 raw.filterNot { it.hidden }.map { m ->
                     CodexSelectableModel(
@@ -543,7 +571,7 @@ private fun CodexUnifiedModelPanel(
         return
     }
 
-    var query by remember { mutableStateOf("") }
+    var query by remember(accountId) { mutableStateOf("") }
     if (allModels.size > 6) {
         KiyoriSearchField(
             value = query,
@@ -553,8 +581,10 @@ private fun CodexUnifiedModelPanel(
         Spacer(Modifier.height(4.dp))
     }
 
-    val base = current ?: codexPreset.copy(revision = choice.revision, parentChatId = choice.parentChatId)
-    val needsBranchForSwitch = !execution.isCodex && (execution.history || execution.bound)
+    val base = if (current == null || switchIdentity || isLegacyBoundPlanThread) {
+        codexPreset.forManagedAccount(managedRec).copy(revision = choice.revision, parentChatId = choice.parentChatId)
+    } else current
+    val needsBranchForSwitch = (!execution.isCodex || switchIdentity) && (execution.history || execution.bound)
     val trimmed = query.trim()
 
     // 1. Legacy bound compatibility rows (ONLY when this conversation is already bound to legacy chatgpt_plan)
@@ -576,7 +606,7 @@ private fun CodexUnifiedModelPanel(
                             close()
                             return@UnifiedModelRowItem
                         }
-                        val nextPref = base.copy(
+                        val nextPref = choice.copy(
                             engineId = EngineId.CODEX.value,
                             fundingKind = "chatgpt_plan",
                             registrationId = planAccount.connectionId.value,
@@ -584,8 +614,8 @@ private fun CodexUnifiedModelPanel(
                             managedLoginId = null,
                             managedIdentity = null,
                             modelId = model.slug,
-                            effortId = base.effortId?.takeIf { it in model.supportedEfforts },
-                            serviceTier = if (model.supportsPriorityTier) base.serviceTier else "standard",
+                            effortId = choice.effortId?.takeIf { it in model.supportedEfforts },
+                            serviceTier = if (model.supportsPriorityTier) choice.serviceTier else "standard",
                             firstChatGptPlanConfirmed = true,
                         )
                         execution.applyChoice(nextPref) { close() }
@@ -612,7 +642,7 @@ private fun CodexUnifiedModelPanel(
         Column(modifier = Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             visibleManaged.forEach { model ->
                 val checked = current?.fundingKind == "codex_managed" &&
-                    current.managedLoginId == managedRec.partitionId &&
+                    current.managedLoginId == managedRec.partitionId && current.grantEpoch == managedRec.grantEpoch &&
                     current.modelId == model.slug
                 val candidate = base.copy(
                     engineId = EngineId.CODEX.value,
@@ -622,6 +652,8 @@ private fun CodexUnifiedModelPanel(
                     grantEpoch = managedRec.grantEpoch,
                     managedLoginId = managedRec.partitionId,
                     managedIdentity = managedRec.displayLabel,
+                    hostGrantId = base.hostGrantId.takeUnless { switchIdentity || isLegacyBoundPlanThread },
+                    permissionPreset = if (switchIdentity || isLegacyBoundPlanThread) "ask" else base.permissionPreset,
                     modelId = model.slug,
                     effortId = base.effortId?.takeIf { it in model.supportedEfforts },
                     serviceTier = if (model.supportsPriorityTier && base.serviceTier == "fast") "fast" else "standard",
@@ -666,7 +698,9 @@ private fun CodexUnifiedModelPanel(
     }
 
     // Effort & Speed footer — shown ONLY when a Codex model is actively selected on this conversation
-    val activeModel = allModels.firstOrNull { current?.modelId == it.slug } ?: return
+    if (switchIdentity || (current?.fundingKind == "codex_managed" && current.grantEpoch != managedRec?.grantEpoch)) return
+    val activeModel = (if (isLegacyBoundPlanThread) legacyModels else managedModels)
+        .firstOrNull { current?.modelId == it.slug } ?: return
     val activeEffort = current?.effortId?.takeIf { it in activeModel.supportedEfforts }
     val activeSpeed = if (current?.serviceTier == "fast" && activeModel.supportsPriorityTier) "fast" else "standard"
     val nextBase = current ?: return

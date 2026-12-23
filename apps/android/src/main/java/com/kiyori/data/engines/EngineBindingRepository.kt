@@ -9,6 +9,7 @@ import com.kiyori.capability.engines.ExistingChatBindingSnapshot
 import com.kiyori.capability.engines.FundingRef
 import com.kiyori.capability.engines.RuntimeId
 import com.kiyori.platform.engines.DefaultEnginePreference
+import com.kiyori.platform.engines.forManagedAccount
 import com.kiyori.platform.engines.LocalBindingLink
 import com.kiyori.platform.engines.LocalEngineLinkStore
 import java.util.UUID
@@ -44,7 +45,7 @@ class EngineBindingRepository(
 
     private val _codexPreset = MutableStateFlow(
         localLinkStore.readEnginePreset(CODEX_DEFAULT_SCOPE)
-            ?: _defaultPreference.value.copy(engineId = "codex", fundingKind = "chatgpt_plan"),
+            ?: DefaultEnginePreference(engineId = "codex", fundingKind = "codex_managed"),
     )
     val codexPreset: StateFlow<DefaultEnginePreference> = _codexPreset.asStateFlow()
 
@@ -274,6 +275,16 @@ class EngineBindingRepository(
             _codexPreset.value = stored
         }
         stored
+    }
+
+    suspend fun revokeManagedPreset(id: String) = defaultWriteMutex.withLock {
+        localLinkStore.deleteEnginePreset(codexAccountScope(id))
+        val current = _codexPreset.value
+        if (current.managedLoginId == id) {
+            _codexPreset.value = localLinkStore.saveEnginePreset(
+                CODEX_DEFAULT_SCOPE, null, current.forManagedAccount(null),
+            )
+        }
     }
 
     fun readScopedPreset(scopeKey: String): DefaultEnginePreference? =

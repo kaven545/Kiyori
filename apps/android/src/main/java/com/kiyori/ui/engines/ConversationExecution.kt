@@ -469,7 +469,8 @@ internal fun rememberConversationExecution(
                     val codexDefaults = assembly.bindingRepository.codexPreset.value
                     val saved = observedChoice ?: runCatching { assembly.localLinkStore.choice(id) }.getOrNull()
                     val record: ResolvedChatBinding? = assembly.bindingRepository.getResolvedBinding(id)
-                    val activeManaged = assembly.managedCodexOwner.overview.value.takeIf { it.isConnected }?.active
+                    val activeManaged = assembly.managedCodexOwner.overview.value.directory
+                        .find(record?.localLink?.managedLoginId)?.takeIf { it.authorized }
                     val restored = restoreConversationChoice(
                         binding = record?.entity,
                         link = record?.localLink,
@@ -536,6 +537,12 @@ internal fun rememberConversationExecution(
                         resolvedChoice = withContext(Dispatchers.IO) {
                             val active = assembly.bindingRepository.getResolvedBinding(id)
                             check(active?.entity?.bindingId == binding?.bindingId)
+                            if (next.fundingKind == "codex_managed") {
+                                check(assembly.managedCodexOwner.isPartitionAuthorized(
+                                    requireNotNull(next.managedLoginId), requireNotNull(next.grantEpoch),
+                                ))
+                            }
+                            check(next.fundingKind != "chatgpt_plan" || active != null)
                             if (active != null) {
                                 val sameIdentity = next.engineId == active.entity.engineId &&
                                     next.fundingKind == value.fundingKind &&

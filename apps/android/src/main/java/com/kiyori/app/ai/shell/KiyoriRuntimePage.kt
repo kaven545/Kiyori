@@ -34,7 +34,7 @@ import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 
 /**
  * Detail page for the built-in Kiyori agent runtime.
- * Clarifies capabilities, ChatGPT Plan direct routing (zero companion required), and links to
+ * Clarifies capabilities, legacy authorization management, and links to
  * model configs, functional models, and tool permissions.
  */
 @Composable
@@ -86,7 +86,7 @@ internal fun KiyoriRuntimePage(
                         }
                     }
                     Text(
-                        text = "由 Kiyori 直接驱动工具、记忆、角色卡、语音与工作区。除自有 API 与本地模型外，还可直接连接 ChatGPT 套餐模型，无需安装 Codex 配套组件。",
+                        text = "由 Kiyori 直接驱动工具、记忆、角色卡、语音与工作区。新对话使用 API 或本地模型。",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.secondaryText,
                     )
@@ -128,31 +128,21 @@ internal fun KiyoriRuntimePage(
             }
         }
 
-        item(key = "kiyori_plan_direct") {
+        if (hasPlan) item(key = "kiyori_plan_direct") {
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
                 shape = KiyoriUiShapes.card,
                 color = colors.cardBackground,
             ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text("直连 ChatGPT 套餐", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        text = if (hasPlan) {
-                            "已检测到已授权的 ChatGPT 套餐。可在对话的模型与运行时面板中选择「Kiyori → ChatGPT 套餐」直接使用。"
-                        } else {
-                            "授权 ChatGPT 套餐后，可在 Kiyori 内直接使用套餐模型，同时保留全部 Kiyori 工具与记忆能力。"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.secondaryText,
-                    )
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("历史对话授权", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text("旧套餐仅用于继续原有对话。新的 Codex 对话需在「我的账号」中单独授权。",
+                        style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
                     OutlinedButton(
                         onClick = onOpenChatGptAccount,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     ) {
-                        Text(if (hasPlan) "管理 ChatGPT 登录" else "前往授权 ChatGPT 套餐")
+                        Text("管理历史授权")
                     }
                 }
             }

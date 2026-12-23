@@ -61,6 +61,21 @@ class ModelDirectoryIdentityTest {
             isActive = true,
         )
 
+    private fun legacyKey(id: String) = ChoiceKey(
+        engine = EngineId.KIYORI,
+        instance = com.kiyori.capability.engines.RuntimeRegistration.BUILTIN_KIYORI.instanceKey(1L),
+        fundingKind = "chatgpt_plan", ownerRef = id, providerRef = "openai_chatgpt_plan", modelId = "sample-text",
+    )
+
+    @Test fun newChatsNeverOfferLegacyPlanModels() {
+        val directory = ModelDirectoryBuilder.buildKiyoriDirectory(
+            configs = emptyList(), planRegistration = planReg(), planCatalogComplete = false,
+            planModels = listOf(AccountModelEntry("sample-text", "示例模型", 0)), selectedKey = null,
+        )
+        assertTrue(directory.rows.isEmpty())
+        assertNull(directory.warningBanner)
+    }
+
     @Test
     fun `B02-01 same title in Existing API and ChatGPT Plan stay distinct and stable`() {
         val page = ModelDirectoryBuilder.buildKiyoriDirectory(
@@ -77,7 +92,7 @@ class ModelDirectoryIdentityTest {
             planRegistration = planReg("cg_personal", 2L, "个人"),
             planModels = listOf(AccountModelEntry("sample-text", "示例模型", 0)),
             planCatalogComplete = true,
-            selectedKey = null,
+            selectedKey = legacyKey("cg_personal"),
         )
         assertEquals(2, page.rows.size)
         assertNotEquals(page.rows[0].rowKey.stableId, page.rows[1].rowKey.stableId)
@@ -124,7 +139,7 @@ class ModelDirectoryIdentityTest {
             planRegistration = planReg("cg_2", 2L, "个人"),
             planModels = listOf(AccountModelEntry("sample-text", "示例模型", 0)),
             planCatalogComplete = true,
-            selectedKey = null,
+            selectedKey = legacyKey("cg_2"),
         )
         val r1 = page.rows.first { it.rowKey.fundingKind == "existing_config" }
         val r2 = page.rows.first { it.rowKey.fundingKind == "chatgpt_plan" }

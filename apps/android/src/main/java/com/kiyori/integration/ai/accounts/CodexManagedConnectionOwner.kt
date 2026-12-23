@@ -1,6 +1,11 @@
 package com.kiyori.integration.ai.accounts
 
 import android.os.SystemClock
+import com.kiyori.platform.engines.ManagedCodexDirectory
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import com.kiyori.capability.engines.ManagedCodexConnectionSnapshot
 import com.kiyori.platform.engines.LocalEngineLinkStore
 import com.kiyori.platform.engines.ManagedCodexConnectionRecord
@@ -39,7 +44,9 @@ data class ManagedCodexCatalogCache(
 )
 
 data class ManagedCodexOverview(
-    val active: ManagedCodexConnectionRecord? = null,
+    val directory: ManagedCodexDirectory = ManagedCodexDirectory(emptyList(), null),
+    val catalogs: Map<String, ManagedCodexCatalogCache> = emptyMap(),
+    val storageFailed: Boolean = false,
     val attemptState: ManagedCodexAttemptState = ManagedCodexAttemptState.IDLE,
     val activeAttemptId: String? = null,
     val pendingUserCode: String? = null,
@@ -48,11 +55,17 @@ data class ManagedCodexOverview(
     val attemptErrorCode: String? = null,
     val rateLimits: CodexRateLimitSnapshot? = null,
     val rateLimitsErrorCode: String? = null,
-    val catalog: ManagedCodexCatalogCache? = null,
+
     val lastCheckedAtMillis: Long? = null,
 ) {
-    val isConnected: Boolean
-        get() = active != null && active.active && !active.logoutPendingRemoteConfirm
+    val active get() = directory.find(directory.defaultId)
+    val isConnected get() = active?.authorized == true
+    val catalog get() = catalogFor(directory.defaultId)
+
+    fun catalogFor(id: String?): ManagedCodexCatalogCache? {
+        val rec = directory.find(id)?.takeIf { it.authorized } ?: return null
+        return catalogs[rec.partitionId]?.takeIf { it.grantEpoch == rec.grantEpoch }
+    }
 
     val isBusy: Boolean
         get() = attemptState == ManagedCodexAttemptState.REQUESTING_CODE ||
@@ -89,16 +102,10 @@ class CodexManagedConnectionOwner(
     private var activeJob: Job? = null
     private var currentAttemptId: String? = null
 
+    private val refreshLock = Mutex()
     private val _overview = MutableStateFlow(
-        run {
-            val activeRec = linkStore.readManagedCodexConnection()
-            // S01/S02: Never hydrate account overview from legacy unowned codex_rate_limits.enc;
-            // per-source quota is strictly owned by CodexQuotaRepository.
-            ManagedCodexOverview(
-                active = activeRec,
-                rateLimits = null,
-            )
-        },
+        runCatching { ManagedCodexOverview(directory = linkStore.readManagedDirectory()) }
+            .getOrElse { ManagedCodexOverview(storageFailed = true) },
     )
     val overview: StateFlow<ManagedCodexOverview> = _overview.asStateFlow()
 
@@ -124,27 +131,23 @@ class CodexManagedConnectionOwner(
     }
 
     fun isPartitionAuthorized(partitionId: String, expectedEpoch: Long): Boolean {
-        val rec = _overview.value.active ?: linkStore.readManagedCodexConnection() ?: return false
-        return rec.active && !rec.logoutPendingRemoteConfirm &&
-            rec.partitionId == partitionId &&
-            rec.grantEpoch == expectedEpoch
+        val rec = _overview.value.directory.find(partitionId) ?: return false
+        return rec.authorized && rec.grantEpoch == expectedEpoch
     }
 
-    fun toConnectionSnapshot(): ManagedCodexConnectionSnapshot? {
+    fun toConnectionSnapshot(partitionId: String): ManagedCodexConnectionSnapshot? {
         val state = _overview.value
-        val rec = state.active?.takeIf { it.active && !it.logoutPendingRemoteConfirm } ?: return null
-        val catalogForActive = state.catalog?.takeIf {
-            it.partitionId == rec.partitionId && it.grantEpoch == rec.grantEpoch
-        }
+        val rec = state.directory.find(partitionId)?.takeIf { it.authorized } ?: return null
+        val catalogForActive = state.catalogFor(partitionId) ?: return null
         return ManagedCodexConnectionSnapshot(
             partitionId = rec.partitionId,
             grantEpoch = rec.grantEpoch,
             displayLabel = rec.displayLabel,
             workspaceName = rec.workspaceName,
             ready = true,
-            catalogComplete = catalogForActive?.complete ?: true,
-            modelIds = catalogForActive?.models?.map { it.id }?.toSet().orEmpty(),
-            serviceTiersByModel = catalogForActive?.models?.associate { it.id to it.serviceTiers.toSet() }.orEmpty(),
+            catalogComplete = catalogForActive.complete,
+            modelIds = catalogForActive.models.map { it.model }.toSet(),
+            serviceTiersByModel = catalogForActive.models.associate { it.model to it.serviceTiers.toSet() },
             lastVerifiedAtMillis = rec.lastVerifiedAtMillis,
         )
     }
@@ -154,7 +157,7 @@ class CodexManagedConnectionOwner(
         val attemptId: String
         val candidatePartition: String
         synchronized(lock) {
-            if (activeJob?.isActive == true) return false
+            if (_overview.value.storageFailed || _overview.value.isBusy || activeJob?.isActive == true) return false
             if (isRuntimeBusy()) {
                 _overview.value = _overview.value.copy(
                     attemptState = ManagedCodexAttemptState.ERROR,
@@ -173,6 +176,8 @@ class CodexManagedConnectionOwner(
                 attemptErrorCode = null,
             )
             activeJob = scope.launch {
+                var candidateAuthorized = false
+                var saved = false
                 try {
                     val info = runDeviceLogin(candidatePartition) { userCode ->
                         synchronized(lock) {
@@ -185,10 +190,11 @@ class CodexManagedConnectionOwner(
                             }
                         }
                     }
+                    candidateAuthorized = true
                     val committed = synchronized(lock) {
                         if (currentAttemptId != attemptId) return@synchronized null
-                        val prev = _overview.value.active
-                        val nextEpoch = (prev?.grantEpoch ?: 0L) + 1L
+                        val previous = _overview.value
+                        val nextEpoch = (previous.directory.records.maxOfOrNull { it.grantEpoch } ?: 0L) + 1L
                         val nextRecord = ManagedCodexConnectionRecord(
                             partitionId = candidatePartition,
                             grantEpoch = nextEpoch,
@@ -198,18 +204,22 @@ class CodexManagedConnectionOwner(
                             active = true,
                             logoutPendingRemoteConfirm = false,
                         )
-                        linkStore.saveManagedCodexConnection(nextRecord)
+                        val updated = previous.directory.replace(nextRecord)
+                        linkStore.saveManagedDirectory(updated)
+                        saved = true
                         currentAttemptId = null
-                        _overview.value = ManagedCodexOverview(
-                            active = nextRecord,
+                        _overview.value = previous.copy(
+                            directory = updated,
                             attemptState = ManagedCodexAttemptState.IDLE,
-                            lastCheckedAtMillis = nextRecord.lastVerifiedAtMillis,
+                            activeAttemptId = null,
+                            pendingUserCode = null,
+                            codeDeadlineElapsedMs = 0L,
                         )
                         nextRecord
                     }
                     if (committed != null) {
                         runCatching { onPartitionActivated?.invoke(committed.partitionId, committed.grantEpoch) }
-                        refreshCatalogAndRateLimits(committed.partitionId, committed.grantEpoch)
+                        checkConnection(committed.partitionId)
                     }
                 } catch (_: CancellationException) {
                     synchronized(lock) {
@@ -238,6 +248,12 @@ class CodexManagedConnectionOwner(
                             )
                         }
                     }
+                } finally {
+                    // A cancel or failed disk commit can race a successful device challenge.
+                    // Only clean up the fresh, uncommitted partition, never the previous default.
+                    if (candidateAuthorized && !saved) withContext(NonCancellable) {
+                        runCatching { runDeviceLogout(candidatePartition) }
+                    }
                 }
             }
             return true
@@ -246,9 +262,9 @@ class CodexManagedConnectionOwner(
 
     fun cancelActiveAttempt() {
         synchronized(lock) {
+            if (currentAttemptId == null) return
             currentAttemptId = null
             activeJob?.cancel()
-            activeJob = null
             _overview.value = _overview.value.copy(
                 attemptState = ManagedCodexAttemptState.CANCELLED,
                 activeAttemptId = null,
@@ -259,103 +275,110 @@ class CodexManagedConnectionOwner(
         }
     }
 
-    /** Refreshes catalog & rate limits for the active managed partition without touching credentials on failure. */
-    suspend fun checkConnection(): Boolean {
-        val rec = _overview.value.active?.takeIf { it.active } ?: return false
-        synchronized(lock) {
-            if (_overview.value.attemptState == ManagedCodexAttemptState.REQUESTING_CODE ||
-                _overview.value.attemptState == ManagedCodexAttemptState.WAITING_DEVICE_CODE
-            ) return false
-            _overview.value = _overview.value.copy(
-                attemptState = ManagedCodexAttemptState.CHECKING,
-                attemptErrorCode = null,
-            )
-        }
-        val ok = refreshCatalogAndRateLimits(rec.partitionId, rec.grantEpoch)
-        synchronized(lock) {
-            if (_overview.value.attemptState == ManagedCodexAttemptState.CHECKING) {
-                _overview.value = _overview.value.copy(
-                    attemptState = ManagedCodexAttemptState.IDLE,
-                    lastCheckedAtMillis = clockMillis(),
-                )
-            }
-        }
-        return ok
+    private fun edit(transform: (ManagedCodexDirectory) -> ManagedCodexDirectory) = synchronized(lock) {
+        val state = _overview.value
+        check(!state.storageFailed && !state.isBusy)
+        val updated = transform(state.directory)
+        linkStore.saveManagedDirectory(updated)
+        _overview.value = state.copy(
+            directory = updated,
+            rateLimits = state.rateLimits.takeIf { updated.defaultId == state.directory.defaultId },
+            rateLimitsErrorCode = null,
+            attemptErrorCode = null,
+        )
     }
 
-    private suspend fun refreshCatalogAndRateLimits(partitionId: String, expectedEpoch: Long): Boolean {
-        val catalogResult = runCatching { fetchCatalog(partitionId) }
-        val limitsResult = runCatching { fetchRateLimits(partitionId) }
-        val now = clockMillis()
-        synchronized(lock) {
-            val active = _overview.value.active
-            if (active == null || active.partitionId != partitionId || active.grantEpoch != expectedEpoch) {
-                return false
-            }
-            val nextCatalog = catalogResult.getOrNull()?.let { (models, complete) ->
-                ManagedCodexCatalogCache(
-                    partitionId = partitionId,
-                    grantEpoch = expectedEpoch,
-                    models = models,
-                    complete = complete,
-                    fetchedAtMillis = now,
-                )
-            } ?: _overview.value.catalog?.copy(errorCode = "CATALOG_REFRESH_FAILED")
-            val nextLimits = limitsResult.getOrNull() ?: _overview.value.rateLimits
-            val limitsErr = if (limitsResult.isFailure) "RATE_LIMITS_UNAVAILABLE" else null
-            _overview.value = _overview.value.copy(
-                catalog = nextCatalog,
-                rateLimits = nextLimits,
-                rateLimitsErrorCode = limitsErr,
-                lastCheckedAtMillis = now,
-            )
-        }
-        return catalogResult.isSuccess
+    fun setDefault(id: String) = edit { it.copy(defaultId = id) }
+
+    fun rename(id: String, note: String) = edit {
+        it.replace(requireNotNull(it.find(id)).copy(note = note.trim().take(40)))
     }
 
-    /**
-     * Disables local authorization immediately, invalidates bindings for this partition,
-     * and requests remote `account/logout` on the original partition. Distinguishes local
-     * deactivation from unconfirmed remote logout without deleting chat history or files.
-     */
-    suspend fun logout(): Boolean {
+    suspend fun checkConnection(partitionId: String? = _overview.value.directory.defaultId): Boolean =
+        refreshLock.withLock {
+            val rec = synchronized(lock) {
+                val state = _overview.value
+                if (state.isBusy || isRuntimeBusy()) return@withLock false
+                val target = state.directory.find(partitionId)?.takeIf { it.authorized } ?: return@withLock false
+                _overview.value = state.copy(
+                    attemptState = ManagedCodexAttemptState.CHECKING,
+                    attemptErrorCode = null,
+                )
+                target
+            }
+            try {
+                val result = runCatching { fetchCatalog(rec.partitionId) }
+                    .onFailure { if (it is CancellationException) throw it }
+                val limits = runCatching { fetchRateLimits(rec.partitionId) }
+                    .onFailure { if (it is CancellationException) throw it }
+                synchronized(lock) {
+                    if (!isPartitionAuthorized(rec.partitionId, rec.grantEpoch)) return@withLock false
+                    val state = _overview.value
+                    val now = clockMillis()
+                    val catalog = result.getOrNull()?.let { (models, complete) ->
+                        ManagedCodexCatalogCache(rec.partitionId, rec.grantEpoch, models, complete, now)
+                    }
+                    val isDefault = rec.partitionId == state.directory.defaultId
+                    _overview.value = state.copy(
+                        catalogs = if (catalog == null) state.catalogs - rec.partitionId
+                            else state.catalogs + (rec.partitionId to catalog),
+                        rateLimits = if (isDefault) limits.getOrNull() else state.rateLimits,
+                        rateLimitsErrorCode = if (isDefault && limits.isFailure) "RATE_LIMITS_UNAVAILABLE" else null,
+                        lastCheckedAtMillis = now,
+                        attemptErrorCode = if (catalog == null) "CATALOG_REFRESH_FAILED" else null,
+                    )
+                    catalog != null
+                }
+            } finally {
+                synchronized(lock) {
+                    _overview.value = _overview.value.copy(attemptState = ManagedCodexAttemptState.IDLE)
+                }
+            }
+        }
+
+    /** Persist denial before remote I/O. An interrupted logout remains retryable and cannot
+     * be removed until the companion acknowledges credential destruction. */
+    suspend fun disconnect(id: String, remove: Boolean): Boolean = withContext(NonCancellable + Dispatchers.IO) {
         val rec = synchronized(lock) {
-            currentAttemptId = null
-            activeJob?.cancel()
-            activeJob = null
-            val current = _overview.value.active ?: return false
-            // Immediately disable local authorization and bump epoch so in-flight uses fail closed.
-            val deactivated = current.copy(
-                active = false,
-                grantEpoch = current.grantEpoch + 1L,
-                logoutPendingRemoteConfirm = true,
+            val state = _overview.value
+            check(!state.isBusy && !isRuntimeBusy() && !state.storageFailed)
+            val current = requireNotNull(state.directory.find(id))
+            if (!current.active && !current.logoutPendingRemoteConfirm) {
+                if (remove) edit { it.remove(id) }
+                return@withContext true
+            }
+            val disabled = if (!current.active) current else current.copy(
+                active = false, grantEpoch = current.grantEpoch + 1, logoutPendingRemoteConfirm = true,
             )
-            linkStore.saveManagedCodexConnection(deactivated)
-            linkStore.invalidateLinksForManagedPartition(current.partitionId)
-            _overview.value = ManagedCodexOverview(
-                active = deactivated,
+            val updated = state.directory.replace(disabled)
+            linkStore.saveManagedDirectory(updated)
+            _overview.value = state.copy(
+                directory = updated,
+                catalogs = state.catalogs - id,
+                rateLimits = state.rateLimits.takeUnless { state.directory.defaultId == id },
                 attemptState = ManagedCodexAttemptState.LOGGING_OUT,
+                attemptErrorCode = null,
             )
             current
         }
-        // S02/§3.5: Immediately revoke per-source quota state and disk slots before remote logout.
-        runCatching { onPartitionRevoked?.invoke(rec.partitionId, rec.grantEpoch) }
-        val remoteOk = runCatching { runDeviceLogout(rec.partitionId) }.getOrDefault(false)
-        synchronized(lock) {
-            if (remoteOk) {
-                linkStore.clearManagedCodexConnection()
-                _overview.value = ManagedCodexOverview(
-                    active = null,
-                    attemptState = ManagedCodexAttemptState.IDLE,
-                )
-            } else {
-                // Local access is disabled; keep minimal record indicating remote logout needs confirmation.
-                _overview.value = _overview.value.copy(
-                    attemptState = ManagedCodexAttemptState.ERROR,
-                    attemptErrorCode = "REMOTE_LOGOUT_UNCONFIRMED",
-                )
+        val confirmed = runCatching {
+            linkStore.invalidateLinksForManagedPartition(id)
+            onPartitionRevoked?.invoke(id, rec.grantEpoch)
+            check(runDeviceLogout(id))
+            synchronized(lock) {
+                val directory = _overview.value.directory
+                val signedOut = directory.replace(requireNotNull(directory.find(id)).copy(logoutPendingRemoteConfirm = false))
+                val updated = if (remove) signedOut.remove(id) else signedOut
+                linkStore.saveManagedDirectory(updated)
+                _overview.value = _overview.value.copy(directory = updated)
             }
+        }.isSuccess
+        synchronized(lock) {
+            _overview.value = _overview.value.copy(
+                attemptState = if (confirmed) ManagedCodexAttemptState.IDLE else ManagedCodexAttemptState.ERROR,
+                attemptErrorCode = if (confirmed) null else "REMOTE_LOGOUT_UNCONFIRMED",
+            )
         }
-        return remoteOk
+        confirmed
     }
 }

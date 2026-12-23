@@ -36,7 +36,7 @@ internal class ConversationRouteResolver(
                         ?: input.execution?.fundingKind
                         ?: "existing_config"
                     return if (resolvedFundingKind == "chatgpt_plan") {
-                        prepareBuiltInPlan(input, current)
+                        prepareBuiltInPlan(input, requireNotNull(current) { "LEGACY_BINDING_REQUIRED" })
                     } else {
                         val cfgId = input.execution?.configId?.takeIf { it.isNotBlank() }
                             ?: current?.localLink?.configId?.takeIf { it.isNotBlank() }
@@ -102,48 +102,32 @@ internal class ConversationRouteResolver(
 
     private suspend fun prepareBuiltInPlan(
         input: FrozenComposerSubmission,
-        current: com.kiyori.data.engines.ResolvedChatBinding?,
+        current: com.kiyori.data.engines.ResolvedChatBinding,
     ): ExecutionRoute.BuiltInPlan {
         val extSel = input.resolvedExternalSelection
         val funding: FundingRef.ChatGptPlan
         val requestedModelId: String
         val requestedEffortId: String?
 
-        if (current == null) {
-            check(input.selectionStamp == null) { "BINDING_STALE" }
-            val selFunding = extSel?.funding as? FundingRef.ChatGptPlan
-                ?: input.execution?.let { exec ->
-                    val regId = exec.registrationId?.takeIf { it.isNotBlank() } ?: error("ACCOUNT_MISSING")
-                    val epoch = exec.grantEpoch ?: error("GRANT_REQUIRED")
-                    FundingRef.ChatGptPlan(ConnectionId(regId), epoch, "ChatGPT")
-                }
-                ?: error("ACCOUNT_MISSING")
-            funding = selFunding
-            requestedModelId = extSel?.modelId?.takeIf { it.isNotBlank() }
-                ?: input.execution?.modelId?.takeIf { it.isNotBlank() }
-                ?: error("MODEL_UNAVAILABLE")
-            requestedEffortId = extSel?.effortId ?: input.execution?.effortId
-        } else {
-            val link = requireNotNull(current.localLink) { "BINDING_CORRUPTED" }
-            check(
-                !current.corrupted &&
-                    current.entity.engineId == EngineId.KIYORI.value &&
-                    link.fundingKind == "chatgpt_plan" &&
-                    input.selectionStamp?.bindingId?.value == link.bindingId &&
-                    input.selectionStamp.revision == current.entity.revision,
-            ) { "BINDING_STALE" }
-            val lockedReg = ConnectionId(requireNotNull(link.registrationId) { "BINDING_CORRUPTED" })
-            val lockedEpoch = requireNotNull(link.grantEpoch) { "BINDING_CORRUPTED" }
-            funding = FundingRef.ChatGptPlan(lockedReg, lockedEpoch, "ChatGPT")
-            if (extSel != null) {
-                val f = extSel.funding as? FundingRef.ChatGptPlan ?: error("BINDING_STALE")
-                check(f.registration == lockedReg && f.grantEpoch == lockedEpoch) { "BINDING_STALE" }
-            }
-            requestedModelId = extSel?.modelId?.takeIf { it.isNotBlank() }
-                ?: input.execution?.modelId?.takeIf { it.isNotBlank() }
-                ?: link.actualModelId
-            requestedEffortId = extSel?.effortId ?: input.execution?.effortId ?: link.effortId
+        val link = requireNotNull(current.localLink) { "BINDING_CORRUPTED" }
+        check(
+            !current.corrupted &&
+                current.entity.engineId == EngineId.KIYORI.value &&
+                link.fundingKind == "chatgpt_plan" &&
+                input.selectionStamp?.bindingId?.value == link.bindingId &&
+                input.selectionStamp.revision == current.entity.revision,
+        ) { "BINDING_STALE" }
+        val lockedReg = ConnectionId(requireNotNull(link.registrationId) { "BINDING_CORRUPTED" })
+        val lockedEpoch = requireNotNull(link.grantEpoch) { "BINDING_CORRUPTED" }
+        funding = FundingRef.ChatGptPlan(lockedReg, lockedEpoch, "ChatGPT")
+        if (extSel != null) {
+            val f = extSel.funding as? FundingRef.ChatGptPlan ?: error("BINDING_STALE")
+            check(f.registration == lockedReg && f.grantEpoch == lockedEpoch) { "BINDING_STALE" }
         }
+        requestedModelId = extSel?.modelId?.takeIf { it.isNotBlank() }
+            ?: input.execution?.modelId?.takeIf { it.isNotBlank() }
+            ?: link.actualModelId
+        requestedEffortId = extSel?.effortId ?: input.execution?.effortId ?: link.effortId
 
         val account = assembly.connectionDirectory.chatGpt.value.registrations
             .firstOrNull { it.connectionId == funding.registration }
@@ -151,7 +135,7 @@ internal class ConversationRouteResolver(
         check(account.hasInferenceGrant && account.grantEpoch == funding.grantEpoch) { "GRANT_REQUIRED" }
 
         val cached = assembly.connectionDirectory.cachedCatalog(account.connectionId)
-        val catalog = if (cached == null || cached.isExpired(System.currentTimeMillis())) {
+        val catalog = if (cached == null || cached.grantEpoch != lockedEpoch || cached.isExpired(System.currentTimeMillis())) {
             assembly.connectionDirectory.chatGptOwner.refreshCatalog(account.connectionId).getOrThrow()
         } else {
             cached
@@ -167,10 +151,10 @@ internal class ConversationRouteResolver(
                 requestedFunding = funding,
                 requestedModelId = model.slug,
                 requestedEffortId = requestedEffortId,
-                hasHistory = current != null,
+                hasHistory = true,
                 expectedSelectionStamp = input.selectionStamp,
                 currentChoiceRevision = input.execution?.revision,
-                firstTimeChatGptPlanConfirmed = (input.execution?.firstChatGptPlanConfirmed == true) || current != null,
+                firstTimeChatGptPlanConfirmed = true,
             ),
         )
         val plan = when (decision) {
@@ -180,22 +164,6 @@ internal class ConversationRouteResolver(
             )
             is PlanDecision.Blocked -> error(decision.reason.name)
             is PlanDecision.NeedsConfirmation -> error("CONFIRMATION_REQUIRED")
-        }
-
-        // Persist Kiyori+ChatGptPlan binding on first turn so subsequent turns & cold restarts
-        // stay locked to this subscription funding without ever falling back to API keys.
-        if (current == null) {
-            assembly.bindingRepository.bindChat(
-                chatId = plan.chatId,
-                engineId = EngineId.KIYORI,
-                runtimeId = plan.runtime,
-                funding = funding,
-                modelId = model.slug,
-                modelLabel = model.displayName.ifBlank { model.slug },
-                effortId = requestedEffortId,
-                initialId = plan.bindingId,
-                parentChatId = plan.parentChatId,
-            )
         }
 
         val profile = AccountInferenceProfile(
