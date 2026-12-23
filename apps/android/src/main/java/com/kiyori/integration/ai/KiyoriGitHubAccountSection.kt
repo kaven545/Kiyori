@@ -7,8 +7,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.outlined.Cancel
+import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.ManageAccounts
@@ -30,6 +30,7 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.preferences.GitHubAuthPreferences
 import com.kiyori.app.ai.shell.AccountBadgeStyle
 import com.kiyori.app.ai.shell.ConnectedAccountDetailHero
+import com.kiyori.app.ai.shell.KiyoriAccountDirectoryRow
 import com.kiyori.app.ai.shell.KiyoriConnectedAccountSummaryCard
 import com.kiyori.app.ai.shell.KiyoriSettingsActionRow
 import com.kiyori.app.ai.shell.KiyoriSettingsDivider
@@ -45,7 +46,30 @@ import java.util.Date
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-/** 根页账号目录卡：只读取 GitHub 原 owner 的状态，唯一主动作是进入详情。 */
+/** 根页统一账号目录行：只读取 GitHub 原 owner 的状态，唯一主动作是进入详情。 */
+@Composable
+internal fun KiyoriGitHubAccountRow(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val auth = remember(context) { GitHubAuthPreferences.getInstance(context.applicationContext) }
+    val state by auth.accountState.collectAsState(initial = GitHubAccountState())
+    val deviceLogin by auth.deviceLoginState.collectAsState()
+    val status = githubAccountSummaryStatus(state, deviceLogin.running)
+    KiyoriAccountDirectoryRow(
+        title = stringResource(R.string.kiyori_account_service_github),
+        subtitle = stringResource(R.string.kiyori_account_service_github_desc),
+        statusText = stringResource(status.textRes),
+        statusStyle = status.style,
+        icon = Icons.Outlined.Code,
+        iconTone = KiyoriSemanticTone.BLUE,
+        onClick = onClick,
+        modifier = modifier,
+    )
+}
+
+/** 兼容入口：单卡形式展示 GitHub 摘要。 */
 @Composable
 internal fun KiyoriGitHubAccountSummaryCard(
     onClick: () -> Unit,
@@ -56,13 +80,12 @@ internal fun KiyoriGitHubAccountSummaryCard(
     val state by auth.accountState.collectAsState(initial = GitHubAccountState())
     val deviceLogin by auth.deviceLoginState.collectAsState()
     val status = githubAccountSummaryStatus(state, deviceLogin.running)
-    val subtitle = stringResource(R.string.kiyori_account_provider_github_desc)
     KiyoriConnectedAccountSummaryCard(
-        title = stringResource(R.string.kiyori_account_provider_github),
-        subtitle = subtitle,
+        title = stringResource(R.string.kiyori_account_service_github),
+        subtitle = stringResource(R.string.kiyori_account_service_github_desc),
         statusText = stringResource(status.textRes),
         statusStyle = status.style,
-        icon = Icons.Default.AccountCircle,
+        icon = Icons.Outlined.Code,
         iconTone = KiyoriSemanticTone.BLUE,
         onClick = onClick,
         modifier = modifier,
@@ -167,14 +190,15 @@ internal fun KiyoriGitHubAccountSection() {
         else -> stringResource(R.string.kiyori_account_provider_github_desc)
     }
 
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ConnectedAccountDetailHero(
-            icon = Icons.Default.AccountCircle,
+            icon = Icons.Outlined.Code,
             iconTone = KiyoriSemanticTone.BLUE,
             title = heroTitle,
             subtitle = heroSubtitle,
             statusText = stringResource(summaryStatus.textRes),
             statusStyle = summaryStatus.style,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         ) {
             if (state.problem != null && user != null) {
                 Text(
@@ -250,7 +274,7 @@ internal fun KiyoriGitHubAccountSection() {
                         enabled = !busy && !login,
                         onClick = { message = null; login = true },
                         shape = com.kiyori.design.theme.KiyoriUiShapes.control,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     ) {
                         Text(stringResource(R.string.kiyori_account_provider_github_sign_in))
                     }

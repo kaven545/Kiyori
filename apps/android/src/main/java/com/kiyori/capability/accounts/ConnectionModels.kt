@@ -8,7 +8,6 @@ value class ConnectionId(val value: String) {
 }
 
 enum class ConnectionProvider(val stableId: String) {
-    GOOGLE("google"),
     CHATGPT("chatgpt"),
     DEEPSEEK("deepseek"),
     ;
@@ -151,7 +150,6 @@ data class ProviderConnectionOverview(
     val attemptMessageCode: String? = null,
     val health: HealthState,
     val eligibilityMode: ChatGptEligibilityMode? = null,
-    val driveGranted: Boolean = false,
     val apiConfigCount: Int = 0,
     val hostAvailable: Boolean = false,
 ) {

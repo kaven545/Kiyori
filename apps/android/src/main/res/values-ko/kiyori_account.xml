@@ -235,5 +235,24 @@
     <string name="kiyori_account_detail_check_balance">단일 키 잔액 조회</string>
     <string name="kiyori_account_detail_verify_models">공식 모델 확인</string>
     <string name="kiyori_account_other_platforms">기타 플랫폼</string>
-    <string name="kiyori_account_isolated_auth_note">웹 공간, 클라이언트 인증 및 로컬 서비스는 서로 분리됩니다. 기본 계정을 변경해도 기존 대화는 전환되지 않습니다.</string>
+    <string name="kiyori_account_group_ai_engines">AI 및 엔진</string>
+    <string name="kiyori_account_group_app_services">앱 서비스</string>
+    <string name="kiyori_account_service_codex">Codex</string>
+    <string name="kiyori_account_service_deepseek_harness">DeepSeek Harness</string>
+    <string name="kiyori_account_service_doubao">도우바오</string>
+    <string name="kiyori_account_service_github">GitHub</string>
+    <string name="kiyori_account_service_bilibili">빌리빌리</string>
+    <string name="kiyori_account_service_bangumi">Bangumi</string>
+    <string name="kiyori_account_service_codex_desc">OpenAI 클라이언트 인증 및 할당량</string>
+    <string name="kiyori_account_service_deepseek_desc">로컬 런타임 페어링 및 공식 API</string>
+    <string name="kiyori_account_service_doubao_desc">음성 인식 및 음성 합성</string>
+    <string name="kiyori_account_service_github_desc">확장 마켓 게시 및 알림</string>
+    <string name="kiyori_account_service_bilibili_desc">미디어 섹션 및 AI 도구 다중 계정</string>
+    <string name="kiyori_account_service_bangumi_desc">애니메이션 즐겨찾기 및 진행 동기화</string>
+    <string name="kiyori_account_status_count">계정 %1$d개</string>
+    <string name="kiyori_account_status_logout_pending">로그아웃 확인 대기</string>
+    <string name="kiyori_account_status_unpaired">미연결</string>
+    <string name="kiyori_account_status_pending_login">로그인 대기</string>
+    <string name="kiyori_account_status_api_short">API 전용</string>
+    <string name="kiyori_account_isolated_auth_note">각 서비스 자격 증명은 이 기기에 독립적으로 암호화되어 저장됩니다. 기본 계정을 변경해도 기존 대화는 전환되지 않습니다.</string>
 </resources>

@@ -40,7 +40,7 @@ import kotlinx.coroutines.withContext
  * - Per-category host tool permission switches
  * - Link to global Tool Permissions
  *
- * Account logins live exclusively in "我的账号 → OpenAI → Codex";
+ * Account logins live exclusively in "我的账号 → Codex";
  * Codex native web search & native image generation live exclusively in "智能体运行时 → Codex".
  */
 @Composable

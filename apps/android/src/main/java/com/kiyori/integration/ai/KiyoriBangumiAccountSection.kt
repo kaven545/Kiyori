@@ -15,6 +15,7 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.ui.main.MainActivity
 import com.kiyori.app.ai.shell.AccountBadgeStyle
 import com.kiyori.app.ai.shell.ConnectedAccountDetailHero
+import com.kiyori.app.ai.shell.KiyoriAccountDirectoryRow
 import com.kiyori.app.ai.shell.KiyoriConnectedAccountSummaryCard
 import com.kiyori.app.ai.shell.KiyoriSettingsGroupSection
 import com.kiyori.design.theme.KiyoriSemanticTone
@@ -23,7 +24,39 @@ import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.feature.anime.*
 import com.kiyori.ui.components.LocalIsCurrentScreen
 
-/** 根页摘要只投影同一 Bangumi 账号 owner，绝不复制凭据、同步配置或浏览器会话。 */
+/** 根页统一账号目录行：只投影同一 Bangumi 账号 owner，绝不复制凭据、同步配置或浏览器会话。 */
+@Composable
+internal fun KiyoriBangumiAccountRow(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val active = LocalIsCurrentScreen.current
+    val account = remember(context) { AnimeBangumiAccount.getInstance(context.applicationContext) }
+    val network = remember { AnimeNetwork() }
+    val state by account.state.collectAsState()
+    LaunchedEffect(active, account) {
+        if (active) account.refresh(network)
+    }
+    val status = when {
+        !state.loaded || state.checking -> R.string.kiyori_account_connection_status_verifying to AccountBadgeStyle.NEUTRAL
+        state.error != null -> R.string.kiyori_account_connection_status_reauth to AccountBadgeStyle.ERROR
+        state.profile != null -> R.string.kiyori_account_connection_status_connected to AccountBadgeStyle.SUCCESS
+        else -> R.string.kiyori_account_connection_status_disconnected to AccountBadgeStyle.NEUTRAL
+    }
+    KiyoriAccountDirectoryRow(
+        title = stringResource(R.string.kiyori_account_service_bangumi),
+        subtitle = stringResource(R.string.kiyori_account_service_bangumi_desc),
+        statusText = stringResource(status.first),
+        statusStyle = status.second,
+        icon = Icons.Outlined.Movie,
+        iconTone = KiyoriSemanticTone.ORANGE,
+        onClick = onClick,
+        modifier = modifier,
+    )
+}
+
+/** 兼容入口：单卡形式投影 Bangumi 账号摘要。 */
 @Composable
 internal fun KiyoriBangumiAccountSummaryCard(
     onClick: () -> Unit,
@@ -43,10 +76,9 @@ internal fun KiyoriBangumiAccountSummaryCard(
         state.profile != null -> R.string.kiyori_account_connection_status_connected to AccountBadgeStyle.SUCCESS
         else -> R.string.kiyori_account_connection_status_disconnected to AccountBadgeStyle.NEUTRAL
     }
-    val subtitle = "番剧收藏与进度同步"
     KiyoriConnectedAccountSummaryCard(
-        title = stringResource(R.string.kiyori_account_provider_bangumi),
-        subtitle = subtitle,
+        title = stringResource(R.string.kiyori_account_service_bangumi),
+        subtitle = stringResource(R.string.kiyori_account_service_bangumi_desc),
         statusText = stringResource(status.first),
         statusStyle = status.second,
         icon = Icons.Outlined.Movie,
@@ -77,7 +109,7 @@ internal fun KiyoriBangumiAccountSection() {
         profile != null -> R.string.kiyori_account_connection_status_connected to AccountBadgeStyle.SUCCESS
         else -> R.string.kiyori_account_connection_status_disconnected to AccountBadgeStyle.NEUTRAL
     }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ConnectedAccountDetailHero(
             icon = Icons.Outlined.Movie,
             iconTone = KiyoriSemanticTone.ORANGE,
@@ -89,6 +121,7 @@ internal fun KiyoriBangumiAccountSection() {
             },
             statusText = stringResource(status.first),
             statusStyle = status.second,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         ) {
             browserError?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -103,12 +136,12 @@ internal fun KiyoriBangumiAccountSection() {
             description = "",
         ) {
             Column(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             ) {
                 Button(
                     onClick = { browserError = null; login = true },
                     shape = KiyoriUiShapes.control,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) {
                     Text(
                         stringResource(

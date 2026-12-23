@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.Movie
@@ -18,6 +19,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -26,6 +28,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.KiyoriTheme
@@ -43,11 +46,10 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Offline visual smoke for the redesigned account directory.
+ * Offline visual smoke for the unified grouped account directory and detail heroes.
  *
  * The screenshots are written under the module build directory for local review and are not
- * committed evidence of device acceptance. Real singleton owners, encrypted stores and IME
- * behavior are covered by their own tests and remain device/pending verification.
+ * committed evidence of device acceptance.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = android.app.Application::class, qualifiers = "zh-rCN-w320dp-h900dp-xhdpi")
@@ -57,27 +59,7 @@ class KiyoriAccountCenterUiTest {
     val rule = createComposeRule()
 
     @Test
-    fun platformRowsOpenProductsIndependentlyAtLargeFont() {
-        val platform = com.kiyori.capability.accounts.AccountPlatform.OPENAI
-        var opened = ""
-        rule.setContent {
-            KiyoriTheme(colorScheme = resolveKiyoriColorScheme(true)) {
-                KiyoriSettingsTheme {
-                    CompositionLocalProvider(LocalDensity provides Density(1f, 1.5f)) {
-                        PlatformCard(platform, com.kiyori.capability.accounts.ProductRegistry.groups.getValue(platform),
-                            status = { "未连接" }, onOpen = { opened = it.name })
-                    }
-                }
-            }
-        }
-        rule.onNodeWithText("Codex").assertIsDisplayed().performClick()
-        rule.runOnIdle { assertEquals("CODEX", opened) }
-        rule.onNodeWithText("ChatGPT").assertIsDisplayed().performClick()
-        rule.runOnIdle { assertEquals("CHATGPT", opened) }
-    }
-
-    @Test
-    fun accountCenterSummaryCardsStayReadableAndClickableAtNarrowWidthAndLargeFont() {
+    fun unifiedDirectoryGroupsKeepAllServicesReadableAndClickableAtLargeFont() {
         var clicked = ""
         rule.setContent {
             KiyoriTheme(colorScheme = resolveKiyoriColorScheme(false)) {
@@ -88,8 +70,7 @@ class KiyoriAccountCenterUiTest {
                                 .fillMaxSize()
                                 .background(MaterialTheme.colorScheme.background)
                                 .verticalScroll(rememberScrollState())
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                                .padding(vertical = 12.dp),
                         ) {
                             KiyoriAccountCompactIdentityCard(
                                 view = AccountView(
@@ -101,43 +82,71 @@ class KiyoriAccountCenterUiTest {
                                     plan = "专业版订阅",
                                 ),
                                 onClick = { clicked = "kiyori" },
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                             )
-                            KiyoriConnectedAccountSummaryCard(
-                                title = "GitHub",
-                                subtitle = "@kiyori-dev",
-                                statusText = "已连接",
-                                statusStyle = AccountBadgeStyle.SUCCESS,
-                                icon = Icons.Outlined.Security,
-                                iconTone = KiyoriSemanticTone.BLUE,
-                                onClick = { clicked = "github" },
-                            )
-                            KiyoriConnectedAccountSummaryCard(
-                                title = "哔哩哔哩",
-                                subtitle = "清野 · 登录已失效，需要重新登录",
-                                statusText = "需重新登录",
-                                statusStyle = AccountBadgeStyle.WARNING,
-                                icon = Icons.Outlined.LiveTv,
-                                iconTone = KiyoriSemanticTone.PINK,
-                                onClick = { clicked = "bilibili" },
-                            )
-                            KiyoriConnectedAccountSummaryCard(
-                                title = "豆包",
-                                subtitle = "语音转文字与文字转语音共用登录态，凭据仅在本机加密保存",
-                                statusText = "未连接",
-                                statusStyle = AccountBadgeStyle.NEUTRAL,
-                                icon = Icons.Outlined.RecordVoiceOver,
-                                iconTone = KiyoriSemanticTone.CYAN,
-                                onClick = { clicked = "doubao" },
-                            )
-                            KiyoriConnectedAccountSummaryCard(
-                                title = "Bangumi",
-                                subtitle = "与工具箱番剧共用账号，同步在番剧的我的页面管理",
-                                statusText = "验证中",
-                                statusStyle = AccountBadgeStyle.NEUTRAL,
-                                icon = Icons.Outlined.Movie,
-                                iconTone = KiyoriSemanticTone.ORANGE,
-                                onClick = { clicked = "bangumi" },
-                            )
+                            KiyoriAccountDirectoryGroup(title = "AI 与引擎") {
+                                KiyoriAccountDirectoryRow(
+                                    title = "Codex",
+                                    subtitle = "OpenAI 客户端授权与额度",
+                                    statusText = "1 个账号",
+                                    statusStyle = AccountBadgeStyle.SUCCESS,
+                                    painter = painterResource(R.drawable.ic_account_openai),
+                                    iconTone = KiyoriSemanticTone.GREEN,
+                                    onClick = { clicked = "codex" },
+                                )
+                                KiyoriAccountDirectoryDivider()
+                                KiyoriAccountDirectoryRow(
+                                    title = "DeepSeek Harness",
+                                    subtitle = "本机运行时配对与官方 API",
+                                    statusText = "未配对",
+                                    statusStyle = AccountBadgeStyle.NEUTRAL,
+                                    painter = painterResource(R.drawable.ic_account_deepseek),
+                                    iconTone = KiyoriSemanticTone.BLUE,
+                                    onClick = { clicked = "deepseek" },
+                                )
+                                KiyoriAccountDirectoryDivider()
+                                KiyoriAccountDirectoryRow(
+                                    title = "豆包",
+                                    subtitle = "语音转文字与语音朗读",
+                                    statusText = "未连接",
+                                    statusStyle = AccountBadgeStyle.NEUTRAL,
+                                    icon = Icons.Outlined.RecordVoiceOver,
+                                    iconTone = KiyoriSemanticTone.CYAN,
+                                    onClick = { clicked = "doubao" },
+                                )
+                            }
+                            KiyoriAccountDirectoryGroup(title = "应用服务") {
+                                KiyoriAccountDirectoryRow(
+                                    title = "GitHub",
+                                    subtitle = "扩展市场发布、管理与通知",
+                                    statusText = "已连接",
+                                    statusStyle = AccountBadgeStyle.SUCCESS,
+                                    icon = Icons.Outlined.Code,
+                                    iconTone = KiyoriSemanticTone.BLUE,
+                                    onClick = { clicked = "github" },
+                                )
+                                KiyoriAccountDirectoryDivider()
+                                KiyoriAccountDirectoryRow(
+                                    title = "哔哩哔哩",
+                                    subtitle = "影音栏目与 AI 工具多账号",
+                                    statusText = "需重新授权",
+                                    statusStyle = AccountBadgeStyle.WARNING,
+                                    icon = Icons.Outlined.LiveTv,
+                                    iconTone = KiyoriSemanticTone.PINK,
+                                    onClick = { clicked = "bilibili" },
+                                )
+                                KiyoriAccountDirectoryDivider()
+                                KiyoriAccountDirectoryRow(
+                                    title = "Bangumi",
+                                    subtitle = "番剧收藏与追番进度同步",
+                                    statusText = "验证中",
+                                    statusStyle = AccountBadgeStyle.NEUTRAL,
+                                    icon = Icons.Outlined.Movie,
+                                    iconTone = KiyoriSemanticTone.ORANGE,
+                                    onClick = { clicked = "bangumi" },
+                                )
+                            }
+                            KiyoriAccountFooterNote("各项服务凭据均独立加密保存在本机；切换默认账号不会影响已有对话。")
                         }
                     }
                 }
@@ -150,15 +159,17 @@ class KiyoriAccountCenterUiTest {
         rule.onNodeWithText("@kiyori_artisan").assertDoesNotExist()
         rule.onNodeWithText("雾岛清野").performClick()
         assertEquals("kiyori", clicked)
-        rule.onNodeWithText("需重新登录").assertIsDisplayed()
-        rule.onNodeWithText("需重新登录").performClick()
+        rule.onNodeWithText("Codex").assertIsDisplayed().performClick()
+        assertEquals("codex", clicked)
+        rule.onNodeWithText("DeepSeek Harness").assertIsDisplayed().performClick()
+        assertEquals("deepseek", clicked)
+        rule.onNodeWithText("需重新授权").assertIsDisplayed().performClick()
         assertEquals("bilibili", clicked)
-        rule.onNodeWithText("未连接").assertIsDisplayed()
         saveScreenshot("account-center-root")
     }
 
     @Test
-    fun accountDetailNavigationCardsExposeDistinctTargetsAndShareOneLayout() {
+    fun accountDetailNavigationCardsAndPainterHeroExposeDistinctTargetsAndShareOneLayout() {
         var clicked = ""
         rule.setContent {
             KiyoriTheme(colorScheme = resolveKiyoriColorScheme(true)) {
@@ -172,9 +183,17 @@ class KiyoriAccountCenterUiTest {
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         ConnectedAccountDetailHero(
-                            icon = Icons.Outlined.Security,
+                            painter = painterResource(R.drawable.ic_account_openai),
+                            iconTone = KiyoriSemanticTone.GREEN,
+                            title = "Codex",
+                            subtitle = "默认账号：Work · Team",
+                            statusText = "1 个账号",
+                            statusStyle = AccountBadgeStyle.SUCCESS,
+                        )
+                        ConnectedAccountDetailHero(
+                            icon = Icons.Outlined.Code,
                             iconTone = KiyoriSemanticTone.BLUE,
-                            title = "GitHub 账号",
+                            title = "GitHub",
                             subtitle = "@kiyori-dev · 已连接",
                             statusText = "已连接",
                             statusStyle = AccountBadgeStyle.SUCCESS,
@@ -198,6 +217,7 @@ class KiyoriAccountCenterUiTest {
             }
         }
 
+        rule.onNodeWithText("Codex").assertIsDisplayed()
         rule.onNodeWithText("设备与授权").assertIsDisplayed().performClick()
         assertEquals("access", clicked)
         rule.onNodeWithText("资料与安全").assertIsDisplayed().performClick()

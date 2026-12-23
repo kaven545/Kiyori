@@ -235,5 +235,24 @@
     <string name="kiyori_account_detail_check_balance">Consultar saldo de uma chave</string>
     <string name="kiyori_account_detail_verify_models">Verificar modelos oficiais</string>
     <string name="kiyori_account_other_platforms">Outras plataformas</string>
-    <string name="kiyori_account_isolated_auth_note">Espaços web, autorizações de cliente e serviços locais são isolados. Alterar a conta padrão não troca conversas existentes.</string>
+    <string name="kiyori_account_group_ai_engines">IA e motores</string>
+    <string name="kiyori_account_group_app_services">Serviços do app</string>
+    <string name="kiyori_account_service_codex">Codex</string>
+    <string name="kiyori_account_service_deepseek_harness">DeepSeek Harness</string>
+    <string name="kiyori_account_service_doubao">Doubao</string>
+    <string name="kiyori_account_service_github">GitHub</string>
+    <string name="kiyori_account_service_bilibili">Bilibili</string>
+    <string name="kiyori_account_service_bangumi">Bangumi</string>
+    <string name="kiyori_account_service_codex_desc">Autorização do cliente OpenAI e cota</string>
+    <string name="kiyori_account_service_deepseek_desc">Pareamento local e API oficial</string>
+    <string name="kiyori_account_service_doubao_desc">Fala em texto e texto em fala</string>
+    <string name="kiyori_account_service_github_desc">Publicação e avisos do mercado</string>
+    <string name="kiyori_account_service_bilibili_desc">Contas de mídia e ferramentas de IA</string>
+    <string name="kiyori_account_service_bangumi_desc">Favoritos de anime e sincronização</string>
+    <string name="kiyori_account_status_count">%1$d contas</string>
+    <string name="kiyori_account_status_logout_pending">Saída pendente</string>
+    <string name="kiyori_account_status_unpaired">Não pareado</string>
+    <string name="kiyori_account_status_pending_login">Login pendente</string>
+    <string name="kiyori_account_status_api_short">Somente API</string>
+    <string name="kiyori_account_isolated_auth_note">As credenciais de cada serviço são criptografadas separadamente neste dispositivo. Alterar a conta padrão não troca conversas existentes.</string>
 </resources>

@@ -46,7 +46,7 @@ private fun ConnectedAccountPage(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(vertical = 6.dp),
         ) {
             section()
         }

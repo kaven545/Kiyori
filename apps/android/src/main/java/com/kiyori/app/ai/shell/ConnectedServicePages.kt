@@ -5,29 +5,29 @@ import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.AccountCircle
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.CloudQueue
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Hub
-import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.Button
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,18 +35,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ai.assistance.operit.BuildConfig
 import com.ai.assistance.operit.R
 import com.kiyori.app.ai.components.LocalKiyoriEmbeddedSettingsNavigation
+import com.kiyori.app.ai.navigation.LocalOpenUrlInBrowser
 import com.kiyori.capability.accounts.AttemptState
 import com.kiyori.capability.accounts.ChatGptEligibilityMode
 import com.kiyori.capability.accounts.ConnectionId
@@ -60,115 +65,16 @@ import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.integration.ai.accounts.DefaultConnectionDirectory
-import androidx.activity.compose.LocalActivity
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
+import com.kiyori.platform.engines.HostCodexProxyRelay
 import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
+import com.kiyori.ui.components.settings.kiyoriSettingsOutlinedTextFieldColors
+import java.util.Locale
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun GoogleAccountDetailPage(
-    modifier: Modifier = Modifier,
-) {
-    val navigation = LocalKiyoriEmbeddedSettingsNavigation.current
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val directory = remember(context) { DefaultConnectionDirectory.getInstance(context) }
-    val overview by directory.google.collectAsStateWithLifecycle()
-    val active = overview.activeRegistration
-    val (statusText, statusStyle) = resolveGoogleStatus(overview)
-    var confirmSignOut by remember { mutableStateOf(false) }
-
-    if (confirmSignOut && active != null) {
-        KiyoriConfirmDialog(
-            title = stringResource(R.string.kiyori_account_logout),
-            message = stringResource(R.string.kiyori_account_detail_remove_confirm),
-            onConfirm = {
-                confirmSignOut = false
-                scope.launch { directory.googleOwner.disconnect(context, active.connectionId) }
-            },
-            onDismiss = { confirmSignOut = false },
-        )
-    }
-
-    KiyoriCollapsingSettingsPage(
-        title = stringResource(R.string.kiyori_account_provider_google),
-        onBack = navigation.onClick,
-        navigationIcon = navigation.icon,
-        modifier = modifier,
-    ) {
-        item(key = "google_hero") {
-            ConnectedAccountDetailHero(
-                icon = Icons.Outlined.AccountCircle,
-                iconTone = KiyoriSemanticTone.BLUE,
-                title = active?.displayLabel ?: stringResource(R.string.kiyori_account_provider_google),
-                subtitle = active?.maskedIdentity
-                    ?: if (!overview.hostAvailable) stringResource(R.string.kiyori_account_gms_unavailable)
-                    else stringResource(R.string.kiyori_account_provider_google_desc),
-                statusText = statusText,
-                statusStyle = statusStyle,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-            )
-        }
-        item(key = "google_actions") {
-            KiyoriSettingsGroupSection(
-                title = stringResource(R.string.kiyori_account_detail_actions_title),
-                description = "",
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    val activity = LocalActivity.current
-                    Button(
-                        onClick = { activity?.let { scope.launch { directory.googleOwner.signIn(it) } } },
-                        enabled = activity != null && overview.hostAvailable && directory.googleOwner.isConfigured && !overview.busy,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    ) {
-                        Text(stringResource(R.string.kiyori_account_provider_google_sign_in))
-                    }
-                    if (!directory.googleOwner.isConfigured) LoginNotice(R.string.account_google_config)
-                    if (overview.attempt == AttemptState.ERROR) LoginNotice(when (overview.attemptMessageCode) {
-                        "NO_CREDENTIAL" -> R.string.account_no_google
-                        "CLEAR_FAILED" -> R.string.account_clear_failed
-                        else -> R.string.account_login_failed
-                    })
-                    if (!overview.hostAvailable) {
-                        Text(
-                            text = stringResource(R.string.kiyori_account_gms_unavailable),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                    if (active != null) {
-                        OutlinedButton(
-                            onClick = { confirmSignOut = true },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        ) {
-                            Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Text(
-                                text = stringResource(R.string.kiyori_account_logout),
-                                modifier = Modifier.padding(start = 8.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        item(key = "google_about") {
-            KiyoriAccountLocalNoteCard()
-        }
-    }
-}
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -177,44 +83,39 @@ internal fun ChatGptAccountDetailPage(
 ) {
     val navigation = LocalKiyoriEmbeddedSettingsNavigation.current
     val context = LocalContext.current
+    val colors = LocalKiyoriSettingsColors.current
     val scope = rememberCoroutineScope()
     val directory = remember(context) { DefaultConnectionDirectory.getInstance(context) }
     val overview by directory.chatGpt.collectAsStateWithLifecycle()
     val active = overview.activeRegistration
     val (statusText, statusStyle) = resolveChatGptStatus(overview)
     var catalogCount by remember(active?.connectionId, active?.grantEpoch) {
-        mutableStateOf(active?.let { registration ->
-            directory.cachedCatalog(registration.connectionId)?.takeIf {
-                registration.hasInferenceGrant && it.grantEpoch == registration.grantEpoch &&
-                    !it.isExpired(System.currentTimeMillis())
-            }?.models?.size
-        })
+        mutableStateOf(
+            active?.let { registration ->
+                directory.cachedCatalog(registration.connectionId)?.takeIf {
+                    registration.hasInferenceGrant &&
+                        it.grantEpoch == registration.grantEpoch &&
+                        !it.isExpired(System.currentTimeMillis())
+                }?.models?.size
+            },
+        )
     }
     var catalogError by remember(active?.connectionId, active?.grantEpoch) { mutableStateOf(false) }
     var loadingCatalog by remember(active?.connectionId, active?.grantEpoch) { mutableStateOf(false) }
     var browserFailed by remember { mutableStateOf(false) }
     var confirmSignOut by remember { mutableStateOf<ConnectionId?>(null) }
-    confirmSignOut?.let { target ->
-        KiyoriConfirmDialog(
-            title = stringResource(R.string.kiyori_account_logout),
-            message = "退出后，使用这个套餐授权的对话将无法继续。Codex 客户端授权与网页会话不受影响。",
-            onConfirm = {
-                confirmSignOut = null
-                scope.launch(Dispatchers.IO) { directory.signOut(ConnectionProvider.CHATGPT, target) }
-            },
-            onDismiss = { confirmSignOut = null },
-        )
-    }
-    var managing by remember(active?.connectionId, active?.grantEpoch) { mutableStateOf(false) }
     var renew by remember(active?.connectionId, active?.grantEpoch) { mutableStateOf(false) }
-    val openInAppBrowser = com.kiyori.app.ai.navigation.LocalOpenUrlInBrowser.current
+    var confirmRemoveId by remember { mutableStateOf<ConnectionId?>(null) }
+
+    val openInAppBrowser = LocalOpenUrlInBrowser.current
     val preferInAppBrowser = remember(context) {
-        com.kiyori.platform.engines.HostCodexProxyRelay.isEmbeddedProxyPreferredForBrowser(context)
+        HostCodexProxyRelay.isEmbeddedProxyPreferredForBrowser(context)
     }
-    var useSystemBrowser by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(!preferInAppBrowser) }
+    var useSystemBrowser by rememberSaveable { mutableStateOf(!preferInAppBrowser) }
     val proxyRouteSummary = remember(context) {
-        com.kiyori.platform.engines.HostCodexProxyRelay.currentProxySummary(context)
+        HostCodexProxyRelay.currentProxySummary(context)
     }
+
     fun launchUrl(url: String, forceExternal: Boolean = false) {
         if (!forceExternal && !useSystemBrowser && openInAppBrowser != null) {
             openInAppBrowser(url)
@@ -226,27 +127,46 @@ internal fun ChatGptAccountDetailPage(
             )
         }
     }
+
     fun connect(id: ConnectionId?, forceExternal: Boolean = false) {
         browserFailed = false
         directory.chatGptOwner.connect(id) { url ->
             launchUrl(url, forceExternal = forceExternal)
         }
     }
-    if (renew && active != null) KiyoriConfirmDialog(
-        title = stringResource(R.string.account_reconnect),
-        message = stringResource(R.string.codex_retry_auth),
-        onConfirm = {
-            renew = false
-            connect(active.connectionId)
-        },
-        onDismiss = { renew = false },
-    )
-    var confirmRemoveId by remember { mutableStateOf<ConnectionId?>(null) }
 
+    confirmSignOut?.let { target ->
+        KiyoriConfirmDialog(
+            title = stringResource(R.string.kiyori_account_logout),
+            message = "退出后，使用这个旧套餐授权的对话将无法继续。Codex 客户端授权不受影响。",
+            confirmText = stringResource(R.string.kiyori_account_logout),
+            dismissText = stringResource(R.string.cancel),
+            destructive = true,
+            onConfirm = {
+                confirmSignOut = null
+                scope.launch(Dispatchers.IO) { directory.signOut(ConnectionProvider.CHATGPT, target) }
+            },
+            onDismiss = { confirmSignOut = null },
+        )
+    }
+    if (renew && active != null) {
+        KiyoriConfirmDialog(
+            title = stringResource(R.string.account_reconnect),
+            message = stringResource(R.string.codex_retry_auth),
+            onConfirm = {
+                renew = false
+                connect(active.connectionId)
+            },
+            onDismiss = { renew = false },
+        )
+    }
     confirmRemoveId?.let { targetId ->
         KiyoriConfirmDialog(
             title = stringResource(R.string.kiyori_account_detail_remove_device),
             message = stringResource(R.string.kiyori_account_detail_remove_confirm),
+            confirmText = stringResource(R.string.kiyori_account_detail_remove_device),
+            dismissText = stringResource(R.string.cancel),
+            destructive = true,
             onConfirm = {
                 confirmRemoveId = null
                 scope.launch(Dispatchers.IO) { directory.removeFromDevice(ConnectionProvider.CHATGPT, targetId) }
@@ -255,44 +175,63 @@ internal fun ChatGptAccountDetailPage(
         )
     }
 
+    val canAuthorize = overview.eligibilityMode == ChatGptEligibilityMode.LOCAL_PERSONAL_OR_OSS
+
     KiyoriCollapsingSettingsPage(
-        title = "ChatGPT 历史授权",
+        title = "旧版 ChatGPT 套餐授权",
         onBack = navigation.onClick,
         navigationIcon = navigation.icon,
         modifier = modifier,
     ) {
         item(key = "chatgpt_hero") {
             ConnectedAccountDetailHero(
-                icon = Icons.Outlined.AutoAwesome,
+                painter = painterResource(R.drawable.ic_account_openai),
                 iconTone = KiyoriSemanticTone.GREEN,
                 title = active?.workspaceLabel ?: stringResource(R.string.kiyori_account_provider_chatgpt),
-                subtitle = active?.let { reg ->
-                    reg.maskedIdentity ?: reg.displayLabel
-                } ?: stringResource(R.string.kiyori_account_provider_chatgpt_desc),
+                subtitle = active?.let { reg -> reg.maskedIdentity ?: reg.displayLabel }
+                    ?: "仅用于维护已绑定历史对话的旧套餐凭据，新建对话请使用 Codex 授权。",
                 statusText = statusText,
                 statusStyle = statusStyle,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
             ) {
+                if (overview.busy || loadingCatalog) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
                 catalogCount?.let { count ->
                     Text(
                         text = stringResource(R.string.kiyori_account_detail_model_count, count),
                         style = MaterialTheme.typography.bodySmall,
-                        color = LocalKiyoriSettingsColors.current.secondaryText,
+                        color = colors.secondaryText,
                     )
                 }
                 active?.lastReportedUsageSummary?.let { usage ->
                     Text(
                         text = usage,
                         style = MaterialTheme.typography.bodySmall,
-                        color = LocalKiyoriSettingsColors.current.secondaryText,
+                        color = colors.secondaryText,
+                    )
+                }
+                if (catalogError) LoginNotice(R.string.account_catalog_failed)
+                if (browserFailed) LoginNotice(R.string.account_no_browser)
+                if (overview.attempt == AttemptState.ERROR) {
+                    LoginNotice(
+                        when (overview.attemptMessageCode) {
+                            "TIMEOUT" -> R.string.account_timeout
+                            "BROWSER_MISSING" -> R.string.account_no_browser
+                            else -> R.string.account_login_failed
+                        },
                     )
                 }
             }
         }
+
         val others = overview.registrations.filter { it.connectionId != active?.connectionId }
         if (others.isNotEmpty() && !overview.busy && !loadingCatalog) {
             item(key = "chatgpt_registrations") {
-                KiyoriSettingsGroupSection(title = stringResource(R.string.codex_other_accounts), description = "") {
+                KiyoriSettingsGroupSection(
+                    title = stringResource(R.string.codex_other_accounts),
+                    description = "",
+                ) {
                     others.forEachIndexed { idx, reg ->
                         KiyoriSettingsRow(
                             title = reg.workspaceLabel ?: reg.displayLabel,
@@ -300,11 +239,13 @@ internal fun ChatGptAccountDetailPage(
                             kind = KiyoriSettingsRowKind.NAVIGATION,
                             icon = Icons.Outlined.VerifiedUser,
                             iconTone = KiyoriSemanticTone.BLUE,
-                            value = stringResource(when {
-                                reg.hasInferenceGrant -> R.string.kiyori_account_status_plan_granted
-                                reg.grant == GrantState.IDENTITY_ONLY -> R.string.kiyori_account_status_identity_only
-                                else -> R.string.kiyori_account_connection_status_reauth
-                            }),
+                            value = stringResource(
+                                when {
+                                    reg.hasInferenceGrant -> R.string.kiyori_account_status_plan_granted
+                                    reg.grant == GrantState.IDENTITY_ONLY -> R.string.kiyori_account_status_identity_only
+                                    else -> R.string.kiyori_account_connection_status_reauth
+                                },
+                            ),
                             onClick = {
                                 scope.launch(Dispatchers.IO) {
                                     directory.selectActiveRegistration(ConnectionProvider.CHATGPT, reg.connectionId)
@@ -316,6 +257,7 @@ internal fun ChatGptAccountDetailPage(
                 }
             }
         }
+
         item(key = "chatgpt_actions") {
             KiyoriSettingsGroupSection(
                 title = stringResource(R.string.kiyori_account_detail_actions_title),
@@ -325,21 +267,28 @@ internal fun ChatGptAccountDetailPage(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    val canAuthorize = overview.eligibilityMode == ChatGptEligibilityMode.LOCAL_PERSONAL_OR_OSS
                     if (!canAuthorize) LoginNotice(R.string.kiyori_account_status_unsupported_build)
                     if (active == null && !overview.busy && canAuthorize) {
-                        Text("尚无选中的历史授权。新的对话请使用 API、本地模型或 Codex 客户端授权。",
-                            style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            text = "本机暂无已选中的旧版套餐授权。新的对话请使用自有 API、本地模型或 Codex 官方授权。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.secondaryText,
+                        )
                     }
-                    if (browserFailed) LoginNotice(R.string.account_no_browser)
-                    if (overview.busy || loadingCatalog) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
                     if (overview.busy) {
                         if (overview.attempt == AttemptState.WAITING_BROWSER) {
-                            if (active != null) Text(
-                                stringResource(if (overview.attemptMessageCode == "REAUTHORIZE")
-                                    R.string.codex_renew else R.string.codex_new_auth),
-                                style = MaterialTheme.typography.titleSmall,
-                            )
+                            if (active != null) {
+                                Text(
+                                    text = stringResource(
+                                        if (overview.attemptMessageCode == "REAUTHORIZE") {
+                                            R.string.codex_renew
+                                        } else {
+                                            R.string.codex_new_auth
+                                        },
+                                    ),
+                                    style = MaterialTheme.typography.titleSmall,
+                                )
+                            }
                             val deadline = directory.chatGptOwner.deadlineMillis
                             fun remaining() = ((deadline - System.currentTimeMillis() + 999) / 1000).coerceIn(0, 180)
                             var seconds by remember(deadline) { mutableStateOf(remaining()) }
@@ -349,30 +298,47 @@ internal fun ChatGptAccountDetailPage(
                                     seconds = remaining()
                                 }
                             }
-                            Text(stringResource(R.string.account_await, seconds))
+                            Text(
+                                text = stringResource(R.string.account_await, seconds),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.secondaryText,
+                            )
                         } else {
-                            Text(stringResource(R.string.kiyori_account_connection_status_verifying))
+                            Text(
+                                text = stringResource(R.string.kiyori_account_connection_status_verifying),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.secondaryText,
+                            )
                         }
-                        if (active != null) Text(stringResource(R.string.codex_cancel_note),
-                            style = MaterialTheme.typography.bodySmall)
-                        OutlinedButton(onClick = directory.chatGptOwner::cancelActiveAttempt, modifier = Modifier.fillMaxWidth()) {
+                        if (active != null) {
+                            Text(
+                                text = stringResource(R.string.codex_cancel_note),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.secondaryText,
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = directory.chatGptOwner::cancelActiveAttempt,
+                            shape = KiyoriUiShapes.control,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        ) {
                             Text(stringResource(R.string.codex_cancel_auth))
                         }
                     } else if (canAuthorize && active != null && !active.hasInferenceGrant) {
                         Button(
                             onClick = { connect(active.connectionId) },
+                            shape = KiyoriUiShapes.control,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         ) {
                             Text(stringResource(R.string.account_reconnect))
                         }
                     }
-                    if (overview.attempt == AttemptState.ERROR) LoginNotice(when (overview.attemptMessageCode) {
-                        "TIMEOUT" -> R.string.account_timeout
-                        "BROWSER_MISSING" -> R.string.account_no_browser
-                        else -> R.string.account_login_failed
-                    })
                     if (!overview.busy && active != null && active.hasInferenceGrant) {
-                        Text(stringResource(R.string.codex_access_ok), style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            text = stringResource(R.string.codex_access_ok),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.secondaryText,
+                        )
                         Button(
                             enabled = !loadingCatalog,
                             onClick = {
@@ -395,6 +361,7 @@ internal fun ChatGptAccountDetailPage(
                                     }
                                 }
                             },
+                            shape = KiyoriUiShapes.control,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         ) {
                             Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -407,17 +374,20 @@ internal fun ChatGptAccountDetailPage(
                     Text(
                         text = proxyRouteSummary,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = colors.secondaryText,
                     )
                     if (openInAppBrowser != null && !overview.busy) {
-                        androidx.compose.foundation.layout.FlowRow(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             listOf(false to "内置浏览器", true to "系统浏览器").forEach { (system, label) ->
-                                androidx.compose.material3.FilterChip(
+                                FilterChip(
                                     selected = useSystemBrowser == system,
-                                    onClick = { useSystemBrowser = system; browserFailed = false },
+                                    onClick = {
+                                        useSystemBrowser = system
+                                        browserFailed = false
+                                    },
                                     label = { Text(label) },
                                 )
                             }
@@ -428,49 +398,59 @@ internal fun ChatGptAccountDetailPage(
                             onClick = {
                                 browserFailed = runCatching { launchUrl("https://chatgpt.com/settings/usage") }.isFailure
                             },
+                            shape = KiyoriUiShapes.control,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         ) {
                             Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Text(stringResource(R.string.kiyori_account_detail_usage_portal), Modifier.padding(start = 8.dp))
+                            Text(
+                                text = stringResource(R.string.kiyori_account_detail_usage_portal),
+                                modifier = Modifier.padding(start = 8.dp),
+                            )
                         }
                     }
-                    if (!overview.busy && !loadingCatalog && active != null) {
-                        TextButton(onClick = { managing = !managing }, modifier = Modifier.fillMaxWidth()) {
-                            Text(stringResource(if (managing) R.string.cancel else R.string.kiyori_account_provider_manage_account))
-                        }
-                        if (managing) Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            if (canAuthorize && active.hasInferenceGrant) {
-                                OutlinedButton(onClick = { renew = true }, modifier = Modifier.fillMaxWidth()) {
-                                    Text(stringResource(R.string.account_reconnect))
-                                }
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    confirmSignOut = active.connectionId
-                                },
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                            ) {
-                                Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Text(stringResource(R.string.kiyori_account_logout), modifier = Modifier.padding(start = 6.dp))
-                            }
-                            OutlinedButton(
-                                onClick = { confirmRemoveId = active.connectionId },
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                            ) {
-                                Icon(Icons.Outlined.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Text(stringResource(R.string.kiyori_account_detail_remove_device), modifier = Modifier.padding(start = 6.dp))
-                            }
-                        }
-                    }
-                    if (catalogError) LoginNotice(R.string.account_catalog_failed)
                 }
             }
         }
+
+        if (!overview.busy && !loadingCatalog && active != null) {
+            item(key = "chatgpt_manage") {
+                KiyoriSettingsGroupSection(
+                    title = "",
+                    description = "",
+                ) {
+                    var hasRow = false
+                    if (canAuthorize && active.hasInferenceGrant) {
+                        KiyoriSettingsActionRow(
+                            title = stringResource(R.string.account_reconnect),
+                            description = "重新打开官方授权页续签当前工作区凭据",
+                            icon = Icons.Outlined.Refresh,
+                            iconTone = KiyoriSemanticTone.BLUE,
+                            onClick = { renew = true },
+                        )
+                        hasRow = true
+                    }
+                    if (hasRow) KiyoriSettingsDivider()
+                    KiyoriSettingsActionRow(
+                        title = stringResource(R.string.kiyori_account_logout),
+                        description = "撤销本机旧套餐令牌，历史聊天记录仍会保留",
+                        icon = Icons.AutoMirrored.Outlined.Logout,
+                        iconTone = KiyoriSemanticTone.ORANGE,
+                        onClick = { confirmSignOut = active.connectionId },
+                    )
+                    KiyoriSettingsDivider()
+                    KiyoriSettingsActionRow(
+                        title = stringResource(R.string.kiyori_account_detail_remove_device),
+                        description = "彻底清除本机保存的该工作区记录与凭据",
+                        icon = Icons.Outlined.DeleteOutline,
+                        destructive = true,
+                        onClick = { confirmRemoveId = active.connectionId },
+                    )
+                }
+            }
+        }
+
         item(key = "chatgpt_about") {
-            KiyoriAccountLocalNoteCard()
+            KiyoriAccountFooterNote(stringResource(R.string.kiyori_account_detail_local_note))
         }
     }
 }
@@ -478,10 +458,12 @@ internal fun ChatGptAccountDetailPage(
 @Composable
 internal fun DeepSeekAccountDetailPage(
     onOpenModelConfig: () -> Unit,
+    onOpenDshRuntime: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val navigation = LocalKiyoriEmbeddedSettingsNavigation.current
     val context = LocalContext.current
+    val colors = LocalKiyoriSettingsColors.current
     val scope = rememberCoroutineScope()
     val directory = remember(context) { DefaultConnectionDirectory.getInstance(context) }
     val overview by directory.deepSeek.collectAsStateWithLifecycle()
@@ -500,7 +482,7 @@ internal fun DeepSeekAccountDetailPage(
         scope.launch {
             try {
                 action()
-            } catch (e: kotlinx.coroutines.CancellationException) {
+            } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 failed = true
@@ -522,53 +504,76 @@ internal fun DeepSeekAccountDetailPage(
             }
         }
     }
-    if (confirmLogout) KiyoriConfirmDialog(
-        title = stringResource(R.string.kiyori_account_logout),
-        message = stringResource(R.string.account_dsh_logout),
-        onConfirm = {
-            confirmLogout = false
-            perform { host.signOut().getOrThrow() }
-        },
-        onDismiss = { confirmLogout = false },
-    )
+
+    if (confirmLogout) {
+        KiyoriConfirmDialog(
+            title = stringResource(R.string.kiyori_account_logout),
+            message = stringResource(R.string.account_dsh_logout),
+            confirmText = stringResource(R.string.kiyori_account_logout),
+            dismissText = stringResource(R.string.cancel),
+            destructive = true,
+            onConfirm = {
+                confirmLogout = false
+                perform { host.signOut().getOrThrow() }
+            },
+            onDismiss = { confirmLogout = false },
+        )
+    }
 
     LaunchedEffect(directory) {
         apiConfigs = runCatching { directory.deepSeekApiProjection.listConfigs() }.getOrDefault(emptyList())
         directory.deepSeekBridge.updateApiConfigCount(apiConfigs.size)
     }
 
+    val activeIdentity = overview.activeRegistration?.maskedIdentity
+    val heroSubtitle = activeIdentity ?: stringResource(R.string.kiyori_account_provider_deepseek_desc)
+
     KiyoriCollapsingSettingsPage(
-        title = "DeepSeek Harness",
+        title = stringResource(R.string.kiyori_account_service_deepseek_harness),
         onBack = navigation.onClick,
         navigationIcon = navigation.icon,
         modifier = modifier,
     ) {
         item(key = "deepseek_hero") {
             ConnectedAccountDetailHero(
-                icon = Icons.Outlined.Hub,
-                iconTone = KiyoriSemanticTone.CYAN,
-                title = "DeepSeek Harness",
-                subtitle = stringResource(R.string.kiyori_account_provider_deepseek_desc),
+                painter = painterResource(R.drawable.ic_account_deepseek),
+                iconTone = KiyoriSemanticTone.BLUE,
+                title = stringResource(R.string.kiyori_account_service_deepseek_harness),
+                subtitle = heroSubtitle,
                 statusText = statusText,
                 statusStyle = statusStyle,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-            )
+            ) {
+                if (pending || overview.busy) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+                if (failed || overview.attempt == AttemptState.ERROR) {
+                    LoginNotice(R.string.account_dsh_failed)
+                }
+            }
         }
+
         item(key = "deepseek_host_section") {
             KiyoriSettingsGroupSection(
                 title = stringResource(R.string.kiyori_account_detail_deepseek_host_section),
                 description = "",
             ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    if (!overview.hostAvailable) {
-                        Text(stringResource(R.string.account_dsh_pair_hint), style = MaterialTheme.typography.bodyMedium)
+                if (!overview.hostAvailable) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.account_dsh_pair_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.secondaryText,
+                        )
                         OutlinedTextField(
                             value = launchUrl,
                             onValueChange = { if (it.length <= 640) launchUrl = it },
                             enabled = !pending,
+                            shape = KiyoriUiShapes.field,
+                            colors = kiyoriSettingsOutlinedTextFieldColors(),
                             supportingText = { Text("仅使用本机 dsh web 的完整链接，包含令牌，请勿分享。") },
                             modifier = Modifier.fillMaxWidth(),
                             label = { Text(stringResource(R.string.account_dsh_url)) },
@@ -585,53 +590,107 @@ internal fun DeepSeekAccountDetailPage(
                                     launchUrl = ""
                                 }
                             },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text(stringResource(R.string.account_dsh_pair)) }
-                    } else {
-                        overview.activeRegistration?.maskedIdentity?.let { Text(it) }
-                        if (overview.busy) {
-                            OutlinedButton(enabled = !pending, onClick = { perform { host.cancelSignIn().getOrThrow() } }) {
-                                Text(stringResource(R.string.cancel))
-                            }
-                        } else if (overview.activeRegistration?.hasInferenceGrant != true) {
-                            Button(
-                                enabled = !pending,
-                                onClick = {
-                                    perform {
-                                        val url = host.startLocalSignIn(
-                                            com.ai.assistance.operit.BuildConfig.VERSION_NAME,
-                                            java.util.Locale.getDefault().toLanguageTag(),
-                                        ).getOrThrow()
-                                        try {
-                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE))
-                                        } catch (e: Exception) {
-                                            host.cancelSignIn()
-                                            throw e
-                                        }
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) { Text(stringResource(R.string.kiyori_account_provider_deepseek_sign_in)) }
-                        }
-                        if (!overview.busy) {
-                            OutlinedButton(enabled = !pending, onClick = { perform { host.syncSnapshot().getOrThrow() } }) {
-                                Text(stringResource(R.string.refresh))
-                            }
-                            if (overview.activeRegistration != null) {
-                                OutlinedButton(enabled = !pending, onClick = { confirmLogout = true }) {
-                                    Text(stringResource(R.string.kiyori_account_logout))
-                                }
-                            }
-                            OutlinedButton(enabled = !pending, onClick = { perform { host.disconnectHost() } }) {
-                                Text(stringResource(R.string.account_dsh_disconnect))
-                            }
+                            shape = KiyoriUiShapes.control,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        ) {
+                            Text(stringResource(R.string.account_dsh_pair))
                         }
                     }
-                    if (pending) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
-                    if (failed || overview.attempt == AttemptState.ERROR) LoginNotice(R.string.account_dsh_failed)
+                } else {
+                    if (overview.busy) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                text = "正在等待浏览器完成 DeepSeek 官方授权…",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.secondaryText,
+                            )
+                            OutlinedButton(
+                                enabled = !pending,
+                                onClick = { perform { host.cancelSignIn().getOrThrow() } },
+                                shape = KiyoriUiShapes.control,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                            ) {
+                                Text(stringResource(R.string.cancel))
+                            }
+                        }
+                    } else {
+                        if (overview.activeRegistration?.hasInferenceGrant != true) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                            ) {
+                                Button(
+                                    enabled = !pending,
+                                    onClick = {
+                                        perform {
+                                            val url = host.startLocalSignIn(
+                                                BuildConfig.VERSION_NAME,
+                                                Locale.getDefault().toLanguageTag(),
+                                            ).getOrThrow()
+                                            try {
+                                                context.startActivity(
+                                                    Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                                        .addCategory(Intent.CATEGORY_BROWSABLE),
+                                                )
+                                            } catch (e: Exception) {
+                                                host.cancelSignIn()
+                                                throw e
+                                            }
+                                        }
+                                    },
+                                    shape = KiyoriUiShapes.control,
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                ) {
+                                    Text(stringResource(R.string.kiyori_account_provider_deepseek_sign_in))
+                                }
+                            }
+                            KiyoriSettingsDivider()
+                        }
+                        KiyoriSettingsActionRow(
+                            title = if (pending) "正在刷新…" else "刷新连接状态",
+                            description = "向本机 DSH Host 同步当前登录资料与配对状态",
+                            icon = Icons.Outlined.Refresh,
+                            iconTone = KiyoriSemanticTone.BLUE,
+                            loading = pending,
+                            enabled = !pending,
+                            onClick = { perform { host.syncSnapshot().getOrThrow() } },
+                        )
+                        KiyoriSettingsDivider()
+                        KiyoriSettingsActionRow(
+                            title = "DSH 运行时设置",
+                            description = "探测会话协议、模型目录与运行时状态",
+                            icon = Icons.Outlined.Tune,
+                            iconTone = KiyoriSemanticTone.CYAN,
+                            enabled = !pending,
+                            onClick = onOpenDshRuntime,
+                        )
+                        if (overview.activeRegistration != null) {
+                            KiyoriSettingsDivider()
+                            KiyoriSettingsActionRow(
+                                title = stringResource(R.string.kiyori_account_logout),
+                                description = "退出本机 Host 登录态，会影响共用该 Host 的客户端",
+                                icon = Icons.AutoMirrored.Outlined.Logout,
+                                iconTone = KiyoriSemanticTone.ORANGE,
+                                enabled = !pending,
+                                onClick = { confirmLogout = true },
+                            )
+                        }
+                        KiyoriSettingsDivider()
+                        KiyoriSettingsActionRow(
+                            title = stringResource(R.string.account_dsh_disconnect),
+                            description = "断开本机配对连接，保留 Host 自身登录状态",
+                            icon = Icons.Outlined.LinkOff,
+                            destructive = true,
+                            enabled = !pending,
+                            onClick = { perform { host.disconnectHost() } },
+                        )
+                    }
                 }
             }
         }
+
         item(key = "deepseek_api_section") {
             KiyoriSettingsGroupSection(
                 title = stringResource(R.string.kiyori_account_detail_deepseek_api_section),
@@ -645,10 +704,11 @@ internal fun DeepSeekAccountDetailPage(
                         Text(
                             text = stringResource(R.string.kiyori_account_detail_deepseek_api_empty),
                             style = MaterialTheme.typography.bodySmall,
-                            color = LocalKiyoriSettingsColors.current.secondaryText,
+                            color = colors.secondaryText,
                         )
                         FilledTonalButton(
                             onClick = onOpenModelConfig,
+                            shape = KiyoriUiShapes.control,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         ) {
                             Icon(Icons.Outlined.Key, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -674,58 +734,10 @@ internal fun DeepSeekAccountDetailPage(
                 }
             }
         }
-    }
-}
 
-@Composable
-private fun KiyoriAccountLocalNoteCard() {
-    val colors = LocalKiyoriSettingsColors.current
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        shape = KiyoriUiShapes.card,
-        color = colors.cardBackground,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.CloudQueue,
-                contentDescription = null,
-                tint = colors.secondaryText,
-                modifier = Modifier.size(18.dp),
-            )
-            Text(
-                text = stringResource(R.string.kiyori_account_detail_local_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.secondaryText,
-            )
+        item(key = "deepseek_footer") {
+            KiyoriAccountFooterNote(stringResource(R.string.kiyori_account_detail_local_note))
         }
-    }
-}
-
-@Composable
-private fun resolveGoogleStatus(overview: ProviderConnectionOverview): Pair<String, AccountBadgeStyle> {
-    if (!overview.hostAvailable) {
-        return stringResource(R.string.kiyori_account_status_component_required) to AccountBadgeStyle.WARNING
-    }
-    if (overview.health == HealthState.UNKNOWN && overview.activeRegistration == null) {
-        return stringResource(R.string.kiyori_account_status_unsupported_build) to AccountBadgeStyle.WARNING
-    }
-    if (overview.attempt == AttemptState.WAITING_BROWSER || overview.attempt == AttemptState.VERIFYING) {
-        return stringResource(R.string.kiyori_account_connection_status_verifying) to AccountBadgeStyle.BRAND
-    }
-    val active = overview.activeRegistration
-    return when {
-        active == null -> stringResource(R.string.kiyori_account_connection_status_disconnected) to AccountBadgeStyle.NEUTRAL
-        active.identity == IdentityState.REAUTH_REQUIRED ->
-            stringResource(R.string.kiyori_account_connection_status_reauth) to AccountBadgeStyle.WARNING
-        active.health == HealthState.OFFLINE ->
-            stringResource(R.string.kiyori_account_status_offline_cached) to AccountBadgeStyle.WARNING
-        else -> stringResource(R.string.kiyori_account_connection_status_connected) to AccountBadgeStyle.SUCCESS
     }
 }
 
@@ -767,12 +779,12 @@ private fun resolveDeepSeekStatus(overview: ProviderConnectionOverview): Pair<St
             stringResource(R.string.kiyori_account_connection_status_connected) to AccountBadgeStyle.SUCCESS
         active != null && active.identity == IdentityState.REAUTH_REQUIRED ->
             stringResource(R.string.kiyori_account_connection_status_reauth) to AccountBadgeStyle.WARNING
+        overview.hostAvailable ->
+            stringResource(R.string.kiyori_account_status_pending_login) to AccountBadgeStyle.WARNING
         overview.apiConfigCount > 0 ->
             stringResource(R.string.kiyori_account_status_api_only) to AccountBadgeStyle.BRAND
-        !overview.hostAvailable ->
-            stringResource(R.string.account_dsh_pair) to AccountBadgeStyle.NEUTRAL
         else ->
-            stringResource(R.string.kiyori_account_connection_status_disconnected) to AccountBadgeStyle.NEUTRAL
+            stringResource(R.string.kiyori_account_status_unpaired) to AccountBadgeStyle.NEUTRAL
     }
 }
 
@@ -782,7 +794,8 @@ internal val ProviderConnectionOverview.busy: Boolean
 @Composable
 private fun LoginNotice(message: Int) {
     Text(
-        stringResource(message), style = MaterialTheme.typography.bodyMedium,
+        text = stringResource(message),
+        style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.error,
         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
     )

@@ -235,5 +235,24 @@
     <string name="kiyori_account_detail_check_balance">Semak baki satu kunci</string>
     <string name="kiyori_account_detail_verify_models">Sahkan model rasmi</string>
     <string name="kiyori_account_other_platforms">Platform lain</string>
-    <string name="kiyori_account_isolated_auth_note">Ruang web, kebenaran klien dan perkhidmatan setempat diasingkan. Menukar akaun lalai tidak menukar perbualan sedia ada.</string>
+    <string name="kiyori_account_group_ai_engines">AI &amp; Enjin</string>
+    <string name="kiyori_account_group_app_services">Perkhidmatan Aplikasi</string>
+    <string name="kiyori_account_service_codex">Codex</string>
+    <string name="kiyori_account_service_deepseek_harness">DeepSeek Harness</string>
+    <string name="kiyori_account_service_doubao">Doubao</string>
+    <string name="kiyori_account_service_github">GitHub</string>
+    <string name="kiyori_account_service_bilibili">Bilibili</string>
+    <string name="kiyori_account_service_bangumi">Bangumi</string>
+    <string name="kiyori_account_service_codex_desc">Kebenaran klien OpenAI &amp; kuota</string>
+    <string name="kiyori_account_service_deepseek_desc">Gandingan masa jalan setempat &amp; API rasmi</string>
+    <string name="kiyori_account_service_doubao_desc">Pertuturan ke teks &amp; teks ke pertuturan</string>
+    <string name="kiyori_account_service_github_desc">Penerbitan &amp; pemberitahuan pasar sambungan</string>
+    <string name="kiyori_account_service_bilibili_desc">Akaun media &amp; alat AI</string>
+    <string name="kiyori_account_service_bangumi_desc">Kegemaran anime &amp; penyegerakan kemajuan</string>
+    <string name="kiyori_account_status_count">%1$d akaun</string>
+    <string name="kiyori_account_status_logout_pending">Log keluar tertunda</string>
+    <string name="kiyori_account_status_unpaired">Belum diganding</string>
+    <string name="kiyori_account_status_pending_login">Perlu log masuk</string>
+    <string name="kiyori_account_status_api_short">API sahaja</string>
+    <string name="kiyori_account_isolated_auth_note">Bukti kelayakan setiap perkhidmatan disulitkan secara berasingan pada peranti ini. Menukar akaun lalai tidak menukar perbualan sedia ada.</string>
 </resources>

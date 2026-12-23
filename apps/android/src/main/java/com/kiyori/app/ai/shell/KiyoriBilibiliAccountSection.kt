@@ -61,6 +61,54 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+@Composable
+internal fun KiyoriBilibiliAccountRow(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val repository = remember(context) { BilibiliAccountRepository.getInstance(context.applicationContext) }
+    val account by repository.account.collectAsState()
+    val accounts by repository.accounts.collectAsState()
+    var loading by remember { mutableStateOf(true) }
+    var loadFailed by remember { mutableStateOf(false) }
+    LaunchedEffect(repository) {
+        try {
+            repository.load()
+            loadFailed = false
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            loadFailed = true
+        } finally {
+            loading = false
+        }
+    }
+    val current = account
+    val count = accounts.count { it.signedIn && it.account.valid }
+    val (statusText, statusStyle) = when {
+        loading -> stringResource(R.string.kiyori_account_connection_status_loading) to AccountBadgeStyle.NEUTRAL
+        loadFailed && current == null ->
+            stringResource(R.string.kiyori_account_connection_status_failed) to AccountBadgeStyle.ERROR
+        count > 0 -> stringResource(R.string.kiyori_account_status_count, count) to AccountBadgeStyle.SUCCESS
+        current?.valid == true ->
+            stringResource(R.string.kiyori_account_connection_status_connected) to AccountBadgeStyle.SUCCESS
+        current != null ->
+            stringResource(R.string.kiyori_account_connection_status_reauth) to AccountBadgeStyle.WARNING
+        else -> stringResource(R.string.kiyori_account_connection_status_disconnected) to AccountBadgeStyle.NEUTRAL
+    }
+    KiyoriAccountDirectoryRow(
+        title = stringResource(R.string.kiyori_account_service_bilibili),
+        subtitle = stringResource(R.string.kiyori_account_service_bilibili_desc),
+        statusText = statusText,
+        statusStyle = statusStyle,
+        icon = Icons.Outlined.LiveTv,
+        iconTone = KiyoriSemanticTone.PINK,
+        onClick = onClick,
+        modifier = modifier,
+    )
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun KiyoriBilibiliAccountSummaryCard(
@@ -86,6 +134,7 @@ internal fun KiyoriBilibiliAccountSummaryCard(
         }
     }
     val current = account
+    val count = accounts.count { it.signedIn && it.account.valid }
     val status = when {
         loading -> R.string.kiyori_account_connection_status_loading to AccountBadgeStyle.NEUTRAL
         loadFailed && current == null -> R.string.kiyori_account_connection_status_failed to AccountBadgeStyle.ERROR
@@ -93,12 +142,10 @@ internal fun KiyoriBilibiliAccountSummaryCard(
         current != null -> R.string.kiyori_account_connection_status_reauth to AccountBadgeStyle.WARNING
         else -> R.string.kiyori_account_connection_status_disconnected to AccountBadgeStyle.NEUTRAL
     }
-    val subtitle = "视频、番剧与工具授权"
-    val count = accounts.count { it.signedIn && it.account.valid }
     KiyoriConnectedAccountSummaryCard(
-        title = stringResource(R.string.kiyori_account_provider_bilibili),
-        subtitle = subtitle,
-        statusText = if (count > 0) "$count 个账号" else stringResource(status.first),
+        title = stringResource(R.string.kiyori_account_service_bilibili),
+        subtitle = stringResource(R.string.kiyori_account_service_bilibili_desc),
+        statusText = if (count > 0) stringResource(R.string.kiyori_account_status_count, count) else stringResource(status.first),
         statusStyle = status.second,
         icon = Icons.Outlined.LiveTv,
         iconTone = KiyoriSemanticTone.PINK,
@@ -146,7 +193,7 @@ internal fun KiyoriBilibiliAccountSection() {
         current != null -> R.string.kiyori_account_connection_status_reauth to AccountBadgeStyle.WARNING
         else -> R.string.kiyori_account_connection_status_disconnected to AccountBadgeStyle.NEUTRAL
     }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ConnectedAccountDetailHero(
             icon = Icons.Outlined.LiveTv,
             iconTone = KiyoriSemanticTone.PINK,
@@ -157,6 +204,7 @@ internal fun KiyoriBilibiliAccountSection() {
             },
             statusText = stringResource(status.first),
             statusStyle = status.second,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         ) {
             current?.let { account ->
                 Text(
@@ -184,7 +232,7 @@ internal fun KiyoriBilibiliAccountSection() {
                         onClick = { error = null; showLogin = true },
                         enabled = !loading && !busy,
                         shape = KiyoriUiShapes.control,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     ) {
                         Text(stringResource(R.string.kiyori_account_provider_bilibili_sign_in))
                     }
@@ -245,7 +293,10 @@ internal fun KiyoriBilibiliAccountSection() {
                             }
                         },
                     )
-                    FlowRow(Modifier.padding(horizontal = 8.dp)) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         TextButton(enabled = !busy, onClick = { editId = uid }) { Text("备注") }
                         if (entry.signedIn) TextButton(enabled = !busy, onClick = { target = uid to false }) { Text("退出登录") }
                         TextButton(enabled = !busy, onClick = { target = uid to true }) { Text("移除账号", color = MaterialTheme.colorScheme.error) }

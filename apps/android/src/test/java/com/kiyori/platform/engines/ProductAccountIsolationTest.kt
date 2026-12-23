@@ -1,14 +1,9 @@
 package com.kiyori.platform.engines
 
-import com.kiyori.capability.accounts.AccountProduct
-import com.kiyori.capability.accounts.ProductRegistry
 import com.kiyori.integration.ai.accounts.CodexManagedConnectionOwner
 import com.kiyori.platform.accounts.secure.RegistrationCipher
-import com.kiyori.platform.accounts.web.WebDirectory
-import com.kiyori.platform.accounts.web.WebSlot
 import com.kiyori.runtime.engines.codex.CodexRuntimeModelMetadata
 import java.io.File
-import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Rule
@@ -96,26 +91,6 @@ class ProductAccountIsolationTest {
         assertFalse(next.firstChatGptPlanConfirmed)
         assertEquals("standard", next.serviceTier)
         assertEquals("ask", next.permissionPreset)
-    }
-
-    @Test fun webProfileRemovalCannotChangeAnotherProductOrSelectASibling() {
-        fun slot(product: AccountProduct) =
-            WebSlot(product.name, UUID.randomUUID().toString(), "same", UUID.randomUUID().toString())
-        val one = slot(AccountProduct.GEMINI)
-        val two = slot(AccountProduct.GEMINI)
-        val other = slot(AccountProduct.CHATGPT)
-        val original = WebDirectory(listOf(one, two, other),
-            defaults = mapOf(one.product to one.id, other.product to other.id),
-            current = mapOf(two.product to two.id))
-        val cleared = original.clear(one, remove = false)
-        assertNotEquals(one.profileName, two.profileName)
-        assertNull(cleared.slots.first().profileName)
-        assertEquals(mapOf(other.product to other.id), cleared.defaults)
-        assertEquals(original.current, cleared.current)
-        assertThrows(IllegalArgumentException::class.java) { original.copy(defaults = mapOf(one.product to other.id)) }
-        assertNull(ProductRegistry.web("CODEX"))
-        assertNull(ProductRegistry.web("HARNESS"))
-        assertNull(ProductRegistry.web("ANTIGRAVITY"))
     }
 
     @Test fun perPartitionRateLimitsStayIsolatedAcrossDefaultSwitchAndRevocation() = runBlocking {

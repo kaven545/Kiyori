@@ -235,5 +235,24 @@
     <string name="kiyori_account_detail_check_balance">Cek saldo satu kunci</string>
     <string name="kiyori_account_detail_verify_models">Verifikasi model resmi</string>
     <string name="kiyori_account_other_platforms">Platform lainnya</string>
-    <string name="kiyori_account_isolated_auth_note">Ruang web, otorisasi klien, dan layanan lokal diisolasi. Mengubah akun default tidak mengalihkan percakapan yang ada.</string>
+    <string name="kiyori_account_group_ai_engines">AI &amp; Mesin</string>
+    <string name="kiyori_account_group_app_services">Layanan Aplikasi</string>
+    <string name="kiyori_account_service_codex">Codex</string>
+    <string name="kiyori_account_service_deepseek_harness">DeepSeek Harness</string>
+    <string name="kiyori_account_service_doubao">Doubao</string>
+    <string name="kiyori_account_service_github">GitHub</string>
+    <string name="kiyori_account_service_bilibili">Bilibili</string>
+    <string name="kiyori_account_service_bangumi">Bangumi</string>
+    <string name="kiyori_account_service_codex_desc">Otorisasi klien OpenAI &amp; kuota</string>
+    <string name="kiyori_account_service_deepseek_desc">Pairing runtime lokal &amp; API resmi</string>
+    <string name="kiyori_account_service_doubao_desc">Ucapan ke teks &amp; teks ke ucapan</string>
+    <string name="kiyori_account_service_github_desc">Publikasi &amp; notifikasi pasar ekstensi</string>
+    <string name="kiyori_account_service_bilibili_desc">Akun media &amp; alat AI</string>
+    <string name="kiyori_account_service_bangumi_desc">Favorit anime &amp; sinkronisasi progres</string>
+    <string name="kiyori_account_status_count">%1$d akun</string>
+    <string name="kiyori_account_status_logout_pending">Keluar tertunda</string>
+    <string name="kiyori_account_status_unpaired">Belum dipasangkan</string>
+    <string name="kiyori_account_status_pending_login">Perlu masuk</string>
+    <string name="kiyori_account_status_api_short">Hanya API</string>
+    <string name="kiyori_account_isolated_auth_note">Kredensial tiap layanan dienkripsi terpisah di perangkat ini. Mengubah akun default tidak mengalihkan percakapan yang ada.</string>
 </resources>

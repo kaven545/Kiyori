@@ -445,7 +445,7 @@ private fun CodexUnifiedModelPanel(
     // If neither official login nor legacy bound plan is ready, show clean empty state (Chapter 04.4)
     if (!hasManagedSource && !isLegacyBoundPlanThread) {
         RuntimeWarningBanner(
-            text = "请在「设置 → 我的账号 → OpenAI → Codex」添加账号，或选择已连接的账号。",
+            text = "请在「设置 → 我的账号 → Codex」添加账号，或选择已连接的账号。",
         )
         return
     }

@@ -34,6 +34,46 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
+internal fun KiyoriDoubaoAccountRow(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val repository = remember(context) { DoubaoAccountRepository.getInstance(context.applicationContext) }
+    val account by repository.account.collectAsState()
+    var loading by remember { mutableStateOf(true) }
+    var loadFailed by remember { mutableStateOf(false) }
+    LaunchedEffect(repository) {
+        try {
+            mutateDoubaoAccount(repository) { repository.load() }
+            loadFailed = false
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            loadFailed = true
+        } finally {
+            loading = false
+        }
+    }
+    val status = when {
+        loading -> R.string.kiyori_account_connection_status_loading to AccountBadgeStyle.NEUTRAL
+        loadFailed && account == null -> R.string.kiyori_account_connection_status_failed to AccountBadgeStyle.ERROR
+        account != null -> R.string.kiyori_account_connection_status_connected to AccountBadgeStyle.SUCCESS
+        else -> R.string.kiyori_account_connection_status_disconnected to AccountBadgeStyle.NEUTRAL
+    }
+    KiyoriAccountDirectoryRow(
+        title = stringResource(R.string.kiyori_account_service_doubao),
+        subtitle = stringResource(R.string.kiyori_account_service_doubao_desc),
+        statusText = stringResource(status.first),
+        statusStyle = status.second,
+        icon = Icons.Outlined.RecordVoiceOver,
+        iconTone = KiyoriSemanticTone.CYAN,
+        onClick = onClick,
+        modifier = modifier,
+    )
+}
+
+@Composable
 internal fun KiyoriDoubaoAccountSummaryCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -62,8 +102,8 @@ internal fun KiyoriDoubaoAccountSummaryCard(
         else -> R.string.kiyori_account_connection_status_disconnected to AccountBadgeStyle.NEUTRAL
     }
     KiyoriConnectedAccountSummaryCard(
-        title = stringResource(R.string.kiyori_account_provider_doubao),
-        subtitle = stringResource(R.string.kiyori_account_provider_doubao_desc),
+        title = stringResource(R.string.kiyori_account_service_doubao),
+        subtitle = stringResource(R.string.kiyori_account_service_doubao_desc),
         statusText = stringResource(status.first),
         statusStyle = status.second,
         icon = Icons.Outlined.RecordVoiceOver,
@@ -119,7 +159,7 @@ internal fun KiyoriDoubaoAccountSection() {
         current != null -> R.string.kiyori_account_connection_status_connected to AccountBadgeStyle.SUCCESS
         else -> R.string.kiyori_account_connection_status_disconnected to AccountBadgeStyle.NEUTRAL
     }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ConnectedAccountDetailHero(
             icon = Icons.Outlined.RecordVoiceOver,
             iconTone = KiyoriSemanticTone.CYAN,
@@ -127,6 +167,7 @@ internal fun KiyoriDoubaoAccountSection() {
             subtitle = stringResource(R.string.kiyori_account_provider_doubao_desc),
             statusText = stringResource(status.first),
             statusStyle = status.second,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         ) {
             current?.let {
                 Text(
@@ -154,7 +195,7 @@ internal fun KiyoriDoubaoAccountSection() {
                         onClick = { dialog = true; error = null },
                         enabled = !loading && !busy,
                         shape = KiyoriUiShapes.control,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     ) {
                         Text(stringResource(R.string.kiyori_account_provider_doubao_sign_in))
                     }

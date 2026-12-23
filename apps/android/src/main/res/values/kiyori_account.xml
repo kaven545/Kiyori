@@ -234,5 +234,24 @@
     <string name="kiyori_account_detail_check_balance">查询单密钥余额</string>
     <string name="kiyori_account_detail_verify_models">校验官方模型</string>
     <string name="kiyori_account_other_platforms">其他平台</string>
-    <string name="kiyori_account_isolated_auth_note">网页、客户端和本机服务分别授权。更改默认账号不会切换已有对话。</string>
+    <string name="kiyori_account_group_ai_engines">AI 与引擎</string>
+    <string name="kiyori_account_group_app_services">应用服务</string>
+    <string name="kiyori_account_service_codex">Codex</string>
+    <string name="kiyori_account_service_deepseek_harness">DeepSeek Harness</string>
+    <string name="kiyori_account_service_doubao">豆包</string>
+    <string name="kiyori_account_service_github">GitHub</string>
+    <string name="kiyori_account_service_bilibili">哔哩哔哩</string>
+    <string name="kiyori_account_service_bangumi">Bangumi</string>
+    <string name="kiyori_account_service_codex_desc">OpenAI 客户端授权与额度</string>
+    <string name="kiyori_account_service_deepseek_desc">本机运行时配对与官方 API</string>
+    <string name="kiyori_account_service_doubao_desc">语音转文字与语音朗读</string>
+    <string name="kiyori_account_service_github_desc">扩展市场发布、管理与通知</string>
+    <string name="kiyori_account_service_bilibili_desc">影音栏目与 AI 工具多账号</string>
+    <string name="kiyori_account_service_bangumi_desc">番剧收藏与追番进度同步</string>
+    <string name="kiyori_account_status_count">%1$d 个账号</string>
+    <string name="kiyori_account_status_logout_pending">退出待确认</string>
+    <string name="kiyori_account_status_unpaired">未配对</string>
+    <string name="kiyori_account_status_pending_login">待登录</string>
+    <string name="kiyori_account_status_api_short">仅 API</string>
+    <string name="kiyori_account_isolated_auth_note">各项服务凭据均独立加密保存在本机；切换默认账号不会影响已有对话。</string>
 </resources>

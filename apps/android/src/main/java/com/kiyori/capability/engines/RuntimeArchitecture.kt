@@ -212,7 +212,7 @@ object RuntimeStatusProjection {
             else -> {
                 state = RuntimeLifecycleState.LOGIN_REQUIRED
                 summary = "待登录 Codex 账号"
-                detail = "组件已就绪，请前往「我的账号 → OpenAI → Codex」完成 Codex 官方登录。"
+                detail = "组件已就绪，请前往「我的账号 → Codex」完成 Codex 官方登录。"
                 tone = RuntimeStatusTone.WARNING
                 action = "前往登录"
             }

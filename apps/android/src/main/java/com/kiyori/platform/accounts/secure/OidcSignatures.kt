@@ -46,7 +46,6 @@ internal object OidcSignatures {
         }
     }
 
-    fun google(token: String) = verify(token) { keys("https://www.googleapis.com/oauth2/v3/certs") }
     fun openAi(token: String) = verify(token) { keys("https://auth.openai.com/.well-known/jwks.json") }
 
     private fun keys(url: String): JWKSet =

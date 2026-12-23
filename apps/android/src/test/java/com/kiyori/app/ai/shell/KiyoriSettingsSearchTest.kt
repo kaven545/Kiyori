@@ -124,17 +124,14 @@ class KiyoriSettingsSearchTest {
             catalog.single { it.id == "account.kiyori.security" }.target,
         )
         assertEquals(
-            KiyoriSettingsSearchTarget.Detail(KiyoriSettingsDetail.GOOGLE_ACCOUNT_DETAIL),
-            catalog.single { it.id == "account.google" }.target,
-        )
-        assertEquals(
-            KiyoriSettingsSearchTarget.Detail(KiyoriSettingsDetail.CHATGPT_ACCOUNT_DETAIL),
-            catalog.single { it.id == "account.chatgpt" }.target,
+            KiyoriSettingsSearchTarget.Detail(KiyoriSettingsDetail.CODEX_ACCOUNTS),
+            catalog.single { it.id == "account.codex" }.target,
         )
         assertEquals(
             KiyoriSettingsSearchTarget.Detail(KiyoriSettingsDetail.DEEPSEEK_ACCOUNT_DETAIL),
             catalog.single { it.id == "account.deepseek" }.target,
         )
+        assertTrue(catalog.none { it.id in setOf("account.google", "account.chatgpt", "account.gemini.web", "account.chatgpt.web", "account.deepseek.web") })
         assertEquals(accessPath, catalog.single { it.id == "account.kiyori.devices" }.path)
         assertEquals(securityPath, catalog.single { it.id == "account.kiyori.activity" }.path)
         assertEquals(

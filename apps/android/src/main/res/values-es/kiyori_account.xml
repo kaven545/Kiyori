@@ -235,5 +235,24 @@
     <string name="kiyori_account_detail_check_balance">Consultar saldo de una clave</string>
     <string name="kiyori_account_detail_verify_models">Verificar modelos oficiales</string>
     <string name="kiyori_account_other_platforms">Otras plataformas</string>
-    <string name="kiyori_account_isolated_auth_note">Los espacios web, las autorizaciones de cliente y los servicios locales están aislados. Cambiar la cuenta predeterminada no cambia las conversaciones existentes.</string>
+    <string name="kiyori_account_group_ai_engines">IA y motores</string>
+    <string name="kiyori_account_group_app_services">Servicios de la app</string>
+    <string name="kiyori_account_service_codex">Codex</string>
+    <string name="kiyori_account_service_deepseek_harness">DeepSeek Harness</string>
+    <string name="kiyori_account_service_doubao">Doubao</string>
+    <string name="kiyori_account_service_github">GitHub</string>
+    <string name="kiyori_account_service_bilibili">Bilibili</string>
+    <string name="kiyori_account_service_bangumi">Bangumi</string>
+    <string name="kiyori_account_service_codex_desc">Autorización de cliente OpenAI y cuota</string>
+    <string name="kiyori_account_service_deepseek_desc">Vinculación local y API oficial</string>
+    <string name="kiyori_account_service_doubao_desc">Voz a texto y texto a voz</string>
+    <string name="kiyori_account_service_github_desc">Publicación y avisos del mercado</string>
+    <string name="kiyori_account_service_bilibili_desc">Cuentas de medios y herramientas de IA</string>
+    <string name="kiyori_account_service_bangumi_desc">Favoritos de anime y sincronización</string>
+    <string name="kiyori_account_status_count">%1$d cuentas</string>
+    <string name="kiyori_account_status_logout_pending">Cierre pendiente</string>
+    <string name="kiyori_account_status_unpaired">Sin vincular</string>
+    <string name="kiyori_account_status_pending_login">Pendiente de acceso</string>
+    <string name="kiyori_account_status_api_short">Solo API</string>
+    <string name="kiyori_account_isolated_auth_note">Las credenciales de cada servicio se cifran por separado en este dispositivo. Cambiar la cuenta predeterminada no cambia las conversaciones existentes.</string>
 </resources>

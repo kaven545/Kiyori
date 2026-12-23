@@ -103,8 +103,8 @@ import com.kiyori.feature.permissions.ToolPermissionSystem
 import com.kiyori.feature.settings.components.AssistantNoMatches
 import com.kiyori.feature.settings.components.AssistantSearch
 import com.kiyori.feature.settings.components.AssistantStatusPill
-import com.kiyori.integration.ai.KiyoriBangumiAccountSummaryCard
-import com.kiyori.integration.ai.KiyoriGitHubAccountSummaryCard
+import com.kiyori.integration.ai.KiyoriBangumiAccountRow
+import com.kiyori.integration.ai.KiyoriGitHubAccountRow
 import com.kiyori.platform.accounts.kiyori.KiyoriAccountRepository
 import com.kiyori.platform.util.LocaleUtils
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
@@ -345,15 +345,12 @@ internal val KIYORI_ACCOUNT_SETTINGS_PAGE_TITLE_RES = R.string.kiyori_account_se
 internal val KIYORI_DATA_SETTINGS_PAGE_TITLE_RES = R.string.kiyori_data_settings_title
 
 internal enum class KiyoriAccountCenterAction {
-    OPEN_CODEX,
-    OPEN_ENGINES,
     OPEN_KIYORI,
-    OPEN_GOOGLE,
-    OPEN_CHATGPT,
+    OPEN_CODEX,
     OPEN_DEEPSEEK,
+    OPEN_DOUBAO,
     OPEN_GITHUB,
     OPEN_BILIBILI,
-    OPEN_DOUBAO,
     OPEN_BANGUMI,
 }
 
@@ -976,7 +973,6 @@ internal fun KiyoriDataSettingsPage(
 @Composable
 internal fun KiyoriAccountConnectionsSettingsPage(
     onAction: (KiyoriAccountCenterAction) -> Unit,
-    onOpenWeb: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val navigation = LocalKiyoriEmbeddedSettingsNavigation.current
@@ -1006,63 +1002,44 @@ internal fun KiyoriAccountConnectionsSettingsPage(
                 loading = !accountInitialized,
             )
         }
-        item(key = "account_platforms") {
-            AccountPlatforms(onAction, onOpenWeb)
+        item(key = "ai_engines_group") {
+            KiyoriAccountDirectoryGroup(
+                title = stringResource(R.string.kiyori_account_group_ai_engines),
+            ) {
+                KiyoriCodexAccountRow(
+                    onClick = { onAction(KiyoriAccountCenterAction.OPEN_CODEX) },
+                )
+                KiyoriAccountDirectoryDivider()
+                KiyoriDeepSeekAccountRow(
+                    onClick = { onAction(KiyoriAccountCenterAction.OPEN_DEEPSEEK) },
+                )
+                KiyoriAccountDirectoryDivider()
+                KiyoriDoubaoAccountRow(
+                    onClick = { onAction(KiyoriAccountCenterAction.OPEN_DOUBAO) },
+                )
+            }
         }
-        item(key = "connected_services_header") {
-            AccountHeading(stringResource(R.string.kiyori_account_other_platforms))
-        }
-        item(key = "github_account") {
-            KiyoriGitHubAccountSummaryCard(
-                onClick = { onAction(KiyoriAccountCenterAction.OPEN_GITHUB) },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
-        }
-        item(key = "bilibili_account") {
-            KiyoriBilibiliAccountSummaryCard(
-                onClick = { onAction(KiyoriAccountCenterAction.OPEN_BILIBILI) },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
-        }
-        item(key = "doubao_account") {
-            KiyoriDoubaoAccountSummaryCard(
-                onClick = { onAction(KiyoriAccountCenterAction.OPEN_DOUBAO) },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
-        }
-        item(key = "bangumi_account") {
-            KiyoriBangumiAccountSummaryCard(
-                onClick = { onAction(KiyoriAccountCenterAction.OPEN_BANGUMI) },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
+        item(key = "app_services_group") {
+            KiyoriAccountDirectoryGroup(
+                title = stringResource(R.string.kiyori_account_group_app_services),
+            ) {
+                KiyoriGitHubAccountRow(
+                    onClick = { onAction(KiyoriAccountCenterAction.OPEN_GITHUB) },
+                )
+                KiyoriAccountDirectoryDivider()
+                KiyoriBilibiliAccountRow(
+                    onClick = { onAction(KiyoriAccountCenterAction.OPEN_BILIBILI) },
+                )
+                KiyoriAccountDirectoryDivider()
+                KiyoriBangumiAccountRow(
+                    onClick = { onAction(KiyoriAccountCenterAction.OPEN_BANGUMI) },
+                )
+            }
         }
         item(key = "account_privacy_note") {
-            val colors = LocalKiyoriSettingsColors.current
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                shape = KiyoriUiShapes.card,
-                color = colors.cardBackground,
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Lock,
-                        contentDescription = null,
-                        tint = colors.secondaryText,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.kiyori_account_isolated_auth_note),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.secondaryText,
-                    )
-                }
-            }
+            KiyoriAccountFooterNote(
+                text = stringResource(R.string.kiyori_account_isolated_auth_note),
+            )
         }
     }
 }

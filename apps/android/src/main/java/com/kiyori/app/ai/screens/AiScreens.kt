@@ -36,7 +36,6 @@ import com.kiyori.app.ai.shell.DeepSeekAccountDetailPage
 import com.kiyori.app.ai.shell.DoubaoAccountScreen
 import com.kiyori.app.ai.shell.DshRuntimePage
 import com.kiyori.app.ai.shell.EngineManagementPage
-import com.kiyori.app.ai.shell.GoogleAccountDetailPage
 import com.kiyori.app.ai.shell.KiyoriAccountAccessPage
 import com.kiyori.app.ai.shell.KiyoriAccountCenterAction
 import com.kiyori.app.ai.shell.KiyoriAccountConnectionsSettingsPage
@@ -713,19 +712,15 @@ sealed class Screen(
                 onGestureConsumed: (Boolean) -> Unit
         ) {
             KiyoriAccountConnectionsSettingsPage(
-                onOpenWeb = { navigateTo(WebAccounts(it)) },
                 onAction = { action ->
                     navigateTo(
                         when (action) {
-                            KiyoriAccountCenterAction.OPEN_CODEX -> CodexAccounts
-                            KiyoriAccountCenterAction.OPEN_ENGINES -> EngineManagement
                             KiyoriAccountCenterAction.OPEN_KIYORI -> KiyoriAccountDetail
-                            KiyoriAccountCenterAction.OPEN_GOOGLE -> GoogleAccount
-                            KiyoriAccountCenterAction.OPEN_CHATGPT -> ChatGptAccount
+                            KiyoriAccountCenterAction.OPEN_CODEX -> CodexAccounts
                             KiyoriAccountCenterAction.OPEN_DEEPSEEK -> DeepSeekAccount
+                            KiyoriAccountCenterAction.OPEN_DOUBAO -> DoubaoAccount
                             KiyoriAccountCenterAction.OPEN_GITHUB -> GitHubAccount
                             KiyoriAccountCenterAction.OPEN_BILIBILI -> BilibiliAccount
-                            KiyoriAccountCenterAction.OPEN_DOUBAO -> DoubaoAccount
                             KiyoriAccountCenterAction.OPEN_BANGUMI -> BangumiAccount
                         },
                     )
@@ -775,7 +770,11 @@ sealed class Screen(
                 onError: (String) -> Unit,
                 onGestureConsumed: (Boolean) -> Unit
         ) {
-            com.kiyori.app.ai.shell.CodexAccountsPage(onDetail = { navigateTo(CodexAccountDetail(it)) }, onSettings = { navigateTo(CodexSettings) })
+            com.kiyori.app.ai.shell.CodexAccountsPage(
+                onDetail = { navigateTo(CodexAccountDetail(it)) },
+                onSettings = { navigateTo(CodexSettings) },
+                onOpenLegacyChatGpt = { navigateTo(ChatGptAccount) },
+            )
         }
     }
 
@@ -797,90 +796,6 @@ sealed class Screen(
                 onGestureConsumed: (Boolean) -> Unit
         ) {
             com.kiyori.app.ai.shell.CodexAccountDetailPage(partitionId, onRemoved = onGoBack)
-        }
-    }
-
-    data class WebAccounts(val product: String) :
-            Screen(
-                navItem = NavItem.Settings,
-                titleRes = R.string.kiyori_account_settings_title,
-                participatesInCrossfadeTransition = false,
-                usesEmbeddedSettingsTopBar = true,
-            ) {
-        @Composable
-        override fun Content(
-                navController: NavController,
-                navigateTo: ScreenNavigationHandler,
-                onGoBack: () -> Unit,
-                hasBackgroundImage: Boolean,
-                onLoading: (Boolean) -> Unit,
-                onError: (String) -> Unit,
-                onGestureConsumed: (Boolean) -> Unit
-        ) {
-            com.kiyori.app.ai.shell.WebAccountsPage(product, onDetail = { navigateTo(WebAccountDetail(product, it)) }, onOpen = { navigateTo(AccountBrowser(product, it)) })
-        }
-    }
-
-    data class WebAccountDetail(val product: String, val slotId: String) :
-            Screen(
-                navItem = NavItem.Settings,
-                titleRes = R.string.kiyori_account_settings_title,
-                participatesInCrossfadeTransition = false,
-                usesEmbeddedSettingsTopBar = true,
-            ) {
-        @Composable
-        override fun Content(
-                navController: NavController,
-                navigateTo: ScreenNavigationHandler,
-                onGoBack: () -> Unit,
-                hasBackgroundImage: Boolean,
-                onLoading: (Boolean) -> Unit,
-                onError: (String) -> Unit,
-                onGestureConsumed: (Boolean) -> Unit
-        ) {
-            com.kiyori.app.ai.shell.WebAccountDetailPage(product, slotId, onRemoved = onGoBack, onOpen = { navigateTo(AccountBrowser(product, slotId)) })
-        }
-    }
-
-    data class AccountBrowser(val product: String, val slotId: String) :
-            Screen(
-                navItem = NavItem.Settings,
-                titleRes = R.string.kiyori_account_settings_title,
-                participatesInCrossfadeTransition = false,
-                usesEmbeddedSettingsTopBar = true,
-            ) {
-        @Composable
-        override fun Content(
-                navController: NavController,
-                navigateTo: ScreenNavigationHandler,
-                onGoBack: () -> Unit,
-                hasBackgroundImage: Boolean,
-                onLoading: (Boolean) -> Unit,
-                onError: (String) -> Unit,
-                onGestureConsumed: (Boolean) -> Unit
-        ) {
-            com.kiyori.app.ai.shell.AccountBrowserPage(product, slotId, onGoBack)
-        }
-    }
-
-    data object GoogleAccount :
-            Screen(
-                navItem = NavItem.Settings,
-                titleRes = R.string.kiyori_account_provider_google,
-                participatesInCrossfadeTransition = false,
-                usesEmbeddedSettingsTopBar = true,
-            ) {
-        @Composable
-        override fun Content(
-                navController: NavController,
-                navigateTo: ScreenNavigationHandler,
-                onGoBack: () -> Unit,
-                hasBackgroundImage: Boolean,
-                onLoading: (Boolean) -> Unit,
-                onError: (String) -> Unit,
-                onGestureConsumed: (Boolean) -> Unit
-        ) {
-            GoogleAccountDetailPage()
         }
     }
 
@@ -924,6 +839,7 @@ sealed class Screen(
         ) {
             DeepSeekAccountDetailPage(
                 onOpenModelConfig = { navigateTo(ModelConfig) },
+                onOpenDshRuntime = { navigateTo(DshRuntime) },
             )
         }
     }

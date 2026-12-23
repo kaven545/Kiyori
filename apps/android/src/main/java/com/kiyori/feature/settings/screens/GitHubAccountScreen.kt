@@ -16,7 +16,13 @@ import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 @Composable
 fun GitHubAccountScreen(onBackPressed: () -> Unit) {
     KiyoriSettingsWorkspacePage(title = stringResource(R.string.github_account), onBack = onBackPressed) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(vertical = 6.dp),
+        ) {
             KiyoriGitHubAccountSection()
         }
     }

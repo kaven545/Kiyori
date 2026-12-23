@@ -487,7 +487,7 @@ internal fun CodexSettingsPage(
                     subtitle = if (hasManagedSource) {
                         "仅在 Codex 官方登录 + 非只读模式下生效，独立于 Kiyori 工具连接"
                     } else {
-                        "需先在「我的账号 → OpenAI → Codex」完成 Codex 官方登录"
+                        "需先在「我的账号 → Codex」完成 Codex 官方登录"
                     },
                     checked = nativeImageOn,
                     enabled = hasManagedSource,

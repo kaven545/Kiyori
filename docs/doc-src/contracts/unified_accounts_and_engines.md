@@ -4,26 +4,24 @@
 
 ## 1. 账号目录与凭据所有权
 
-在「设置 → 我的账号」保留 Kiyori 身份和权益入口。首页只显示昵称、连接状态和产品数量。平台作为分组，点击产品直接进入账号列表。列表右侧的快捷操作只处理当前行，点击主体查看详情。详情页区分本机备注、授权状态、默认选择和移除。其他平台继续使用各自已有的凭据存储。
+在「设置 → 我的账号」保留 Kiyori 身份摘要卡与统一分组目录，仅展示已真实接入产品能力的账号服务，不保留占位入口或隔离网页壳。根页分为「AI 与引擎」（Codex、DeepSeek Harness、豆包）与「应用服务」（GitHub、哔哩哔哩、Bangumi）两组，每组复用同一套分组卡片与统一账号行（40dp 语义徽标 + 精简标题/用途 + `AccountStatusPill` 彩色状态胶囊），点击直达对应独立详情页。旧版 ChatGPT 套餐授权仅在存在本机历史记录时收敛于 Codex 账号页与 `KiyoriRuntimePage` 底部，无记录时不展示；「对话引擎」保留「设置 → AI 助手 → 引擎管理」为唯一设置入口。各平台继续使用各自已有的加密凭据存储。
 
-| 平台 | 产品 | 连接与使用范围 |
+| 分组 | 服务 | 连接与使用范围 |
 | --- | --- | --- |
-| Google | Gemini | 独立网页空间，仅供本人浏览 |
-| Google | Antigravity | 显示尚未接入，不能选择为执行引擎 |
-| OpenAI | ChatGPT | 独立网页空间，不参与模型目录和计费 |
-| OpenAI | Codex | 配套组件的设备码授权，可保存多个分区 |
-| DeepSeek | DeepSeek Chat | 独立网页空间 |
-| DeepSeek | DeepSeek Harness | 受信任的本机 Host 配对、登录和协议检查 |
-| 哔哩哔哩 | 视频账号 | 按验证后的 UID 保存与切换，见[账号契约](bilibili_account.md) |
+| AI 与引擎 | Codex | 配套组件的官方设备码授权，支持多分区与额度查询 |
+| AI 与引擎 | DeepSeek Harness | 受信任的本机 Host 配对、登录与官方 API 密钥投影 |
+| AI 与引擎 | 豆包 | 语音转文字与文字转语音凭据 |
+| 应用服务 | GitHub | 扩展市场发布、管理与通知 |
+| 应用服务 | 哔哩哔哩 | 按验证后的 UID 保存与切换，驱动影音栏目与 AI 工具，见[账号契约](bilibili_account.md) |
+| 应用服务 | Bangumi | 独立番剧追番收藏与进度同步 |
 
 ### 身份选择与授权生命周期
 
-1. `ProductRegistry` 只定义平台、产品和入口。实际能力由现有运行时注册、服务端目录与选中模型共同决定。Google 身份验证不授予 Gemini 或 Antigravity 权限。
+1. 账号能力由现有运行时注册、服务端目录与选中模型共同决定；未接入客户端授权的预览运行时不在账号中心展示占位入口。
 2. `CodexManagedConnectionOwner` 管理本机分区目录。沿用 `engine_links/v1/managed_codex.enc` 的密钥与 AAD，单记录在首次修改时原子转换。解密失败禁止覆盖。主应用只保存分区标识、脱敏显示名、备注、工作区与授权代次等元数据。设备码只在本轮登录期间显示，官方凭据留在配套组件。
 3. 默认账号仅供未选择身份的新会话使用。浏览账号、模型和强度不写入对话。确认后按分区和授权代次读目录，已有会话校验原绑定、工作区授权和线程。切换身份需新建分支，不继承原线程或工作区授权。额度不可用时不得自动轮换。工作区名取自运行时，不能按邮箱、备注或套餐名称合并身份。
 4. 退出先停用本地分区，递增代次，作废对应连接与额度，再请求组件退出。未获确认保留重试入口。退出保留备注，移除删除目录记录，两者均保留历史消息。重新登录创建新分区，不自动接续旧会话。删除默认账号后不会自动选中其他已保存账号。
-5. `BrowserProfileManager` 将网页空间、默认空间及最近使用的空间分别记录在 Keystore 加密的 `noBackupFilesDir/accounts/web_spaces.v1`。仅在系统支持 [WebView 多配置文件](https://developer.android.com/reference/androidx/webkit/WebViewCompat#setProfile(android.webkit.WebView,java.lang.String)) 时打开。按产品与随机标识绑定 WebView，网站自行处理登录，可能拒绝嵌入式登录。空间数不代表已验证身份数。关闭页面销毁 WebView，清除时交由 [ProfileStore](https://developer.android.com/reference/androidx/webkit/ProfileStore) 删除网站数据。遇到占用时保留记录供重试，不清理普通浏览器或其他账号。重新打开已清除的记录分配全新空间。
-6. 网页空间不注册宿主脚本桥、不传给模型或文件工具。网站数据由 WebView 管理，账号目录没有密码和 Cookie 副本。普通浏览器、网页空间、运行时授权、模型密钥和旧版套餐凭据不互换。
+5. 各服务的普通浏览器、运行时授权、模型密钥和旧版套餐凭据严格隔离、互不混用。
 
 ### 原有授权与凭据存储
 
@@ -36,10 +34,7 @@
 
 ### Android 登录与可用条件
 
-- Google 使用 Credential Manager 的显式 Google 登录选项。开发者在[同一 Google Cloud 项目](https://console.cloud.google.com/auth/clients)中登记 Android 客户端（实际包名与签名证书 SHA-1）和 Web 应用客户端。测试应用须把登录者加入对应受众。使用 Android SDK 的 `apksigner verify --print-certs <apk>` 确认指纹。主包为 `com.kiyori`，不同签名、分身包分别登记。
-- 本机 `local.properties` 中设置 `KIYORI_GOOGLE_SERVER_CLIENT_ID=<Web 客户端 ID>`，也可在 Gradle 命令指定 `-Pkiyori.google.serverClientId=<Web 客户端 ID>`。只需要公开 ID。禁止将客户端密钥写入 Android 工程。未配置或缺少 Google Play 服务时显示原因。登录用于本机身份识别，不授予 Gemini 额度或云备份权限。参见 [Android 登录文档](https://developer.android.com/identity/sign-in/credential-manager-siwg-implementation)。
-- [ChatGPT 个人或开源应用授权](https://developers.openai.com/siwc/token-sharing-open-source/sign-in)使用外部浏览器、单次回环监听、PKCE、state 和 nonce。仅在本次监听的 127.0.0.1 端口接收，三分钟内可取消或重试。首次必须取得签发的客户端 ID，再授权沿用原 ID 和主体。多个工作区分开保存。仅身份登录不能发起套餐推理。账号卡片以当前已保存授权为准。添加账号或重新授权时，浏览器等待和倒计时只属于这次操作，取消不会移除已有账号。已有套餐时，可直接刷新模型，重新授权须在账号管理中确认。
-- 两项身份验证均以指定签发者的 HTTPS JWKS 校验 RS256 签名与密钥 ID，并检查签发者、受众、有效期、nonce 与主体。网络或签名验证失败不能建立登录。
+- [ChatGPT 个人或开源应用历史授权](https://developers.openai.com/siwc/token-sharing-open-source/sign-in)使用外部浏览器、单次回环监听、PKCE、state 和 nonce，以指定签发者的 HTTPS JWKS 校验 RS256 签名与密钥 ID，并检查签发者、受众、有效期、nonce 与主体。仅用于维护已有历史对话的旧套餐凭据，在存在历史记录时从 Codex 账号页或 Kiyori 运行时详情进入；新对话必须使用 Codex 官方设备码登录。
 - DeepSeek 须由用户在同一手机启动可信的 [DSH Host](https://github.com/deepseek-ai/deepseek-harness/tree/9e7a0955611d0ce6ad198b8b750cbb90ee1d120b/packages/account/deepseek-account)，在「我的账号 → DeepSeek Harness」输入 `dsh web` 给出的 `http://127.0.0.1:端口/?token=…`。启动链接与会话仅供本机配对，禁止分享。配对固定同一连接，断线后须重新配对。浏览器只打开官方 `https://platform.deepseek.com/dsh/authorize` 授权页，由 Host 管理登录回调与凭据，以远端资料确认身份。断开配对保留 Host 登录，退出会影响共用该 Host 的客户端。主应用及 Codex 配套应用均未内置 DSH。
 
 ## 2. 引擎注册、选择计划与 Room 37
@@ -99,14 +94,14 @@ IPC 1.1 沿用 1.0 的 AIDL 与 Parcel 布局，通过 `RuntimeHello.statusCode`
 
 [运行时锁](../../../config/agent-runtimes/codex.lock.json)固定官方 npm Linux ARM64 musl 归档、成员与摘要。准备脚本验证归档 SHA-512、可执行文件 SHA-256 和 ELF 布局。Android 只提取符合原生库命名约定的文件。构建准备时校验原始 CLI 和伴随程序，再按锁内两个固定位置，把 CLI 查找的同目录文件名等长调整为 `libcodexcode_host.so`，不改宿主本体。配套构建复核两个产物，缺失、多余或摘要不符即终止。二进制只进入本机构建目录和配套 APK，随包保留许可与声明。
 
-同一台 ARM64 手机使用同签名的主应用与配套应用。在「智能体运行时 → Codex」检查组件，在「我的账号 → OpenAI → Codex」完成设备码登录，然后进入对话选择运行时、账号来源、模型、思考强度与响应速度（标准 / 快速，按轮下发 `serviceTierForTurn`）。握手会运行版本检查。继续旧版套餐会话时通过一次性管道提供当前访问令牌，子进程按注册隔离目录并使用[受限模型提供方配置](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server)。该通道的认证 CONNECT 中继仅允许 `api.openai.com:443`。官方登录要求握手能力 `codex_managed`，使用内置 `openai` 提供方，主应用不传套餐令牌，可独立于 ChatGPT 套餐存在。由配套应用在独立 UID 的免备份目录按随机分区持有官方凭据。此通道的认证中继仅允许 `auth.openai.com`、`chatgpt.com`、`api.openai.com` 的 443 端口。Android 解析地址，子进程校验 TLS。
+同一台 ARM64 手机使用同签名的主应用与配套应用。在「智能体运行时 → Codex」检查组件，在「我的账号 → Codex」完成设备码登录，然后进入对话选择运行时、账号来源、模型、思考强度与响应速度（标准 / 快速，按轮下发 `serviceTierForTurn`）。握手会运行版本检查。继续旧版套餐会话时通过一次性管道提供当前访问令牌，子进程按注册隔离目录并使用[受限模型提供方配置](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server)。该通道的认证 CONNECT 中继仅允许 `api.openai.com:443`。官方登录要求握手能力 `codex_managed`，使用内置 `openai` 提供方，主应用不传套餐令牌，可独立于 ChatGPT 套餐存在。由配套应用在独立 UID 的免备份目录按随机分区持有官方凭据。此通道的认证中继仅允许 `auth.openai.com`、`chatgpt.com`、`api.openai.com` 的 443 端口。Android 解析地址，子进程校验 TLS。
 
 补充多运行时与交付契约（2026-12-23）：
 
 - **历史套餐授权**仅服务已绑定的 Kiyori 与 Codex 会话。模型目录和执行层同时限制新建，失效后不自动切换身份。
 - **单一状态投影与文件交付**：聊天输入区上方仅保留单一运行状态条（`ConversationStatusProjection`），已完成工具不参与活跃态选取，停滞计时使用单调时钟并在排队、审批和后台时暂停；验证落盘的文件改由助手消息交付条与工作台「变更」页承接，通过单次消费的 `WorkspaceOpenCoordinator` 路由，并经 `WorkspaceMutationCoordinator` 执行 SHA-256 基线校验与 BOM/CRLF 保留。
 - **48 次宿主调用预算与单次终态仲裁**：分段写入按草稿预留 F/Q/E 槽位（`used + reserved + ordinaryRemaining == 48`），终态由 `RunSettlementCoordinator` 与 `RunJournal` 统一仲裁，仅允许经手动对账将 `UNCERTAIN` 推进为确定终态。
-- **页面职责分离**：「我的账号 → OpenAI → Codex」管理设备码登录及额度，旧授权独立保留；「智能体运行时」仅作为运行时目录（Kiyori、Codex、DeepSeek Harness）；「Codex 工具连接」仅管理 Kiyori 宿主工具桥接开关，不影响 Codex 原生联网搜索与原生图片生成。
+- **页面职责分离**：「我的账号 → Codex」管理设备码登录、多分区与额度，旧版套餐授权仅在存在历史记录时收纳于其底部；「智能体运行时」仅作为运行时目录（Kiyori、Codex、DeepSeek Harness）；「Codex 工具连接」仅管理 Kiyori 宿主工具桥接开关，不影响 Codex 原生联网搜索与原生图片生成。
 - **DeepSeek Harness 与 ACP v1**：DSH 对齐原生主机 `models/catalog`、`session/create`、`session/selectModel`、`session/follow`（含 `-1L` 初始空游标、`records`/`cursor`/`snapshot.assistantRevision`、缺口回补与同序号内容冲突检测）、`session/prompt`（显式 `accepted`）与日志对账；`session/capabilities` 失败仅降级 `session/list` 时必须保持 `sessionProtocolSupported = false`、`sessionTransportVerified = false`（诊断码 `SESSION_TRANSPORT_UNVERIFIED`），绝不误报会话协议就绪。通用 ACP v1 客户端（`AcpEngineAdapter`）默认关闭发布可见性（`productionVisible = false`），默认拒绝 `fs/` 与 `terminal/` 反向调用，审批仅接受显式 `kind == "allow_once"`（禁止向 `allow_always` 降级放行），并区分 `ACP_MAX_TOKENS` / `ACP_MAX_TURN_REQUESTS` 未完成终止态。
 - **多来源隔离额度、两阶段提交、类型化审批与持久化交付（2026-12-23 v3 加固）**：
   - 废除全局无主 `codex_rate_limits.enc`，由 `CodexQuotaRepository` + `EncryptedQuotaStore`（`v2_quota/slot_<sha256>.enc`，AAD 绑定 `QuotaKey`）按 `(engineId, fundingKind, opaqueAccountRef, grantEpoch, restoreGeneration)` 严格隔离额度读写、合并稀疏推送、合并并发刷新并在账号退出或换代时立即 Tombstone 清除且防迟到回包复活。

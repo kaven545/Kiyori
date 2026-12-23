@@ -14,24 +14,21 @@ import com.kiyori.platform.accounts.chatgpt.ChatGptConnectionOwner
 import com.kiyori.platform.accounts.chatgpt.OkHttpChatGptOAuthClient
 import com.kiyori.platform.accounts.deepseek.DeepSeekAccountBridge
 import com.kiyori.platform.accounts.deepseek.LocalDshClient
-import com.kiyori.platform.accounts.google.GoogleConnectionOwner
 import com.kiyori.platform.accounts.secure.DeviceRegistrationStore
 import com.kiyori.platform.accounts.secure.GrantCoordinator
 import com.kiyori.platform.accounts.secure.OidcSignatures
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Single process-wide facade aggregating Google, ChatGPT, and DeepSeek connection owners.
+ * Single process-wide facade aggregating ChatGPT legacy plan and DeepSeek connection owners.
  * Owns zero credentials of its own and never copies tokens across providers.
  */
 class DefaultConnectionDirectory private constructor(
-    val googleOwner: GoogleConnectionOwner,
     val chatGptOwner: ChatGptConnectionOwner,
     val deepSeekBridge: DeepSeekAccountBridge,
     val deepSeekApiProjection: DeepSeekApiProjection,
 ) : ConnectionDirectory {
 
-    override val google: StateFlow<ProviderConnectionOverview> = googleOwner.overview
     override val chatGpt: StateFlow<ProviderConnectionOverview> = chatGptOwner.overview
     override val deepSeek: StateFlow<ProviderConnectionOverview> = deepSeekBridge.overview
 
@@ -40,7 +37,6 @@ class DefaultConnectionDirectory private constructor(
 
     override suspend fun selectActiveRegistration(provider: ConnectionProvider, connectionId: ConnectionId) {
         when (provider) {
-            ConnectionProvider.GOOGLE -> googleOwner.selectActive(connectionId)
             ConnectionProvider.CHATGPT -> chatGptOwner.selectActive(connectionId)
             ConnectionProvider.DEEPSEEK -> Unit
         }
@@ -48,7 +44,6 @@ class DefaultConnectionDirectory private constructor(
 
     override suspend fun signOut(provider: ConnectionProvider, connectionId: ConnectionId) {
         when (provider) {
-            ConnectionProvider.GOOGLE -> googleOwner.signOut(connectionId)
             ConnectionProvider.CHATGPT -> chatGptOwner.signOut(connectionId)
             ConnectionProvider.DEEPSEEK -> deepSeekBridge.signOut()
         }
@@ -56,7 +51,6 @@ class DefaultConnectionDirectory private constructor(
 
     override suspend fun removeFromDevice(provider: ConnectionProvider, connectionId: ConnectionId) {
         when (provider) {
-            ConnectionProvider.GOOGLE -> googleOwner.signOut(connectionId)
             ConnectionProvider.CHATGPT -> chatGptOwner.removeFromDevice(connectionId)
             ConnectionProvider.DEEPSEEK -> deepSeekBridge.signOut()
         }
@@ -73,12 +67,6 @@ class DefaultConnectionDirectory private constructor(
                     OidcSignatures.configureContext(appCtx)
                     val store = DeviceRegistrationStore(appCtx)
                     val grantCoordinator = GrantCoordinator(store)
-                    val googleOwner = GoogleConnectionOwner(
-                        store = store,
-                        grantCoordinator = grantCoordinator,
-                        serverClientId = BuildConfig.GOOGLE_SERVER_CLIENT_ID,
-                        gmsAvailableProvider = { GoogleConnectionOwner.isPlayServicesInstalled(appCtx) },
-                    )
                     val chatGptOwner = ChatGptConnectionOwner(
                         store = store,
                         grantCoordinator = grantCoordinator,
@@ -90,7 +78,6 @@ class DefaultConnectionDirectory private constructor(
                     val deepSeekBridge = DeepSeekAccountBridge(LocalDshClient(BuildConfig.VERSION_NAME))
                     val deepSeekApiProjection = DeepSeekApiProjection(ModelConfigManager(appCtx))
                     DefaultConnectionDirectory(
-                        googleOwner = googleOwner,
                         chatGptOwner = chatGptOwner,
                         deepSeekBridge = deepSeekBridge,
                         deepSeekApiProjection = deepSeekApiProjection,

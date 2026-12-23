@@ -315,75 +315,52 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
         "退出登录 退出账号 注销本机",
     )
     addEntry(
-        "account.gemini.web", "Gemini", "$accountRoot › Google", "管理独立网页空间",
-        detail(KiyoriSettingsDetail.GEMINI_WEB), "谷歌 网页 会话 多账号",
-    )
-    addEntry(
-        "account.chatgpt.web", "ChatGPT", "$accountRoot › OpenAI", "管理独立网页空间",
-        detail(KiyoriSettingsDetail.CHATGPT_WEB), "网页 会话 多账号",
-    )
-    addEntry(
-        "account.codex", "Codex", "$accountRoot › OpenAI", "管理客户端授权和默认账号",
-        detail(KiyoriSettingsDetail.CODEX_ACCOUNTS), "官方登录 设备码 多账号 工作区 切换 额度",
-    )
-    addEntry(
-        "account.deepseek.web", "DeepSeek Chat", "$accountRoot › DeepSeek", "管理独立网页空间",
-        detail(KiyoriSettingsDetail.DEEPSEEK_WEB), "深度求索 网页 会话 多账号",
-    )
-    addEntry(
-        "account.google",
-        resolveString(R.string.kiyori_account_provider_google),
+        "account.codex",
+        resolveString(R.string.kiyori_account_service_codex),
         accountRoot,
-        resolveString(R.string.kiyori_account_provider_google_desc),
-        detail(KiyoriSettingsDetail.GOOGLE_ACCOUNT_DETAIL),
-        "Google 谷歌 账号 Drive 云端",
-    )
-    addEntry(
-        "account.chatgpt",
-        "ChatGPT 历史授权",
-        accountRoot,
-        "管理已绑定对话的旧套餐授权",
-        detail(KiyoriSettingsDetail.CHATGPT_ACCOUNT_DETAIL),
-        "ChatGPT OpenAI 套餐 订阅 工作区 历史",
+        resolveString(R.string.kiyori_account_service_codex_desc),
+        detail(KiyoriSettingsDetail.CODEX_ACCOUNTS),
+        "OpenAI Codex 官方登录 设备码 多账号 工作区 切换 额度",
     )
     addEntry(
         "account.deepseek",
-        "DeepSeek Harness",
+        resolveString(R.string.kiyori_account_service_deepseek_harness),
         accountRoot,
-        resolveString(R.string.kiyori_account_provider_deepseek_desc),
+        resolveString(R.string.kiyori_account_service_deepseek_desc),
         detail(KiyoriSettingsDetail.DEEPSEEK_ACCOUNT_DETAIL),
         "DeepSeek DSH Host 账号 余额 API 密钥",
     )
     addEntry(
         "account.doubao",
-        resolveString(R.string.kiyori_account_provider_doubao),
+        resolveString(R.string.kiyori_account_service_doubao),
         accountRoot,
-        "登录豆包以使用语音服务",
+        resolveString(R.string.kiyori_account_service_doubao_desc),
         detail(KiyoriSettingsDetail.DOUBAO_ACCOUNT_DETAIL),
         "语音 豆包 Doubao",
     )
     addEntry(
-        "account.bilibili",
-        resolveString(R.string.kiyori_account_provider_bilibili),
+        "account.github",
+        resolveString(R.string.kiyori_account_service_github),
         accountRoot,
-        "登录、Cookie 与浏览器导入",
-        detail(KiyoriSettingsDetail.BILIBILI_ACCOUNT_DETAIL),
-        "B站 Bilibili",
+        resolveString(R.string.kiyori_account_service_github_desc),
+        detail(KiyoriSettingsDetail.GITHUB_ACCOUNT_DETAIL),
+        "GitHub 扩展市场 发布 OAuth",
     )
     addEntry(
-        "account.github",
-        resolveString(R.string.kiyori_account_provider_github),
+        "account.bilibili",
+        resolveString(R.string.kiyori_account_service_bilibili),
         accountRoot,
-        "连接或退出 GitHub",
-        detail(KiyoriSettingsDetail.GITHUB_ACCOUNT_DETAIL),
+        resolveString(R.string.kiyori_account_service_bilibili_desc),
+        detail(KiyoriSettingsDetail.BILIBILI_ACCOUNT_DETAIL),
+        "B站 Bilibili 扫码 Cookie 多账号",
     )
     addEntry(
         "account.bangumi",
-        resolveString(R.string.kiyori_account_provider_bangumi),
+        resolveString(R.string.kiyori_account_service_bangumi),
         accountRoot,
-        "Access Token、Cookie 与浏览器登录；与番剧共用账号",
+        resolveString(R.string.kiyori_account_service_bangumi_desc),
         detail(KiyoriSettingsDetail.BANGUMI_ACCOUNT_DETAIL),
-        "bgm 追番 令牌",
+        "bgm 追番 令牌 Bangumi 番剧",
     )
     listOf("自动匹配在线歌曲", "资料匹配平台", "播放音质", "播放模式", "音量", "播放速度", "封面旋转", "显示歌词翻译",
         "歌词对齐方式", "允许通过拖拽歌词调整播放进度", "保持屏幕常亮", "歌词字号", "歌词时间偏移", "点击歌曲播放整个列表",
