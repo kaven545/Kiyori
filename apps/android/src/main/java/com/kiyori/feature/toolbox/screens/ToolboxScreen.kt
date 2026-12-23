@@ -13,6 +13,7 @@ import com.ai.assistance.operit.terminal.TerminalManager
 import com.ai.assistance.operit.terminal.main.TerminalScreen as TerminalViewScreen
 import com.ai.assistance.operit.terminal.rememberTerminalEnv
 import com.kiyori.feature.files.FileManagerScreen
+import com.kiyori.integration.ai.ProvideTerminalDrawers
 import com.kiyori.feature.toolbox.screens.apppermissions.AppPermissionsScreen
 import com.kiyori.feature.toolbox.screens.logcat.LogcatScreen
 import com.kiyori.feature.toolbox.screens.shellexecutor.ShellExecutorScreen
@@ -54,7 +55,9 @@ fun TerminalToolScreen(navController: NavController, forceShowSetup: Boolean = f
     terminalEnv.environmentCategories = com.kiyori.integration.ai.KiyoriEnvironmentCatalog.categories
     terminalEnv.environmentRequest = request
     ToolboxToolBody {
-        TerminalViewScreen(env = terminalEnv, onClose = { navController.popBackStack() })
+        ProvideTerminalDrawers {
+            TerminalViewScreen(env = terminalEnv, onClose = { navController.popBackStack() })
+        }
     }
 }
 

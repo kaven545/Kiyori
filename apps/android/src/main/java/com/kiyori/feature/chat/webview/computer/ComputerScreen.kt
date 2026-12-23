@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalView
 import com.ai.assistance.operit.terminal.TerminalManager
 import com.ai.assistance.operit.terminal.main.TerminalScreen
 import com.ai.assistance.operit.terminal.rememberTerminalEnv
+import com.kiyori.integration.ai.ProvideTerminalDrawers
 
 @RequiresApi(Build.VERSION_CODES.O)
 @Composable
@@ -64,16 +65,18 @@ fun ComputerScreen(
             .isolateTerminalPointerPath()
     ) {
         // Show the terminal interface instead of the web desktop
-        TerminalScreen(
-            env = terminalEnv,
-            // The terminal keeps the window stationary and owns its local IME layout. The AI
-            // chat host owns the Activity soft-input mode, so the embedded terminal must not
-            // restore the manifest mode when it leaves composition.
-            useLocalImeHandling = true,
-            manageHostWindowSoftInputMode = false,
-            systemBackEnabled = systemBackEnabled,
-            onClose = onClose,
-        )
+        ProvideTerminalDrawers {
+            TerminalScreen(
+                env = terminalEnv,
+                // The terminal keeps the window stationary and owns its local IME layout. The AI
+                // chat host owns the Activity soft-input mode, so the embedded terminal must not
+                // restore the manifest mode when it leaves composition.
+                useLocalImeHandling = true,
+                manageHostWindowSoftInputMode = false,
+                systemBackEnabled = systemBackEnabled,
+                onClose = onClose,
+            )
+        }
     }
 }
 

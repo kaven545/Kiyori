@@ -238,7 +238,7 @@ Shizuku UI 事件监控由同一结构化会话拥有 stdout、stderr 和进程�
   清理失败附加到原错误，不把首错替换成成功或普通取消；实际 PTY/SSH 现场仍单独验收。
 - hidden executor 是独立无 PTY 诊断面，限制输出并在超时清理进程组；环境安装捕获一个可见目标 PTY，逐步执行，失败停止，重复确认不重复提交。
 - 环境配置展示实际本地/SSH provider、目标身份及工具路径/诊断，分批独立限时检查，缺失、需配置与未知分开；单项超时不会覆盖其他有效结果，用户可以重新检测。
-- 环境配置的已安装勾选只表示检测结果。重新检测仅保留用户选中且仍缺失或需配置的项目，已安装工具不自动加入安装后的逐项验证。pnpm 持久配置提示仅随该项目出现。
+- 环境管理重新检测时清空旧选择和待确认计划，再按入口请求选中仍可操作的项目。组件详情、变更计划与存储记录由聊天和工具箱入口注入的共享抽屉展示，沿用宿主默认高度与手势，正文独立滚动，操作区固定。确认动作在抽屉关闭后执行。
 - SSH hidden probe 读取目标登录交互 Bash 初始化，不复制当前 PTY 临时 export 或虚拟环境。自动安装只支持 APT Linux arm64/x64 和 root/免交互 sudo；每一步比对目标系统、架构、UID、HOME、主机和 machine-id 指纹，SSH 断线不得进入本地 Shell，远端负责发出就绪标记。
 - Node 官方归档按架构及 SHA-256 固定，已可执行的兼容 Node 和独立升级 npm 不因随附版本差异重装。安装器按 Node 报告的 Linux 架构显式请求 pnpm、TypeScript 及各自的固定版原生包，禁用 npm 自动生命周期脚本，单独执行 pnpm 安装脚本。通过 pnpm 配置接口设置全局 copy 导入方式，确认框说明持久变更和空间代价。项目配置仍可覆盖此项。就绪要求各命令成功退出，含实际编译与 Node 运行。
 - 后台任务使用独立递增命名会话并返回 ID；显式后台 timeout 先验证再按协议忽略，省略时不设置限时。
@@ -256,7 +256,8 @@ Shizuku UI 事件监控由同一结构化会话拥有 stdout、stderr 和进程�
 - Ubuntu 系统包归 dpkg 管理。随包清单及既有外部安装受保护。仅对可证实的本地托管项执行定向升级或移除，APT 再模拟与原计划不符时停止，不执行全局升级或自动清理依赖。
 - Node、Gradle 发行包在 `~/.local/opt`，入口在 `~/.local/bin`。模板 Wrapper 持久 ZIP 在 `~/.local/share/kiyori/distributions/gradle`。虚拟环境在 `~/.local/share/kiyori/venvs/<id>/releases/<uuid>` 验证后切换 `current`。根文件系统迁移不复制这些解释器，迁移前单独记录项目依赖。
 - 可清理范围为有凭据的旧发行目录与 `~/.cache/kiyori/pip` 下载缓存。用户工作区、办公产物、项目包、外部安装和个人配置不纳入清理。
-- 终端环境版本统一读取 `libraries/terminal/TerminalEnvironmentContract` 源码；当前 pnpm 是 `12.3.4`，旧 CONTEXT 的 `11.25.0` 已失效。工具准备需要真实命令执行和官方归档 SHA-256，不能仅凭目录存在报告就绪。
+- `TerminalEnvironmentContract` 固定 Node.js、pnpm、TypeScript 和 Gradle 的安装版本。运行探测按三段数字比较稳定版，达到基线且通过对应功能验证即可使用。OpenJDK 25 仍独立检测。详情分别展示实测版本和内置基线，安装记录不代表当前运行版本。
+- 对本地托管工具，稳定版本低于基线且可整体向上更新、依赖已就绪时显示可更新。已有更高版本或无法确认已有版本时，禁止以固定配方覆盖。计划提交时重新检测，写入前再核对各命令的版本或缺失状态，发生变化需重新确认。
 - Android 主仓构建、Ubuntu 开发工具、通用 Android/Java 工作区及 Flutter 模板是不同版本合同，不机械统一 Gradle/JDK/Node 版本。
 - Ubuntu/chroot/proot 的 `env -i` 入口携带 Android IANA 时区；静态 fake `/proc` fixture 不表示当前启动时刻。
 - PRoot 在本地可见、隐藏和 SSH 引导会话中逐项试启动 `/dev`、`/proc` 绑定；不绑定 `/proc/self/fd*`，避免把 tracer 描述符表带入 guest，描述符链接由已接受的 `/dev` 绑定或 rootfs 提供。未通过的参数不加入后续组合，拒绝设备或进程绑定时输出对应诊断。登录握手不读取 `/proc/self/stat`，单个内核接口受限不阻止 Bash 启动。终端就绪不保证全部 procfs 能力。共享启动脚本先按模板去缩进再注入生成的 shell 片段，保证 heredoc 终止符合法；完整启动块经 Bash 语法回归。

@@ -49,6 +49,25 @@ class KiyoriBottomDrawerMigrationContractTest {
         }
     }
 
+    @Test
+    fun environmentSheetsShareTheAppDrawerAndDefaultSizingAtBothEntryPoints() {
+        val app = "apps/android/src/main/java/com/kiyori"
+        listOf("chat/webview/computer/ComputerScreen.kt", "toolbox/screens/ToolboxScreen.kt").forEach { path ->
+            assertTrue(repositoryFile("$app/feature/$path").readText().contains("ProvideTerminalDrawers {"))
+        }
+        val host = repositoryFile("$app/integration/ai/KiyoriEnvironmentDrawer.kt").readText()
+        assertTrue(host.contains("LocalEnvironmentDrawerHost provides KiyoriEnvironmentDrawer"))
+        assertTrue(host.contains("KiyoriModalBottomDrawer("))
+        assertTrue(host.contains("KiyoriDrawerScaffold("))
+        assertFalse(host.contains("partialVisibleFraction"))
+        val sheets = repositoryFile(
+            "libraries/terminal/src/main/java/com/ai/assistance/operit/terminal/ui/EnvironmentSheets.kt",
+        ).readText()
+        assertTrue(sheets.split("LocalEnvironmentDrawerHost.current.Show(").size == 4)
+        assertFalse(sheets.contains("ModalBottomSheet("))
+        assertFalse(sheets.contains("navigationBarsPadding("))
+    }
+
     private fun repositoryFile(relativePath: String): File {
         var current: File? =
             File(requireNotNull(System.getProperty("user.dir"))).absoluteFile
