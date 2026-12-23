@@ -196,6 +196,10 @@ internal class LocalDshClient(private val version: String) : DshAccountRemoteCli
                     sessionProtocolSupported = false,
                     hostEpoch = transportEpoch,
                     diagnosticCode = "HOST_NOT_PAIRED",
+                    hostReachable = false,
+                    catalogVerified = false,
+                    sessionTransportVerified = false,
+                    promptVerified = false,
                 )
             }
             val accountState = getState().getOrNull()
@@ -204,41 +208,14 @@ internal class LocalDshClient(private val version: String) : DshAccountRemoteCli
             val sessionListFallback = if (capResult.isFailure) {
                 call { rawRpc("session/list", JSONObject().put("limit", 1)) }
             } else {
-                capResult
+                null
             }
-            if (sessionListFallback.isFailure) {
-                return DshSessionCapabilityProbe(
-                    hostPaired = true,
-                    accountSignedIn = signedIn,
-                    sessionProtocolSupported = false,
-                    hostEpoch = transportEpoch,
-                    diagnosticCode = if (signedIn) "SESSION_PROTOCOL_UNSUPPORTED" else "ACCOUNT_SIGNED_OUT",
-                )
-            }
-            val capObj = capResult.getOrNull() as? JSONObject
-            val protocolVer = capObj?.optString("protocolVersion")?.takeIf { it.isNotBlank() } ?: "v1"
-            val models = buildList {
-                val arr = capObj?.optJSONArray("models")
-                if (arr != null) {
-                    for (i in 0 until arr.length()) {
-                        val item = arr.opt(i)
-                        val id = when (item) {
-                            is String -> item.trim()
-                            is JSONObject -> item.optString("id").ifBlank { item.optString("model") }.trim()
-                            else -> ""
-                        }
-                        if (id.isNotEmpty()) add(id)
-                    }
-                }
-            }
-            return DshSessionCapabilityProbe(
+            return evaluateDshSessionCapabilityProbe(
                 hostPaired = true,
                 accountSignedIn = signedIn,
-                sessionProtocolSupported = true,
-                protocolVersion = protocolVer,
                 hostEpoch = transportEpoch,
-                availableModels = models,
-                diagnosticCode = if (signedIn) "READY" else "ACCOUNT_SIGNED_OUT",
+                capabilitiesResult = capResult,
+                sessionListFallbackResult = sessionListFallback,
             )
         }
     }
@@ -390,4 +367,103 @@ interface DshPluginTransport {
     val supportsParallelCancel: Boolean
     suspend fun probePluginCapability(): DshPluginCapabilityProbe
     suspend fun callPluginRpc(method: String, args: JSONObject = JSONObject(), expectedHostEpoch: Long = hostEpoch): Result<Any?>
+}
+
+/**
+ * Pure S14 / X01 session capability probe evaluator.
+ *
+ * When `session/capabilities` fails and only `session/list` responds, the host is still paired
+ * and account/balance features remain usable, but `sessionProtocolSupported` and
+ * `sessionTransportVerified` MUST remain `false` with `diagnosticCode = "SESSION_TRANSPORT_UNVERIFIED"`
+ * rather than falsely advertising session protocol readiness.
+ */
+internal fun evaluateDshSessionCapabilityProbe(
+    hostPaired: Boolean,
+    accountSignedIn: Boolean,
+    hostEpoch: Long,
+    capabilitiesResult: Result<Any?>,
+    sessionListFallbackResult: Result<Any?>?,
+): DshSessionCapabilityProbe {
+    if (!hostPaired) {
+        return DshSessionCapabilityProbe(
+            hostPaired = false,
+            accountSignedIn = false,
+            sessionProtocolSupported = false,
+            hostEpoch = hostEpoch,
+            diagnosticCode = "HOST_NOT_PAIRED",
+            hostReachable = false,
+            catalogVerified = false,
+            sessionTransportVerified = false,
+            promptVerified = false,
+        )
+    }
+    if (capabilitiesResult.isFailure) {
+        val listReachable = sessionListFallbackResult?.isSuccess == true
+        return DshSessionCapabilityProbe(
+            hostPaired = true,
+            accountSignedIn = accountSignedIn,
+            sessionProtocolSupported = false,
+            hostEpoch = hostEpoch,
+            diagnosticCode = when {
+                !accountSignedIn -> "ACCOUNT_SIGNED_OUT"
+                listReachable -> "SESSION_TRANSPORT_UNVERIFIED"
+                else -> "SESSION_PROTOCOL_UNSUPPORTED"
+            },
+            hostReachable = true,
+            catalogVerified = false,
+            sessionTransportVerified = false,
+            promptVerified = false,
+        )
+    }
+    val capObj = capabilitiesResult.getOrNull() as? JSONObject
+    if (capObj == null) {
+        return DshSessionCapabilityProbe(
+            hostPaired = true,
+            accountSignedIn = accountSignedIn,
+            sessionProtocolSupported = false,
+            hostEpoch = hostEpoch,
+            diagnosticCode = if (accountSignedIn) "SESSION_TRANSPORT_UNVERIFIED" else "ACCOUNT_SIGNED_OUT",
+            hostReachable = true,
+            catalogVerified = false,
+            sessionTransportVerified = false,
+            promptVerified = false,
+        )
+    }
+    val explicitTransport = when {
+        capObj.has("sessionTransportVerified") -> capObj.optBoolean("sessionTransportVerified", false)
+        capObj.has("sessionProtocolSupported") -> capObj.optBoolean("sessionProtocolSupported", false)
+        else -> true
+    }
+    val protocolVer = capObj.optString("protocolVersion").takeIf { it.isNotBlank() } ?: "v1"
+    val models = buildList {
+        val arr = capObj.optJSONArray("models")
+        if (arr != null) {
+            for (i in 0 until arr.length()) {
+                val item = arr.opt(i)
+                val id = when (item) {
+                    is String -> item.trim()
+                    is JSONObject -> item.optString("id").ifBlank { item.optString("model") }.trim()
+                    else -> ""
+                }
+                if (id.isNotEmpty()) add(id)
+            }
+        }
+    }
+    return DshSessionCapabilityProbe(
+        hostPaired = true,
+        accountSignedIn = accountSignedIn,
+        sessionProtocolSupported = explicitTransport,
+        protocolVersion = protocolVer,
+        hostEpoch = hostEpoch,
+        availableModels = models,
+        diagnosticCode = when {
+            !accountSignedIn -> "ACCOUNT_SIGNED_OUT"
+            !explicitTransport -> "SESSION_TRANSPORT_UNVERIFIED"
+            else -> "READY"
+        },
+        hostReachable = true,
+        catalogVerified = models.isNotEmpty(),
+        sessionTransportVerified = explicitTransport,
+        promptVerified = capObj.optBoolean("promptVerified", false),
+    )
 }

@@ -40,6 +40,7 @@ import com.kiyori.data.agent.ConversationTurnStepEntity
 import com.kiyori.data.agent.SubagentSessionDao
 import com.kiyori.data.agent.SubagentSessionEntity
 import com.kiyori.data.engines.EngineActionEntity
+import com.kiyori.data.engines.EngineArtifactEntity
 import com.kiyori.data.engines.EngineBindingEntity
 import com.kiyori.data.engines.EngineDao
 import com.kiyori.data.engines.EngineItemEntity
@@ -73,6 +74,7 @@ import com.kiyori.data.engines.EngineRunEntity
         EngineRunEntity::class,
         EngineItemEntity::class,
         EngineActionEntity::class,
+        EngineArtifactEntity::class,
     ],
     version = AppDatabase.CURRENT_SCHEMA_VERSION,
     exportSchema = false
@@ -1036,6 +1038,46 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_35_36 = object : Migration(35, 36) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `engine_runs` ADD COLUMN `localCommitId` TEXT")
+                db.execSQL("ALTER TABLE `engine_runs` ADD COLUMN `projectionRevision` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `engine_runs` ADD COLUMN `deliveryState` TEXT NOT NULL DEFAULT 'LEGACY_UNKNOWN'")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_engine_runs_deliveryState_updatedAt` ON `engine_runs` (`deliveryState`, `updatedAt`)"
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `engine_artifacts` (
+                        `opaqueArtifactId` TEXT NOT NULL,
+                        `runId` TEXT NOT NULL,
+                        `chatId` TEXT NOT NULL,
+                        `messageTimestamp` INTEGER,
+                        `variantIndex` INTEGER NOT NULL DEFAULT 0,
+                        `actionKey` TEXT NOT NULL,
+                        `ordinal` INTEGER NOT NULL DEFAULT 0,
+                        `actionType` TEXT NOT NULL,
+                        `verifyState` TEXT NOT NULL,
+                        `fileName` TEXT NOT NULL,
+                        `sizeBytes` INTEGER NOT NULL DEFAULT 0,
+                        `payloadRef` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`opaqueArtifactId`),
+                        FOREIGN KEY(`runId`) REFERENCES `engine_runs`(`runId`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )"""
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_engine_artifacts_run_action_ord` ON `engine_artifacts` (`runId`, `actionKey`, `ordinal`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_engine_artifacts_chat_msg_var` ON `engine_artifacts` (`chatId`, `messageTimestamp`, `variantIndex`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_engine_artifacts_runId_createdAt` ON `engine_artifacts` (`runId`, `createdAt`)"
+                )
+            }
+        }
+
         internal val MIGRATION_29_30 = object : Migration(29, 30) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE agent_tasks ADD COLUMN searchGoal TEXT")
@@ -1203,7 +1245,7 @@ abstract class AppDatabase : RoomDatabase() {
             }
 
         // Room 和备份预检共用版本。两处分别写数字会导致新建库无法从同版本备份恢复。
-        const val CURRENT_SCHEMA_VERSION: Int = 35
+        const val CURRENT_SCHEMA_VERSION: Int = 36
 
         internal val ALL_MIGRATIONS: Array<Migration> = arrayOf(
             MIGRATION_1_2,
@@ -1239,7 +1281,8 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_31_32,
             MIGRATION_32_33,
             MIGRATION_33_34,
-            MIGRATION_34_35
+            MIGRATION_34_35,
+            MIGRATION_35_36
         )
 
         /**
@@ -1275,10 +1318,11 @@ abstract class AppDatabase : RoomDatabase() {
                 db.query("SELECT childChatId, permissionProfile, approvalMode, allowedToolsJson, deniedToolsJson FROM subagent_sessions LIMIT 0").use { it.moveToFirst() }
                 db.query("SELECT stepId, chatId, turnIndex, stepIndex, triggerMessageTimestamp, stepType, startedAt, completedAt FROM conversation_turn_steps LIMIT 0").use { it.moveToFirst() }
                 db.query("SELECT chatId, bindingId, engineId, fundingKind, modelLabel, revision, parentChatId, updatedAt FROM engine_bindings LIMIT 0").use { it.moveToFirst() }
-                db.query("SELECT runId, bindingId, bindingRevision, messageTimestamp, variantIndex, phase, nextOrdinal, terminalCode, createdAt, updatedAt FROM engine_runs LIMIT 0").use { it.moveToFirst() }
+                db.query("SELECT runId, bindingId, bindingRevision, messageTimestamp, variantIndex, phase, nextOrdinal, terminalCode, localCommitId, projectionRevision, deliveryState, createdAt, updatedAt FROM engine_runs LIMIT 0").use { it.moveToFirst() }
                 db.query("SELECT runId, itemKey, ordinal, kind, state, safeSummary, updatedAt FROM engine_items LIMIT 0").use { it.moveToFirst() }
                 db.query("SELECT actionKey, runId, kind, payloadDigest, state, attempt, resultCode, updatedAt FROM engine_actions LIMIT 0").use { it.moveToFirst() }
-                for (table in listOf("agent_project_folders", "agent_project_chats", "chat_goals", "chat_tasks", "subagent_sessions", "conversation_turn_steps", "engine_bindings", "engine_runs", "engine_items", "engine_actions")) {
+                db.query("SELECT opaqueArtifactId, runId, chatId, messageTimestamp, variantIndex, actionKey, ordinal, actionType, verifyState, fileName, sizeBytes, payloadRef, createdAt, updatedAt FROM engine_artifacts LIMIT 0").use { it.moveToFirst() }
+                for (table in listOf("agent_project_folders", "agent_project_chats", "chat_goals", "chat_tasks", "subagent_sessions", "conversation_turn_steps", "engine_bindings", "engine_runs", "engine_items", "engine_actions", "engine_artifacts")) {
                     db.query("PRAGMA foreign_key_check($table)").use { cursor ->
                         require(!cursor.moveToFirst()) { "Backup contains an invalid reference in $table" }
                     }

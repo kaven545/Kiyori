@@ -73,8 +73,9 @@ internal fun ConversationActivity(
     val proposals by engine.patchProposalRepository.allProposals.collectAsStateWithLifecycle()
     val pendingPatchCount = proposals.count { it.chatId == execution.chatId && it.state == PatchProposalState.PENDING_REVIEW }
 
-    var activeProtocolApproval by remember { mutableStateOf<PendingRequestRef?>(null) }
-    val pendingProtocol = run?.pendingApproval
+    var activeProtocolApproval by remember(execution.chatId) { mutableStateOf<PendingRequestRef?>(null) }
+    val pendingProtocols = run?.pendingApprovals?.ifEmpty { listOfNotNull(run.pendingApproval) }.orEmpty()
+    val pendingProtocol = pendingProtocols.firstOrNull()
     val hostConfirmationForChat = confirmation?.takeIf { it.chatId == execution.chatId }
 
     var isForeground by remember { mutableStateOf(true) }
@@ -83,13 +84,15 @@ internal fun ConversationActivity(
         onPauseOrDispose { isForeground = false }
     }
 
+    val stallClock = remember(run?.runId) { StallClockAccumulator() }
     var nowMonotonicMillis by remember(run?.runId) {
         mutableLongStateOf(android.os.SystemClock.elapsedRealtime())
     }
     var checkingStatus by remember(run?.runId) { mutableStateOf(false) }
     var reconcileNote by remember(run?.runId) { mutableStateOf<String?>(null) }
 
-    val initialProjection = ConversationStatusProjection.project(
+    val progressMarker = run?.lastMeaningfulProgressElapsedMs ?: 0L
+    val baseCheckProjection = ConversationStatusProjection.project(
         run = run,
         hostConfirmation = hostConfirmationForChat,
         pendingPatchCount = pendingPatchCount,
@@ -98,13 +101,20 @@ internal fun ConversationActivity(
         isForeground = isForeground,
         reconcileNote = reconcileNote,
     )
+    val activeElapsedMs = if (run != null) {
+        stallClock.sample(
+            progressMarker = progressMarker,
+            nowMonoMillis = nowMonotonicMillis,
+            ticking = baseCheckProjection.shouldTickStallClock,
+        )
+    } else 0L
 
-    LaunchedEffect(
-        run?.runId,
-        run?.lastMeaningfulProgressAtMillis,
-        initialProjection.shouldTickStallClock,
-    ) {
-        if (!initialProjection.shouldTickStallClock) return@LaunchedEffect
+    // S11: Do NOT restart coroutine on every token delta; tick steadily only while shouldTickStallClock is true.
+    LaunchedEffect(run?.runId, baseCheckProjection.shouldTickStallClock) {
+        if (!baseCheckProjection.shouldTickStallClock) {
+            nowMonotonicMillis = android.os.SystemClock.elapsedRealtime()
+            return@LaunchedEffect
+        }
         while (true) {
             nowMonotonicMillis = android.os.SystemClock.elapsedRealtime()
             kotlinx.coroutines.delay(1_000L)
@@ -129,6 +139,7 @@ internal fun ConversationActivity(
         nowMonotonicMillis = nowMonotonicMillis,
         isForeground = isForeground,
         reconcileNote = reconcileNote,
+        accumulatedActiveMillisOverride = activeElapsedMs,
         errorTextResolver = { code ->
             when (code) {
                 "USAGE_LIMIT" -> errorLimitText
@@ -210,22 +221,27 @@ internal fun ConversationActivity(
                     if (strip.showCheckStatus && !checkingStatus) {
                         TextButton(
                             onClick = {
+                                val targetRunId = run?.runId
                                 checkingStatus = true
                                 scope.launch {
-                                    val res = engine.reconcileChatStatus(execution.chatId)
-                                    val label = when (run?.engineId) {
-                                        "deepseek-harness" -> "DeepSeek Harness"
-                                        "codex", null, "" -> "Codex"
-                                        else -> run.engineId
+                                    try {
+                                        val res = engine.reconcileChatStatus(execution.chatId, expectedRunId = targetRunId)
+                                        if (targetRunId != null && res != null && res.runId != targetRunId) return@launch
+                                        val label = when (run?.engineId) {
+                                            "deepseek-harness" -> "DeepSeek Harness"
+                                            "codex", null, "" -> "Codex"
+                                            else -> run.engineId
+                                        }
+                                        reconcileNote = when (res?.status) {
+                                            com.kiyori.capability.engines.ReconcileStatus.STILL_RUNNING -> "$label 仍在运行中"
+                                            com.kiyori.capability.engines.ReconcileStatus.COMPLETED_RECONCILED -> "远端回合已结束，原消息已核对"
+                                            com.kiyori.capability.engines.ReconcileStatus.INTERRUPTED_RECONCILED -> "远端回合已中断"
+                                            com.kiyori.capability.engines.ReconcileStatus.FAILED_RECONCILED -> "远端回合失败 (${res.terminalCode ?: "FAILED"})"
+                                            else -> "状态待核对 (${res?.terminalCode ?: "UNKNOWN"})"
+                                        }
+                                    } finally {
+                                        checkingStatus = false
                                     }
-                                    reconcileNote = when (res?.status) {
-                                        com.kiyori.capability.engines.ReconcileStatus.STILL_RUNNING -> "$label 仍在运行中"
-                                        com.kiyori.capability.engines.ReconcileStatus.COMPLETED_RECONCILED -> "远端回合已结束"
-                                        com.kiyori.capability.engines.ReconcileStatus.INTERRUPTED_RECONCILED -> "远端回合已中断"
-                                        com.kiyori.capability.engines.ReconcileStatus.FAILED_RECONCILED -> "远端回合失败 (${res.terminalCode ?: "FAILED"})"
-                                        else -> "状态待核对 (${res?.terminalCode ?: "UNKNOWN"})"
-                                    }
-                                    checkingStatus = false
                                 }
                             },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
@@ -262,8 +278,14 @@ internal fun ConversationActivity(
             }
         }
 
-        // 2. Pinned Codex Protocol Approval Card
+        // 2. Pinned Codex Protocol Interaction Card (supports queued 1/N prompts, S05 / P03)
         if (pendingProtocol != null) {
+            val queueBadge = if (pendingProtocols.size > 1) " · 1/${pendingProtocols.size}" else ""
+            val cardHeadline = when (pendingProtocol.payload) {
+                is com.kiyori.capability.engines.InteractionPayload.UserInputRequest -> "需要你回答$queueBadge"
+                is com.kiyori.capability.engines.InteractionPayload.McpElicitationRequest -> "MCP 服务请求补充信息$queueBadge"
+                else -> "需要你处理$queueBadge"
+            }
             Surface(
                 shape = KiyoriUiShapes.card,
                 color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.85f),
@@ -277,7 +299,7 @@ internal fun ConversationActivity(
                 ) {
                     Icon(Icons.Outlined.GppMaybe, null, tint = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.size(20.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Codex 请求执行授权", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        Text(cardHeadline, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                         Text(
                             text = pendingProtocol.summary,
                             style = MaterialTheme.typography.bodySmall,
@@ -286,7 +308,7 @@ internal fun ConversationActivity(
                         )
                     }
                     FilledTonalButton(onClick = { activeProtocolApproval = pendingProtocol }) {
-                        Text("审查")
+                        Text("继续处理")
                     }
                 }
             }
@@ -366,14 +388,30 @@ internal fun ConversationActivity(
         }
     }
 
-    // Full bottom sheet for Codex protocol approval inspection
+    // Full bottom sheet for typed Codex protocol interactions bound by FULL request identity (S05 / P02)
+    val matchedSheetRequest = activeProtocolApproval?.let { target ->
+        pendingProtocols.firstOrNull {
+            it.rpcId == target.rpcId &&
+                it.hostEpoch == target.hostEpoch &&
+                it.sessionInstanceId == target.sessionInstanceId &&
+                it.requestDigest == target.requestDigest
+        }
+    }
     EngineApprovalSheet(
-        request = activeProtocolApproval?.takeIf { pendingProtocol?.rpcId == it.rpcId },
+        request = matchedSheetRequest,
+        queueIndex = 1,
+        queueTotal = pendingProtocols.size.coerceAtLeast(1),
         onDismiss = { activeProtocolApproval = null },
         onDecide = { req, decision ->
             activeProtocolApproval = null
             scope.launch {
                 engine.externalTurnRunner.submitApprovalDecision(execution.chatId, req, decision)
+            }
+        },
+        onSubmitAnswer = { req, answer ->
+            activeProtocolApproval = null
+            scope.launch {
+                engine.externalTurnRunner.submitInteractionAnswer(execution.chatId, req, answer)
             }
         },
     )

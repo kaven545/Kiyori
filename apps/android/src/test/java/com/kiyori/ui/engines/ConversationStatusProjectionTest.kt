@@ -138,4 +138,42 @@ class ConversationStatusProjectionTest {
         assertFalse(res.ownsExternalProgress)
         assertTrue(res.showLegacyProgress)
     }
+
+    @Test
+    fun `S11 C05 monotonic elapsed clock ignores wall clock jumps`() {
+        val run = baseRun(
+            lastProgressAt = 1_800_000_000_000L, // huge wall clock timestamp
+        ).copy(
+            lastMeaningfulProgressElapsedMs = 10_000L, // monotonic baseline
+        )
+        val res = ConversationStatusProjection.project(
+            run = run,
+            hostConfirmation = null,
+            pendingPatchCount = 0,
+            showInputProcessingStatus = true,
+            nowMonotonicMillis = 26_000L,
+            isForeground = true,
+        )
+        assertEquals(16, res.elapsedSeconds)
+        assertEquals("上次进展 16 秒前", res.strip?.secondaryText)
+    }
+
+    @Test
+    fun `S11 C05 stall clock accumulator pauses across 90s background and resumes accurately`() {
+        val clock = StallClockAccumulator()
+        // t=0: progress marker=100, foreground ticking starts
+        assertEquals(0L, clock.sample(progressMarker = 100L, nowMonoMillis = 10_000L, ticking = true))
+        // foreground for 10s
+        assertEquals(10_000L, clock.sample(progressMarker = 100L, nowMonoMillis = 20_000L, ticking = true))
+        // enters background at t=20s
+        assertEquals(10_000L, clock.sample(progressMarker = 100L, nowMonoMillis = 20_000L, ticking = false))
+        // stays in background for 90s (t=110s)
+        assertEquals(10_000L, clock.sample(progressMarker = 100L, nowMonoMillis = 110_000L, ticking = false))
+        // resumes foreground at t=110s -> still 10s!
+        assertEquals(10_000L, clock.sample(progressMarker = 100L, nowMonoMillis = 110_000L, ticking = true))
+        // runs 5 more seconds in foreground -> 15s total (NOT 105s!)
+        assertEquals(15_000L, clock.sample(progressMarker = 100L, nowMonoMillis = 115_000L, ticking = true))
+        // new meaningful progress resets accumulated time to 0
+        assertEquals(0L, clock.sample(progressMarker = 115_000L, nowMonoMillis = 115_000L, ticking = true))
+    }
 }

@@ -121,6 +121,8 @@ class ConversationTools internal constructor(
     private val _artifactReceipts = MutableStateFlow<List<WorkspaceArtifactReceipt>>(emptyList())
     val artifactReceipts = _artifactReceipts.asStateFlow()
     private val artifactLock = Any()
+    @Volatile
+    var onArtifactCommitted: ((WorkspaceArtifactReceipt) -> Unit)? = null
     val stagedWrites = StagedWorkspaceWriteStore(File(appContext.noBackupFilesDir, "staged_writes"))
     private val outstanding = MutableStateFlow<ToolConfirmation?>(null)
     val confirmation = outstanding.asStateFlow()
@@ -152,6 +154,7 @@ class ConversationTools internal constructor(
             val next = (_artifactReceipts.value + receipt).takeLast(MAX_RETAINED_RECEIPTS)
             _artifactReceipts.value = next
         }
+        runCatching { onArtifactCommitted?.invoke(receipt) }
     }
 
     val images = CodexImageGeneration(appContext)
@@ -2113,6 +2116,10 @@ class ConversationTools internal constructor(
                     ?.takeIf { it.isNotEmpty() } ?: pkgName
                 val missingEnv = missingRequiredEnvVars(pm, pkgName, pkg)
                 for (tool in pkg.tools) {
+                    // S12 / §6.1: Documentation-only advice entries are NEVER registered as executable
+                    // tools in PackageManager.registerPackageTools; exclude them during discovery so
+                    // models never see a phantom callable tool that fails activation.
+                    if (EngineToolCatalog.isDocumentationOnlyAdvice(tool.advice)) continue
                     val fullId = "$pkgName:${tool.name}"
                     val desc = runCatching { tool.description.resolve(appContext).trim() }.getOrNull()
                         ?.takeIf { it.isNotEmpty() } ?: fullId
@@ -2192,6 +2199,7 @@ class ConversationTools internal constructor(
             allToolNames = allCandidateNames,
             permissionPreset = run.plan.permissionPreset,
             forbiddenTools = forbidden,
+            characterAllowedTools = run.plan.characterAllowedTools,
             enabledGroups = run.plan.enabledTools,
         )
 
@@ -2351,7 +2359,7 @@ class ConversationTools internal constructor(
 
         val page = entries.drop(cursor).take(limit)
         val arr = JSONArray()
-        var approxChars = 0
+        var approxUtf8Bytes = 0
         var included = 0
         for (entry in page) {
             val obj = JSONObject()
@@ -2369,10 +2377,12 @@ class ConversationTools internal constructor(
                 .put("summary", entry.summary)
                 .put("callable", entry.callable)
                 .apply { entry.notCallableReason?.let { put("notCallableReason", it) } }
-            val sz = obj.toString().length + 2
-            if (included > 0 && approxChars + sz > MAX_SERIALIZED_RESULT_CHARS) break
+            // §6.1 #3 / T05: Measure real serialized UTF-8 byte length so CJK & large schemas never
+            // stall cursors or emit half-truncated JSON.
+            val szBytes = obj.toString().toByteArray(Charsets.UTF_8).size + 2
+            if (included > 0 && approxUtf8Bytes + szBytes > MAX_SERIALIZED_RESULT_CHARS) break
             arr.put(obj)
-            approxChars += sz
+            approxUtf8Bytes += szBytes
             included++
         }
         val nextCursor = cursor + included
@@ -2476,9 +2486,32 @@ class ConversationTools internal constructor(
         )
     }
 
+    private suspend fun isAdviceDocumentationTool(toolName: String): Boolean {
+        if (':' !in toolName) return false
+        val pkgName = toolName.substringBefore(':')
+        val subName = toolName.substringAfter(':')
+        val pm = runCatching { toolHandler.getOrCreatePackageManager() }.getOrNull() ?: return false
+        val pkg = runCatching { pm.getEffectivePackageTools(pkgName) ?: pm.getPackageTools(pkgName) }.getOrNull()
+            ?: return false
+        val matched = pkg.tools.firstOrNull { it.name == subName } ?: return false
+        return EngineToolCatalog.isDocumentationOnlyAdvice(matched.advice)
+    }
+
     private suspend fun handleCallExtension(run: AdmittedRun, source: HostAuthContext, args: JSONObject): JSONObject {
         val targetTool = args.optString("toolName").trim()
         if (targetTool.isEmpty()) return CodexDynamicTools.result(false, "MISSING_TOOL_NAME")
+        // S12 / T02: Short-circuit advice/documentation-only entries BEFORE approval or activation!
+        if (withContext(Dispatchers.IO) { isAdviceDocumentationTool(targetTool) }) {
+            return CodexDynamicTools.result(
+                false,
+                JSONObject()
+                    .put("code", "DOCUMENTATION_ONLY")
+                    .put("toolName", targetTool)
+                    .put("retryable", false)
+                    .put("hint", "该条目仅提供使用说明（advice），不可直接调用，无需激活或重试。")
+                    .toString(),
+            )
+        }
         if (isExplicitlyForbidden(targetTool) ||
             (':' in targetTool && isExplicitlyForbidden(targetTool.substringBefore(':'))) ||
             targetTool.lowercase() in run.plan.characterForbiddenTools
@@ -2515,8 +2548,9 @@ class ConversationTools internal constructor(
                 while (keys.hasNext()) {
                     val k = keys.next()
                     val rawVal = obj.opt(k)
+                    // §6.1 #5: Never silently coerce JSON null into an empty string "".
+                    if (rawVal == null || rawVal === JSONObject.NULL) continue
                     val encoded = when (rawVal) {
-                        null, JSONObject.NULL -> ""
                         is JSONArray -> rawVal.toString()
                         is JSONObject -> rawVal.toString()
                         else -> rawVal.toString()

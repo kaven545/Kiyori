@@ -36,6 +36,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -92,6 +93,8 @@ import com.kiyori.platform.util.ChatUtils
 import com.kiyori.runtime.tools.ToolProgressBus
 import com.kiyori.ui.common.animations.SimpleAnimatedVisibility
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.engines.LocalConversationExecution
+import kotlinx.coroutines.launch
 
 @Composable
 fun ClassicChatInputSection(
@@ -143,6 +146,8 @@ fun ClassicChatInputSection(
     val showTokenLimitDialog = remember { mutableStateOf(false) }
     val showFullscreenInput = remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val execution = LocalConversationExecution.current
     val localizedResources = LocalResources.current
     val uiTokens = rememberKiyoriUiTokens()
     val inputFocusRequester = remember { FocusRequester() }
@@ -747,7 +752,74 @@ fun ClassicChatInputSection(
                             showCancelAction ->
                                 onCancelMessage()
                             showQueueAction -> {
-                                onQueueMessage()
+                                val activeChatId = actualViewModel.currentChatId.value
+                                val assembly = com.kiyori.integration.ai.engines.EngineAssembly.getInstance(context)
+                                val runner = assembly.externalTurnRunner
+                                val activity = activeChatId?.let { runner.activityByChat.value[it] }
+                                val hasBlocking = activity?.pendingApproval != null ||
+                                    activity?.phase == com.kiyori.capability.engines.EngineRunPhase.UNCERTAIN
+                                val followUpAction = assembly.submitCoordinator.resolveInTurnAction(
+                                    followUpMode = execution?.choice?.followUpMode ?: "queue",
+                                    isExternalHosted = execution?.usesHostedRunner == true,
+                                    isLiveRunning = !activeChatId.isNullOrBlank() && runner.isRunningLive(activeChatId),
+                                    hasAttachments = attachments.isNotEmpty(),
+                                    hasPendingInteractionOrUncertain = hasBlocking,
+                                )
+                                when (followUpAction) {
+                                    com.kiyori.platform.services.core.InTurnFollowUpAction.BLOCKED_WAIT_INTERACTION_OR_VERIFY -> {
+                                        actualViewModel.showToast("请先处理当前请求或核对本轮状态")
+                                    }
+                                    com.kiyori.platform.services.core.InTurnFollowUpAction.STEER_CURRENT_TURN -> {
+                                        val frozenChatId = activeChatId!!
+                                        val frozenRawText = userMessage.text
+                                        val expectedRunId = runner.activeRunId(frozenChatId)
+                                        val snapshot = com.kiyori.platform.services.core.FrozenFollowUpDraft(
+                                            chatId = frozenChatId,
+                                            expectedRunId = expectedRunId,
+                                            rawText = frozenRawText,
+                                            hasAttachments = false,
+                                            draftVersion = System.nanoTime(),
+                                        )
+                                        scope.launch {
+                                            when (
+                                                val res = assembly.submitCoordinator.submitSteer(
+                                                    snapshot = snapshot,
+                                                    dispatchSteer = { cid, txt, runId ->
+                                                        runner.steerDetailed(cid, txt, runId)
+                                                    },
+                                                    draftStillMatches = {
+                                                        actualViewModel.currentChatId.value == frozenChatId &&
+                                                            actualViewModel.userMessage.value.text == frozenRawText
+                                                    },
+                                                )
+                                            ) {
+                                                is com.kiyori.platform.services.core.FollowUpSubmitResult.SteeredAndClearDraft -> {
+                                                    onUserMessageChange(TextFieldValue(""))
+                                                    actualViewModel.showToast("已补充本轮")
+                                                }
+                                                is com.kiyori.platform.services.core.FollowUpSubmitResult.SteeredKeepModifiedDraft -> {
+                                                    actualViewModel.showToast("已补充本轮，新草稿已保留")
+                                                }
+                                                is com.kiyori.platform.services.core.FollowUpSubmitResult.SteerUnknownKeepDraft -> {
+                                                    actualViewModel.showToast("未确认是否送达，已保留草稿，请勿重复发送")
+                                                }
+                                                is com.kiyori.platform.services.core.FollowUpSubmitResult.SteerRejectedKeepDraft -> {
+                                                    actualViewModel.showToast("补充本轮未成功（${res.reason}），草稿已保留")
+                                                }
+                                                is com.kiyori.platform.services.core.FollowUpSubmitResult.RouteToQueue -> {
+                                                    onQueueMessage()
+                                                }
+                                                else -> Unit
+                                            }
+                                        }
+                                    }
+                                    com.kiyori.platform.services.core.InTurnFollowUpAction.QUEUE_FOR_NEXT_TURN -> {
+                                        if (execution?.usesHostedRunner == true && attachments.isNotEmpty() && execution.choice.followUpMode == "steer") {
+                                            actualViewModel.showToast("附件将在下一轮发送")
+                                        }
+                                        onQueueMessage()
+                                    }
+                                }
                                 setShowAttachmentPanel(false)
                             }
 

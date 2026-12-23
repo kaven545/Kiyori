@@ -200,7 +200,35 @@ interface EngineAdapter {
     suspend fun open(plan: TurnPlan, resume: ResumeRef?): EngineSession
 }
 
+/**
+ * Immutable session identity established on real runtime handshake (§4.2 #1 / S06 / J03).
+ * Distinguishes real runtime `hostEpoch` from local `policyRevision` and pins a unique
+ * `sessionInstanceId` so late events from an old process can never hijack a newer session.
+ */
+data class SessionIdentity(
+    val sessionInstanceId: String,
+    val hostEpoch: Long,
+    val runtimeId: RuntimeId,
+    val policyRevision: Long = 1L,
+)
+
+/**
+ * Typed outcome for in-turn steering (`turn/steer`, S10 / §7.1 / C02–C03).
+ * Prevents UI from silently falling back to queuing after an unknown/timed-out delivery.
+ */
+sealed interface SteerOutcome {
+    data object Accepted : SteerOutcome
+    data class RejectedBeforeSend(val reason: String) : SteerOutcome
+    data class RejectedByPeer(val code: String) : SteerOutcome
+    data class Unknown(val code: String) : SteerOutcome
+    data object StaleDraft : SteerOutcome
+}
+
 interface EngineSession {
+    /** Real handshake identity once opened (null for legacy/fake sessions without an epoch). */
+    val sessionIdentity: SessionIdentity?
+        get() = null
+
     suspend fun start(run: AdmittedRun, sink: EngineEventSink)
 
     suspend fun interrupt(run: RunId): InterruptReceipt
@@ -212,7 +240,18 @@ interface EngineSession {
         return DecideOutcome.CONFIRMED
     }
 
+    suspend fun decideInteractionConfirmed(
+        request: PendingRequestRef,
+        answer: InteractionAnswer,
+    ): DecideOutcome {
+        val dec = (answer as? InteractionAnswer.Decision)?.decision ?: UserDecision.DECLINE
+        return decideConfirmed(request, dec)
+    }
+
     suspend fun steer(run: RunId, text: String): Boolean = false
+
+    suspend fun steerDetailed(run: RunId, text: String): SteerOutcome =
+        if (steer(run, text)) SteerOutcome.Accepted else SteerOutcome.RejectedBeforeSend("STEER_UNSUPPORTED")
 
     suspend fun compactThread(): Boolean = false
 

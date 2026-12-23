@@ -44,29 +44,42 @@ import com.kiyori.integration.ai.navigation.WorkspaceOpenResult
 import java.util.UUID
 
 /**
- * Verified file delivery strip rendered directly on the assistant message that produced
- * workspace file writes/edits/deletions (instead of a persistent bottom card stack).
+ * Verified persistent file delivery strip anchored directly to `(chatId, messageTimestamp, variantIndex)`
+ * via [com.kiyori.data.engines.ArtifactReceiptRepository] (S16 / §6.3 / F01–F04).
+ *
+ * Unlike legacy in-memory `activeStreamingMessageId` matching, this strip survives new turns,
+ * chat switches, configuration changes, and cold process restarts!
  */
 @Composable
 internal fun MessageArtifactDeliveryStrip(
     messageTimestamp: Long,
     modifier: Modifier = Modifier,
+    variantIndex: Int = 0,
 ) {
     val execution = LocalConversationExecution.current ?: return
-    if (!execution.usesHostedRunner) return
+    if (!execution.usesHostedRunner && !execution.hasBinding) return
+    val chatId = execution.chatId
     val context = LocalContext.current
     val assembly = remember(context) { EngineAssembly.getInstance(context) }
-    val activities by assembly.externalTurnRunner.activityByChat.collectAsStateWithLifecycle()
-    val run = activities[execution.chatId] ?: return
-    if (run.activeStreamingMessageId != messageTimestamp.toString()) return
 
-    val receipts = run.artifactReceipts
+    val receipts by remember(assembly, chatId, messageTimestamp, variantIndex) {
+        assembly.artifactReceiptRepository.observeReceiptsForMessage(
+            chatId = chatId,
+            messageTimestamp = messageTimestamp,
+            variantIndex = variantIndex,
+        )
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+
     if (receipts.isEmpty()) return
 
     val openHandler = LocalWorkspaceOpenRequestHandler.current
-    var expanded by remember(run.runId) { mutableStateOf(false) }
+    var expanded by remember(chatId, messageTimestamp, variantIndex) { mutableStateOf(false) }
 
     fun openArtifact(receipt: WorkspaceArtifactReceipt) {
+        if (!receipt.verifiedReadback && receipt.rootKey.isBlank()) {
+            Toast.makeText(context, "原工作区授权已失效，请重新选择工作区", Toast.LENGTH_SHORT).show()
+            return
+        }
         val handler = openHandler
         if (handler == null) {
             Toast.makeText(context, "请在右上角工作台「变更」页查看文件", Toast.LENGTH_SHORT).show()
@@ -104,16 +117,27 @@ internal fun MessageArtifactDeliveryStrip(
         border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
         modifier = modifier.fillMaxWidth().padding(top = 8.dp),
     ) {
-        if (receipts.size == 1) {
-            ArtifactReceiptRow(
-                receipt = receipts.first(),
-                onOpen = { openArtifact(receipts.first()) },
-            )
+        if (receipts.size <= 2) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                receipts.forEach { receipt ->
+                    ArtifactReceiptRow(
+                        receipt = receipt,
+                        onOpen = { openArtifact(receipt) },
+                    )
+                }
+            }
         } else {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
+                ArtifactReceiptRow(
+                    receipt = receipts.first(),
+                    onOpen = { openArtifact(receipts.first()) },
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -129,7 +153,7 @@ internal fun MessageArtifactDeliveryStrip(
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
-                        text = "本轮修改 ${receipts.size} 个文件",
+                        text = if (expanded) "收起其余 ${receipts.size - 1} 个文件" else "查看全部 ${receipts.size} 个文件",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f),
@@ -142,7 +166,7 @@ internal fun MessageArtifactDeliveryStrip(
                     )
                 }
                 if (expanded) {
-                    receipts.forEach { receipt ->
+                    receipts.drop(1).forEach { receipt ->
                         ArtifactReceiptRow(
                             receipt = receipt,
                             onOpen = { openArtifact(receipt) },
@@ -161,16 +185,18 @@ private fun ArtifactReceiptRow(
 ) {
     val deleted = receipt.action == WorkspaceArtifactAction.DELETED
     val fileName = receipt.fileName.ifBlank { receipt.relativePath.substringAfterLast('/').ifBlank { receipt.relativePath } }
-    val subtitle = if (deleted) {
-        "已删除 · ${receipt.relativePath}"
-    } else {
-        val sizeStr = formatCompactBytes(receipt.sizeBytes)
-        val statusPrefix = when (receipt.action) {
-            WorkspaceArtifactAction.CREATED -> "已新建"
-            WorkspaceArtifactAction.UNDONE -> "已恢复"
-            else -> "已保存"
+    val subtitle = when {
+        !receipt.verifiedReadback -> "文件已写入，等待核对 · ${receipt.rootAlias}"
+        deleted -> "已删除 · ${receipt.relativePath}"
+        else -> {
+            val sizeStr = formatCompactBytes(receipt.sizeBytes)
+            val statusPrefix = when (receipt.action) {
+                WorkspaceArtifactAction.CREATED -> "已核对 · 已新建"
+                WorkspaceArtifactAction.UNDONE -> "已恢复"
+                else -> "已核对"
+            }
+            "$statusPrefix · $sizeStr"
         }
-        "$statusPrefix · $sizeStr"
     }
 
     Row(
@@ -205,7 +231,7 @@ private fun ArtifactReceiptRow(
         }
         TextButton(onClick = onOpen) {
             Text(
-                text = if (deleted) "查看记录" else "查看",
+                text = if (deleted) "查看文件夹" else "打开",
                 style = MaterialTheme.typography.labelSmall,
             )
         }

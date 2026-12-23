@@ -64,6 +64,8 @@ data class PendingRequestRef(
     val summary: String,
     val affectedPaths: List<String> = emptyList(),
     val availableDecisions: List<String> = listOf("accept", "decline"),
+    val sessionInstanceId: String = "",
+    val payload: InteractionPayload? = null,
 )
 
 enum class UserDecision(val wireValue: String) {

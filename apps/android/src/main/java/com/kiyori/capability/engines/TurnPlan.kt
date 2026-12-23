@@ -204,6 +204,7 @@ data class TurnPlan(
     val characterCardRevision: Long = 0L,
     val characterStylePrompt: String = "",
     val characterForbiddenTools: Set<String> = emptySet(),
+    val characterAllowedTools: Set<String>? = null,
     val guidanceExplicitlySet: Boolean = false,
     val modelSupportsVision: Boolean = true,
 ) {

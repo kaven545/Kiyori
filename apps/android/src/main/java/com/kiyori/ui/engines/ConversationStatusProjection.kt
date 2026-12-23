@@ -53,6 +53,51 @@ internal data class ConversationStatusProjectionResult(
  * - Suppresses legacy Kiyori input progress ONLY when an external runtime owns active progress.
  * - Uses monotonic elapsed clock, pausing during queue, approval, and background.
  */
+/**
+ * Pure monotonic active-time accumulator that pauses cleanly during queue, approval, stopping,
+ * and background intervals without counting paused duration upon resume (S11 / §7.2 / C05).
+ *
+ * Example: foreground 10s -> background 90s -> foreground 5s => reports exactly 15s!
+ */
+internal class StallClockAccumulator {
+    private var lastProgressMarker: Long = Long.MIN_VALUE
+    private var accumulatedActiveMillis: Long = 0L
+    private var activeSegmentStartMono: Long? = null
+
+    fun reset(progressMarker: Long, nowMonoMillis: Long, ticking: Boolean) {
+        lastProgressMarker = progressMarker
+        accumulatedActiveMillis = 0L
+        activeSegmentStartMono = if (ticking) nowMonoMillis else null
+    }
+
+    /**
+     * Advances the accumulator to [nowMonoMillis] under the current [ticking] state and
+     * [progressMarker] (`lastMeaningfulProgressElapsedMs`), returning active elapsed milliseconds
+     * since the last meaningful progress (excluding all paused intervals).
+     */
+    fun sample(progressMarker: Long, nowMonoMillis: Long, ticking: Boolean): Long {
+        if (progressMarker != lastProgressMarker) {
+            reset(progressMarker, nowMonoMillis, ticking)
+            return 0L
+        }
+        val segStart = activeSegmentStartMono
+        if (ticking) {
+            if (segStart == null) {
+                activeSegmentStartMono = nowMonoMillis
+                return accumulatedActiveMillis
+            }
+            val delta = (nowMonoMillis - segStart).coerceAtLeast(0L)
+            return accumulatedActiveMillis + delta
+        } else {
+            if (segStart != null) {
+                accumulatedActiveMillis += (nowMonoMillis - segStart).coerceAtLeast(0L)
+                activeSegmentStartMono = null
+            }
+            return accumulatedActiveMillis
+        }
+    }
+}
+
 internal object ConversationStatusProjection {
 
     private fun displayNameForEngine(engineId: String?): String = when (engineId) {
@@ -72,6 +117,7 @@ internal object ConversationStatusProjection {
         reconcileNote: String? = null,
         errorTextResolver: (String) -> String = ::defaultErrorText,
         pendingPatchTextResolver: (Int) -> String = { count -> "有 $count 项文件改动待审阅" },
+        accumulatedActiveMillisOverride: Long? = null,
     ): ConversationStatusProjectionResult {
         val runtimeLabel = displayNameForEngine(run?.engineId)
         val isBudgetExhausted = run?.budgetPhase == HostBudgetPhase.EXHAUSTED_0.name ||
@@ -91,8 +137,16 @@ internal object ConversationStatusProjection {
             !waitingOnApproval &&
             run?.stopping != true
 
+        // S11 / C05: ALWAYS compare monotonic elapsedRealtime against monotonic `lastMeaningfulProgressElapsedMs`
+        // (NEVER subtract wall-clock `lastMeaningfulProgressAtMillis` from monotonic elapsedRealtime!).
         val elapsedSeconds = if (shouldTickStallClock && run != null) {
-            ((nowMonotonicMillis - run.lastMeaningfulProgressAtMillis).coerceAtLeast(0L) / 1000L).toInt()
+            val activeMs = accumulatedActiveMillisOverride
+                ?: run {
+                    val monoBaseline = run.lastMeaningfulProgressElapsedMs.takeIf { it > 0L }
+                        ?: run.lastMeaningfulProgressAtMillis
+                    (nowMonotonicMillis - monoBaseline).coerceAtLeast(0L)
+                }
+            (activeMs / 1000L).toInt()
         } else {
             0
         }

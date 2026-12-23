@@ -77,6 +77,8 @@ class CodexManagedConnectionOwner(
     private val fetchCatalog: suspend (partitionId: String) -> Pair<List<CodexRuntimeModelMetadata>, Boolean>,
     private val fetchRateLimits: suspend (partitionId: String) -> CodexRateLimitSnapshot?,
     private val isRuntimeBusy: () -> Boolean = { false },
+    private val onPartitionRevoked: (suspend (partitionId: String, oldEpoch: Long) -> Unit)? = null,
+    private val onPartitionActivated: (suspend (partitionId: String, newEpoch: Long) -> Unit)? = null,
     private val clockMillis: () -> Long = System::currentTimeMillis,
     private val elapsedClockMillis: () -> Long = {
         runCatching { SystemClock.elapsedRealtime() }.getOrElse { System.currentTimeMillis() }
@@ -90,25 +92,30 @@ class CodexManagedConnectionOwner(
     private val _overview = MutableStateFlow(
         run {
             val activeRec = linkStore.readManagedCodexConnection()
+            // S01/S02: Never hydrate account overview from legacy unowned codex_rate_limits.enc;
+            // per-source quota is strictly owned by CodexQuotaRepository.
             ManagedCodexOverview(
                 active = activeRec,
-                rateLimits = if (activeRec != null && activeRec.active && !activeRec.logoutPendingRemoteConfirm) {
-                    linkStore.readCodexRateLimits()
-                } else {
-                    null
-                },
+                rateLimits = null,
             )
         },
     )
     val overview: StateFlow<ManagedCodexOverview> = _overview.asStateFlow()
 
     /**
-     * Records a live `account/rateLimits/updated` snapshot observed during an active Codex turn
-     * and persists it so 5-hour & weekly quota displays stay fresh across app restarts.
+     * Updates the in-memory read-only projection for the CURRENT active managed partition only,
+     * verifying exact `(partitionId, grantEpoch)` ownership so another account's push can NEVER
+     * contaminate the official login overview (S02).
      */
-    fun recordObservedRateLimits(snapshot: CodexRateLimitSnapshot) {
-        runCatching { linkStore.saveCodexRateLimits(snapshot) }
+    fun recordObservedRateLimitsForPartition(
+        partitionId: String,
+        grantEpoch: Long,
+        snapshot: CodexRateLimitSnapshot,
+    ) {
         synchronized(lock) {
+            val active = _overview.value.active
+            if (active == null || !active.active || active.logoutPendingRemoteConfirm) return
+            if (active.partitionId != partitionId || active.grantEpoch != grantEpoch) return
             _overview.value = _overview.value.copy(
                 rateLimits = snapshot,
                 rateLimitsErrorCode = null,
@@ -201,6 +208,7 @@ class CodexManagedConnectionOwner(
                         nextRecord
                     }
                     if (committed != null) {
+                        runCatching { onPartitionActivated?.invoke(committed.partitionId, committed.grantEpoch) }
                         refreshCatalogAndRateLimits(committed.partitionId, committed.grantEpoch)
                     }
                 } catch (_: CancellationException) {
@@ -293,9 +301,7 @@ class CodexManagedConnectionOwner(
                     fetchedAtMillis = now,
                 )
             } ?: _overview.value.catalog?.copy(errorCode = "CATALOG_REFRESH_FAILED")
-            val nextLimits = limitsResult.getOrNull()?.also { fresh ->
-                runCatching { linkStore.saveCodexRateLimits(fresh) }
-            } ?: _overview.value.rateLimits
+            val nextLimits = limitsResult.getOrNull() ?: _overview.value.rateLimits
             val limitsErr = if (limitsResult.isFailure) "RATE_LIMITS_UNAVAILABLE" else null
             _overview.value = _overview.value.copy(
                 catalog = nextCatalog,
@@ -332,6 +338,8 @@ class CodexManagedConnectionOwner(
             )
             current
         }
+        // S02/§3.5: Immediately revoke per-source quota state and disk slots before remote logout.
+        runCatching { onPartitionRevoked?.invoke(rec.partitionId, rec.grantEpoch) }
         val remoteOk = runCatching { runDeviceLogout(rec.partitionId) }.getOrDefault(false)
         synchronized(lock) {
             if (remoteOk) {

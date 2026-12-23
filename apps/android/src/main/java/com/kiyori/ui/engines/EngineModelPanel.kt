@@ -71,12 +71,23 @@ internal fun EngineTabs(
         }
     }
 
-    if (execution.unknownEngine) {
+    if (execution.isQuarantined) {
         Text(
-            text = "当前对话绑定的运行时（${execution.choice.engineId}）不受支持，请新建对话。",
+            text = execution.quarantinedReason ?: "这条对话的登录来源需要核对，请检查原连接或新建对话。",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.error,
         )
+        BranchButton(execution, DefaultEnginePreference(), close)
+        return
+    }
+
+    if (execution.unknownEngine) {
+        Text(
+            text = "无法识别此对话的运行方式，你可以查看历史记录或新建对话。",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+        )
+        BranchButton(execution, DefaultEnginePreference(), close)
         return
     }
 
@@ -90,11 +101,11 @@ internal fun EngineTabs(
     RunningChats(execution, close)
 
     when {
-        execution.bound && selectedEngine == EngineId.KIYORI -> {
+        execution.bound && execution.usesHostedRunner && selectedEngine == EngineId.KIYORI -> {
             BranchButton(execution, DefaultEnginePreference(), close)
         }
         selectedEngine == EngineId.KIYORI -> {
-            KiyoriSourceSelector(execution)
+            KiyoriSourceSelector(execution, close)
         }
         selectedEngine != EngineId.KIYORI && execution.locked -> {
             Text(
@@ -118,7 +129,7 @@ internal fun EngineTabs(
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun KiyoriSourceSelector(execution: ConversationExecution) {
+private fun KiyoriSourceSelector(execution: ConversationExecution, close: () -> Unit) {
     val context = LocalContext.current
     val directory = remember(context) { DefaultConnectionDirectory.getInstance(context) }
     val overview by directory.chatGpt.collectAsStateWithLifecycle()
@@ -127,6 +138,12 @@ private fun KiyoriSourceSelector(execution: ConversationExecution) {
     val usingBuiltInPlan = execution.isKiyori && execution.choice.fundingKind == "chatgpt_plan"
 
     if (activePlan == null && !usingBuiltInPlan) return
+
+    var showSwitchBackBranch by remember { mutableStateOf(false) }
+    if (showSwitchBackBranch) {
+        BranchButton(execution, DefaultEnginePreference(), close)
+        return
+    }
 
     var pendingConfirmChoice by remember { mutableStateOf<DefaultEnginePreference?>(null) }
     pendingConfirmChoice?.let { candidate ->
@@ -157,12 +174,16 @@ private fun KiyoriSourceSelector(execution: ConversationExecution) {
             enabled = execution.editable,
             onClick = {
                 if (usingBuiltInPlan) {
-                    execution.applyChoice(
-                        DefaultEnginePreference(
-                            engineId = EngineId.KIYORI.value,
-                            fundingKind = "existing_config",
-                        ),
-                    ) {}
+                    if (execution.bound) {
+                        showSwitchBackBranch = true
+                    } else {
+                        execution.applyChoice(
+                            DefaultEnginePreference(
+                                engineId = EngineId.KIYORI.value,
+                                fundingKind = "existing_config",
+                            ),
+                        ) {}
+                    }
                 }
             },
             label = { Text("现有 API / 本地") },
@@ -555,18 +576,33 @@ private fun CodexModelAndEffortPanel(
     val branch = !execution.isCodex && (execution.history || execution.bound)
 
     val next = when (selectedSource) {
-        CodexPanelSource.CODEX_OFFICIAL -> base.copy(
-            engineId = EngineId.CODEX.value,
-            fundingKind = "codex_managed",
-            registrationId = null,
-            grantEpoch = managedRec?.grantEpoch ?: 1L,
-            managedLoginId = managedRec?.partitionId,
-            managedIdentity = managedRec?.displayLabel,
-            modelId = selectedModel.slug,
-            effortId = selectedEffort,
-            serviceTier = selectedSpeed,
-            firstChatGptPlanConfirmed = base.firstChatGptPlanConfirmed || execution.bound,
-        )
+        CodexPanelSource.CODEX_OFFICIAL -> {
+            val activeManaged = managedRec?.takeIf { it.active && it.grantEpoch > 0L }
+            if (activeManaged == null) {
+                Text(
+                    text = "Codex 官方登录未就绪或授权版本无效，请前往「设置 → 我的账号 → ChatGPT 登录」核对连接。",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                return
+            }
+            base.copy(
+                engineId = EngineId.CODEX.value,
+                fundingKind = "codex_managed",
+                registrationId = null,
+                // S08: Always bind real positive grantEpoch from the verified connection owner; never guess 1L.
+                grantEpoch = activeManaged.grantEpoch,
+                managedLoginId = activeManaged.partitionId,
+                managedIdentity = activeManaged.displayLabel,
+                modelId = selectedModel.slug,
+                effortId = selectedEffort,
+                serviceTier = selectedSpeed,
+                firstChatGptPlanConfirmed = base.firstChatGptPlanConfirmed &&
+                    execution.choice.fundingKind == "codex_managed" &&
+                    execution.choice.managedLoginId == activeManaged.partitionId &&
+                    execution.choice.grantEpoch == activeManaged.grantEpoch,
+            )
+        }
         CodexPanelSource.CHATGPT_PLAN -> {
             val acc = requireNotNull(planAccount)
             base.copy(
@@ -579,13 +615,27 @@ private fun CodexModelAndEffortPanel(
                 modelId = selectedModel.slug,
                 effortId = selectedEffort,
                 serviceTier = selectedSpeed,
-                firstChatGptPlanConfirmed = base.firstChatGptPlanConfirmed || execution.bound,
+                firstChatGptPlanConfirmed = base.firstChatGptPlanConfirmed &&
+                    execution.choice.fundingKind == "chatgpt_plan" &&
+                    execution.choice.registrationId == acc.connectionId.value &&
+                    execution.choice.grantEpoch == acc.grantEpoch,
             )
         }
     }
 
+    // S03/§2: Consent is scoped strictly to the exact funding source + grantEpoch; switching
+    // between Codex Official and ChatGPT Plan on an unbound chat requires explicit confirmation.
+    val sameSourceAsCurrent = execution.isCodex &&
+        execution.choice.fundingKind == next.fundingKind &&
+        execution.choice.grantEpoch == next.grantEpoch &&
+        if (next.fundingKind == "codex_managed") {
+            execution.choice.managedLoginId == next.managedLoginId
+        } else {
+            execution.choice.registrationId == next.registrationId
+        }
+
     fun applyWithConsent(candidate: DefaultEnginePreference) {
-        if (candidate.firstChatGptPlanConfirmed || execution.isCodex || execution.bound) {
+        if (candidate.firstChatGptPlanConfirmed || (execution.bound && sameSourceAsCurrent)) {
             execution.applyChoice(candidate.copy(firstChatGptPlanConfirmed = true)) {}
         } else {
             pendingConfirmChoice = candidate

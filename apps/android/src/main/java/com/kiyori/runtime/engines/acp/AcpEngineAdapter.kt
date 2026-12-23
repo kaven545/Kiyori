@@ -274,19 +274,34 @@ internal class LiveAcpSession(
             )
 
             val promptResult = acpClient.prompt(sessionInfo.sessionId, run.promptText)
-            val status = when (promptResult.stopReason.lowercase()) {
+            val normalizedStop = promptResult.stopReason.lowercase()
+            val status = when (normalizedStop) {
                 "end_turn", "max_tokens", "max_turn_requests" -> EngineTerminalStatus.COMPLETED
                 "cancelled", "canceled" -> EngineTerminalStatus.INTERRUPTED
                 "refusal" -> EngineTerminalStatus.FAILED
                 else -> EngineTerminalStatus.UNCERTAIN
+            }
+            // §10.3 / X03: Keep max_tokens / max_turn_requests distinct from clean end_turn so UI
+            // informs the user the reply was truncated and requires manual continuation.
+            val errorCode = when (normalizedStop) {
+                "max_tokens" -> "ACP_MAX_TOKENS"
+                "max_turn_requests" -> "ACP_MAX_TURN_REQUESTS"
+                "refusal" -> "ACP_REFUSAL"
+                else -> null
+            }
+            val safeMsg = when (normalizedStop) {
+                "max_tokens" -> "回答未完成（达到输出上限），如需继续请手动发送"
+                "max_turn_requests" -> "回答未完成（达到本轮请求上限），如需继续请手动发送"
+                "refusal" -> "ACP 代理拒绝了本次请求"
+                else -> null
             }
             if (terminalEmitted.compareAndSet(false, true)) {
                 sink.onEvent(
                     EngineEvent.Terminal(
                         runId = run.runId,
                         status = status,
-                        errorCode = if (status == EngineTerminalStatus.FAILED) "ACP_REFUSAL" else null,
-                        safeMessage = if (status == EngineTerminalStatus.FAILED) "ACP 代理拒绝了本次请求" else null,
+                        errorCode = errorCode,
+                        safeMessage = safeMsg,
                     ),
                 )
             }
@@ -402,12 +417,18 @@ internal class LiveAcpSession(
         val runId = activeRunId ?: return AcpSessionClient.buildPermissionCancelledOutcome()
         val sink = activeSink ?: return AcpSessionClient.buildPermissionCancelledOutcome()
         val parsed = AcpSessionClient.parsePermissionRequest(req)
+        if (parsed.sessionId.isNotBlank() && activeSessionId != null && parsed.sessionId != activeSessionId) {
+            return AcpSessionClient.buildPermissionCancelledOutcome()
+        }
         val rpcKey = parsed.rpcId.canonicalKey
         val deferred = CompletableDeferred<JSONObject>()
         pendingPermissions[rpcKey] = PendingPermissionEntry(parsed, deferred)
 
         val digest = sha256Hex("acp|${parsed.sessionId}|$rpcKey|${parsed.title}")
-        val decisions = parsed.options.map { it.optionId }.ifEmpty { listOf("decline") }
+        // S15 / P07: Only advertise "accept" when an explicit `allow_once` option exists;
+        // NEVER map `allow_always` into one-time approval!
+        val hasAllowOnce = parsed.options.any { it.kind == "allow_once" }
+        val decisions = if (hasAllowOnce) listOf("accept", "decline") else listOf("decline")
         sink.onEvent(
             EngineEvent.ApprovalRequested(
                 runId = runId,
@@ -450,11 +471,14 @@ internal class LiveAcpSession(
     override suspend fun decideConfirmed(request: PendingRequestRef, decision: UserDecision): DecideOutcome {
         val entry = pendingPermissions[request.rpcId] ?: return DecideOutcome.NOT_FOUND
         if (request.hostEpoch != hostEpoch) return DecideOutcome.STALE_EPOCH
+        if (entry.request.sessionId.isNotBlank() && activeSessionId != null && entry.request.sessionId != activeSessionId) {
+            return DecideOutcome.STALE_EPOCH
+        }
         val payload = when (decision) {
             UserDecision.DECLINE, UserDecision.CANCEL -> AcpSessionClient.buildPermissionCancelledOutcome()
             UserDecision.ACCEPT -> {
+                // S15 / P07: Strictly match `allow_once` ONLY; never fall back to `allow_always` or any `allow*` prefix!
                 val chosenOptionId = entry.request.options.firstOrNull { it.kind == "allow_once" }?.optionId
-                    ?: entry.request.options.firstOrNull { it.kind.startsWith("allow") }?.optionId
                 if (chosenOptionId != null) {
                     AcpSessionClient.buildPermissionSelectedOutcome(chosenOptionId)
                 } else {

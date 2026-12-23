@@ -53,6 +53,10 @@ data class DshSessionCapabilityProbe(
     val hostEpoch: Long = 0L,
     val availableModels: List<String> = emptyList(),
     val diagnosticCode: String = "OK",
+    val hostReachable: Boolean = hostPaired,
+    val catalogVerified: Boolean = availableModels.isNotEmpty(),
+    val sessionTransportVerified: Boolean = sessionProtocolSupported,
+    val promptVerified: Boolean = false,
 )
 
 /**

@@ -208,6 +208,14 @@ interface MessageDao {
     suspend fun updateMessageContent(messageId: Long, content: String)
 
     @Query(
+        "SELECT * FROM messages WHERE chatId = :chatId AND timestamp = :timestamp LIMIT 1"
+    )
+    suspend fun getMessageByTimestamp(
+        chatId: String,
+        timestamp: Long,
+    ): MessageEntity?
+
+    @Query(
         "UPDATE messages SET content = :content WHERE chatId = :chatId AND timestamp = :timestamp"
     )
     suspend fun updateMessageContentByTimestamp(

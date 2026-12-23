@@ -1,5 +1,9 @@
 package com.kiyori.feature.chat.components
 
+import com.kiyori.capability.engines.EngineUsageReport
+import com.kiyori.runtime.engines.codex.CodexQuotaView
+import com.kiyori.runtime.engines.codex.CodexQuotaWindow
+import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -11,6 +15,7 @@ internal data class HeaderContextRingState(
     val percentageLabel: String?,
     val ratio: Double?,
     val isApproximate: Boolean = false,
+    val isUnknown: Boolean = false,
 )
 
 internal object ChatStatisticsFormatter {
@@ -29,21 +34,29 @@ internal object ChatStatisticsFormatter {
             ?.let { String.format(Locale.US, "%d%%", (it * 100.0).roundToInt().coerceIn(0, 999)) }
 
     /**
-     * Resolves the header context-usage icon state.
+     * Resolves the header context-usage icon state (S09 / Q09 / §3.4 #7).
      *
-     * For external engines (Codex / DeepSeek Harness), the header indicator MUST ALWAYS render
-     * as a circular progress ring with percentage text inside (e.g. `0%` on a fresh chat or
-     * exact `%` once usage is reported), never falling back to a bare bar-chart icon.
+     * Rules:
+     * - For external engines (Codex / DeepSeek Harness), the top-bar ring entry is ALWAYS visible
+     *   (`showRing = true`).
+     * - When the window and usage are known: progress is clamped to `[0f, 1f]` while percentage text
+     *   honestly displays true ratio (including >100% when exceeding context window).
+     * - When a thread is confirmed empty (`!hasSentMessages` and `currentTokens == 0L`): renders `"0%"`.
+     * - When messages have been sent (`hasSentMessages`) but context metrics or window are missing:
+     *   renders `"—"` (`isUnknown = true`) instead of pretending `0%`!
      */
     fun resolveHeaderContextRing(
         currentTokens: Long,
         maxTokens: Long,
         externalEngineId: String?,
         isPreCompaction: Boolean = false,
+        hasSentMessages: Boolean = false,
+        usingCatalogEstimatedWindow: Boolean = false,
+        hasReportedContextTokens: Boolean = currentTokens > 0L,
     ): HeaderContextRingState {
         val safeCurrent = currentTokens.coerceAtLeast(0L)
         if (externalEngineId != null) {
-            if (maxTokens > 0L) {
+            if (maxTokens > 0L && (hasReportedContextTokens || !hasSentMessages)) {
                 val ratio = safeCurrent.toDouble() / maxTokens.toDouble()
                 val pct = (ratio * 100.0).roundToInt().coerceIn(0, 999)
                 return HeaderContextRingState(
@@ -51,15 +64,28 @@ internal object ChatStatisticsFormatter {
                     progress = ratio.toFloat().coerceIn(0f, 1f),
                     percentageLabel = "$pct%",
                     ratio = ratio,
-                    isApproximate = isPreCompaction,
+                    isApproximate = isPreCompaction || usingCatalogEstimatedWindow,
+                    isUnknown = false,
                 )
             }
+            if (!hasSentMessages && safeCurrent == 0L) {
+                return HeaderContextRingState(
+                    showRing = true,
+                    progress = 0f,
+                    percentageLabel = "0%",
+                    ratio = 0.0,
+                    isApproximate = true,
+                    isUnknown = false,
+                )
+            }
+            // S09/Q09: Messages were sent, but context tokens or window are missing -> display "—", NEVER fake 0%!
             return HeaderContextRingState(
                 showRing = true,
                 progress = 0f,
-                percentageLabel = "0%",
-                ratio = 0.0,
-                isApproximate = true,
+                percentageLabel = "—",
+                ratio = null,
+                isApproximate = false,
+                isUnknown = true,
             )
         }
         val ratio = contextUsageRatio(safeCurrent, maxTokens)
@@ -70,68 +96,67 @@ internal object ChatStatisticsFormatter {
             percentageLabel = compact,
             ratio = ratio,
             isApproximate = false,
+            isUnknown = ratio == null,
         )
     }
 
     /**
-     * Best-effort fallback context window for well-known Codex models before the first
-     * `thread/tokenUsage/updated` event reports the authoritative `modelContextWindow`.
+     * Returns ONLY the authoritative same-source catalog window when provided (S09: never guess
+     * a window from model display names or cross-source catalogs!).
      */
-    fun inferCodexFallbackContextWindow(modelId: String?, catalogContextWindow: Long? = null): Long? {
-        if (catalogContextWindow != null && catalogContextWindow > 0L) return catalogContextWindow
-        val normalized = modelId?.trim()?.lowercase(Locale.ROOT).orEmpty()
-        if (normalized.isEmpty()) return null
-        return when {
-            normalized.startsWith("gpt-5") -> 272_000L
-            normalized.startsWith("codex-") -> 272_000L
-            normalized.startsWith("o3") || normalized.startsWith("o4") -> 200_000L
-            normalized.startsWith("gpt-4.1") -> 1_047_576L
-            normalized.startsWith("gpt-4o") -> 128_000L
-            else -> null
-        }
-    }
+    fun resolveSameSourceCatalogWindow(catalogContextWindow: Long?): Long? =
+        catalogContextWindow?.takeIf { it > 0L }
 
-    fun formatQuotaWindowTitle(windowDurationMins: Long?, isPrimary: Boolean): String {
-        if (windowDurationMins != null && windowDurationMins > 0L) {
-            return when {
-                windowDurationMins in 240L..360L -> "5 小时额度"
-                windowDurationMins % (24L * 60L) == 0L -> {
-                    val days = windowDurationMins / (24L * 60L)
-                    when (days) {
-                        7L -> "每周额度"
-                        1L -> "每日额度"
-                        else -> "${days} 天额度"
-                    }
-                }
-                windowDurationMins % 60L == 0L -> "${windowDurationMins / 60L} 小时额度"
-                else -> "${windowDurationMins} 分钟额度"
-            }
+    /**
+     * Exact window title formatter (§3.4 #5 / S09 / Q08).
+     *
+     * Rules:
+     * - ONLY `300L` -> `"5 小时额度"`, ONLY `10_080L` -> `"每周额度"`, `1_440L` -> `"每日额度"`.
+     * - Exact hours (`240 -> "4 小时额度"`, `360 -> "6 小时额度"`), hours+minutes (`330 -> "5 小时 30 分额度"`),
+     *   exact minutes (`15 -> "15 分钟额度"`).
+     * - Missing/non-positive duration -> `"额度周期未提供"` (NEVER guesses 5h or weekly!).
+     */
+    fun formatQuotaWindowTitle(
+        windowDurationMins: Long?,
+        @Suppress("UNUSED_PARAMETER") isPrimary: Boolean = true,
+    ): String {
+        val mins = windowDurationMins?.takeIf { it > 0L } ?: return "额度周期未提供"
+        return when {
+            mins == 300L -> "5 小时额度"
+            mins == 10_080L -> "每周额度"
+            mins == 1_440L -> "每日额度"
+            mins % (24L * 60L) == 0L -> "${mins / (24L * 60L)} 天额度"
+            mins % 60L == 0L -> "${mins / 60L} 小时额度"
+            mins > 60L -> "${mins / 60L} 小时 ${mins % 60L} 分额度"
+            else -> "${mins} 分钟额度"
         }
-        return if (isPrimary) "5 小时额度" else "每周额度"
     }
 
     fun remainingPercent(usedPercent: Double?): Double? =
-        usedPercent?.takeIf { it.isFinite() }?.let { (100.0 - it).coerceIn(0.0, 100.0) }
+        usedPercent?.takeIf { it.isFinite() && it in 0.0..100.0 }?.let { (100.0 - it).coerceIn(0.0, 100.0) }
 
     fun formatQuotaPercent(percent: Double?): String? =
-        percent?.takeIf { it.isFinite() }?.let {
-            val clamped = it.coerceIn(0.0, 100.0)
-            if (clamped >= 10.0 || clamped == 0.0 || kotlin.math.abs(clamped - clamped.roundToInt()) < 0.05) {
-                "${clamped.roundToInt()}%"
+        percent?.takeIf { it.isFinite() && it in 0.0..100.0 }?.let {
+            if (it >= 10.0 || it == 0.0 || kotlin.math.abs(it - it.roundToInt()) < 0.05) {
+                "${it.roundToInt()}%"
             } else {
-                String.format(Locale.US, "%.1f%%", clamped)
+                String.format(Locale.US, "%.1f%%", it)
             }
         }
 
+    /**
+     * Formats reset timestamp safely in local timezone (§3.4 #6 / S09).
+     * When `resetMillis <= nowMillis`, explicitly reports `"已到重置时间，等待更新"` instead of `"即将重置"`.
+     */
     fun formatQuotaResetTime(
         resetsAtEpochSeconds: Long?,
         nowMillis: Long = System.currentTimeMillis(),
         locale: Locale = Locale.getDefault(),
     ): String? {
         val sec = resetsAtEpochSeconds?.takeIf { it > 0L } ?: return null
-        val resetMillis = sec * 1000L
+        val resetMillis = runCatching { Math.multiplyExact(sec, 1000L) }.getOrNull() ?: return null
         val diffMillis = resetMillis - nowMillis
-        if (diffMillis <= 0L) return "即将重置"
+        if (diffMillis <= 0L) return "已到重置时间，等待更新"
         val totalMinutes = (diffMillis / 60_000L).coerceAtLeast(1L)
         val days = totalMinutes / (24L * 60L)
         val hours = (totalMinutes % (24L * 60L)) / 60L
@@ -155,15 +180,26 @@ internal object ChatStatisticsFormatter {
         observedAtMillis: Long?,
         nowMillis: Long = System.currentTimeMillis(),
         locale: Locale = Locale.getDefault(),
+        isDiskRestored: Boolean = false,
     ): String? {
         val ts = observedAtMillis?.takeIf { it > 0L } ?: return null
-        val diffMillis = (nowMillis - ts).coerceAtLeast(0L)
+        val clockTime = SimpleDateFormat("HH:mm", locale).format(Date(ts))
+        if (isDiskRestored) return "上次记录 · $clockTime"
+        val diffMillis = nowMillis - ts
+        if (diffMillis < 0L) return "上次记录 · $clockTime"
         return when {
             diffMillis < 60_000L -> "刚刚更新"
             diffMillis < 3_600_000L -> "${diffMillis / 60_000L} 分钟前更新"
             diffMillis < 86_400_000L -> "${diffMillis / 3_600_000L} 小时前更新"
             else -> "${SimpleDateFormat("M月d日 HH:mm", locale).format(Date(ts))} 更新"
         }
+    }
+
+    /** Tri-state ordinary usage label (§3.4 #4 / Q12): null produces null (never inferred!). */
+    fun formatOrdinaryUsageAllowedLabel(ordinaryUsageAllowed: Boolean?): String? = when (ordinaryUsageAllowed) {
+        true -> "常规用量可用"
+        false -> "常规用量当前不可用"
+        null -> null
     }
 
     fun formatPlanTypeLabel(planType: String?): String? {
@@ -188,6 +224,75 @@ internal object ChatStatisticsFormatter {
             normalized == "codex_other" -> "其他模型专项额度"
             else -> limitId
         }
+    }
+
+    /**
+     * Pure sanitized copy projection shared by UI and clipboard export (§3.4 #7 / Q02).
+     * Intentionally omits account email, workspace name, credits balance, and URLs by default.
+     */
+    fun formatSanitizedUsageReport(
+        engineTitle: String,
+        modelId: String?,
+        usage: EngineUsageReport?,
+        effectiveContextWindow: Long?,
+        usingEstimatedWindow: Boolean,
+        quotaView: CodexQuotaView?,
+        nowMillis: Long,
+        locale: Locale = Locale.getDefault(),
+    ): String {
+        val nf = NumberFormat.getIntegerInstance(locale)
+        fun fmt(v: Long?): String = v?.let(nf::format) ?: "暂无数据"
+        fun formatHitRate(cached: Long?, input: Long?): String? {
+            if (cached == null || input == null || input <= 0L) return null
+            return formatCacheHitRate(cached.toDouble() / input.toDouble())
+        }
+
+        val lastTotal = usage?.effectiveLastContextTokens
+        val lastHitRate = formatHitRate(usage?.lastCachedInputTokens, usage?.lastInputTokens)
+        val totalHitRate = formatHitRate(usage?.totalCachedInputTokens, usage?.totalInputTokens)
+
+        return buildString {
+            appendLine("$engineTitle 用量与上下文")
+            modelId?.takeIf { it.isNotBlank() }?.let { appendLine("模型：$it") }
+            if (lastTotal != null && effectiveContextWindow != null && effectiveContextWindow > 0L) {
+                val pct = formatContextUsage(lastTotal, effectiveContextWindow) ?: "—"
+                val approx = if (usingEstimatedWindow) "约 " else ""
+                val preComp = if (usage.isPreCompaction) "（压缩前的记录）" else ""
+                appendLine("当前上下文：${approx}已用 $pct (${nf.format(lastTotal)} / ${nf.format(effectiveContextWindow)} tokens)$preComp")
+            } else if (lastTotal != null) {
+                appendLine("当前上下文：${nf.format(lastTotal)} tokens（窗口未提供）")
+            } else {
+                appendLine("当前上下文：暂无数据")
+            }
+            if (quotaView != null) {
+                appendLine("--- 账号额度 ---")
+                formatOrdinaryUsageAllowedLabel(quotaView.ordinaryUsageAllowed)?.let { appendLine("状态：$it") }
+                fun appendWindow(w: CodexQuotaWindow) {
+                    val title = formatQuotaWindowTitle(w.windowDurationMins)
+                    val rem = formatQuotaPercent(remainingPercent(w.usedPercent))
+                    val reset = formatQuotaResetTime(w.resetsAtEpochSeconds, nowMillis, locale)?.let { " · $it" }.orEmpty()
+                    if (rem != null) {
+                        appendLine("$title：剩余 $rem$reset")
+                    } else {
+                        appendLine("$title：暂无比例$reset")
+                    }
+                }
+                quotaView.primary?.let(::appendWindow)
+                quotaView.secondary?.let(::appendWindow)
+                quotaView.bucketsByLimitId.values.forEach { b ->
+                    val bTitle = formatLimitBucketTitle(b.limitId)
+                    b.primary?.let { w ->
+                        val rem = formatQuotaPercent(remainingPercent(w.usedPercent)) ?: "暂无比例"
+                        appendLine("$bTitle（${formatQuotaWindowTitle(w.windowDurationMins)}）：剩余 $rem")
+                    }
+                }
+            }
+            appendLine("--- 最近一次请求 ---")
+            appendLine("输入：${fmt(usage?.lastInputTokens)} · 缓存命中：${fmt(usage?.lastCachedInputTokens)}${lastHitRate?.let { " ($it)" }.orEmpty()}")
+            appendLine("输出：${fmt(usage?.lastOutputTokens)} · 推理：${fmt(usage?.lastReasoningOutputTokens)}")
+            appendLine("--- 线程累计 ---")
+            appendLine("总计：${fmt(usage?.totalTokens)} · 输入：${fmt(usage?.totalInputTokens)} · 缓存：${fmt(usage?.totalCachedInputTokens)}${totalHitRate?.let { " ($it)" }.orEmpty()} · 输出：${fmt(usage?.totalOutputTokens)}")
+        }.trimEnd()
     }
 
     fun formatGenerationSpeed(tokensPerSecond: Double?): String? =

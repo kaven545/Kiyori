@@ -34,6 +34,7 @@ data class DshFollowSnapshot(
     val nextSeq: Long,
     val terminalReached: Boolean,
     val gapRange: LongRange? = null,
+    val assistantRevision: Long? = null,
 )
 
 /**
@@ -86,10 +87,10 @@ class DshJournalCodec {
         }
         val initialSeq = if (obj.has("seq") && !obj.isNull("seq")) {
             obj.optLong("seq", -1L).also {
-                if (it < 0L) throw DshProtocolConflictException("DSH_INVALID_SEQ", "Negative initial seq")
+                if (it < -1L) throw DshProtocolConflictException("DSH_INVALID_SEQ", "Invalid initial seq")
             }
         } else {
-            0L
+            -1L
         }
         return DshSessionCreated(sessionId = id, initialSeq = initialSeq)
     }
@@ -149,8 +150,20 @@ class DshJournalCodec {
             "clear" -> DshSurfaceOp.CLEAR
             else -> DshSurfaceOp.APPEND
         }
-        val snapshotSeq = obj.optLong("snapshotSeq", sinceSeq).coerceAtLeast(0L)
-        val arr = obj.optJSONArray("events") ?: JSONArray()
+        val snapshotObj = obj.optJSONObject("snapshot")
+        val snapshotSeq = when {
+            obj.has("snapshotSeq") && !obj.isNull("snapshotSeq") -> obj.optLong("snapshotSeq", sinceSeq)
+            snapshotObj != null && snapshotObj.has("seq") && !snapshotObj.isNull("seq") ->
+                snapshotObj.optLong("seq", sinceSeq)
+            else -> sinceSeq
+        }.coerceAtLeast(-1L)
+        val assistantRevision = when {
+            obj.has("assistantRevision") && !obj.isNull("assistantRevision") -> obj.optLong("assistantRevision")
+            snapshotObj != null && snapshotObj.has("assistantRevision") && !snapshotObj.isNull("assistantRevision") ->
+                snapshotObj.optLong("assistantRevision")
+            else -> null
+        }
+        val arr = obj.optJSONArray("events") ?: obj.optJSONArray("records") ?: JSONArray()
         val parsed = ArrayList<DshRawEvent>(arr.length())
         for (i in 0 until arr.length()) {
             val ev = arr.optJSONObject(i)
@@ -173,13 +186,18 @@ class DshJournalCodec {
         }
         val sorted = parsed.sortedBy { it.seq }
         val firstRelevantSeq = sorted.firstOrNull { it.sessionId == expectedSessionId }?.seq
-        val gapRange = if (surfaceOp == DshSurfaceOp.APPEND && firstRelevantSeq != null && firstRelevantSeq > sinceSeq + 1L) {
-            (sinceSeq + 1L) until firstRelevantSeq
+        val expectedNextSeq = if (sinceSeq < 0L) 0L else sinceSeq + 1L
+        val gapRange = if (surfaceOp == DshSurfaceOp.APPEND && firstRelevantSeq != null && firstRelevantSeq > expectedNextSeq) {
+            expectedNextSeq until firstRelevantSeq
         } else {
             null
         }
         val highestSeq = sorted.maxOfOrNull { it.seq } ?: snapshotSeq
-        val explicitNext = if (obj.has("nextSeq") && !obj.isNull("nextSeq")) obj.optLong("nextSeq", highestSeq) else highestSeq
+        val explicitNext = when {
+            obj.has("nextSeq") && !obj.isNull("nextSeq") -> obj.optLong("nextSeq", highestSeq)
+            obj.has("cursor") && !obj.isNull("cursor") -> obj.optLong("cursor", highestSeq)
+            else -> highestSeq
+        }
         return DshFollowSnapshot(
             subscribed = obj.optBoolean("subscribed", true),
             snapshotSeq = snapshotSeq,
@@ -188,6 +206,7 @@ class DshJournalCodec {
             nextSeq = maxOf(sinceSeq, highestSeq, explicitNext),
             terminalReached = obj.optBoolean("terminal", false),
             gapRange = gapRange,
+            assistantRevision = assistantRevision,
         )
     }
 

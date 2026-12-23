@@ -69,15 +69,8 @@ class EngineRunRepository(
         remoteThreadId: String?,
         inputDigest: String,
     ): Boolean {
-        val updated = dao.transitionRunPhase(
-            runId = runId.value,
-            expectedPhase = EngineRunPhase.PREPARED.name,
-            nextPhase = EngineRunPhase.START_INTENT.name,
-            terminalCode = null,
-            messageTimestamp = null,
-            updatedAt = clockMillis(),
-        )
-        if (updated == 1) {
+        val ok = markStartIntentCas(runId, localCommitId = null)
+        if (ok) {
             localLinkStore.saveRunLink(
                 LocalRunLink(
                     runId = runId.value,
@@ -89,9 +82,31 @@ class EngineRunRepository(
                     inputDigest = inputDigest,
                 ),
             )
-            return true
         }
-        return false
+        return ok
+    }
+
+    /**
+     * Room-only CAS transition for [RunJournal] two-phase commit (S06: eliminates duplicate
+     * localLinkStore writes so RunJournal is the sole link/Room coordinator).
+     */
+    suspend fun markStartIntentCas(
+        runId: RunId,
+        localCommitId: String?,
+    ): Boolean = database.withTransaction {
+        val now = clockMillis()
+        val updated = dao.transitionRunPhase(
+            runId = runId.value,
+            expectedPhase = EngineRunPhase.PREPARED.name,
+            nextPhase = EngineRunPhase.START_INTENT.name,
+            terminalCode = null,
+            messageTimestamp = null,
+            updatedAt = now,
+        )
+        if (updated == 1 && localCommitId != null) {
+            dao.updateRunCommitPointer(runId.value, localCommitId, now)
+        }
+        updated == 1
     }
 
     suspend fun markRunning(
@@ -100,16 +115,8 @@ class EngineRunRepository(
         remoteTurnId: String,
         hostEpoch: Long,
     ): Boolean {
-        val now = clockMillis()
-        val updated = dao.transitionRunPhase(
-            runId = runId.value,
-            expectedPhase = EngineRunPhase.START_INTENT.name,
-            nextPhase = EngineRunPhase.RUNNING.name,
-            terminalCode = null,
-            messageTimestamp = null,
-            updatedAt = now,
-        )
-        if (updated == 1) {
+        val ok = markRunningCas(runId, localCommitId = null)
+        if (ok) {
             val prev = localLinkStore.readRunLink(runId)
             if (prev != null) {
                 localLinkStore.saveRunLink(
@@ -120,9 +127,28 @@ class EngineRunRepository(
                     ),
                 )
             }
-            return true
         }
-        return false
+        return ok
+    }
+
+    /** Room-only CAS transition for [RunJournal] two-phase commit (S06). */
+    suspend fun markRunningCas(
+        runId: RunId,
+        localCommitId: String?,
+    ): Boolean = database.withTransaction {
+        val now = clockMillis()
+        val updated = dao.transitionRunPhase(
+            runId = runId.value,
+            expectedPhase = EngineRunPhase.START_INTENT.name,
+            nextPhase = EngineRunPhase.RUNNING.name,
+            terminalCode = null,
+            messageTimestamp = null,
+            updatedAt = now,
+        )
+        if (updated == 1 && localCommitId != null) {
+            dao.updateRunCommitPointer(runId.value, localCommitId, now)
+        }
+        updated == 1
     }
 
     suspend fun transitionPhase(

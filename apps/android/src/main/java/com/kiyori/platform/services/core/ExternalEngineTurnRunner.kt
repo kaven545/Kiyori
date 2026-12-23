@@ -63,6 +63,7 @@ data class EngineActivitySnapshot(
     val items: List<EngineActivityItemSnapshot> = emptyList(),
     val planSteps: List<EnginePlanStep> = emptyList(),
     val pendingApproval: PendingRequestRef? = null,
+    val pendingApprovals: List<PendingRequestRef> = emptyList(),
     val terminalOutputTail: String = "",
     val reasoningPreview: String = "",
     val diffFiles: List<String> = emptyList(),
@@ -313,15 +314,17 @@ class ExternalEngineTurnRunner(
     private val onAuditEvent: suspend (String, String, String, String?, String?) -> Unit = { _, _, _, _, _ -> },
     private val saveGeneratedImage: suspend (String, String) -> String? = { _, _ -> null },
     private val onCompactionObserved: suspend (String, String?, com.kiyori.capability.engines.EngineCompactionOrigin, String?, EngineUsageReport?) -> Unit = { _, _, _, _, _ -> },
+    private val onArtifactPersisted: (suspend (com.kiyori.capability.engines.WorkspaceArtifactReceipt, Long?) -> Unit)? = null,
     private val runJournal: com.kiyori.data.engines.RunJournal? = null,
+    private val settlementCoordinator: RunSettlementCoordinator = RunSettlementCoordinator(runJournal),
 ) {
-    private val settlementCoordinator = RunSettlementCoordinator(runJournal)
     // A single companion owns a partition at a time. Wait before acquiring a lease or sending
     // any RPC, and keep the queue cancellable using the original per-chat admission job.
     private val gate = kotlinx.coroutines.sync.Mutex()
     private data class Waiting(val runId: RunId, val turnId: Long, val job: kotlinx.coroutines.Job)
     private val waiting = ConcurrentHashMap<String, Waiting>()
     private val activeSessions = ConcurrentHashMap<String, ActiveExternalRun>()
+    val pendingInteractions = PendingInteractionStore()
     private val _activityByChat = MutableStateFlow<Map<String, EngineActivitySnapshot>>(emptyMap())
     val activityByChat: StateFlow<Map<String, EngineActivitySnapshot>> = _activityByChat.asStateFlow()
 
@@ -330,6 +333,7 @@ class ExternalEngineTurnRunner(
         val turnId: Long,
         val session: EngineSession,
         val plan: TurnPlan,
+        val assistantMessageTimestamp: Long? = null,
     )
 
     fun dismissTerminalActivity(chatId: String) {
@@ -343,6 +347,33 @@ class ExternalEngineTurnRunner(
 
     fun isRunningLive(chatId: String): Boolean = activeSessions.containsKey(chatId)
 
+    fun activeRunId(chatId: String): RunId? = activeSessions[chatId]?.runId
+
+    fun activeAssistantMessageTimestamp(chatId: String): Long? = activeSessions[chatId]?.assistantMessageTimestamp
+
+    /** S16: Live signal from ConversationTools when a workspace file/delete receipt commits. */
+    fun recordCommittedArtifact(receipt: com.kiyori.capability.engines.WorkspaceArtifactReceipt) {
+        val now = clockMillis()
+        val elapsed = elapsedClockMillis()
+        updateActivity(receipt.chatId) { current ->
+            if (current.runId != receipt.runId) return@updateActivity current
+            val deduped = current.artifactReceipts.filterNot {
+                it.callId == receipt.callId && it.relativePath == receipt.relativePath
+            } + receipt
+            current.copy(
+                artifactReceipts = deduped.takeLast(32),
+                lastSavedFileName = receipt.fileName,
+                lastSavedFileBytes = receipt.sizeBytes,
+                lastEventAtMillis = now,
+                lastMeaningfulProgressAtMillis = now,
+                lastMeaningfulProgressElapsedMs = elapsed,
+            )
+        }
+    }
+
+    fun activeSessionInstanceId(chatId: String): String? =
+        activeSessions[chatId]?.session?.sessionIdentity?.sessionInstanceId
+
     private fun runtimeDisplayLabel(engine: com.kiyori.capability.engines.EngineId): String = when (engine) {
         com.kiyori.capability.engines.EngineId.CODEX -> "Codex"
         com.kiyori.capability.engines.EngineId.DEEPSEEK_HARNESS -> "DeepSeek Harness"
@@ -350,14 +381,38 @@ class ExternalEngineTurnRunner(
         else -> if (engine.value.startsWith("acp", ignoreCase = true)) "ACP" else "其他运行时"
     }
 
-    suspend fun steer(chatId: String, text: String): Boolean {
-        val active = activeSessions[chatId] ?: return false
-        val ok = active.session.steer(active.runId, text)
-        if (ok) {
-            updateActivity(chatId) { it.copy(steerCount = it.steerCount + 1, lastEventAtMillis = clockMillis()) }
+    suspend fun steer(chatId: String, text: String): Boolean =
+        steerDetailed(chatId, text) is com.kiyori.capability.engines.SteerOutcome.Accepted
+
+    /**
+     * Typed in-turn steering with explicit delivery semantics (S10 / §7.1 / C02–C03).
+     * Never silently falls back to queuing when delivery status is Unknown!
+     */
+    suspend fun steerDetailed(
+        chatId: String,
+        text: String,
+        expectedRunId: RunId? = null,
+    ): com.kiyori.capability.engines.SteerOutcome {
+        val active = activeSessions[chatId]
+            ?: return com.kiyori.capability.engines.SteerOutcome.RejectedBeforeSend("NO_ACTIVE_RUN")
+        if (expectedRunId != null && active.runId != expectedRunId) {
+            return com.kiyori.capability.engines.SteerOutcome.StaleDraft
+        }
+        val outcome = active.session.steerDetailed(active.runId, text)
+        if (outcome is com.kiyori.capability.engines.SteerOutcome.Accepted) {
+            val now = clockMillis()
+            val elapsed = elapsedClockMillis()
+            updateActivity(chatId) {
+                it.copy(
+                    steerCount = it.steerCount + 1,
+                    lastEventAtMillis = now,
+                    lastMeaningfulProgressAtMillis = now,
+                    lastMeaningfulProgressElapsedMs = elapsed,
+                )
+            }
             runCatching { onAuditEvent(chatId, "MESSAGE", "${runtimeDisplayLabel(active.plan.engine)} 实时引导指令", text.take(500), null) }
         }
-        return ok
+        return outcome
     }
 
     suspend fun compactActiveThread(chatId: String): Boolean {
@@ -414,11 +469,28 @@ class ExternalEngineTurnRunner(
         chatId: String,
         request: PendingRequestRef,
         decision: UserDecision,
+    ): Boolean = submitInteractionAnswer(
+        chatId = chatId,
+        request = request,
+        answer = com.kiyori.capability.engines.InteractionAnswer.Decision(decision),
+    )
+
+    suspend fun submitInteractionAnswer(
+        chatId: String,
+        request: PendingRequestRef,
+        answer: com.kiyori.capability.engines.InteractionAnswer,
     ): Boolean {
         val active = activeSessions[chatId] ?: return false
-        val outcome = active.session.decideConfirmed(request, decision)
+        // Atomic claim prevents double-clicking the same prompt into duplicate wire replies (P04).
+        val claimed = pendingInteractions.claimForWrite(chatId, request)
+        val hasEntry = pendingInteractions.entriesForChat(chatId).any { it.request.rpcId == request.rpcId }
+        if (!claimed && hasEntry) {
+            return false
+        }
+        val outcome = active.session.decideInteractionConfirmed(request, answer)
         if (outcome == com.kiyori.capability.engines.DecideOutcome.SEND_FAILED) {
-            // R04: Never clear the approval card or show "approved" when wire reply failed.
+            pendingInteractions.markWriteUncertain(chatId, request, "APPROVAL_REPLY_UNCONFIRMED")
+            // R04 / P04: Never clear the interaction card or claim "submitted" when wire reply failed.
             updateActivity(chatId) { current ->
                 current.copy(
                     approvalErrorCode = "APPROVAL_REPLY_UNCONFIRMED",
@@ -427,37 +499,33 @@ class ExternalEngineTurnRunner(
             }
             return false
         }
+        pendingInteractions.markWritten(chatId, request)
+        val remaining = pendingInteractions.entriesForChat(chatId).map { it.request }
         if (outcome == com.kiyori.capability.engines.DecideOutcome.STALE_EPOCH ||
             outcome == com.kiyori.capability.engines.DecideOutcome.NOT_FOUND
         ) {
             updateActivity(chatId) { current ->
-                if (current.pendingApproval?.rpcId == request.rpcId) {
-                    current.copy(
-                        pendingApproval = null,
-                        approvalErrorCode = null,
-                        lastEventAtMillis = clockMillis(),
-                    )
-                } else {
-                    current
-                }
+                current.copy(
+                    pendingApproval = remaining.firstOrNull(),
+                    pendingApprovals = remaining,
+                    approvalErrorCode = null,
+                    lastEventAtMillis = clockMillis(),
+                )
             }
             return false
         }
         val now = clockMillis()
         val elapsed = elapsedClockMillis()
         updateActivity(chatId) { current ->
-            if (current.pendingApproval?.rpcId == request.rpcId && current.pendingApproval.hostEpoch == request.hostEpoch) {
-                current.copy(
-                    pendingApproval = null,
-                    approvalErrorCode = null,
-                    phase = EngineRunPhase.RUNNING,
-                    lastEventAtMillis = now,
-                    lastMeaningfulProgressAtMillis = now,
-                    lastMeaningfulProgressElapsedMs = elapsed,
-                )
-            } else {
-                current
-            }
+            current.copy(
+                pendingApproval = remaining.firstOrNull(),
+                pendingApprovals = remaining,
+                approvalErrorCode = null,
+                phase = if (remaining.isEmpty()) EngineRunPhase.RUNNING else EngineRunPhase.WAITING_APPROVAL,
+                lastEventAtMillis = now,
+                lastMeaningfulProgressAtMillis = now,
+                lastMeaningfulProgressElapsedMs = elapsed,
+            )
         }
         return true
     }
@@ -566,19 +634,27 @@ class ExternalEngineTurnRunner(
                 turnId = receipt.turnId,
                 session = session,
                 plan = plan,
+                assistantMessageTimestamp = assistantMessage.timestamp,
             )
 
             waiting.remove(plan.chatId, slot)
             slot.job.ensureActive()
-            val inputDigest = sha256Hex("${plan.chatId}|${plan.modelId}|$promptText")
-            // R01: Persist local run link & START_INTENT BEFORE dispatching the turn; refuse dispatch on failure.
+            val sessionIdInfo = session.sessionIdentity
+            val realHostEpoch = sessionIdInfo?.hostEpoch ?: 0L
+            val inputDigest = sha256Hex(
+                "${plan.chatId}|${plan.engine.value}|${plan.funding.kindId}|${plan.bindingId.value}|${plan.revision}|${plan.modelId}|${plan.effortId.orEmpty()}|${plan.resolvedServiceTierForTurn}|${plan.images.size}|$promptText",
+            )
+            // S06 / J01 / J03: Persist local run link with REAL handshake hostEpoch and separate policyRevision
+            // BEFORE dispatching the turn; refuse dispatch on failure so no un-tracked billable request is sent.
             if (runJournal != null) {
                 val intentRes = runJournal.recordStartIntent(
                     runId = runId,
                     bindingId = plan.bindingId,
-                    hostEpoch = plan.policyRevision,
+                    hostEpoch = realHostEpoch,
                     remoteThreadId = resumeRef?.threadId,
                     inputDigest = inputDigest,
+                    policyRevision = plan.policyRevision,
+                    sessionInstanceId = sessionIdInfo?.sessionInstanceId,
                 )
                 check(intentRes !is com.kiyori.data.engines.RunJournalTransition.Conflict) {
                     "START_INTENT_PERSIST_FAILED"
@@ -587,7 +663,7 @@ class ExternalEngineTurnRunner(
                 val ok = runRepository.markStartIntent(
                     runId = runId,
                     bindingId = plan.bindingId,
-                    hostEpoch = plan.policyRevision,
+                    hostEpoch = realHostEpoch,
                     remoteThreadId = resumeRef?.threadId,
                     inputDigest = inputDigest,
                 )
@@ -712,6 +788,32 @@ class ExternalEngineTurnRunner(
                     is EngineEvent.ItemUpsert -> {
                         // Normalize once so history, the live timeline and audit agree on persisted output.
                         val item = resolveImageResult(event, plan.chatId, saveGeneratedImage)
+                        // F01 / S16: Persist verified generated image receipt only after real file save & readback!
+                        if (item.kind == EngineItemKind.IMAGE_GENERATION && item.state == "COMPLETED" && !item.imagePath.isNullOrBlank()) {
+                            val imgFile = java.io.File(item.imagePath)
+                            if (imgFile.isFile && imgFile.canRead() && imgFile.length() > 0L) {
+                                val imgReceipt = com.kiyori.capability.engines.WorkspaceArtifactReceipt(
+                                    receiptId = "img_${item.itemId}",
+                                    chatId = plan.chatId,
+                                    runId = runId,
+                                    callId = item.itemId,
+                                    rootKey = "chat_gallery",
+                                    rootAlias = "会话图库",
+                                    environmentKey = "android",
+                                    relativePath = imgFile.name,
+                                    fileName = imgFile.name,
+                                    action = com.kiyori.capability.engines.WorkspaceArtifactAction.CREATED,
+                                    digest = "",
+                                    sizeBytes = imgFile.length(),
+                                    timestampMillis = eventNow,
+                                    fileGeneration = imgFile.lastModified(),
+                                    isCreate = true,
+                                    verifiedReadback = true,
+                                )
+                                runCatching { onArtifactPersisted?.invoke(imgReceipt, assistantMessage.timestamp) }
+                                recordCommittedArtifact(imgReceipt)
+                            }
+                        }
                         when (item.kind) {
                             EngineItemKind.AGENT_MESSAGE -> {
                                 if (item.finalText != null) {
@@ -855,39 +957,52 @@ class ExternalEngineTurnRunner(
                     }
 
                     is EngineEvent.ApprovalRequested -> {
-                        currentPhase = EngineRunPhase.WAITING_APPROVAL
-                        // Checkpoint visible text immediately before entering approval wait.
-                        checkpointMessage(force = true)
-                        runRepository?.transitionPhase(runId, EngineRunPhase.RUNNING, EngineRunPhase.WAITING_APPROVAL)
-                        updateActivity(plan.chatId) {
-                            it.copy(
-                                phase = EngineRunPhase.WAITING_APPROVAL,
-                                pendingApproval = event.request,
-                                lastEventAtMillis = eventNow,
-                                lastMeaningfulProgressAtMillis = eventNow,
-                            )
-                        }
-                        runCatching {
-                            onAuditEvent(
-                                plan.chatId,
-                                "TOOL",
-                                "$runtimeLabel 请求审批: ${event.request.summary}",
-                                event.request.affectedPaths.joinToString("\n").takeIf { it.isNotBlank() },
-                                null,
-                            )
+                        val enq = pendingInteractions.enqueue(plan.chatId, event.request)
+                        if (enq is InteractionEnqueueResult.Enqueued) {
+                            val queueList = pendingInteractions.entriesForChat(plan.chatId).map { it.request }
+                            val isBlocking = event.request.payload?.isBlocking != false
+                            if (isBlocking) {
+                                currentPhase = EngineRunPhase.WAITING_APPROVAL
+                                checkpointMessage(force = true)
+                                runRepository?.transitionPhase(runId, EngineRunPhase.RUNNING, EngineRunPhase.WAITING_APPROVAL)
+                            }
+                            updateActivity(plan.chatId) {
+                                it.copy(
+                                    phase = if (isBlocking) EngineRunPhase.WAITING_APPROVAL else it.phase,
+                                    pendingApproval = queueList.firstOrNull(),
+                                    pendingApprovals = queueList,
+                                    lastEventAtMillis = eventNow,
+                                    lastMeaningfulProgressAtMillis = eventNow,
+                                    lastMeaningfulProgressElapsedMs = eventElapsed,
+                                )
+                            }
+                            runCatching {
+                                onAuditEvent(
+                                    plan.chatId,
+                                    "TOOL",
+                                    "$runtimeLabel 请求交互: ${event.request.summary}",
+                                    event.request.affectedPaths.joinToString("\n").takeIf { it.isNotBlank() },
+                                    null,
+                                )
+                            }
                         }
                     }
 
                     is EngineEvent.ApprovalCleared -> {
-                        currentPhase = EngineRunPhase.RUNNING
-                        runRepository?.transitionPhase(runId, EngineRunPhase.WAITING_APPROVAL, EngineRunPhase.RUNNING)
+                        pendingInteractions.markResolvedByRpcId(plan.chatId, event.hostEpoch, event.rpcId)
+                        val queueList = pendingInteractions.entriesForChat(plan.chatId).map { it.request }
+                        if (queueList.isEmpty()) {
+                            currentPhase = EngineRunPhase.RUNNING
+                            runRepository?.transitionPhase(runId, EngineRunPhase.WAITING_APPROVAL, EngineRunPhase.RUNNING)
+                        }
                         updateActivity(plan.chatId) { current ->
-                            val cleared = if (current.pendingApproval?.rpcId == event.rpcId) null else current.pendingApproval
                             current.copy(
-                                phase = EngineRunPhase.RUNNING,
-                                pendingApproval = cleared,
+                                phase = if (queueList.isEmpty()) EngineRunPhase.RUNNING else EngineRunPhase.WAITING_APPROVAL,
+                                pendingApproval = queueList.firstOrNull(),
+                                pendingApprovals = queueList,
                                 lastEventAtMillis = eventNow,
                                 lastMeaningfulProgressAtMillis = eventNow,
+                                lastMeaningfulProgressElapsedMs = eventElapsed,
                             )
                         }
                     }
@@ -994,12 +1109,14 @@ class ExternalEngineTurnRunner(
                             terminalStatus = settlement.status
                             currentPhase = settlement.phase
                         }
+                        pendingInteractions.clearChat(plan.chatId)
                         updateActivity(plan.chatId) {
                             it.copy(
                                 phase = currentPhase,
                                 stopping = false,
                                 stoppingOutcome = null,
                                 pendingApproval = null,
+                                pendingApprovals = emptyList(),
                                 approvalErrorCode = null,
                                 activeStreamingMessageId = null,
                                 hasAgentTextDelta = false,
@@ -1071,17 +1188,37 @@ class ExternalEngineTurnRunner(
                     activeSessions.computeIfPresent(plan.chatId) { _, existing ->
                         if (existing.runId == runId) null else existing
                     }
+                    pendingInteractions.clearChat(plan.chatId)
                     waiting.remove(plan.chatId, slot)
                     runCatching { session?.close(closeReason) }
                     if (ownsGate) gate.unlock(slot)
                     if (terminalStatus == null) {
-                        // After START_INTENT a broken pipe is not proof that the server ignored the turn.
-                        val phase = if (currentPhase == EngineRunPhase.PREPARED && closeReason == CloseReason.USER_STOP)
-                            EngineRunPhase.INTERRUPTED else if (currentPhase == EngineRunPhase.PREPARED) EngineRunPhase.FAILED
-                            else EngineRunPhase.UNCERTAIN
+                        // S07: Route abnormal cleanup through the SAME shared RunSettlementCoordinator
+                        // instead of bypassing CAS directly to runRepository.
+                        val fallbackStatus = if (currentPhase == EngineRunPhase.PREPARED && closeReason == CloseReason.USER_STOP) {
+                            EngineTerminalStatus.INTERRUPTED
+                        } else if (currentPhase == EngineRunPhase.PREPARED) {
+                            EngineTerminalStatus.FAILED
+                        } else {
+                            EngineTerminalStatus.UNCERTAIN
+                        }
+                        val settled = runCatching {
+                            settlementCoordinator.settle(
+                                runId = runId,
+                                expectedPhase = currentPhase,
+                                status = fallbackStatus,
+                                source = SettlementSource.DISCONNECT,
+                                errorCode = "SESSION_ENDED",
+                            )
+                        }.getOrNull()
+                        val effectivePhase = settled?.phase ?: when (fallbackStatus) {
+                            EngineTerminalStatus.INTERRUPTED -> EngineRunPhase.INTERRUPTED
+                            EngineTerminalStatus.FAILED -> EngineRunPhase.FAILED
+                            else -> EngineRunPhase.UNCERTAIN
+                        }
                         updateActivity(plan.chatId) {
                             it.copy(
-                                phase = phase,
+                                phase = effectivePhase,
                                 stopping = false,
                                 queued = false,
                                 pendingApproval = null,
@@ -1090,8 +1227,12 @@ class ExternalEngineTurnRunner(
                                 hasAgentTextDelta = false,
                             )
                         }
+                        if (runJournal == null) {
+                            runCatching {
+                                runRepository?.transitionPhase(runId, currentPhase, effectivePhase, terminalCode = "SESSION_ENDED")
+                            }
+                        }
                         runCatching {
-                            runRepository?.transitionPhase(runId, currentPhase, phase, terminalCode = "SESSION_ENDED")
                             runRepository?.expireUnclaimedActions(runId, "SESSION_ENDED")
                         }
                     }

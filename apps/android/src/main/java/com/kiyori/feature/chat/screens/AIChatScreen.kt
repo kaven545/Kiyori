@@ -2225,6 +2225,10 @@ private fun ChatInputBottomBar(
         }
     }
 
+    val latestQueuedExecutionRef = remember {
+        java.util.concurrent.atomic.AtomicReference<com.kiyori.ui.engines.ConversationExecution?>(null)
+    }
+
     fun restorePendingQueueItem(
         chatId: String,
         item: PendingQueueMessageItem,
@@ -2332,12 +2336,27 @@ private fun ChatInputBottomBar(
                 if (latestCurrentChatId.value != queueChatId) return@launchPendingQueueSubmission
                 focusManager.clearFocus()
                 markDispatched()
-                // CHAT-06：走真实受理回执，明确未执行（Busy / Rejected）时保留原 ID 与状态提示供用户处理。
+                // CHAT-06 / S10：走真实受理回执，外部引擎队列携带冻结且已复验的执行身份与绑定戳。
+                val queuedExec = latestQueuedExecutionRef.get()
+                if (queuedExec?.isQuarantined == true) {
+                    restorePendingQueueItem(
+                        queueChatId,
+                        item.copy(text = finalText),
+                        status = com.kiyori.feature.chat.components.style.input.common.PendingQueueItemStatus.REJECTED,
+                        statusMessage = queuedExec.quarantinedReason ?: "登录来源需要核对，队列已暂停",
+                    )
+                    return@launchPendingQueueSubmission
+                }
                 val result = actualViewModel.submitQueuedMessage(
                     chatId = queueChatId,
                     text = finalText,
                     attachments = item.attachments,
                     replyToMessage = item.replyToMessage,
+                    codex = queuedExec?.selection,
+                    externalSelection = queuedExec?.externalSelection,
+                    selectionStamp = queuedExec?.selectionStamp,
+                    execution = queuedExec?.choice,
+                    entryOrigin = com.kiyori.capability.engines.EntryOrigin.QUEUED_USER_CONFIRMED,
                 )
                 when (result) {
                     is com.kiyori.platform.services.core.ChatTurnSubmissionResult.Accepted -> {
@@ -2412,11 +2431,15 @@ private fun ChatInputBottomBar(
         chatMessages, { choice, draft -> currentChatId?.let { actualViewModel.createExecutionBranch(it, choice, draft) } },
         actualViewModel::switchChat, remember(historiesForEngine) { historiesForEngine.associate { it.id to it.title } },
     )
-    val externalChat = execution?.external == true || engineBinding != null
+    // S03: `bound` alone does NOT imply external hosted runner (`KIYORI + chatgpt_plan` binds as KIYORI).
+    val externalChat = execution?.usesHostedRunner == true ||
+        (engineBinding != null && engineBinding!!.engineId != com.kiyori.capability.engines.EngineId.KIYORI.value)
     val executionNow by rememberUpdatedState(execution)
+    SideEffect { latestQueuedExecutionRef.set(execution) }
 
     fun enqueueDraftToPendingQueue() {
-        if (externalChat || execution?.ready != true) {
+        val currentExec = execution
+        if (currentExec?.ready != true || currentExec.isQuarantined || (currentExec.usesHostedRunner && currentExec.locked)) {
             actualViewModel.showToast(observableResources.getString(R.string.engine_blocked))
             return
         }

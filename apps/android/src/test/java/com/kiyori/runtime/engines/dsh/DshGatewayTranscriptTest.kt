@@ -206,4 +206,59 @@ class DshGatewayTranscriptTest {
         assertEquals(ReconcileStatus.COMPLETED_RECONCILED, reconciled.status)
         assertEquals("hello world", reconciled.finalText)
     }
+
+    @Test
+    fun `S14 X01 session capabilities fallback to session list must NOT claim sessionProtocolSupported`() {
+        val probe = com.kiyori.platform.accounts.deepseek.evaluateDshSessionCapabilityProbe(
+            hostPaired = true,
+            accountSignedIn = true,
+            hostEpoch = 5L,
+            capabilitiesResult = Result.failure(IllegalStateException("DSH_REQUEST_FAILED")),
+            sessionListFallbackResult = Result.success(JSONObject().put("sessions", JSONArray())),
+        )
+        assertTrue(probe.hostPaired)
+        assertTrue(probe.hostReachable)
+        assertTrue(probe.accountSignedIn)
+        assertEquals(false, probe.sessionProtocolSupported)
+        assertEquals(false, probe.sessionTransportVerified)
+        assertEquals("SESSION_TRANSPORT_UNVERIFIED", probe.diagnosticCode)
+    }
+
+    @Test
+    fun `X02 DshJournalCodec supports initial empty cursor -1 and records plus snapshot assistantRevision`() {
+        val codec = DshJournalCodec()
+        // Empty cursor -1 with first event at seq=0 has NO gap
+        val snap0 = codec.decodeFollowPage(
+            expectedSessionId = "s-init",
+            sinceSeq = -1L,
+            raw = JSONObject()
+                .put("subscribed", true)
+                .put("snapshot", JSONObject().put("seq", -1L).put("assistantRevision", 3L))
+                .put("cursor", 0L)
+                .put(
+                    "records",
+                    JSONArray().put(
+                        JSONObject().put("seq", 0L).put("type", "text/delta").put("payload", JSONObject().put("delta", "A")),
+                    ),
+                ),
+        )
+        assertNull(snap0.gapRange)
+        assertEquals(0L, snap0.nextSeq)
+        assertEquals(3L, snap0.assistantRevision)
+
+        // Empty cursor -1 with first event at seq=1 detects missing seq=0 gap!
+        val snapGap = codec.decodeFollowPage(
+            expectedSessionId = "s-gap0",
+            sinceSeq = -1L,
+            raw = JSONObject()
+                .put("subscribed", true)
+                .put(
+                    "records",
+                    JSONArray().put(
+                        JSONObject().put("seq", 1L).put("type", "text/delta").put("payload", JSONObject().put("delta", "B")),
+                    ),
+                ),
+        )
+        assertEquals(0L until 1L, snapGap.gapRange)
+    }
 }

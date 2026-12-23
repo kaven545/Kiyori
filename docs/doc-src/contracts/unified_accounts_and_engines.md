@@ -20,10 +20,10 @@
 - 两项身份验证均以指定签发者的 HTTPS JWKS 校验 RS256 签名与密钥 ID，并检查签发者、受众、有效期、nonce 与主体。网络或签名验证失败不能建立登录。
 - DeepSeek 须由用户在同一手机启动可信的 [DSH Host](https://github.com/deepseek-ai/deepseek-harness/tree/9e7a0955611d0ce6ad198b8b750cbb90ee1d120b/packages/account/deepseek-account)，在「我的账号 → DeepSeek」输入 `dsh web` 给出的 `http://127.0.0.1:端口/?token=…`。启动链接与会话仅供本机配对，禁止分享。配对固定同一连接，断线后须重新配对。浏览器只打开官方 `https://platform.deepseek.com/dsh/authorize` 授权页，由 Host 管理登录回调与凭据，以远端资料确认身份。断开配对保留 Host 登录，退出会影响共用该 Host 的客户端。主应用及 Codex 配套应用均未内置 DSH。
 
-## 2. 引擎注册、选择计划与 Room 35
+## 2. 引擎注册、选择计划与 Room 36
 
 - **纯函数预检**：`com.kiyori.capability.engines.ResolveTurnPlan` 为无 I/O 纯函数，UI 选择器与发送链路共用同一决策；禁止从外部 HTTP、Intent、语音、子智能体或 `LEGACY_UNSPECIFIED` 来源调用新引擎或套餐路由。
-- **Room 35 增量表**：`MIGRATION_34_35` 新增 `engine_bindings`、`engine_runs`、`engine_items`、`engine_actions` 四张非秘密表，外键级联挂接 `chats(id)`；旧聊天零回填。
+- **Room 36 增量表**：`MIGRATION_34_35` 新增 `engine_bindings`、`engine_runs`、`engine_items`、`engine_actions` 四张非秘密表，`MIGRATION_35_36` 为 `engine_runs` 补齐 `localCommitId`、`projectionRevision`、`deliveryState`（默认 `LEGACY_UNKNOWN`）并新增 `engine_artifacts` 持久化文件交付表（唯一索引 `(runId, actionKey, ordinal)`，按 `(chatId, messageTimestamp, variantIndex)` 锚定并随聊天/运行级联清理，绝不删除用户工作区文件）；旧聊天零回填。
 - **本机映射与恢复失效**：`LocalEngineLinkStore` 在 `noBackupFilesDir/engine_links/v1/` 加密保存 `bindingId -> registrationId/remoteThreadId/workspaceGrantId` 映射；`RoomDatabaseRestoreManager` 完成数据库恢复后立即调用 `rotateRestoreGeneration()`，确保恢复的旧快照不会误连先前活动线程或复用过期授权。
 
 在普通对话左下角点击模型胶囊。两种输入布局共用会话选择，支持在 Kiyori、Codex 与 DeepSeek Harness（DSH）之间切换；普通新对话默认始终由 Kiyori 执行。空白对话点选引擎、模型或强度立即保存，无需再次应用。两种输入布局的 Codex 胶囊直接显示模型和已选强度，抽屉保留引擎名称。组件忙碌、账号无授权或模型不可用时不能据此推断切换成功。Codex 下在面板内直接列出该账号所有可选模型与选中模型的合法思考强度，应用仅修改当前对话的下一轮意图，持久默认值只在「设置 → AI 助手 → 引擎管理」编辑。已绑定角色模型、群组、自动发送与语音入口不会自动转交外部引擎；顶栏第二行中间始终保留角色卡头像、名称与选择器，外部引擎仅发送用户明确同意的角色风格字段（绝不导出高级系统提示词、开场白、语音参数、私有记忆或凭据）。
@@ -83,5 +83,11 @@ IPC 1.1 沿用 1.0 的 AIDL 与 Parcel 布局，通过 `RuntimeHello.statusCode`
 - **单一状态投影与文件交付**：聊天输入区上方仅保留单一运行状态条（`ConversationStatusProjection`），已完成工具不参与活跃态选取，停滞计时使用单调时钟并在排队、审批和后台时暂停；验证落盘的文件改由助手消息交付条与工作台「变更」页承接，通过单次消费的 `WorkspaceOpenCoordinator` 路由，并经 `WorkspaceMutationCoordinator` 执行 SHA-256 基线校验与 BOM/CRLF 保留。
 - **48 次宿主调用预算与单次终态仲裁**：分段写入按草稿预留 F/Q/E 槽位（`used + reserved + ordinaryRemaining == 48`），终态由 `RunSettlementCoordinator` 与 `RunJournal` 统一仲裁，仅允许经手动对账将 `UNCERTAIN` 推进为确定终态。
 - **页面职责分离**：「我的账号 → ChatGPT」集中管理套餐授权与进程持有的 Codex 官方设备码登录及额度；「智能体运行时」仅作为运行时目录（Kiyori、Codex、DeepSeek Harness）；「Codex 工具连接」仅管理 Kiyori 宿主工具桥接开关，不影响 Codex 原生联网搜索与原生图片生成。
-- **DeepSeek Harness 与 ACP v1**：DSH 对齐原生主机 `models/catalog`、`session/create`、`session/selectModel`、`session/follow`（含缺口回补与同序号内容冲突检测）、`session/prompt`（显式 `accepted`）与日志对账；通用 ACP v1 客户端（`AcpEngineAdapter`）默认关闭发布可见性（`productionVisible = false`）且默认拒绝 `fs/` 与 `terminal/` 反向调用。
+- **DeepSeek Harness 与 ACP v1**：DSH 对齐原生主机 `models/catalog`、`session/create`、`session/selectModel`、`session/follow`（含 `-1L` 初始空游标、`records`/`cursor`/`snapshot.assistantRevision`、缺口回补与同序号内容冲突检测）、`session/prompt`（显式 `accepted`）与日志对账；`session/capabilities` 失败仅降级 `session/list` 时必须保持 `sessionProtocolSupported = false`、`sessionTransportVerified = false`（诊断码 `SESSION_TRANSPORT_UNVERIFIED`），绝不误报会话协议就绪。通用 ACP v1 客户端（`AcpEngineAdapter`）默认关闭发布可见性（`productionVisible = false`），默认拒绝 `fs/` 与 `terminal/` 反向调用，审批仅接受显式 `kind == "allow_once"`（禁止向 `allow_always` 降级放行），并区分 `ACP_MAX_TOKENS` / `ACP_MAX_TURN_REQUESTS` 未完成终止态。
+- **多来源隔离额度、两阶段提交、类型化审批与持久化交付（2026-12-23 v3 加固）**：
+  - 废除全局无主 `codex_rate_limits.enc`，由 `CodexQuotaRepository` + `EncryptedQuotaStore`（`v2_quota/slot_<sha256>.enc`，AAD 绑定 `QuotaKey`）按 `(engineId, fundingKind, opaqueAccountRef, grantEpoch, restoreGeneration)` 严格隔离额度读写、合并稀疏推送、合并并发刷新并在账号退出或换代时立即 Tombstone 清除且防迟到回包复活。
+  - `BindingSourceClassifier` 与纯函数 `restoreConversationChoice` 统一判定历史绑定归属，恢复 `KIYORI + chatgpt_plan` 与 `CODEX + codex_managed`（保留真实 `grantEpoch`），并隔离混合旧绑定（如 `chatgpt_plan` 混带 `managedLoginId`）禁止继续发送；`usesHostedRunner` 与 `externalChat` 不再仅凭 `bound` 误判内置直连会话。
+  - `RunJournal` 按 `runId` 互斥执行两阶段提交（写候选 -> Room CAS -> 提升主槽位），写入前先校验既有 `remoteThreadId`/`remoteTurnId` 不可变与终态不可覆盖；`TurnStartCorrelator` 双通道归并 `turn/start` 响应与早到 `turn/started`；`RunDeliveryCoordinator` 在单事务内幂等写回原助手消息并保护用户手工编辑。
+  - `CodexInteractionCodec` 与 `PendingInteractionStore` 按方法实现 5 类 Codex v2 服务端请求的强类型编解码与多请求排队（`commandExecution`、`fileChange`、`permissions`、`requestUserInput` 含 `isSecret` 瞬态输入、`mcpServer/elicitation` 阻断未知 Schema），严格核对 `turnId` 与 `hostEpoch`；`EngineToolCatalog` / `ConversationTools` 共享 `isDocumentationOnlyAdvice` 拒绝 `advice = true` 说明包且正确过滤 `JSONObject.NULL`。
+  - `ConversationSubmitCoordinator` 统一 Agent / Classic 输入栏运行期追问（区分 `STEER_CURRENT_TURN` 与 `QUEUE_FOR_NEXT_TURN`，附件走队列，`steer` 未知/失败保留草稿绝不静默转排队，迟到成功不清空已改草稿）；`StallClockAccumulator` 使用单调 `elapsedRealtime` 并在后台/审批/排队期间准确暂停；`ArtifactReceiptRepository` 将验证落盘文件与生成图片持久化锚定至 `(chatId, messageTimestamp, variantIndex)`，跨轮次、切会话与冷重启不丢失。
 - 真实设备上的进程执行、系统网络、真实账号授权、计费与覆盖升级恢复均保持 `verification_pending`，须单独验收。

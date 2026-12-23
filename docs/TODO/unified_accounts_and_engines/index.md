@@ -6,6 +6,29 @@ last_updated: 2026-12-23
 
 # 统一账号与智能体引擎融合专项
 
+## 2026-12-23 Codex v3 深度修复、多来源额度隔离、Room 36 持久化交付与协议收口（S01–S16）
+
+起点 `3d076dbab`。按《Kiyori Codex 深度修复方案 v3》与原型交互规范完成全部 6 批加固并主动清理额外边界缺陷（`:app`、`:agent-runtime-contract` 与 `:codex-runtime` 均保持未发布开发期 `versionName = "0.1.0"`、`versionCode = 1`）：
+
+1. **第 1 批（S03 / S04 / S08 绑定恢复与来源归属隔离）**：新增 `ExecutionKind`、`QuotaKey`（SHA-256 槽位）、`BindingSourceClassifier`（隔离历史混合绑定如 `chatgpt_plan` 混带 `managedLoginId`）；抽离纯函数 `restoreConversationChoice` 正确恢复 `KIYORI + chatgpt_plan` 与 `CODEX + codex_managed`（保留真实正数 `grantEpoch`，清除 `?: 1L` 猜测）；修复 `usesHostedRunner`、`AIChatScreen.externalChat` 及 `EngineModelPanel` 误将 `KIYORI + Plan` 判作外部托管的缺陷；升级 `executeThreadCompaction` 接收 `FundingRef` 并统一经 `CodexSource.resolve` 路由。
+2. **第 2 批（S01 / S02 / S09 / S13 多来源隔离额度、稀疏合并与诚实上下文展示）**：废除无主全局 `codex_rate_limits.enc`，新增 `CodexQuotaReducer`、`EncryptedQuotaStore`（`noBackupFilesDir/engine_links/v2_quota/slot_<sha256>.enc`，AAD 绑定 `QuotaKey`）与 `CodexQuotaRepository`（单键互斥、并发刷新合并、请求序号票据、会话租约、撤销 Tombstone 防迟到回包复活）；同步接入 `CodexManagedConnectionOwner` 与 `directory.chatGpt` 退出/换代撤销钩子；重构 `ChatStatisticsFormatter`、`ChatScreenHeader` 与 `ExternalEngineStatisticsSheet`（精确窗口标题、剩余方向进度条、单调 TTL + 重置点刷新、空对话 `0%` / 已发无快照 `—` / 超窗环满 100% 真实文案与脱敏报告复制）。
+3. **第 3 批（S06 / S07 Room 36、两阶段提交、双通道启动关联与原消息写回）**：Room 升级 **35 -> 36**（`AppDatabase.MIGRATION_35_36`），为 `engine_runs` 补齐 `localCommitId` / `projectionRevision` / `deliveryState` 并新增 `engine_artifacts` 持久化交付表；`LocalEngineLinkStore` 实现候选暂存/原子提升/废弃；`RunJournal` 写入前校验既有状态与远端 ID 不可变及终态锁；新增 `TurnStartCorrelator` 与 `RunDeliveryCoordinator`（单事务幂等写回原助手消息并保护用户手工编辑）；`RunSettlementCoordinator` 提升至 `EngineAssembly` 统一仲裁终态与 `finally` 清理。
+4. **第 4 批（S05 / S12 / S15 类型化审批与输入、ACP 严格 `allow_once`、Advice 说明包隔离）**：新增 `EngineInteraction`、`CodexInteractionCodec`、`PendingInteractionStore`，完整编解码 5 类 Codex v2 服务端请求（`commandExecution`、`fileChange`、`permissions`、`requestUserInput` 含 `isSecret` 瞬态输入、`mcpServer/elicitation` 阻断未知 Schema），严格校验 `turnId` 与 `hostEpoch` 并支持多请求排队（`1/N`）；`AcpEngineAdapter` 严格仅匹配 `kind == "allow_once"`（废除 `startsWith("allow")` 宽松回退）并区分 `ACP_MAX_TOKENS` / `ACP_MAX_TURN_REQUESTS`；`EngineToolCatalog` / `ConversationTools` 共享 `isDocumentationOnlyAdvice` 阻断 `advice = true` 包并正确跳过 `JSONObject.NULL` 与按真实 UTF-8 字节分页。
+5. **第 5 批（S10 / S11 / S16 持久化文件交付、统一输入栏追问与单调停滞计时）**：新增 `ArtifactReceiptRepository`（Room 36 `engine_artifacts` + `v2_artifacts/` 加密设备明细，唯一键去重、跨轮/切换/冷重启保留、备份恢复代际失效与删会话同步清理），移除 `MessageArtifactDeliveryStrip` 对活跃流式态的依赖；新增 `ConversationSubmitCoordinator` 统一 Agent / Classic 输入栏追问（区分 `STEER_CURRENT_TURN` 与 `QUEUE_FOR_NEXT_TURN`，附件转排队，`steer` 未知/失败保留草稿绝不静默转排队，迟到回执不清空已改草稿）；`ConversationStatusProjection` 新增 `StallClockAccumulator` 严格使用单调时钟并在后台/排队/审批期间暂停。
+6. **第 6 批（S14 DSH 能力探测与流式合同、Codex 设置页与搜索收口）**：`LocalDshClient` 抽离纯函数 `evaluateDshSessionCapabilityProbe`，`session/capabilities` 失败降级 `session/list` 时保持 `sessionProtocolSupported = false`、`sessionTransportVerified = false`（诊断码 `SESSION_TRANSPORT_UNVERIFIED`）；`DshJournalCodec` / `DshGatewayTransport` 支持 `-1L` 初始空游标、`records`/`cursor`/`snapshot.assistantRevision`；`CodexSettingsPage` 将 `requiresUpdate` 限定于 `CODEX_OFFICIAL` 避免阻断可用 `ChatGPT Plan`，并补充「仅影响以后新建的 Codex 对话」提示；`KiyoriSettingsSearchCatalog` 补齐额度、设备码、工具连接等高频搜索别名。
+
+### 本轮验证与候选包（2026-12-23 v3）
+
+- 定向 JVM 与 Robolectric 单元测试：`:codex-runtime:testDebugUnitTest`（1 类 7 例）与 `:app:testDebugUnitTest`（19 类 106 例，含真 SQLite Room 35 -> 36 迁移、两阶段日志、原消息写回与文件交付冷重启测试），合计 **20 类 113 例，0 失败 / 0 错误 / 0 跳过**；补充回归测试（`ManagedCodexLoginRaceTest`、`*SettingsSearch*`、`*RoomDatabaseRestore*`）全部通过。
+- 文档与正式准备检查：`check_documentation.py --base 3d076dbab` 与 `check_formal_readiness.py --repository . --require-main`（均已实测通过）。
+- 串行双包构建：`:codex-runtime:assembleDebug --no-daemon --console=plain` 与 `:app:assembleDebug --no-daemon --console=plain` 均通过（含单启动器、脚本代理与播放器打包校验）。
+- 尚未验证边界（`verification_pending`）：Android ARM64 真机同签名双包覆盖安装与自检往返、Room 35 -> 36 真机数据覆盖升级、真实 ChatGPT 套餐 OAuth / Codex 官方设备码登录与真实多账号额度拉取、真机连续多轮对话 + `turn/steer` + 断线重连后文件交付与冷重启打开、真机 320/360/412dp 窄屏与 TalkBack 无障碍检查、真实本机 DSH Host 与外部 ACP CLI 联调。
+
+| 2026-12-23 v3 加固 Debug 包 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| app-debug.apk | 578998960 | `0bc2a0a5c315b9ff73887220500355551e0866132f3511e6aa6fda58b2349a77` |
+| codex-runtime-debug.apk | 162916934 | `544e414868c891e6db224d32c48785b568ebbaadf0c7e0b6c6ed676f1931d628` |
+
 ## 2026-12-23 多运行时重构、会话交付、原生 DSH 协议与 ACP v1 客户端（B0–B11）
 
 起点 `d9d19955e`。按《Kiyori 多运行时与会话交付完整重构方案》完成 B0–B11 全部 12 批次（`:app` 与 `:codex-runtime` 均保持未发布开发期 `versionName = "0.1.0"`、`versionCode = 1`）：

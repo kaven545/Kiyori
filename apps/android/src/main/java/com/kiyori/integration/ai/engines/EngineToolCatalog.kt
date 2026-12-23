@@ -289,6 +289,14 @@ object EngineToolCatalog {
     }
 
     /**
+     * S12 / §6.1: Shared single classifier deciding whether a `PackageTool` is documentation-only
+     * (`advice == true`). Used identically by registration (`PackageManager`), discovery
+     * (`ConversationTools.collectExecutableExtensions`), schema lookup, and invocation guard so
+     * advice entries NEVER appear as executable tools and NEVER trigger activation or approval.
+     */
+    fun isDocumentationOnlyAdvice(isAdvice: Boolean): Boolean = isAdvice
+
+    /**
      * Filters generic extension tools so disabled/forbidden/recursive/mutating-in-read-only tools
      * are NEVER exposed by `kiyori_list_extensions` or executable via `kiyori_call_extension`.
      */
@@ -298,9 +306,11 @@ object EngineToolCatalog {
         forbiddenTools: Set<String>,
         characterAllowedTools: Set<String>? = null,
         enabledGroups: Set<String>,
+        adviceToolNames: Set<String> = emptySet(),
     ): List<String> {
         if (GROUP_EXTENSIONS !in enabledGroups) return emptyList()
         val forbiddenLower = forbiddenTools.map { it.lowercase() }.toSet()
+        val adviceLower = adviceToolNames.map { it.lowercase() }.toSet()
         val allowedLower = characterAllowedTools?.map { it.lowercase() }?.toSet()
         return allToolNames
             .asSequence()
@@ -308,6 +318,7 @@ object EngineToolCatalog {
             .filter { it.isNotEmpty() }
             .filter { name ->
                 val lower = name.lowercase()
+                if (lower in adviceLower) return@filter false
                 if (lower in RECURSIVE_OR_BLOCKED_EXTENSIONS) return@filter false
                 if (lower in forbiddenLower) return@filter false
                 if (allowedLower != null && lower !in allowedLower &&

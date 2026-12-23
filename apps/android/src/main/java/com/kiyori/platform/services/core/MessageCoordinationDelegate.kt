@@ -1182,9 +1182,11 @@ class MessageCoordinationDelegate(
             input.selectionStamp != null || localIsBuiltInPlan
         if (requiresRouteResolution) {
             val routeOutcome = try {
+                val originAllowed = input.entryOrigin == com.kiyori.capability.engines.EntryOrigin.FOREGROUND_COMPOSER ||
+                    input.entryOrigin == com.kiyori.capability.engines.EntryOrigin.QUEUED_USER_CONFIRMED
                 check(!isBackgroundSend && !isGroupChatSession(chatId) && !isGroupOrchestrationTurn &&
                     !isAutoContinuation && !isContinuation && turnOptions.persistTurn &&
-                    input.entryOrigin == com.kiyori.capability.engines.EntryOrigin.FOREGROUND_COMPOSER &&
+                    originAllowed &&
                     input.replyToMessage == null && (input.text.isNotBlank() || input.attachments.isNotEmpty()))
                 if (binding == null) {
                     check(input.selectionStamp == null && (input.resolvedExternalSelection != null || localIsBuiltInPlan) &&

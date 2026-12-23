@@ -22,6 +22,7 @@ class CodexEventReducer(
     private val hostEpoch: Long,
     private val expectedThreadId: String,
     private val policyRevision: Long,
+    private val sessionInstanceId: String = "",
 ) {
     private val itemBuffers = LinkedHashMap<String, StringBuilder>()
     private val completedItems = HashSet<String>()
@@ -52,6 +53,15 @@ class CodexEventReducer(
     }
 
     fun currentTurnId(): String? = activeTurnId
+
+    /** Records the authoritative turnId learned from `turn/start` RPC response before `turn/started` arrives. */
+    @Synchronized
+    fun bindTurnIdFromStartResponse(turnId: String) {
+        if (activeTurnId == null && turnId.isNotBlank()) {
+            activeTurnId = turnId
+            startedEmittedTurnId = turnId
+        }
+    }
 
     fun unknownNotificationsObserved(): Int = unknownNotificationCount
 
@@ -373,36 +383,23 @@ class CodexEventReducer(
     }
 
     fun reduceServerRequest(request: CodexInboundMessage.ServerRequest): EngineEvent.ApprovalRequested? {
-        val params = request.params
-        val reqThreadId = params.optString("threadId").ifBlank { expectedThreadId }
-        if (expectedThreadId.isNotBlank() && reqThreadId != expectedThreadId) {
-            return null
-        }
-        val reqTurnId = params.optString("turnId").ifBlank { activeTurnId.orEmpty() }
-        val itemId = params.optString("itemId").takeIf { it.isNotBlank() }
-        val decisions = parseStringList(params.optJSONArray("availableDecisions"))
-            .ifEmpty { listOf("accept", "decline") }
-        val summary = params.optString("reason").takeIf { it.isNotBlank() }
-            ?: params.optString("command").takeIf { it.isNotBlank() }
-            ?: request.method
-        val digest = sha256Hex("${request.method}|$reqThreadId|$reqTurnId|${itemId.orEmpty()}|${params}")
-
-        return EngineEvent.ApprovalRequested(
-            runId = runId,
-            request = PendingRequestRef(
+        return when (
+            val decoded = CodexInteractionCodec.decode(
+                request = request,
                 hostEpoch = hostEpoch,
-                threadId = reqThreadId,
-                turnId = reqTurnId,
-                rpcId = request.idKey,
-                itemId = itemId,
-                requestDigest = digest,
+                expectedThreadId = expectedThreadId,
+                activeTurnId = activeTurnId,
                 policyRevision = policyRevision,
-                requestKind = request.method,
-                summary = summary.take(256),
-                affectedPaths = parseStringList(params.optJSONArray("paths")),
-                availableDecisions = decisions,
-            ),
-        )
+                sessionInstanceId = sessionInstanceId,
+            )
+        ) {
+            is InteractionDecodeResult.Accepted -> EngineEvent.ApprovalRequested(
+                runId = runId,
+                request = decoded.request,
+            )
+            is InteractionDecodeResult.RejectedScope,
+            is InteractionDecodeResult.UnsupportedMethod -> null
+        }
     }
 
     private fun resolveCompletedItemState(type: String, item: JSONObject): String {

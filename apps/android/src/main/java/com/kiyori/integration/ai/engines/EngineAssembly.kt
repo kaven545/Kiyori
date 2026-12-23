@@ -54,6 +54,7 @@ import com.kiyori.runtime.engines.dsh.DeepSeekHarnessAdapter
 import com.kiyori.runtime.engines.tools.EngineToolBroker
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 /**
@@ -159,9 +160,15 @@ class EngineAssembly private constructor(
     val connectionDirectory: DefaultConnectionDirectory,
     val registry: TrustedEngineRegistry,
     val localLinkStore: LocalEngineLinkStore,
+    val encryptedQuotaStore: com.kiyori.platform.engines.EncryptedQuotaStore,
+    val quotaRepository: com.kiyori.data.engines.CodexQuotaRepository,
     val bindingRepository: EngineBindingRepository,
     val runRepository: EngineRunRepository,
     val runJournal: com.kiyori.data.engines.RunJournal,
+    val settlementCoordinator: com.kiyori.platform.services.core.RunSettlementCoordinator,
+    val deliveryCoordinator: com.kiyori.data.engines.RunDeliveryCoordinator,
+    val artifactReceiptRepository: com.kiyori.data.engines.ArtifactReceiptRepository,
+    val submitCoordinator: com.kiyori.platform.services.core.ConversationSubmitCoordinator,
     val managedCodexOwner: com.kiyori.integration.ai.accounts.CodexManagedConnectionOwner,
     val workspaceGrantStore: WorkspaceGrantStore,
     val patchProposalRepository: PatchProposalRepository,
@@ -176,98 +183,89 @@ class EngineAssembly private constructor(
     internal val routeResolver = ConversationRouteResolver(this)
     private val db by lazy { AppDatabase.getDatabase(appContext) }
     private val projectRepository by lazy { AgentProjectRepository(db) }
-    private val _codexRateLimits = kotlinx.coroutines.flow.MutableStateFlow<com.kiyori.runtime.engines.codex.CodexRateLimitSnapshot?>(
-        localLinkStore.readCodexRateLimits(),
-    )
-    val codexRateLimits: kotlinx.coroutines.flow.StateFlow<com.kiyori.runtime.engines.codex.CodexRateLimitSnapshot?> =
-        _codexRateLimits.asStateFlow()
-    private val _codexRateLimitsRefreshing = kotlinx.coroutines.flow.MutableStateFlow(false)
-    val codexRateLimitsRefreshing: kotlinx.coroutines.flow.StateFlow<Boolean> =
-        _codexRateLimitsRefreshing.asStateFlow()
-    private val _codexRateLimitsError = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
-    val codexRateLimitsError: kotlinx.coroutines.flow.StateFlow<String?> =
-        _codexRateLimitsError.asStateFlow()
-
-    internal fun recordObservedCodexRateLimits(snapshot: com.kiyori.runtime.engines.codex.CodexRateLimitSnapshot) {
-        runCatching { localLinkStore.saveCodexRateLimits(snapshot) }
-        _codexRateLimits.value = snapshot
-        _codexRateLimitsError.value = null
-        if (managedCodexOwner.overview.value.isConnected) {
-            managedCodexOwner.recordObservedRateLimits(snapshot)
-        }
-    }
 
     /**
-     * Refreshes Codex 5-hour / weekly rate limits for the active Codex funding source
-     * (Codex Official Login or ChatGPT Plan). Returns the cached snapshot without erroring
-     * when a turn is actively running (live `account/rateLimits/updated` updates it automatically).
+     * Authoritative UI target for observing/refreshing quota for a specific Codex conversation.
+     * Derived strictly from that conversation's verified binding or draft choice — NEVER falls back
+     * to another account or the global Codex default preset (S01 / S02 / Q01).
      */
-    suspend fun refreshCodexRateLimits(force: Boolean = false): com.kiyori.runtime.engines.codex.CodexRateLimitSnapshot? =
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val cached = _codexRateLimits.value ?: managedCodexOwner.overview.value.rateLimits
-            val now = System.currentTimeMillis()
-            if (!force && cached != null && now - cached.observedAtMillis < 120_000L) {
-                if (_codexRateLimits.value == null) _codexRateLimits.value = cached
-                return@withContext cached
+    data class VerifiedQuotaTarget(
+        val chatId: String,
+        val source: com.kiyori.capability.engines.CodexSource,
+        val key: com.kiyori.capability.engines.QuotaKey,
+        val sourceLabel: String,
+        val workspaceLabel: String?,
+        val bindingId: String?,
+        val bindingRevision: Long,
+        val choiceRevision: Long,
+    )
+
+    suspend fun resolveQuotaTargetForChat(
+        chatId: String,
+        fallbackChoice: com.kiyori.platform.engines.DefaultEnginePreference? = null,
+    ): VerifiedQuotaTarget? {
+        val restoreGen = localLinkStore.currentRestoreGeneration()
+        val resolvedBinding = bindingRepository.getResolvedBinding(chatId)
+        if (resolvedBinding != null) {
+            val link = resolvedBinding.localLink ?: return null
+            if (resolvedBinding.corrupted || link.engineId != EngineId.CODEX.value) return null
+            val funding = fundingFromLink(resolvedBinding.entity, link, resolvedBinding.corrupted) ?: return null
+            val source = com.kiyori.capability.engines.CodexSource.resolveOrNull(funding) ?: return null
+            val (label, workspace) = describeSourceForUi(source)
+            return VerifiedQuotaTarget(
+                chatId = chatId,
+                source = source,
+                key = source.toQuotaKey(restoreGen),
+                sourceLabel = label,
+                workspaceLabel = workspace,
+                bindingId = link.bindingId,
+                bindingRevision = resolvedBinding.entity.revision,
+                choiceRevision = fallbackChoice?.revision ?: 0L,
+            )
+        }
+        val choice = fallbackChoice ?: runCatching { localLinkStore.choice(chatId) }.getOrNull() ?: return null
+        if (choice.engineId != EngineId.CODEX.value) return null
+        val epoch = choice.grantEpoch?.takeIf { it > 0L } ?: return null
+        val funding: FundingRef = when (choice.fundingKind) {
+            "codex_managed" -> {
+                val part = choice.managedLoginId?.takeIf { it.isNotBlank() } ?: return null
+                FundingRef.CodexManaged(part, epoch, choice.managedIdentity ?: "Codex 官方登录")
             }
-            val anyCodexRunning = externalTurnRunner.activityByChat.value.values.any {
-                it.engineId == EngineId.CODEX.value && !it.phase.isTerminal
+            "chatgpt_plan" -> {
+                val reg = choice.registrationId?.takeIf { it.isNotBlank() } ?: return null
+                FundingRef.ChatGptPlan(com.kiyori.capability.accounts.ConnectionId(reg), epoch, "ChatGPT")
             }
-            if (anyCodexRunning) {
-                _codexRateLimitsError.value = if (cached == null) "CODEX_RUNTIME_BUSY" else null
-                return@withContext cached
-            }
-            if (!_codexRateLimitsRefreshing.compareAndSet(false, true)) {
-                return@withContext cached
-            }
-            try {
-                _codexRateLimitsError.value = null
-                val adapter = registry.get(EngineId.CODEX) as? CodexEngineAdapter
-                    ?: return@withContext cached
-                val managed = managedCodexOwner.overview.value
-                val pref = bindingRepository.codexPreset.value
-                val preferManaged = managed.isConnected && managed.active != null &&
-                    (pref.fundingKind == "codex_managed" || connectionDirectory.chatGpt.value.activeRegistration?.hasInferenceGrant != true)
-                val result = if (preferManaged) {
-                    val part = managed.active!!.partitionId
-                    adapter.readManagedRateLimits(part)
-                } else {
-                    val planReg = if (pref.registrationId != null) {
-                        connectionDirectory.chatGpt.value.registrations.firstOrNull {
-                            it.connectionId.value == pref.registrationId && it.hasInferenceGrant
-                        }
-                    } else {
-                        connectionDirectory.chatGpt.value.activeRegistration?.takeIf { it.hasInferenceGrant }
-                    }
-                    if (planReg != null) {
-                        adapter.readRateLimits(
-                            FundingRef.ChatGptPlan(
-                                registration = planReg.connectionId,
-                                grantEpoch = planReg.grantEpoch,
-                                workspaceAlias = planReg.displayLabel,
-                            ),
-                        )
-                    } else if (managed.isConnected && managed.active != null) {
-                        adapter.readManagedRateLimits(managed.active.partitionId)
-                    } else {
-                        Result.failure(IllegalStateException("NO_ACTIVE_CODEX_ACCOUNT"))
-                    }
+            else -> return null
+        }
+        val source = com.kiyori.capability.engines.CodexSource.resolveOrNull(funding) ?: return null
+        val (label, workspace) = describeSourceForUi(source)
+        return VerifiedQuotaTarget(
+            chatId = chatId,
+            source = source,
+            key = source.toQuotaKey(restoreGen),
+            sourceLabel = label,
+            workspaceLabel = workspace,
+            bindingId = null,
+            bindingRevision = 0L,
+            choiceRevision = choice.revision,
+        )
+    }
+
+    private fun describeSourceForUi(source: com.kiyori.capability.engines.CodexSource): Pair<String, String?> =
+        when (val f = source.funding) {
+            is FundingRef.CodexManaged -> {
+                val rec = managedCodexOwner.overview.value.active?.takeIf {
+                    it.partitionId == f.partitionId && it.grantEpoch == f.grantEpoch
                 }
-                result.fold(
-                    onSuccess = { snap ->
-                        recordObservedCodexRateLimits(snap)
-                        snap
-                    },
-                    onFailure = { err ->
-                        val code = err.message?.takeIf { it.matches(Regex("[A-Z0-9_]{3,64}")) }
-                            ?: "RATE_LIMITS_UNAVAILABLE"
-                        _codexRateLimitsError.value = code
-                        cached
-                    },
-                )
-            } finally {
-                _codexRateLimitsRefreshing.value = false
+                "Codex 官方登录" to (rec?.workspaceName ?: rec?.displayLabel)
             }
+            is FundingRef.ChatGptPlan -> {
+                val reg = connectionDirectory.chatGpt.value.registrations.firstOrNull {
+                    it.connectionId == f.registration && it.grantEpoch == f.grantEpoch
+                }
+                "ChatGPT 套餐" to (reg?.workspaceLabel ?: reg?.displayLabel)
+            }
+            else -> source.displayAlias to null
         }
 
     private fun resolveSingleWorkspaceBinding(
@@ -400,8 +398,7 @@ class EngineAssembly private constructor(
         val link = binding.localLink ?: return null
         if (binding.corrupted || link.engineId != EngineId.CODEX.value) return null
         val threadId = link.remoteThreadId?.takeIf { it.isNotBlank() } ?: return null
-        val regId = link.registrationId?.takeIf { it.isNotBlank() } ?: return null
-        val epoch = link.grantEpoch ?: return null
+        val funding = fundingFromLink(binding.entity, link) ?: return null
         if (externalTurnRunner.hasActiveRun(chatId)) {
             return CompactionRecord(
                 chatId = chatId,
@@ -418,7 +415,6 @@ class EngineAssembly private constructor(
         val choice = runCatching { localLinkStore.choice(chatId) }.getOrNull()
         val preset = CodexPermissionPreset.parse(choice?.permissionPreset ?: bindingRepository.codexPreset.value.permissionPreset)
         val webSearch = choice?.webSearch ?: bindingRepository.codexPreset.value.webSearch
-        val funding = FundingRef.ChatGptPlan(com.kiyori.capability.accounts.ConnectionId(regId), epoch, "ChatGPT")
         return compactionCoordinator.requestManualCompaction(
             chatId = chatId,
             bindingId = com.kiyori.capability.engines.BindingId(link.bindingId),
@@ -427,7 +423,6 @@ class EngineAssembly private constructor(
                 adapter.executeThreadCompaction(
                     funding = funding,
                     threadId = threadId,
-                    managedLoginId = link.managedLoginId,
                     modelId = link.actualModelId,
                     permissionPreset = preset,
                     webSearch = webSearch,
@@ -513,31 +508,34 @@ class EngineAssembly private constructor(
         }
     }
 
-    private fun fundingFromLink(link: com.kiyori.platform.engines.LocalBindingLink): FundingRef? {
-        val regId = link.registrationId?.takeIf { it.isNotBlank() }
-        val epoch = link.grantEpoch ?: return null
-        return when (link.fundingKind) {
-            "codex_managed" -> {
-                val partition = link.managedLoginId?.takeIf { it.isNotBlank() } ?: regId ?: return null
-                FundingRef.CodexManaged(partitionId = partition, grantEpoch = epoch, workspaceAlias = "Codex")
-            }
-            "chatgpt_plan" -> {
-                val id = regId ?: return null
-                FundingRef.ChatGptPlan(com.kiyori.capability.accounts.ConnectionId(id), epoch, "ChatGPT")
-            }
-            else -> null
-        }
+    internal fun fundingFromLink(
+        entity: com.kiyori.data.engines.EngineBindingEntity,
+        link: com.kiyori.platform.engines.LocalBindingLink,
+        corrupted: Boolean = false,
+    ): FundingRef? {
+        val classification = com.kiyori.capability.engines.BindingSourceClassifier.classify(
+            entityEngineId = entity.engineId,
+            entityFundingKind = entity.fundingKind,
+            linkEngineId = link.engineId,
+            linkFundingKind = link.fundingKind,
+            registrationId = link.registrationId,
+            managedLoginId = link.managedLoginId,
+            grantEpoch = link.grantEpoch,
+            configId = link.configId,
+            committed = link.committed,
+            corrupted = corrupted,
+        )
+        return (classification as? com.kiyori.capability.engines.BindingLinkClassification.Valid)?.funding
     }
 
     suspend fun syncThreadLifecycle(chatId: String, method: String, extraParams: JSONObject? = null): Boolean {
         val binding = bindingRepository.getResolvedBinding(chatId) ?: return false
         val link = binding.localLink ?: return false
         val threadId = link.remoteThreadId?.takeIf { it.isNotBlank() } ?: return false
-        val funding = fundingFromLink(link) ?: return false
+        val funding = fundingFromLink(binding.entity, link, binding.corrupted) ?: return false
         val adapter = registry.get(EngineId.CODEX) as? CodexEngineAdapter ?: return false
         val params = (extraParams ?: JSONObject()).put("threadId", threadId)
         return adapter.executeThreadMaintenance(
-            managedLoginId = (funding as? FundingRef.CodexManaged)?.partitionId ?: link.managedLoginId,
             funding = funding,
             method = method,
             params = params,
@@ -547,14 +545,20 @@ class EngineAssembly private constructor(
     /**
      * Read-only status check for either an active live Codex run (reusing the active peer without
      * competing for `singleSessionGate`) or a disconnected/uncertain stored run from Room.
-     * Supports targeting an explicit [expectedRunId] (7.4) and processes oldest pending run first (R05).
-     * Never re-submits `turn/start`.
+     *
+     * S07 / J08:
+     * - If [expectedRunId] is provided and differs from the chat's active live run, NEVER use the
+     *   new live run's status to settle the older stored run!
+     * - Standalone reconcile settles through the SAME shared [settlementCoordinator] and delivers
+     *   verified `finalText` back to the original assistant message via [deliveryCoordinator].
+     * - Never re-submits `turn/start`.
      */
     suspend fun reconcileChatStatus(
         chatId: String,
         expectedRunId: com.kiyori.capability.engines.RunId? = null,
     ): com.kiyori.capability.engines.ReconcileResult? {
-        if (externalTurnRunner.isRunningLive(chatId)) {
+        val activeRun = externalTurnRunner.activeRunId(chatId)
+        if (activeRun != null && (expectedRunId == null || expectedRunId == activeRun)) {
             return externalTurnRunner.reconcileActiveRun(chatId)
         }
         val binding = bindingRepository.getResolvedBinding(chatId) ?: return null
@@ -567,40 +571,48 @@ class EngineAssembly private constructor(
         } else {
             pendingRuns.firstOrNull()
         } ?: return null
-        val runLink = localLinkStore.readRunLink(com.kiyori.capability.engines.RunId(target.runId))
+        val targetRunId = com.kiyori.capability.engines.RunId(target.runId)
+        val runLink = localLinkStore.readRunLink(targetRunId, target.localCommitId)
         if (runLink == null || runLink.restoreGeneration != localLinkStore.currentRestoreGeneration()) {
             return com.kiyori.capability.engines.ReconcileResult(
-                runId = com.kiyori.capability.engines.RunId(target.runId),
+                runId = targetRunId,
                 status = com.kiyori.capability.engines.ReconcileStatus.UNCERTAIN_MANUAL_CHECK,
                 terminalCode = "MISSING_OR_STALE_RUN_MAPPING",
             )
         }
-        val funding = fundingFromLink(link) ?: return null
+        val funding = fundingFromLink(binding.entity, link, binding.corrupted) ?: return null
         val adapter = registry.get(EngineId.CODEX) as? CodexEngineAdapter ?: return null
         val res = adapter.reconcileRunStandalone(
             funding = funding,
-            runId = com.kiyori.capability.engines.RunId(target.runId),
+            runId = targetRunId,
             threadId = runLink.remoteThreadId ?: link.remoteThreadId.orEmpty(),
             remoteTurnId = runLink.remoteTurnId,
-            managedLoginId = (funding as? FundingRef.CodexManaged)?.partitionId ?: link.managedLoginId,
         )
         val currentPhase = runCatching { com.kiyori.capability.engines.EngineRunPhase.valueOf(target.phase) }.getOrNull()
-        val nextPhase = when (res.status) {
-            com.kiyori.capability.engines.ReconcileStatus.COMPLETED_RECONCILED -> com.kiyori.capability.engines.EngineRunPhase.COMPLETED
-            com.kiyori.capability.engines.ReconcileStatus.INTERRUPTED_RECONCILED -> com.kiyori.capability.engines.EngineRunPhase.INTERRUPTED
-            com.kiyori.capability.engines.ReconcileStatus.FAILED_RECONCILED -> com.kiyori.capability.engines.EngineRunPhase.FAILED
-            else -> null
-        }
-        if (currentPhase != null && nextPhase != null && currentPhase != nextPhase) {
-            runJournal.settleTerminal(
-                runId = res.runId,
-                expectedPhase = currentPhase,
-                nextPhase = nextPhase,
-                terminalCode = res.terminalCode,
-            )
+            ?: com.kiyori.capability.engines.EngineRunPhase.UNCERTAIN
+        val settled = settlementCoordinator.settleFromReconcile(
+            result = res,
+            expectedPhase = currentPhase,
+            messageTimestamp = target.messageTimestamp,
+        )
+        if (settled != null && settled.phase.isTerminal && settled.phase != com.kiyori.capability.engines.EngineRunPhase.UNCERTAIN) {
+            runCatching {
+                deliveryCoordinator.deliverReconciledOutput(
+                    runId = targetRunId,
+                    expectedChatId = chatId,
+                    expectedBindingId = link.bindingId,
+                    confirmedFinalText = res.finalText,
+                    terminalPhase = settled.phase,
+                    terminalCode = settled.errorCode,
+                )
+            }
         }
         return res
     }
+
+    /** Non-blocking local scan of chats with pending/uncertain stored runs (no companion launch). */
+    fun observeChatsWithPendingReconciliation(): kotlinx.coroutines.flow.Flow<List<String>> =
+        db.engineDao().observeChatIdsWithPendingRuns()
 
     /**
      * R05: Reconciles ALL pending stored runs ordered oldest-first per binding so a stuck recent
@@ -652,7 +664,23 @@ class EngineAssembly private constructor(
                     input.selectionStamp?.bindingId?.value == link.bindingId &&
                     input.selectionStamp.revision == current.entity.revision,
             ) { "BINDING_STALE" }
-            val lockedFunding = fundingFromLink(link) ?: error("BINDING_CORRUPTED")
+            val lockedFunding = when (
+                val classification = com.kiyori.capability.engines.BindingSourceClassifier.classify(
+                    entityEngineId = current.entity.engineId,
+                    entityFundingKind = current.entity.fundingKind,
+                    linkEngineId = link.engineId,
+                    linkFundingKind = link.fundingKind,
+                    registrationId = link.registrationId,
+                    managedLoginId = link.managedLoginId,
+                    grantEpoch = link.grantEpoch,
+                    configId = link.configId,
+                    committed = link.committed,
+                    corrupted = current.corrupted,
+                )
+            ) {
+                is com.kiyori.capability.engines.BindingLinkClassification.Valid -> classification.funding
+                is com.kiyori.capability.engines.BindingLinkClassification.Quarantined -> error(classification.code)
+            }
             if (extSel != null) {
                 when (lockedFunding) {
                     is FundingRef.ChatGptPlan -> {
@@ -739,13 +767,10 @@ class EngineAssembly private constructor(
                 modelSupportsWebSearch = model.supportsWebSearch || !model.searchDeclared
                 modelOfferedServiceTiers = emptySet()
                 grantEpoch = account.grantEpoch
-                // Legacy hybrid managedLoginId on old bindings remains readable only if still authorized.
-                val legacyManaged = if (current != null) current.localLink?.managedLoginId else null
-                if (legacyManaged != null) {
-                    check(managedCodexOwner.isPartitionAuthorized(legacyManaged, managedCodexOwner.overview.value.active?.grantEpoch ?: -1L) ||
-                        legacyManaged == defaults.managedLoginId) { "CODEX_MANAGED_SIGN_IN_REQUIRED" }
-                }
-                managedId = legacyManaged
+                // S04: Strictly refuse hybrid legacy chatgpt_plan bindings carrying managedLoginId;
+                // verified ChatGptPlan turns MUST NEVER inherit a managed partition.
+                check(current?.localLink?.managedLoginId.isNullOrBlank()) { "HYBRID_LEGACY_MANAGED_LINK" }
+                managedId = null
             }
             else -> error("FUNDING_COMBINATION_UNSUPPORTED")
         }
@@ -926,9 +951,18 @@ class EngineAssembly private constructor(
                     val directory = DefaultConnectionDirectory.getInstance(appCtx)
                     val db = AppDatabase.getDatabase(appCtx)
                     val linkStore = LocalEngineLinkStore(appCtx)
-                    val bindingRepo = EngineBindingRepository(db, linkStore)
+                    val quotaStore = com.kiyori.platform.engines.EncryptedQuotaStore(appCtx)
+                    val artifactReceiptRepository = com.kiyori.data.engines.ArtifactReceiptRepository(appCtx, db, linkStore)
+                    val bindingRepo = EngineBindingRepository(
+                        database = db,
+                        localLinkStore = linkStore,
+                        onChatDeletedHook = { chatId -> artifactReceiptRepository.onChatDeleted(chatId) },
+                    )
                     val runRepo = EngineRunRepository(db, linkStore)
                     val runJournal = com.kiyori.data.engines.RunJournal(runRepo, linkStore)
+                    val settlementCoordinator = com.kiyori.platform.services.core.RunSettlementCoordinator(runJournal)
+                    val deliveryCoordinator = com.kiyori.data.engines.RunDeliveryCoordinator(db)
+                    val submitCoordinator = com.kiyori.platform.services.core.ConversationSubmitCoordinator()
                     val grantStore = WorkspaceGrantStore()
                     val patchRepo = PatchProposalRepository(grantStore)
                     val broker = EngineToolBroker(grantStore, patchRepo, runRepo)
@@ -941,6 +975,7 @@ class EngineAssembly private constructor(
                     }
                     lateinit var codexAdapter: CodexEngineAdapter
                     lateinit var managedOwner: com.kiyori.integration.ai.accounts.CodexManagedConnectionOwner
+                    lateinit var quotaRepository: com.kiyori.data.engines.CodexQuotaRepository
                     var assemblyRef: EngineAssembly? = null
                     val tools = ConversationTools(appCtx, broker, grantStore, patchRepo, { bindingRepo.codexPreset.value }) { funding ->
                         when (funding) {
@@ -958,16 +993,36 @@ class EngineAssembly private constructor(
                         toolHandler = tools,
                         proxyRelayFactory = { HostCodexProxyRelay(appCtx) },
                         managedRelayFactory = managedRelayFactory,
-                        onRateLimitsObserved = { snapshot ->
-                            val liveAssembly = assemblyRef
-                            if (liveAssembly != null) {
-                                liveAssembly.recordObservedCodexRateLimits(snapshot)
-                            } else {
-                                runCatching { linkStore.saveCodexRateLimits(snapshot) }
-                                if (managedOwner.overview.value.isConnected) {
-                                    managedOwner.recordObservedRateLimits(snapshot)
+                        restoreGenerationProvider = { linkStore.currentRestoreGeneration() },
+                        onSparseQuotaPush = { lease, source, sparse ->
+                            quotaRepository.onPushAsync(lease, source, sparse)
+                        },
+                        onSessionLeaseClosed = { sessionInstanceId ->
+                            quotaRepository.invalidateSessionLease(sessionInstanceId)
+                        },
+                    )
+                    quotaRepository = com.kiyori.data.engines.CodexQuotaRepository(
+                        store = quotaStore,
+                        isAuthorized = { source, key ->
+                            key.restoreGeneration == linkStore.currentRestoreGeneration() &&
+                                when (val f = source.funding) {
+                                    is FundingRef.ChatGptPlan -> directory.chatGpt.value.registrations.any {
+                                        it.connectionId == f.registration &&
+                                            it.grantEpoch == f.grantEpoch &&
+                                            it.hasInferenceGrant
+                                    }
+                                    is FundingRef.CodexManaged ->
+                                        managedOwner.isPartitionAuthorized(f.partitionId, f.grantEpoch)
+                                    else -> false
                                 }
-                            }
+                        },
+                        readFromSource = { source, _ ->
+                            codexAdapter.readQuotaResponseForSource(source)
+                        },
+                        isRuntimeBusy = {
+                            assemblyRef?.externalTurnRunner?.activityByChat?.value?.values?.any {
+                                it.engineId == EngineId.CODEX.value && !it.phase.isTerminal
+                            } == true
                         },
                     )
                     managedOwner = com.kiyori.integration.ai.accounts.CodexManagedConnectionOwner(
@@ -1002,7 +1057,45 @@ class EngineAssembly private constructor(
                             ).getOrThrow()
                         },
                         fetchRateLimits = { partitionId ->
-                            codexAdapter.readManagedRateLimits(partitionId).getOrNull()
+                            val activeRec = linkStore.readManagedCodexConnection()
+                            val epoch = activeRec?.grantEpoch?.takeIf { it > 0L } ?: return@CodexManagedConnectionOwner null
+                            val source = com.kiyori.capability.engines.CodexSource.resolve(
+                                FundingRef.CodexManaged(partitionId, epoch, activeRec.displayLabel),
+                            )
+                            val key = source.toQuotaKey(linkStore.currentRestoreGeneration())
+                            quotaRepository.refresh(source, key, com.kiyori.data.engines.QuotaRefreshReason.ACCOUNT_CHECK)
+                            val state = quotaRepository.currentState(key) as? com.kiyori.data.engines.QuotaUiState.Available
+                            state?.data?.let { v ->
+                                com.kiyori.runtime.engines.codex.CodexRateLimitSnapshot(
+                                    limitId = v.primaryLimitId,
+                                    primary = v.primary?.let { com.kiyori.runtime.engines.codex.CodexRateLimitWindow(it.usedPercent, it.windowDurationMins, it.resetsAtEpochSeconds) },
+                                    secondary = v.secondary?.let { com.kiyori.runtime.engines.codex.CodexRateLimitWindow(it.usedPercent, it.windowDurationMins, it.resetsAtEpochSeconds) },
+                                    creditsBalance = v.creditsBalance,
+                                    observedAtMillis = v.observedAtWallMillis,
+                                    ordinaryUsageAllowed = v.ordinaryUsageAllowed,
+                                    bucketsByLimitId = v.bucketsByLimitId.mapValues { (_, b) ->
+                                        com.kiyori.runtime.engines.codex.CodexRateLimitBucket(
+                                            limitId = b.limitId,
+                                            primary = b.primary?.let { com.kiyori.runtime.engines.codex.CodexRateLimitWindow(it.usedPercent, it.windowDurationMins, it.resetsAtEpochSeconds) },
+                                            secondary = b.secondary?.let { com.kiyori.runtime.engines.codex.CodexRateLimitWindow(it.usedPercent, it.windowDurationMins, it.resetsAtEpochSeconds) },
+                                            ordinaryUsageAllowed = b.ordinaryUsageAllowed,
+                                        )
+                                    },
+                                    planType = v.planType,
+                                    creditsUnlimited = v.creditsUnlimited,
+                                )
+                            }
+                        },
+                        onPartitionRevoked = { partitionId, _ ->
+                            quotaRepository.revoke(
+                                com.kiyori.data.engines.QuotaRevokeScope.ByAccountRef(
+                                    fundingKind = "codex_managed",
+                                    opaqueAccountRef = partitionId,
+                                ),
+                            )
+                        },
+                        onPartitionActivated = { partitionId, _ ->
+                            quotaRepository.allowNewEpoch("codex_managed", partitionId)
                         },
                     )
                     val compactionCoordinator = CodexCompactionCoordinator()
@@ -1024,6 +1117,15 @@ class EngineAssembly private constructor(
                         bindingRepository = bindingRepo,
                         runRepository = runRepo,
                         runJournal = runJournal,
+                        settlementCoordinator = settlementCoordinator,
+                        onArtifactPersisted = { receipt, msgTs ->
+                            artifactReceiptRepository.recordReceipt(
+                                receipt = receipt,
+                                messageTimestamp = msgTs,
+                                variantIndex = 0,
+                                actionKey = receipt.callId.ifBlank { receipt.receiptId },
+                            )
+                        },
                         saveUsage = { plan, usage, time ->
                             linkStore.saveUsage(plan.bindingId, plan.revision, usage, time)
                             compactionCoordinator.recordPostCompactionUsage(plan.chatId, usage)
@@ -1093,14 +1195,68 @@ class EngineAssembly private constructor(
                             tools.images.saveBase64Image(chatId, rawBase64)?.absolutePath
                         },
                     )
+                    // S16: Bridge ConversationTools verified file receipts into BOTH persistent
+                    // Room+encrypted storage (anchored to assistant messageTimestamp) AND live activity!
+                    val backgroundScope = kotlinx.coroutines.CoroutineScope(
+                        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO,
+                    )
+                    // S01: Revoke ChatGPT Plan quota slots immediately when a registration is logged out,
+                    // revoked, or rotated to a new grantEpoch.
+                    backgroundScope.launch {
+                        var lastAuthorizedEpochs = emptyMap<String, Long>()
+                        directory.chatGpt.collect { overview ->
+                            val currentAuthorized = overview.registrations
+                                .filter { it.hasInferenceGrant }
+                                .associate { it.connectionId.value to it.grantEpoch }
+                            for ((connId, oldEpoch) in lastAuthorizedEpochs) {
+                                val newEpoch = currentAuthorized[connId]
+                                if (newEpoch == null || newEpoch != oldEpoch) {
+                                    quotaRepository.revoke(
+                                        com.kiyori.data.engines.QuotaRevokeScope.ByAccountRef(
+                                            fundingKind = "chatgpt_plan",
+                                            opaqueAccountRef = connId,
+                                        ),
+                                    )
+                                    if (newEpoch != null) {
+                                        quotaRepository.allowNewEpoch("chatgpt_plan", connId)
+                                    }
+                                }
+                            }
+                            for ((connId, _) in currentAuthorized) {
+                                if (connId !in lastAuthorizedEpochs) {
+                                    quotaRepository.allowNewEpoch("chatgpt_plan", connId)
+                                }
+                            }
+                            lastAuthorizedEpochs = currentAuthorized
+                        }
+                    }
+                    tools.onArtifactCommitted = { receipt ->
+                        runner.recordCommittedArtifact(receipt)
+                        val msgTs = runner.activeAssistantMessageTimestamp(receipt.chatId)
+                        backgroundScope.launch {
+                            val resolvedMsgTs = msgTs ?: runRepo.getRun(receipt.runId)?.messageTimestamp
+                            artifactReceiptRepository.recordReceipt(
+                                receipt = receipt,
+                                messageTimestamp = resolvedMsgTs,
+                                variantIndex = 0,
+                                actionKey = receipt.callId.ifBlank { receipt.receiptId },
+                            )
+                        }
+                    }
                     EngineAssembly(
                         appContext = appCtx,
                         connectionDirectory = directory,
                         registry = registry,
                         localLinkStore = linkStore,
+                        encryptedQuotaStore = quotaStore,
+                        quotaRepository = quotaRepository,
                         bindingRepository = bindingRepo,
                         runRepository = runRepo,
                         runJournal = runJournal,
+                        settlementCoordinator = settlementCoordinator,
+                        deliveryCoordinator = deliveryCoordinator,
+                        artifactReceiptRepository = artifactReceiptRepository,
+                        submitCoordinator = submitCoordinator,
                         managedCodexOwner = managedOwner,
                         workspaceGrantStore = grantStore,
                         patchProposalRepository = patchRepo,

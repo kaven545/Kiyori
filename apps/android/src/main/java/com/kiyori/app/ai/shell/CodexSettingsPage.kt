@@ -157,8 +157,13 @@ internal fun CodexSettingsPage(
         CodexSettingsSource.CODEX_OFFICIAL -> hasManagedSource
         CodexSettingsSource.CHATGPT_PLAN -> hasPlanSource
     }
-    val requiresUpdate = hasManagedSource && probe.state == RuntimeInstallState.READY &&
+    val managedCapabilityMissing = probe.state == RuntimeInstallState.READY &&
         "codex_managed" !in probe.supportedCapabilities
+    // §8.3: Missing `codex_managed` capability only restricts the Codex Official Login source;
+    // when ChatGPT Plan is active and usable, do NOT mark the entire Codex page unavailable.
+    val requiresUpdate = currentSource == CodexSettingsSource.CODEX_OFFICIAL &&
+        hasManagedSource &&
+        managedCapabilityMissing
 
     LaunchedEffect(diagnostics) {
         diagnostics.onDetailEntered()
@@ -417,12 +422,17 @@ internal fun CodexSettingsPage(
 
             CodexSettingsCard(
                 title = "新对话默认设置",
-                subtitle = summary,
+                subtitle = "$summary · 仅影响以后新建的 Codex 对话",
                 expandable = true,
                 initiallyExpanded = pref.modelId == null && hasActiveSource,
                 icon = Icons.Outlined.Tune,
                 tone = KiyoriSemanticTone.PURPLE,
             ) {
+                Text(
+                    text = "以下设置仅作用于此后新建的 Codex 对话，不会改写已有历史会话的绑定。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.secondaryText,
+                )
                 // 2.1 Account source selector (verified sources only)
                 Text("账号来源", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -447,7 +457,7 @@ internal fun CodexSettingsPage(
                     )
                     FilterChip(
                         selected = currentSource == CodexSettingsSource.CODEX_OFFICIAL,
-                        enabled = hasManagedSource,
+                        enabled = hasManagedSource && !managedCapabilityMissing,
                         onClick = {
                             val rec = managedRec ?: return@FilterChip
                             updatePreset {
@@ -462,7 +472,15 @@ internal fun CodexSettingsPage(
                                 )
                             }
                         },
-                        label = { Text(if (hasManagedSource) "Codex 官方登录" else "Codex 官方登录（未连接）") },
+                        label = {
+                            Text(
+                                when {
+                                    managedCapabilityMissing -> "Codex 官方登录（需更新组件）"
+                                    hasManagedSource -> "Codex 官方登录"
+                                    else -> "Codex 官方登录（未连接）"
+                                },
+                            )
+                        },
                     )
                 }
                 OutlinedButton(onClick = onOpenAccounts, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {

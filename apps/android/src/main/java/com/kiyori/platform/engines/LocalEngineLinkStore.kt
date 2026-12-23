@@ -60,6 +60,10 @@ data class LocalRunLink(
     val remoteThreadId: String? = null,
     val remoteTurnId: String? = null,
     val inputDigest: String,
+    val policyRevision: Long = 1L,
+    val sessionInstanceId: String? = null,
+    val commitTxnId: String? = null,
+    val committed: Boolean = true,
 )
 
 @Serializable
@@ -227,15 +231,82 @@ class LocalEngineLinkStore(
         writeEncryptedAtomic(file, aad("run", link.runId), json.encodeToString(link).toByteArray(Charsets.UTF_8))
     }
 
+    /**
+     * Stages a candidate run link under `runs/candidates/<runId>_<txnId>.enc` so the primary
+     * committed slot is NEVER overwritten before Room CAS succeeds (S06 / §4.2 #3 / J07).
+     */
     @Synchronized
-    fun readRunLink(runId: RunId): LocalRunLink? {
-        val file = File(File(rootDir, "runs"), "${sanitize(runId.value)}.enc")
+    fun stageRunLinkCandidate(link: LocalRunLink, commitTxnId: String): Boolean {
+        val dir = File(rootDir, "runs/candidates").apply { mkdirs() }
+        val safeRun = sanitize(link.runId)
+        val safeTxn = sanitize(commitTxnId)
+        val file = File(dir, "${safeRun}_${safeTxn}.enc")
+        return runCatching {
+            val payload = json.encodeToString(link.copy(commitTxnId = commitTxnId, committed = false))
+                .toByteArray(Charsets.UTF_8)
+            writeEncryptedAtomic(file, aad("run_candidate", "$safeRun:$safeTxn"), payload)
+            true
+        }.getOrDefault(false)
+    }
+
+    /** Promotes a previously staged candidate to the authoritative committed run link slot. */
+    @Synchronized
+    fun promoteRunLinkCandidate(runId: RunId, commitTxnId: String): Boolean {
+        val safeRun = sanitize(runId.value)
+        val safeTxn = sanitize(commitTxnId)
+        val candidateFile = File(File(rootDir, "runs/candidates"), "${safeRun}_${safeTxn}.enc")
+        if (!candidateFile.isFile) return false
+        val parsed = runCatching {
+            val raw = cipher.decrypt(aad("run_candidate", "$safeRun:$safeTxn"), candidateFile.readBytes())
+            json.decodeFromString<LocalRunLink>(String(raw, Charsets.UTF_8))
+        }.getOrNull() ?: return false
+        if (parsed.restoreGeneration != currentRestoreGeneration()) return false
+        saveRunLink(parsed.copy(commitTxnId = commitTxnId, committed = true))
+        runCatching { java.nio.file.Files.deleteIfExists(candidateFile.toPath()) }
+        return true
+    }
+
+    @Synchronized
+    fun discardRunLinkCandidate(runId: RunId, commitTxnId: String) {
+        val safeRun = sanitize(runId.value)
+        val safeTxn = sanitize(commitTxnId)
+        runCatching {
+            java.nio.file.Files.deleteIfExists(
+                File(File(rootDir, "runs/candidates"), "${safeRun}_${safeTxn}.enc").toPath(),
+            )
+        }
+    }
+
+    /** Reads a committed run link, or recovers a Room-committed candidate matching [committedTxnId]. */
+    @Synchronized
+    fun readRunLink(runId: RunId, committedTxnId: String? = null): LocalRunLink? {
+        val safeRun = sanitize(runId.value)
+        val currentGen = currentRestoreGeneration()
+        if (!committedTxnId.isNullOrBlank()) {
+            val safeTxn = runCatching { sanitize(committedTxnId) }.getOrNull()
+            if (safeTxn != null) {
+                val candFile = File(File(rootDir, "runs/candidates"), "${safeRun}_${safeTxn}.enc")
+                if (candFile.isFile) {
+                    val cand = runCatching {
+                        val raw = cipher.decrypt(aad("run_candidate", "$safeRun:$safeTxn"), candFile.readBytes())
+                        json.decodeFromString<LocalRunLink>(String(raw, Charsets.UTF_8))
+                    }.getOrNull()
+                    if (cand != null && cand.restoreGeneration == currentGen) {
+                        val promoted = cand.copy(commitTxnId = committedTxnId, committed = true)
+                        runCatching { saveRunLink(promoted) }
+                        runCatching { java.nio.file.Files.deleteIfExists(candFile.toPath()) }
+                        return promoted
+                    }
+                }
+            }
+        }
+        val file = File(File(rootDir, "runs"), "$safeRun.enc")
         if (!file.isFile) return null
         val parsed = runCatching {
             val raw = cipher.decrypt(aad("run", runId.value), file.readBytes())
             json.decodeFromString<LocalRunLink>(String(raw, Charsets.UTF_8))
         }.getOrNull() ?: return null
-        return parsed.takeIf { it.restoreGeneration == currentRestoreGeneration() }
+        return parsed.takeIf { it.restoreGeneration == currentGen }
     }
 
     @Synchronized
@@ -441,29 +512,30 @@ class LocalEngineLinkStore(
         clearCodexRateLimits()
     }
 
+    /**
+     * S01/§3.5: Legacy unowned `codex_rate_limits.enc` is NEVER attributed to any account.
+     * Always purges any leftover legacy file and returns null; per-source quota persistence
+     * is exclusively owned by [EncryptedQuotaStore] (`engine_links/v2_quota/`).
+     */
     @Synchronized
     fun readCodexRateLimits(): com.kiyori.runtime.engines.codex.CodexRateLimitSnapshot? {
-        val file = File(rootDir, "codex_rate_limits.enc")
-        if (!file.isFile) return null
-        return runCatching {
-            val raw = cipher.decrypt(aad("codex_rate_limits", "primary"), file.readBytes())
-            json.decodeFromString<com.kiyori.runtime.engines.codex.CodexRateLimitSnapshot>(String(raw, Charsets.UTF_8))
-        }.getOrNull()
+        clearCodexRateLimits()
+        return null
     }
 
     @Synchronized
-    fun saveCodexRateLimits(snapshot: com.kiyori.runtime.engines.codex.CodexRateLimitSnapshot) {
-        rootDir.mkdirs()
-        writeEncryptedAtomic(
-            File(rootDir, "codex_rate_limits.enc"),
-            aad("codex_rate_limits", "primary"),
-            json.encodeToString(snapshot).toByteArray(Charsets.UTF_8),
-        )
+    fun saveCodexRateLimits(
+        @Suppress("UNUSED_PARAMETER") snapshot: com.kiyori.runtime.engines.codex.CodexRateLimitSnapshot,
+    ) {
+        // Intentionally disabled: global unkeyed rate-limit writes are forbidden (S01/S02).
+        clearCodexRateLimits()
     }
 
     @Synchronized
     fun clearCodexRateLimits() {
-        java.nio.file.Files.deleteIfExists(File(rootDir, "codex_rate_limits.enc").toPath())
+        runCatching {
+            java.nio.file.Files.deleteIfExists(File(rootDir, "codex_rate_limits.enc").toPath())
+        }
     }
 
     @Synchronized

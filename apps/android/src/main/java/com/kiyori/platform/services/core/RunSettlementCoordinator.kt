@@ -80,6 +80,7 @@ class RunSettlementCoordinator(
                     nextPhase = targetPhase,
                     terminalCode = errorCode,
                     messageTimestamp = messageTimestamp,
+                    allowUncertainUpgrade = (source == SettlementSource.MANUAL_RECONCILE),
                 )
             ) {
                 is RunJournalTransition.Applied,
@@ -89,10 +90,20 @@ class RunSettlementCoordinator(
                     effectiveError = errorCode
                 }
                 is RunJournalTransition.Conflict -> {
-                    // Never swallow persistence conflict and claim clean completion; mark UNCERTAIN.
-                    effectiveStatus = EngineTerminalStatus.UNCERTAIN
-                    effectivePhase = EngineRunPhase.UNCERTAIN
-                    effectiveError = cas.reason
+                    // S07/§4.2 #5: On CAS conflict, inspect the authoritative persisted phase FIRST so
+                    // we NEVER downgrade an already-COMPLETED run to UNCERTAIN in memory!
+                    val persistedPhase = cas.actualPhase?.let {
+                        runCatching { EngineRunPhase.valueOf(it) }.getOrNull()
+                    }
+                    if (persistedPhase != null && persistedPhase.isTerminal && persistedPhase != EngineRunPhase.UNCERTAIN) {
+                        effectivePhase = persistedPhase
+                        effectiveStatus = persistedPhase.toTerminalStatus()
+                        effectiveError = errorCode
+                    } else {
+                        effectiveStatus = EngineTerminalStatus.UNCERTAIN
+                        effectivePhase = EngineRunPhase.UNCERTAIN
+                        effectiveError = cas.reason
+                    }
                 }
             }
         } else {
@@ -150,5 +161,12 @@ class RunSettlementCoordinator(
         EngineTerminalStatus.FAILED -> EngineRunPhase.FAILED
         EngineTerminalStatus.INTERRUPTED -> EngineRunPhase.INTERRUPTED
         EngineTerminalStatus.UNCERTAIN -> EngineRunPhase.UNCERTAIN
+    }
+
+    private fun EngineRunPhase.toTerminalStatus(): EngineTerminalStatus = when (this) {
+        EngineRunPhase.COMPLETED -> EngineTerminalStatus.COMPLETED
+        EngineRunPhase.FAILED -> EngineTerminalStatus.FAILED
+        EngineRunPhase.INTERRUPTED -> EngineTerminalStatus.INTERRUPTED
+        else -> EngineTerminalStatus.UNCERTAIN
     }
 }

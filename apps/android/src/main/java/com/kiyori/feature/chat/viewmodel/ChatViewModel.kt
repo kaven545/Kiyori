@@ -1840,13 +1840,18 @@ class ChatViewModel(
         ).await()
     }
 
-    /** CHAT-05 / CHAT-06：队列项携冻结文本、附件与回复提交并返回真实受理回执。 */
+    /** CHAT-05 / CHAT-06 / S10：队列项携冻结文本、附件、回复与已核验执行选择提交并返回真实受理回执。 */
     suspend fun submitQueuedMessage(
         chatId: String,
         text: String,
         attachments: List<AttachmentInfo>,
         replyToMessage: ChatMessage?,
         promptFunctionType: PromptFunctionType = PromptFunctionType.CHAT,
+        codex: com.kiyori.platform.services.core.CodexComposerSelection? = null,
+        externalSelection: com.kiyori.platform.services.core.ExternalEngineComposerSelection? = null,
+        selectionStamp: com.kiyori.capability.engines.SelectionStamp? = null,
+        execution: com.kiyori.platform.engines.DefaultEnginePreference? = null,
+        entryOrigin: com.kiyori.capability.engines.EntryOrigin = com.kiyori.capability.engines.EntryOrigin.QUEUED_USER_CONFIRMED,
     ): com.kiyori.platform.services.core.ChatTurnSubmissionResult {
         hideMentionSuggestionPanel()
         return messageCoordinationDelegate.submitUserMessage(
@@ -1859,6 +1864,11 @@ class ChatViewModel(
                 attachments = attachments,
                 replyToMessage = replyToMessage,
                 consumeComposerDraftOnAccept = false,
+                codex = codex,
+                externalSelection = externalSelection,
+                selectionStamp = selectionStamp,
+                execution = execution,
+                entryOrigin = entryOrigin,
             ),
         ).await()
     }

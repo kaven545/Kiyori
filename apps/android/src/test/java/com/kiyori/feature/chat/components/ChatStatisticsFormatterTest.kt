@@ -163,34 +163,66 @@ class ChatStatisticsFormatterTest {
     }
 
     @Test
-    fun codexModeAlwaysRendersCircularRingWithPercentageEvenAtZeroOrMissingWindow() {
+    fun codexModeAlwaysRendersCircularRingWithZeroForEmptyAndDashForUnknownAfterSend() {
         val freshZero = ChatStatisticsFormatter.resolveHeaderContextRing(
             currentTokens = 0L,
             maxTokens = 0L,
             externalEngineId = "codex",
             isPreCompaction = false,
+            hasSentMessages = false,
         )
         assertTrue(freshZero.showRing)
         assertEquals("0%", freshZero.percentageLabel)
         assertEquals(0f, freshZero.progress, 0.0001f)
         assertTrue(freshZero.isApproximate)
 
+        // S09 / Q09: After messages have been sent, missing metrics/window MUST render "—" rather than faking 0%.
+        val sentUnknown = ChatStatisticsFormatter.resolveHeaderContextRing(
+            currentTokens = 0L,
+            maxTokens = 0L,
+            externalEngineId = "codex",
+            isPreCompaction = false,
+            hasSentMessages = true,
+            hasReportedContextTokens = false,
+        )
+        assertTrue(sentUnknown.showRing)
+        assertEquals("—", sentUnknown.percentageLabel)
+        assertTrue(sentUnknown.isUnknown)
+        assertNull(sentUnknown.ratio)
+
         val knownWindow = ChatStatisticsFormatter.resolveHeaderContextRing(
             currentTokens = 68_000L,
             maxTokens = 272_000L,
             externalEngineId = "codex",
             isPreCompaction = false,
+            hasSentMessages = true,
+            hasReportedContextTokens = true,
         )
         assertTrue(knownWindow.showRing)
         assertEquals("25%", knownWindow.percentageLabel)
         assertEquals(0.25f, knownWindow.progress, 0.001f)
         assertFalse(knownWindow.isApproximate)
 
+        // Over-window clamps ring progress to 1f while preserving true percentage text.
+        val overWindow = ChatStatisticsFormatter.resolveHeaderContextRing(
+            currentTokens = 160_000L,
+            maxTokens = 128_000L,
+            externalEngineId = "codex",
+            isPreCompaction = false,
+            hasSentMessages = true,
+            hasReportedContextTokens = true,
+        )
+        assertTrue(overWindow.showRing)
+        assertEquals("125%", overWindow.percentageLabel)
+        assertEquals(1f, overWindow.progress, 0.0001f)
+
         val preCompaction = ChatStatisticsFormatter.resolveHeaderContextRing(
             currentTokens = 136_000L,
             maxTokens = 272_000L,
             externalEngineId = "codex",
             isPreCompaction = true,
+            hasSentMessages = true,
+            hasReportedContextTokens = true,
         )
         assertTrue(preCompaction.showRing)
         assertEquals("50%", preCompaction.percentageLabel)
@@ -207,25 +239,37 @@ class ChatStatisticsFormatterTest {
     }
 
     @Test
-    fun codexFallbackContextWindowPrefersCatalogValueAndMapsKnownModels() {
-        assertEquals(400_000L, ChatStatisticsFormatter.inferCodexFallbackContextWindow("gpt-5.3-codex", 400_000L))
-        assertEquals(272_000L, ChatStatisticsFormatter.inferCodexFallbackContextWindow("gpt-5.3-codex", null))
-        assertEquals(200_000L, ChatStatisticsFormatter.inferCodexFallbackContextWindow("o3", null))
-        assertNull(ChatStatisticsFormatter.inferCodexFallbackContextWindow("unknown-custom-model", null))
+    fun codexContextWindowUsesOnlySameSourceCatalogAndNeverGuessesFromDisplayName() {
+        assertEquals(400_000L, ChatStatisticsFormatter.resolveSameSourceCatalogWindow(400_000L))
+        assertNull(ChatStatisticsFormatter.resolveSameSourceCatalogWindow(null))
+        assertNull(ChatStatisticsFormatter.resolveSameSourceCatalogWindow(0L))
+        assertNull(ChatStatisticsFormatter.resolveSameSourceCatalogWindow(-100L))
     }
 
     @Test
-    fun fiveHourAndWeeklyQuotaFormattingHandlesRemainingPercentCountdownAndLabels() {
+    fun fiveHourAndWeeklyQuotaFormattingHandlesExactDurationsAndPastReset() {
+        // Q08: Exact duration labels — ONLY 300m -> 5 小时额度, ONLY 10080m -> 每周额度.
         assertEquals("5 小时额度", ChatStatisticsFormatter.formatQuotaWindowTitle(300L, isPrimary = true))
         assertEquals("每周额度", ChatStatisticsFormatter.formatQuotaWindowTitle(10_080L, isPrimary = false))
         assertEquals("每日额度", ChatStatisticsFormatter.formatQuotaWindowTitle(1_440L, isPrimary = false))
-        assertEquals("5 小时额度", ChatStatisticsFormatter.formatQuotaWindowTitle(null, isPrimary = true))
-        assertEquals("每周额度", ChatStatisticsFormatter.formatQuotaWindowTitle(null, isPrimary = false))
+        assertEquals("4 小时额度", ChatStatisticsFormatter.formatQuotaWindowTitle(240L, isPrimary = true))
+        assertEquals("6 小时额度", ChatStatisticsFormatter.formatQuotaWindowTitle(360L, isPrimary = true))
+        assertEquals("5 小时 30 分额度", ChatStatisticsFormatter.formatQuotaWindowTitle(330L, isPrimary = true))
+        assertEquals("15 分钟额度", ChatStatisticsFormatter.formatQuotaWindowTitle(15L, isPrimary = true))
+        assertEquals("额度周期未提供", ChatStatisticsFormatter.formatQuotaWindowTitle(null, isPrimary = true))
+        assertEquals("额度周期未提供", ChatStatisticsFormatter.formatQuotaWindowTitle(null, isPrimary = false))
 
         assertEquals(72.0, ChatStatisticsFormatter.remainingPercent(28.0)!!, 0.001)
         assertEquals("72%", ChatStatisticsFormatter.formatQuotaPercent(72.0))
         assertEquals("3.5%", ChatStatisticsFormatter.formatQuotaPercent(3.5))
+        assertNull(ChatStatisticsFormatter.remainingPercent(150.0))
+        assertNull(ChatStatisticsFormatter.remainingPercent(-5.0))
         assertEquals("Plus", ChatStatisticsFormatter.formatPlanTypeLabel("plus"))
+
+        // Q12: Tri-state ordinaryUsageAllowed labels.
+        assertEquals("常规用量可用", ChatStatisticsFormatter.formatOrdinaryUsageAllowedLabel(true))
+        assertEquals("常规用量当前不可用", ChatStatisticsFormatter.formatOrdinaryUsageAllowedLabel(false))
+        assertNull(ChatStatisticsFormatter.formatOrdinaryUsageAllowedLabel(null))
 
         val nowMillis = 1_798_000_000_000L
         val resetTwoHours = (nowMillis / 1000L) + 2L * 3600L + 15L * 60L
@@ -237,6 +281,10 @@ class ChatStatisticsFormatterTest {
         val weeklyText = ChatStatisticsFormatter.formatQuotaResetTime(resetThreeDays, nowMillis, Locale.CHINA)
         assertNotNull(weeklyText)
         assertTrue(weeklyText!!.startsWith("3 天 4 小时后重置 · "))
+
+        // S09: Past reset timestamp MUST say "已到重置时间，等待更新", NEVER "即将重置"!
+        val pastReset = (nowMillis / 1000L) - 10L
+        assertEquals("已到重置时间，等待更新", ChatStatisticsFormatter.formatQuotaResetTime(pastReset, nowMillis, Locale.CHINA))
 
         assertEquals("刚刚更新", ChatStatisticsFormatter.formatObservedAge(nowMillis - 15_000L, nowMillis, Locale.CHINA))
         assertEquals("5 分钟前更新", ChatStatisticsFormatter.formatObservedAge(nowMillis - 5L * 60_000L, nowMillis, Locale.CHINA))

@@ -65,6 +65,32 @@ interface EngineDao {
         updatedAt: Long,
     ): Int
 
+    @Query(
+        "UPDATE engine_runs SET deliveryState = :deliveryState, projectionRevision = :projectionRevision, updatedAt = :updatedAt " +
+            "WHERE runId = :runId",
+    )
+    suspend fun updateRunDeliveryState(
+        runId: String,
+        deliveryState: String,
+        projectionRevision: Long,
+        updatedAt: Long,
+    ): Int
+
+    @Query(
+        "UPDATE engine_runs SET localCommitId = :localCommitId, updatedAt = :updatedAt WHERE runId = :runId",
+    )
+    suspend fun updateRunCommitPointer(
+        runId: String,
+        localCommitId: String?,
+        updatedAt: Long,
+    ): Int
+
+    @Query(
+        "SELECT DISTINCT eb.chatId FROM engine_runs er INNER JOIN engine_bindings eb ON er.bindingId = eb.bindingId " +
+            "WHERE er.phase IN ('START_INTENT', 'RUNNING', 'WAITING_APPROVAL', 'UNCERTAIN')",
+    )
+    fun observeChatIdsWithPendingRuns(): Flow<List<String>>
+
     @Query("UPDATE engine_runs SET nextOrdinal = nextOrdinal + 1, updatedAt = :updatedAt WHERE runId = :runId")
     suspend fun incrementRunOrdinal(runId: String, updatedAt: Long): Int
 
@@ -123,4 +149,46 @@ interface EngineDao {
             "WHERE runId = :runId AND state IN ('PENDING', 'APPROVED')",
     )
     suspend fun expireUnclaimedActionsForRun(runId: String, reasonCode: String, updatedAt: Long): Int
+
+    // --- engine_artifacts (Room 36 persistent delivery receipts) ---
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertArtifactIgnoring(artifact: EngineArtifactEntity): Long
+
+    @Query(
+        "UPDATE engine_artifacts SET verifyState = :verifyState, sizeBytes = :sizeBytes, updatedAt = :updatedAt " +
+            "WHERE runId = :runId AND actionKey = :actionKey AND ordinal = :ordinal",
+    )
+    suspend fun updateArtifactStateByKey(
+        runId: String,
+        actionKey: String,
+        ordinal: Int,
+        verifyState: String,
+        sizeBytes: Long,
+        updatedAt: Long,
+    ): Int
+
+    @Query(
+        "SELECT * FROM engine_artifacts WHERE chatId = :chatId AND messageTimestamp = :messageTimestamp AND variantIndex = :variantIndex " +
+            "ORDER BY createdAt ASC, ordinal ASC",
+    )
+    fun observeArtifactsForMessage(
+        chatId: String,
+        messageTimestamp: Long,
+        variantIndex: Int,
+    ): Flow<List<EngineArtifactEntity>>
+
+    @Query(
+        "SELECT * FROM engine_artifacts WHERE chatId = :chatId ORDER BY createdAt ASC, ordinal ASC",
+    )
+    fun observeArtifactsForChat(chatId: String): Flow<List<EngineArtifactEntity>>
+
+    @Query("SELECT * FROM engine_artifacts WHERE runId = :runId ORDER BY createdAt ASC, ordinal ASC")
+    suspend fun getArtifactsForRun(runId: String): List<EngineArtifactEntity>
+
+    @Query("SELECT * FROM engine_artifacts WHERE chatId = :chatId ORDER BY createdAt ASC, ordinal ASC")
+    suspend fun getArtifactsForChat(chatId: String): List<EngineArtifactEntity>
+
+    @Query("DELETE FROM engine_artifacts WHERE chatId = :chatId")
+    suspend fun deleteArtifactsForChat(chatId: String): Int
 }

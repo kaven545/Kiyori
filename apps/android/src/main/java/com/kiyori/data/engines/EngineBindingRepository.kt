@@ -34,6 +34,7 @@ class EngineBindingRepository(
     private val database: AppDatabase,
     private val localLinkStore: LocalEngineLinkStore,
     private val clockMillis: () -> Long = System::currentTimeMillis,
+    private val onChatDeletedHook: (suspend (String) -> Unit)? = null,
 ) {
     private val dao = database.engineDao()
     private val defaultWriteMutex = Mutex()
@@ -295,5 +296,6 @@ class EngineBindingRepository(
         if (existing != null) {
             localLinkStore.deleteBindingLink(BindingId(existing.bindingId))
         }
+        runCatching { onChatDeletedHook?.invoke(chatId) }
     }
 }

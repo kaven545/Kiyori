@@ -113,7 +113,7 @@ class DshGatewayTransport(
             .put("fromSeq", fromSeq)
             .put("toSeq", toSeq)
         return transport.callSessionRpc("session/events", args).mapCatching { raw ->
-            codec.decodeFollowPage(expectedSessionId = sessionId, sinceSeq = (fromSeq - 1L).coerceAtLeast(0L), raw = raw)
+            codec.decodeFollowPage(expectedSessionId = sessionId, sinceSeq = (fromSeq - 1L).coerceAtLeast(-1L), raw = raw)
         }
     }
 
