@@ -215,14 +215,19 @@ internal class AntigravityRuntimeConnector(
         val binding = AntigravityBinding(appContext)
         val installed = binding.inspect()
         if (installed.issue != null) {
-            return@withContext kotlin.Result.failure(IllegalStateException(installed.issue))
+            return@withContext kotlin.Result.failure(IllegalStateException("ANTIGRAVITY_INSTALLATION_INVALID"))
         }
         if (!installed.supportsSession) {
             return@withContext kotlin.Result.failure(IllegalStateException("ANTIGRAVITY_SESSION_UNSUPPORTED"))
         }
         val bound = bindSessionService(binding)
             ?: return@withContext kotlin.Result.failure(IllegalStateException("ANTIGRAVITY_BIND_FAILED"))
-        val relay = HostRuntimeProxyRelay.forAntigravity(appContext)
+        val relay = try {
+            HostRuntimeProxyRelay.forAntigravity(appContext)
+        } catch (_: Exception) {
+            binding.releaseSession()
+            return@withContext kotlin.Result.failure(IllegalStateException("ANTIGRAVITY_RELAY_FAILED"))
+        }
         try {
             val nonce = UUID.randomUUID().toString()
             val hello = bound.hello(

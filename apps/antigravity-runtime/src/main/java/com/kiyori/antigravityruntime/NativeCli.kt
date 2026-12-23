@@ -46,7 +46,14 @@ internal data class AcpHandshakeEvidence(
     val capabilities: AcpAgentCapabilities,
     val session: AcpSessionInfo? = null,
     val thoughtsByModel: Map<String, AcpConfigOption?> = emptyMap(),
+    val bashStatus: BashStatus? = null,
 )
+
+internal enum class BashStatus(val label: String) {
+    READY("Bash 已就绪"),
+    MISSING("Bash 不可用，请检查配套包"),
+    LINK_FAILED("Bash 命令链接不可用，请检查配套组件"),
+}
 
 internal interface Cli {
     suspend fun version()
@@ -66,12 +73,13 @@ internal class NativeCli(
     private val launchProcess: (ProcessBuilder) -> Process = { it.start() },
 ) : Cli {
     private val workspace = File(home, "empty-workspace")
+    private var bashStatus: BashStatus? = null
 
     internal fun startInteractiveAcp(sessionWorkspace: File): Process =
-        start(listOf("acp"), merge = false, workingDir = sessionWorkspace, interactive = true)
+        start(listOf("acp"), merge = false, workingDir = sessionWorkspace)
 
     private fun start(
-        args: List<String>, merge: Boolean, workingDir: File = workspace, interactive: Boolean = false,
+        args: List<String>, merge: Boolean, workingDir: File = workspace,
     ): Process {
         if (!executable.canExecute()) throw ProbeFailure("找不到可执行的 ARM64 程序，请检查安装包")
         listOf(home, workingDir, temp).forEach {
@@ -85,15 +93,22 @@ internal class NativeCli(
             "ANDROID_TZDATA_ROOT", "ANDROID_I18N_ROOT", "ANDROID_ART_ROOT", "ANDROID_CONSCRYPT_ROOT"))
         env["HOME"] = home.absolutePath
         env["TMPDIR"] = temp.absolutePath
-        if (interactive) {
-            // agy invokes bash by name even with SHELL set. Only link the installed
-            // executable, never copy executable code to writable app storage.
-            val bash = installShellLink(File(executable.parentFile, "libbash.so"), temp)
-            env["PATH"] = "/system/bin:${bash.parent}"
-            env["SHELL"] = bash.absolutePath
-        } else {
-            env["PATH"] = "/system/bin"
-            env["SHELL"] = "/system/bin/sh"
+        // ACP itself only needs Android's system shell. Bash is a separate command
+        // capability. Never put an unverified directory on PATH, or turn a link
+        // failure into a failure to send plain text. Probes use this exact path too.
+        env["PATH"] = "/system/bin"
+        env["SHELL"] = "/system/bin/sh"
+        if (args.singleOrNull() == "acp") {
+            val binary = File(executable.parentFile, "libbash.so")
+            bashStatus = try {
+                if (!binary.isFile || !binary.canExecute()) BashStatus.MISSING else {
+                    val bash = installShellLink(binary, temp)
+                    env["PATH"] = "/system/bin:${bash.parent}"
+                    BashStatus.READY
+                }
+            } catch (_: Exception) {
+                BashStatus.LINK_FAILED
+            }
         }
         env["LANG"] = "en_US.UTF-8"
         env["NO_COLOR"] = "1"
@@ -230,7 +245,7 @@ internal class NativeCli(
                             option.value to updated.firstOrNull { it.id == "thought_level" || it.category == "thought_level" }
                         }
                 } else emptyMap()
-                AcpHandshakeEvidence(caps, session, levels)
+                AcpHandshakeEvidence(caps, session, levels, bashStatus)
             } finally {
                 process.outputStream.close()
                 if (!process.waitFor(500, TimeUnit.MILLISECONDS)) process.destroyForcibly()
@@ -286,10 +301,13 @@ internal class NativeCli(
 }
 
 internal fun installShellLink(binary: File, temp: File): File {
-    check(binary.isFile && binary.canExecute()) { "BASH_NOT_BUNDLED" }
+    check(binary.isAbsolute && binary.isFile && binary.canExecute())
+    // Android can expose the same app data through different parent paths.
+    // Check the actual child directory without canonicalizing /data/app ancestors.
     val tools = File(temp, "acp-bin")
+    check(!java.nio.file.Files.isSymbolicLink(temp.toPath()))
     check(tools.isDirectory || tools.mkdir())
-    check(tools.canonicalFile == tools.absoluteFile)
+    check(!java.nio.file.Files.isSymbolicLink(tools.toPath()))
     val bash = File(tools, "bash")
     val path = bash.toPath()
     check(tools.list()?.all { it == "bash" } == true)
@@ -298,6 +316,7 @@ internal fun installShellLink(binary: File, temp: File): File {
         java.nio.file.Files.delete(path)
     }
     if (!java.nio.file.Files.isSymbolicLink(path)) java.nio.file.Files.createSymbolicLink(path, binary.toPath())
-    check(bash.canonicalFile == binary.canonicalFile && bash.canExecute())
+    check(java.nio.file.Files.readSymbolicLink(path) == binary.toPath())
+    check(java.nio.file.Files.isSameFile(path, binary.toPath()) && bash.canExecute())
     return bash
 }

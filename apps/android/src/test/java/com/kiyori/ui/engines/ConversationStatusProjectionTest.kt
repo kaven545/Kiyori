@@ -21,6 +21,17 @@ import org.junit.Test
  */
 class ConversationStatusProjectionTest {
 
+    @Test fun launchFailuresExplainWhatToCheckInsteadOfShowingInternalCodes() {
+        for (code in listOf("PROCESS_LAUNCH_FAILED", "ANTIGRAVITY_OPEN_FAILED", "ANTIGRAVITY_PIPE_FAILED",
+            "ANTIGRAVITY_WORKSPACE_FAILED", "ANTIGRAVITY_RELAY_FAILED", "ANTIGRAVITY_HANDSHAKE_INVALID",
+            "IDENTITY_EPOCH_MISMATCH", "ANTIGRAVITY_BIND_FAILED", "BINARY_NOT_BUNDLED")) {
+            val text = ConversationStatusProjection.defaultErrorText(code)
+            assertFalse(text.contains(code))
+            assertFalse(text.contains("Codex"))
+            assertTrue(text.contains("Antigravity"))
+        }
+    }
+
     private fun baseRun(
         phase: EngineRunPhase = EngineRunPhase.RUNNING,
         items: List<EngineActivityItemSnapshot> = emptyList(),

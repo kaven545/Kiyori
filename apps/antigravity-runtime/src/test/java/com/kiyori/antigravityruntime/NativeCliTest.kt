@@ -13,11 +13,15 @@ import org.junit.rules.TemporaryFolder
 class NativeCliTest {
     @get:Rule val dir = TemporaryFolder()
     private val children = mutableListOf<Process>()
-    private fun fixture(version: String = "test", breakDrain: Boolean = false): NativeCli {
+    private fun fixture(version: String = "test", breakDrain: Boolean = false, executable: File? = null): NativeCli {
         val java = File(System.getProperty("java.home"), if (File.separatorChar == '\\') "bin/java.exe" else "bin/java")
         val classes = File(requireNotNull(FakeCli::class.java.protectionDomain).codeSource.location.toURI())
-        return NativeCli(java, dir.root, File(dir.root, "tmp"), version, 12345, "a".repeat(48)) { builder ->
+        return NativeCli(executable ?: java, dir.root, File(dir.root, "tmp"), version, 12345, "a".repeat(48)) { builder ->
             val args = builder.command().drop(1)
+            if (args == listOf("acp")) {
+                assertEquals("/system/bin/sh", builder.environment()["SHELL"])
+                assertEquals("/system/bin", builder.environment()["PATH"])
+            }
             assertEquals("http://kiyori:${"a".repeat(48)}@127.0.0.1:12345", builder.environment()["HTTPS_PROXY"])
             assertEquals(builder.environment()["HTTPS_PROXY"], builder.environment()["http_proxy"])
             assertNull(builder.environment()["GEMINI_API_KEY"])
@@ -27,6 +31,31 @@ class NativeCliTest {
             System.getenv("SystemRoot")?.let { builder.environment()["SystemRoot"] = it }
             val child = builder.start().also(children::add)
             if (breakDrain && args == listOf("login", "--no-browser")) InterruptedDrain(child) else child
+        }
+    }
+
+    @Test(timeout = 15000) fun brokenBashDirectoryDoesNotBlockProbeOrInteractiveAcp() = runBlocking {
+        val install = dir.newFolder("install")
+        val cliFile = File(install, "libantigravity_cli.so")
+        val command = File(install, "libbash.so")
+        for (f in listOf(cliFile, command)) {
+            assertTrue(f.createNewFile())
+            f.setExecutable(true)
+            assertTrue(f.canExecute())
+        }
+        val tools = dir.newFolder("tmp", "acp-bin")
+        val other = File(tools, "unknown").apply { createNewFile() }
+        val cli = fixture(executable = cliFile)
+        assertEquals(BashStatus.LINK_FAILED, cli.handshake(false).bashStatus)
+        val process = cli.startInteractiveAcp(dir.newFolder("chat"))
+        try {
+            process.outputStream.bufferedWriter().use { it.write("""{"method":"initialize"}""") }
+            assertTrue(process.waitFor(5, TimeUnit.SECONDS))
+            assertEquals(0, process.exitValue())
+            assertTrue(process.inputStream.bufferedReader().readLine().contains("protocolVersion"))
+            assertTrue(other.isFile)
+        } finally {
+            process.destroyForcibly()
         }
     }
 

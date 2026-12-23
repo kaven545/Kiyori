@@ -165,6 +165,35 @@ class ExternalEngineTurnRunnerTest {
         return port
     }
 
+    @Test fun antigravityLaunchFailurePreservesOnlyKnownCodesAndDoesNotReplay() = runBlocking {
+        val plan = TurnPlan("chat", BindingId("binding"), 1, EngineId.ANTIGRAVITY,
+            RuntimeId.ACP_ANTIGRAVITY, FundingRef.HostAccount(RuntimeId.ACP_ANTIGRAVITY,
+                com.kiyori.capability.accounts.ConnectionId("sample"), 3L, "Antigravity"),
+            "claude-sonnet-5-5", null, "rev", null, 1, EntryOrigin.FOREGROUND_COMPOSER)
+        for ((cause, code) in listOf(
+            "PROCESS_LAUNCH_FAILED" to "PROCESS_LAUNCH_FAILED",
+            "ANTIGRAVITY_PIPE_FAILED" to "ANTIGRAVITY_PIPE_FAILED",
+            "IDENTITY_EPOCH_MISMATCH" to "IDENTITY_EPOCH_MISMATCH",
+            "private content /data/user/0" to "ANTIGRAVITY_OPEN_FAILED",
+        )) {
+            var attempts = 0
+            val adapter = object : EngineAdapter by FakeDshAdapter() {
+                override suspend fun open(plan: TurnPlan, resume: ResumeRef?): EngineSession {
+                    attempts++
+                    error(cause)
+                }
+            }
+            val runner = ExternalEngineTurnRunner({ adapter }, null, null)
+            val receipt = ChatTurnSubmissionReceipt("sub", "chat", 1L)
+            runner.execute(receipt, plan, "hi", recordingPort())
+            assertEquals(1, attempts)
+            assertEquals(InputProcessingState.Error(code), receipt.terminalStateDeferred.await())
+            assertEquals(EngineRunPhase.FAILED, runner.activityByChat.value["chat"]?.phase)
+            assertEquals(code, runner.activityByChat.value["chat"]?.errorCode)
+            assertNull(receipt.finalAssistantMessageDeferred.await())
+        }
+    }
+
     @Test fun queuedCancellationDoesNotOpenCompanionOrInterruptActiveTurn() = runBlocking {
         val hold = kotlinx.coroutines.CompletableDeferred<Unit>()
         val opened = mutableListOf<String>()

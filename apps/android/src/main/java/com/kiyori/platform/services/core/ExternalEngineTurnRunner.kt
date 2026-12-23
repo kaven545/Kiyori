@@ -591,6 +591,8 @@ class ExternalEngineTurnRunner(
         val terminalTail = StringBuilder()
         val reasoningTail = StringBuilder()
         var currentPhase = EngineRunPhase.PREPARED
+        var openingSession = false
+        var failureCode: String? = null
         var terminalStatus: EngineTerminalStatus? = null
         var allocatedAssistantMessage: ChatMessage? = null
         var published: ChatMessage? = null
@@ -677,7 +679,9 @@ class ExternalEngineTurnRunner(
                 }
                 slot.job.ensureActive()
             }
+            openingSession = true
             session = adapter.open(plan, resumeRef)
+            openingSession = false
             activeSessions[plan.chatId] = ActiveExternalRun(
                 runId = runId,
                 turnId = receipt.turnId,
@@ -1275,7 +1279,15 @@ class ExternalEngineTurnRunner(
             closeReason = CloseReason.USER_STOP
             throw cancelled
         } catch (error: Exception) {
-            val reason = error.message?.takeIf { it in SAFE_ERROR_CODES } ?: "ENGINE_TURN_FAILED"
+            // Never expose exception text, filesystem paths, or Binder payloads. Keep the
+            // failed stage even when an OEM returns an unrecognized service exception.
+            val reason = error.message?.takeIf { it in SAFE_ERROR_CODES } ?: when {
+                plan.engine != com.kiyori.capability.engines.EngineId.ANTIGRAVITY -> "ENGINE_TURN_FAILED"
+                openingSession -> "ANTIGRAVITY_OPEN_FAILED"
+                currentPhase == EngineRunPhase.PREPARED -> "ANTIGRAVITY_PREPARE_FAILED"
+                else -> "ANTIGRAVITY_SESSION_FAILED"
+            }
+            failureCode = reason
             updateActivity(plan.chatId) { it.copy(errorCode = reason) }
             finalState = InputProcessingState.Error(reason)
         } finally {
@@ -1305,7 +1317,7 @@ class ExternalEngineTurnRunner(
                                 expectedPhase = currentPhase,
                                 status = fallbackStatus,
                                 source = SettlementSource.DISCONNECT,
-                                errorCode = "SESSION_ENDED",
+                                errorCode = failureCode ?: "SESSION_ENDED",
                             )
                         }.getOrNull()
                         terminalStatus = settled?.status ?: fallbackStatus
@@ -1327,7 +1339,7 @@ class ExternalEngineTurnRunner(
                         }
                         if (runJournal == null) {
                             runCatching {
-                                runRepository?.transitionPhase(runId, currentPhase, effectivePhase, terminalCode = "SESSION_ENDED")
+                                runRepository?.transitionPhase(runId, currentPhase, effectivePhase, terminalCode = failureCode ?: "SESSION_ENDED")
                             }
                         }
                         runCatching {
@@ -1434,6 +1446,17 @@ class ExternalEngineTurnRunner(
             "ANTIGRAVITY_AUTH_REQUIRED",
             "ANTIGRAVITY_OPEN_FAILED",
             "ANTIGRAVITY_BIND_FAILED",
+            "ANTIGRAVITY_INSTALLATION_INVALID",
+            "ANTIGRAVITY_RELAY_FAILED",
+            "ANTIGRAVITY_HANDSHAKE_INVALID",
+            "ANTIGRAVITY_WORKSPACE_FAILED",
+            "ANTIGRAVITY_PIPE_FAILED",
+            "HOST_EPOCH_MISMATCH",
+            "IDENTITY_EPOCH_MISMATCH",
+            "AUTH_REQUIRED",
+            "BINARY_NOT_BUNDLED",
+            "PROCESS_LAUNCH_FAILED",
+            "CLIENT_DEAD",
             "RUNTIME_BUSY",
             "SESSION_CONTAMINATED",
         )

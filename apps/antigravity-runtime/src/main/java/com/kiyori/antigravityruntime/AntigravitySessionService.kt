@@ -295,9 +295,30 @@ class AntigravitySessionService : Service() {
                 kind = AntigravityCoordinator.LeaseKind.TURN_SESSION,
             ) ?: return rejectedTurn(spec.channelId, "RUNTIME_BUSY")
 
-            val sessionWorkspace = isolatedSessionWorkspace(identity.registrationId, spec.bindingScopeKey)
-            val hostToRuntime = ParcelFileDescriptor.createReliablePipe()
-            val runtimeToHost = ParcelFileDescriptor.createReliablePipe()
+            // Nothing owns the lease until the pump is registered. A failed second
+            // pipe must close the first one and must not leave all later turns busy.
+            val sessionWorkspace = try {
+                isolatedSessionWorkspace(identity.registrationId, spec.bindingScopeKey).also {
+                    check(it.isDirectory)
+                }
+            } catch (_: Exception) {
+                AntigravityCoordinator.release(lease)
+                return rejectedTurn(spec.channelId, "ANTIGRAVITY_WORKSPACE_FAILED")
+            }
+            val hostToRuntime: Array<ParcelFileDescriptor>
+            val runtimeToHost: Array<ParcelFileDescriptor>
+            try {
+                hostToRuntime = ParcelFileDescriptor.createReliablePipe()
+                try {
+                    runtimeToHost = ParcelFileDescriptor.createReliablePipe()
+                } catch (failure: Exception) {
+                    hostToRuntime.forEach { AntigravityTurnChannel.closeQuietly(it) }
+                    throw failure
+                }
+            } catch (_: Exception) {
+                AntigravityCoordinator.release(lease)
+                return rejectedTurn(spec.channelId, "ANTIGRAVITY_PIPE_FAILED")
+            }
             val process = try {
                 val cli = NativeCli(
                     executable = exe,

@@ -34,8 +34,9 @@ internal class Probe(
             cli.version()
             record(Result.PASSED, "官方 CLI $version · arm64-v8a")
             begin(Step.ACP, "等待 initialize 响应")
-            cli.handshake(requireSession = false)
-            record(Result.PASSED, "ACP v1 · 标准输入输出")
+            val handshake = cli.handshake(requireSession = false)
+            val shell = handshake.bashStatus?.let { " · ${it.label}" }.orEmpty()
+            record(Result.PASSED, "ACP v1 · 标准输入输出$shell")
             begin(Step.LOGIN, "查询官方登录状态")
             if (logout) {
                 begin(Step.LOGIN, "退出 Google 账号")
