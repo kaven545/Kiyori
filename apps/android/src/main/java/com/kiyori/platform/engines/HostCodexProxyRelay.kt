@@ -22,20 +22,26 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
+typealias HostCodexProxyRelay = HostRuntimeProxyRelay
+
 /**
- * Host-owned authenticated HTTP CONNECT relay for the isolated-UID `:codex-runtime` companion.
+ * Host-owned authenticated HTTP CONNECT relay for isolated runtime companions.
  *
  * Keeps `KiyoriNetworkProxyManager` as the sole proxy & Mihomo owner in `:app`:
- * - `:codex-runtime` never receives Mihomo credentials, subscription YAML, or internal ports.
- * - Every outgoing `CONNECT api.openai.com:443` dynamically resolves the latest Kiyori route
+ * - Neither companion receives Mihomo credentials, subscription YAML, or internal ports.
+ * - Each approved CONNECT dynamically resolves the latest route for its own module
  *   (embedded Mihomo `mixed-port`, Android system HTTP/PAC proxy, or direct/system VPN).
- * - TLS remains end-to-end verified inside `codex app-server`; this relay only tunnels raw bytes.
+ * - TLS remains end-to-end verified inside the CLI. This relay only tunnels raw bytes.
  */
-class HostCodexProxyRelay(
+class HostRuntimeProxyRelay(
     context: Context,
     private val module: KiyoriNetworkModule = KiyoriNetworkModule.AI_SERVICES,
     private val allowedTargets: Set<String> = DEFAULT_ALLOWED_TARGETS,
+    private val caller: String = "codex_runtime",
 ) : Closeable {
+    @Volatile private var lastConnection: String = "本次尚无中继连接"
+    @Volatile private var lastFailure: String? = null
+    val observation: String get() = listOfNotNull(lastConnection, lastFailure).joinToString("，")
     private val appContext = context.applicationContext
     private val proxyManager = KiyoriNetworkProxyManager.getInstance(appContext)
     private val listener = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
@@ -81,6 +87,9 @@ class HostCodexProxyRelay(
         val input = client.getInputStream()
         val head = readHttpHead(input) ?: return
         val target = parseAndValidateConnectTarget(head, expectedAuthHeader, allowedTargets) ?: run {
+            if (head.lineSequence().any { it.equals("Proxy-Authorization: $expectedAuthHeader", true) }) {
+                lastFailure = "中继拒绝了未授权的目标"
+            }
             runCatching {
                 client.getOutputStream().write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n".toByteArray())
             }
@@ -90,6 +99,7 @@ class HostCodexProxyRelay(
         val upstream = try {
             openUpstreamSocket(host, targetPort)
         } catch (_: IOException) {
+            lastFailure = "中继连接失败 · $host"
             runCatching {
                 client.getOutputStream().write("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n".toByteArray())
             }
@@ -131,9 +141,9 @@ class HostCodexProxyRelay(
         val resolution = proxyManager.resolveBridgeProxyBlocking(
             module = module,
             uri = targetUri,
-            caller = "codex_runtime",
+            caller = caller,
         )
-        return when {
+        val socket = when {
             resolution.proxyType.equals("HTTP", ignoreCase = true) &&
                 resolution.host.isNotBlank() &&
                 resolution.port in 1..65535 -> {
@@ -143,12 +153,15 @@ class HostCodexProxyRelay(
             resolution.routeMode.equals("SYSTEM", ignoreCase = true) -> {
                 openViaSystemProxySelector(targetUri, host, targetPort)
             }
-            else -> {
+            resolution.routeMode == "DIRECT" -> {
                 Socket().apply {
                     connect(InetSocketAddress(host, targetPort), CONNECT_TIMEOUT_MS)
                 }
             }
+            else -> throw IOException("INVALID_RELAY_ROUTE")
         }
+        lastConnection = "中继已连接 · ${resolution.routeMode} · $host"
+        return socket
     }
 
     private fun openViaSystemProxySelector(targetUri: URI, host: String, targetPort: Int): Socket {
@@ -219,6 +232,18 @@ class HostCodexProxyRelay(
         private const val MAX_HEAD_BYTES = 8192
 
         val DEFAULT_ALLOWED_TARGETS: Set<String> = setOf("api.openai.com:443")
+        // Google 登录、账号发现和个人版空会话。不可与 Codex 目标合并或接受任意域名。
+        internal val ANTIGRAVITY_TARGETS = setOf(
+            "accounts.google.com:443", "oauth2.googleapis.com:443", "www.googleapis.com:443",
+            "openidconnect.googleapis.com:443", "people.googleapis.com:443",
+            "cloudcode-pa.googleapis.com:443", "daily-cloudcode-pa.googleapis.com:443",
+            "aicode.googleapis.com:443", "businessaicode.googleapis.com:443",
+            "cloudresourcemanager.googleapis.com:443", "antigravity.google:443",
+        )
+
+        internal fun forAntigravity(context: Context) = HostRuntimeProxyRelay(
+            context, KiyoriNetworkModule.BROWSER, ANTIGRAVITY_TARGETS, "antigravity_runtime",
+        )
 
         fun currentProxySummary(context: Context): String {
             val manager = KiyoriNetworkProxyManager.getInstance(context.applicationContext)

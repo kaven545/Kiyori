@@ -67,6 +67,8 @@ class ScopeClassificationTest(unittest.TestCase):
 
     def test_companion_inputs_use_full_android_lane(self) -> None:
         for path in ("apps/codex-runtime/build.gradle.kts", "config/agent-runtimes/codex.lock.json",
+                     "apps/antigravity-runtime/build.gradle.kts", "config/agent-runtimes/antigravity.lock.json",
+                     "apps/android/src/main/java/com/kiyori/platform/engines/acp/AcpConnection.kt",
                      "libraries/agent-runtime-contract/src/main/AndroidManifest.xml",
                      "tools/android/prepare_codex_runtime.py"):
             with self.subTest(path=path):

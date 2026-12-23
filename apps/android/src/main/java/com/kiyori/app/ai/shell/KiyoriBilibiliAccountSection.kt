@@ -1,5 +1,8 @@
 package com.kiyori.app.ai.shell
 
+import com.kiyori.app.ai.navigation.LocalAccountWeb
+import com.kiyori.app.ai.navigation.AccountSite
+
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
@@ -33,7 +36,6 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.ai.assistance.operit.ui.main.MainActivity
 import com.ai.assistance.operit.R
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
@@ -387,11 +389,13 @@ internal fun BilibiliLoginDialog(repository: BilibiliAccountRepository, onDismis
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer); controller.stop() }
     }
     LaunchedEffect(state.complete) { if (state.complete) { cookie = ""; onDismiss() } }
+    val accountWeb = LocalAccountWeb.current
     val dismiss = { controller.stop(); cookie = ""; onDismiss() }
     val reducedMotion = rememberKiyoriReducedMotion()
     Dialog(
         onDismissRequest = { if (!state.busy) dismiss() },
         properties = DialogProperties(
+            securePolicy = androidx.compose.ui.window.SecureFlagPolicy.SecureOn,
             usePlatformDefaultWidth = false,
             dismissOnBackPress = !state.busy,
             dismissOnClickOutside = !state.busy,
@@ -475,12 +479,10 @@ internal fun BilibiliLoginDialog(repository: BilibiliAccountRepository, onDismis
                                     style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
                                 TextButton(enabled = !state.busy, onClick = {
                                     try {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.bilibili.com/"), context, MainActivity::class.java)
-                                            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP))
-                                        dismiss()
+                                        requireNotNull(accountWeb).open(AccountSite.BILIBILI)
                                     } catch (_: Exception) { actionError = "无法打开 Kiyori 浏览器，请从浏览器首页访问哔哩哔哩" }
                                 }) { Text("打开 Kiyori 浏览器登录") }
-                                Text("请在普通模式完成网页登录，再回到此处一键导入。浏览器切换账号后需要重新导入；移除本地账号不会退出网页。",
+                                Text("在普通标签登录，点左上角返回后再导入。网页切换账号后需重新导入。",
                                     style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
                                 HorizontalDivider()
                                 KiyoriOutlinedTextField(value = cookie, onValueChange = { if (it.length <= BilibiliCookiePolicy.MAX_LENGTH) cookie = it },

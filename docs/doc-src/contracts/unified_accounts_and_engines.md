@@ -1,14 +1,15 @@
 # 统一账号与智能体引擎契约
 
-本契约定义 Kiyori 的统一账号连接目录、设备本机加密凭据边界、ChatGPT 套餐受限 Responses 协议、Room 37 引擎执行表以及独立 UID 的 Codex 运行时组件边界。实施进度与真机验收状态见 [统一账号与智能体引擎融合专项](../../TODO/unified_accounts_and_engines/index.md)。
+本契约定义 Kiyori 的统一账号连接目录、设备本机加密凭据边界、ChatGPT 套餐受限 Responses 协议、Room 37 引擎执行表以及独立 UID 的 Codex、Antigravity 运行时组件边界。实施进度与真机验收状态见 [统一账号与智能体引擎融合专项](../../TODO/unified_accounts_and_engines/index.md)。
 
 ## 1. 账号目录与凭据所有权
 
-在「设置 → 我的账号」保留 Kiyori 身份摘要卡与统一分组目录，仅展示已真实接入产品能力的账号服务，不保留占位入口或隔离网页壳。根页分为「AI 与引擎」（Codex、DeepSeek Harness、豆包）与「应用服务」（GitHub、哔哩哔哩、Bangumi）两组，每组复用同一套分组卡片与统一账号行（40dp 语义徽标 + 精简标题/用途 + `AccountStatusPill` 彩色状态胶囊），点击直达对应独立详情页。旧版 ChatGPT 套餐授权仅在存在本机历史记录时收敛于 Codex 账号页与 `KiyoriRuntimePage` 底部，无记录时不展示；「对话引擎」保留「设置 → AI 助手 → 引擎管理」为唯一设置入口。各平台继续使用各自已有的加密凭据存储。
+在「设置 → 我的账号」保留 Kiyori 身份摘要卡与统一分组目录，仅展示已真实接入产品能力的账号服务，不保留占位入口或隔离网页壳。根页分为「AI 与引擎」（Codex、Antigravity、DeepSeek Harness、豆包）与「应用服务」（GitHub、哔哩哔哩、Bangumi）两组，每组复用同一套分组卡片与统一账号行（40dp 语义徽标 + 精简标题/用途 + `AccountStatusPill` 彩色状态胶囊），点击直达对应独立详情页。旧版 ChatGPT 套餐授权仅在存在本机历史记录时收敛于 Codex 账号页与 `KiyoriRuntimePage` 底部，无记录时不展示；「对话引擎」保留「设置 → AI 助手 → 引擎管理」为唯一设置入口。各平台继续使用各自已有的加密凭据存储。
 
 | 分组 | 服务 | 连接与使用范围 |
 | --- | --- | --- |
 | AI 与引擎 | Codex | 配套组件的官方设备码授权，支持多分区与额度查询 |
+| AI 与引擎 | Antigravity | Google 网页授权、官方凭据与空会话自检，暂不提供对话 |
 | AI 与引擎 | DeepSeek Harness | 受信任的本机 Host 配对、登录与官方 API 密钥投影 |
 | AI 与引擎 | 豆包 | 语音转文字与文字转语音凭据 |
 | 应用服务 | GitHub | 扩展市场发布、管理与通知 |
@@ -56,7 +57,7 @@
 - Kiyori 的 [Sign in with ChatGPT 套餐通道](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations)支持适用模型的图片输入，不提供托管生图。原生绘图需在插件中通过[官方设备码登录](https://developers.openai.com/codex/app-server/)同一账号和工作区，核对脱敏身份，再明确选中「Codex 原生绘图」并新建 Codex 对话。只读模式禁用绘图。开启后原生请求使用该官方账号额度，无逐张确认。应用不能通过脱敏标签证明两个登录属于同一账号。退出后旧官方线程保留本地历史，禁止切换到其他分区续聊。
 - 独立 OpenAI API 仅支持明确配置的官方单密钥，绘图扩展须明确选定且通过可调用性检查。两者逐次确认，不自动切换来源。原生回执须包含有效图片结果，不能用配套应用私有路径替代。校验 MIME、像素和采样解码后原子写入会话图库，失败标记工具失败。输入附件暂存后缩放、去元数据并编码 JPEG，最多 4 张，每张原始文件 12 MiB，合计编码后 3 MiB。
 - 权限策略采用精简四档单选抽屉 `CodexPermissionDrawer`（只读 `read_only` / 按需询问 `ask` 默认 / 自动审查 `auto_review` / 完全访问 `full_access` 需二次确认），只改当前对话下一轮；只读模式在所有分发之前强制拦截，宿主计费工具每次逐次确认且不复用会话批准。手动压缩由 `CodexCompactionCoordinator` 按 `bindingId` 排他调度，经 `singleSessionGate` 连接后先挂通知监听、再 `thread/resume` 加载线程与提交 `thread/compact/start` 并等待 v2 `contextCompaction` 终态（断线或超时标 `UNVERIFIED`），区分手动与自动触发，Codex 下隐藏 Kiyori 本地摘要阈值控件。
-- 统一网络代理路由：主进程账号 OAuth（`OkHttpChatGptOAuthClient`）、模型目录（`ChatGptCatalogClient`）、OIDC JWKS 公钥验签（`OidcSignatures`）与独立生图（`CodexImageGeneration`）均接入 `KiyoriNetworkProxyManager.applyDynamicRoute`；隔离 UID 配套应用通过一次性管道传入的主进程认证 CONNECT 中继（`HostCodexProxyRelay`）动态查询 `KiyoriNetworkProxyManager`，优先走唯一内置 Mihomo 代理并在外部系统 VPN/PAC 接管时自动切换，不在配套应用启动第二个 Mihomo；ChatGPT 登录授权与用量页在内置代理活跃时默认使用 Kiyori 共享浏览器打开，并保留外部浏览器切换入口。
+- 统一网络代理路由：主进程账号 OAuth（`OkHttpChatGptOAuthClient`）、模型目录（`ChatGptCatalogClient`）、OIDC JWKS 公钥验签（`OidcSignatures`）与独立生图（`CodexImageGeneration`）均接入 `KiyoriNetworkProxyManager.applyDynamicRoute`；隔离 UID 配套应用通过一次性管道传入的主进程认证 CONNECT 中继（`HostCodexProxyRelay`）动态查询 `KiyoriNetworkProxyManager`，优先走唯一内置 Mihomo 代理并在外部系统 VPN/PAC 接管时自动切换，不在配套应用启动第二个 Mihomo；旧版 ChatGPT 授权和 DeepSeek 官方 OAuth 使用用户选定的外部浏览器。用量页与 Codex 设备码的固定公开验证地址通过账号页的共享浏览器打开，设备码也可选择外部浏览器。
 
 ## 3. ChatGPT 套餐直连 Responses 合同
 
@@ -91,6 +92,34 @@ IPC 1.1 沿用 1.0 的 AIDL 与 Parcel 布局，通过 `RuntimeHello.statusCode`
 
 已验证的新版组件若支持「在组件中自检」，主应用通过显式组件打开签名权限保护的检查页。此页不接受外部参数，不返回账号信息。自检通过只能说明组件内的程序能启动，返回后还需在主应用重新检查服务连接。更新应用请保留数据并使用同一来源的配套包，不需要为排查本地故障重新授权 ChatGPT。
 
+### Antigravity 账号与配套组件
+
+`apps/antigravity-runtime` 是 Android ARM64 配套 APK，包名 `com.kiyori.antigravityruntime`，分身使用 `.clone` 后缀。组件没有桌面入口，手机运行无需电脑、Termux 或 Ubuntu。
+主应用通过显式组件名和 `com.kiyori.engine.action.BIND_ANTIGRAVITY_RUNTIME` 动作绑定 `AntigravityService`，检查应用、组件启用状态、双方签名、服务配置及宿主实际持有的签名权限。服务仅接受检查、登录、提交本次授权码、取消和退出。授权按回调 Binder 隔离，断开时回收子进程。
+
+若系统返回 `BIND_RETURNED_FALSE`，主应用重新读取安装状态并释放本次连接。诊断中的 `stopped` 为绑定前后采集的系统标记，不能单独推断拒绝原因。若组件已通过身份校验且带有受保护的自检入口，绑定失败或等待连接超时后可点「启动配套组件并复查」。主应用按包名和签名权限显式打开 `RuntimeCheckActivity`。该入口仅响应配对的主应用，不接收账号数据，不出现在桌面或最近任务中。组件内部绑定成功后返回 Kiyori，主应用重新执行一次独立检查。自检不会重放登录、授权码或退出操作，也不能替代跨应用连接。
+Google 官方程序在独立 UID 的免备份目录管理凭据。主应用只在本轮内存中传递授权链接和授权码。暂不注册对话执行器，不发送模型提示或接入文件、终端工具。
+
+主应用按操作创建仅监听本机的认证 CONNECT 中继。CLI 通过代理环境变量使用该中继，单独限制 Google 登录和会话服务的 443 端口。每次连接按内置浏览器的 `BROWSER` 路由及站点直连规则解析，组件不保存代理订阅。自检显示最近的中继观测，不能仅凭环境变量断定官方程序的全部请求均采用代理。
+[Google 授权页面](https://developers.google.com/identity/protocols/oauth2/policies)交给外部浏览器，使用该浏览器的网络环境，无法继承应用内代理。
+
+在仓库根目录按锁定版本准备自己使用的官方程序。只对本地验证包签名，不把官方程序或 APK 放入 Git、CI 附件或公开下载。
+可用 `--archive <本地官方压缩包>` 取代 `--download`。构建前验证程序 SHA-256，构建后另查 APK 内程序。
+
+```powershell
+.\.venv\Scripts\python.exe -B tools/android/prepare_antigravity_runtime.py --download
+.\gradlew.bat :antigravity-runtime:testDebugUnitTest :antigravity-runtime:assembleDebug --no-daemon --console=plain
+.\.venv\Scripts\python.exe -B tools/android/prepare_antigravity_runtime.py --apk build/android/antigravity-runtime/outputs/apk/debug/antigravity-runtime-debug.apk
+```
+
+1. 安装同签名的主包和组件。若曾安装签名不同的「Antigravity 验证」，需先自行卸载旧验证包，会删除该组件的本地凭据。无需卸载主应用或 Codex。
+2. 在「设置 → 我的账号 → Antigravity」检查组件身份、原生版本和 ACP v1 握手。点「使用 Google 账号登录」和「打开 Google 授权网页」。选择可信的外部浏览器，完成授权后返回原弹窗，将一次性授权码粘贴回 Kiyori 并点「提交并验证」。若没有候选项，启用外部浏览器后重新检测，或自行复制授权链接到可信浏览器。
+3. 官方 `login --no-browser` 只接收一次授权码。输出管道短暂中断可续读，提交后中断会独立检查状态。先用新进程执行 `login --status`，再以 `agy acp` 建立空会话。两者成功才显示已登录。退出使用官方 `logout`，并复查未登录状态。
+4. 重启手机后重新进入账号页。仅在新的配套应用进程再次通过登录状态和空会话检查后，冷启动凭据才显示通过。同一进程重新检查不计入。
+
+登录等待最长 15 分钟。「稍后继续」仅收起弹窗，「继续 Google 授权」恢复当前任务，「取消登录」终止任务。外部浏览器使用指定包打开，不更改默认浏览器。若进程被系统回收，重新进入账号页检查。授权对话框限制截屏，输入只在当前页面内存中保留。复制的授权链接属于敏感内容。排查时只分享「复制脱敏诊断」的文本，不要发送授权码、完整链接或凭据。
+冷启动检查不证明令牌到期后的续期、账号额度、实际推理或多账号隔离。官方接口见 [登录命令](https://antigravity.google/docs/cli/reference/) 和 [ACP](https://antigravity.google/docs/ide/extensions/acp/)。
+
 ### 配套应用构建与使用
 
 在项目根目录使用项目 Python 运行下列命令。可向准备脚本传入 `--archive <官方 tgz 路径>` 离线复用下载。主应用可独立构建。
@@ -110,7 +139,7 @@ IPC 1.1 沿用 1.0 的 AIDL 与 Parcel 布局，通过 `RuntimeHello.statusCode`
 - **历史套餐授权**仅服务已绑定的 Kiyori 与 Codex 会话。模型目录和执行层同时限制新建，失效后不自动切换身份。
 - **单一状态投影与文件交付**：聊天输入区上方仅保留单一运行状态条（`ConversationStatusProjection`），已完成工具不参与活跃态选取，停滞计时使用单调时钟并在排队、审批和后台时暂停；验证落盘的文件改由助手消息交付条与工作台「变更」页承接，通过单次消费的 `WorkspaceOpenCoordinator` 路由，并经 `WorkspaceMutationCoordinator` 执行 SHA-256 基线校验与 BOM/CRLF 保留。
 - **48 次宿主调用预算与单次终态仲裁**：分段写入按草稿预留 F/Q/E 槽位（`used + reserved + ordinaryRemaining == 48`），终态由 `RunSettlementCoordinator` 与 `RunJournal` 统一仲裁，仅允许经手动对账将 `UNCERTAIN` 推进为确定终态。
-- **页面职责分离**：「我的账号 → Codex」管理设备码登录、多分区与额度，旧版套餐授权仅在存在历史记录时收纳于其底部；「智能体运行时」仅作为运行时目录（Kiyori、Codex、DeepSeek Harness）；「Codex 工具连接」仅管理 Kiyori 宿主工具桥接开关，不影响 Codex 原生联网搜索与原生图片生成。
+- **页面职责分离**：「我的账号 → Codex」管理设备码登录、多分区与额度，旧版套餐授权仅在存在历史记录时收纳于其底部；「智能体运行时」展示 Kiyori、Codex、DeepSeek Harness 及仅提供账号验证的 Antigravity；「Codex 工具连接」仅管理 Kiyori 宿主工具桥接开关，不影响 Codex 原生联网搜索与原生图片生成。
 - **DeepSeek Harness 与 ACP v1**：DSH 对齐原生主机 `models/catalog`、`session/create`、`session/selectModel`、`session/follow`（含 `-1L` 初始空游标、`records`/`cursor`/`snapshot.assistantRevision`、缺口回补与同序号内容冲突检测）、`session/prompt`（显式 `accepted`）与日志对账；`session/capabilities` 失败仅降级 `session/list` 时必须保持 `sessionProtocolSupported = false`、`sessionTransportVerified = false`（诊断码 `SESSION_TRANSPORT_UNVERIFIED`），绝不误报会话协议就绪。通用 ACP v1 客户端（`AcpEngineAdapter`）默认关闭发布可见性（`productionVisible = false`），默认拒绝 `fs/` 与 `terminal/` 反向调用，审批仅接受显式 `kind == "allow_once"`（禁止向 `allow_always` 降级放行），并区分 `ACP_MAX_TOKENS` / `ACP_MAX_TURN_REQUESTS` 未完成终止态。
 - **多来源隔离额度、两阶段提交、类型化审批与持久化交付（2026-12-23 v3 加固）**：
   - 废除全局无主 `codex_rate_limits.enc`，由 `CodexQuotaRepository` + `EncryptedQuotaStore`（`v2_quota/slot_<sha256>.enc`，AAD 绑定 `QuotaKey`）按 `(engineId, fundingKind, opaqueAccountRef, grantEpoch, restoreGeneration)` 严格隔离额度读写、合并稀疏推送、合并并发刷新并在账号退出或换代时立即 Tombstone 清除且防迟到回包复活。

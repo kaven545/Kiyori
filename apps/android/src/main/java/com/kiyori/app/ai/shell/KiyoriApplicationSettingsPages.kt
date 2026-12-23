@@ -347,6 +347,7 @@ internal val KIYORI_DATA_SETTINGS_PAGE_TITLE_RES = R.string.kiyori_data_settings
 internal enum class KiyoriAccountCenterAction {
     OPEN_KIYORI,
     OPEN_CODEX,
+    OPEN_ANTIGRAVITY,
     OPEN_DEEPSEEK,
     OPEN_DOUBAO,
     OPEN_GITHUB,
@@ -1009,6 +1010,8 @@ internal fun KiyoriAccountConnectionsSettingsPage(
                 KiyoriCodexAccountRow(
                     onClick = { onAction(KiyoriAccountCenterAction.OPEN_CODEX) },
                 )
+                KiyoriAccountDirectoryDivider()
+                AntigravityAccountRow { onAction(KiyoriAccountCenterAction.OPEN_ANTIGRAVITY) }
                 KiyoriAccountDirectoryDivider()
                 KiyoriDeepSeekAccountRow(
                     onClick = { onAction(KiyoriAccountCenterAction.OPEN_DEEPSEEK) },

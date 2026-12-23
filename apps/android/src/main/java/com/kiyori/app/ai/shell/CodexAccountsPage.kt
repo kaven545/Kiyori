@@ -1,15 +1,10 @@
 package com.kiyori.app.ai.shell
 
-import android.content.ClipData
-import android.content.ClipDescription
-import android.content.ClipboardManager
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.os.Build
-import android.os.PersistableBundle
+import com.kiyori.app.ai.navigation.LocalAccountWeb
+import com.kiyori.app.ai.navigation.AccountSite
+import com.kiyori.app.ai.navigation.DeviceCodeActions
+
 import android.os.SystemClock
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,14 +19,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Logout
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.History
@@ -43,7 +35,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -61,7 +52,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -453,9 +443,8 @@ private fun CodexDeviceCodeCard(
     state: ManagedCodexOverview,
     onCancel: () -> Unit,
 ) {
-    val context = LocalContext.current
+    val web = LocalAccountWeb.current
     val colors = LocalKiyoriSettingsColors.current
-    val scheme = MaterialTheme.colorScheme
     val code = state.pendingUserCode
     KiyoriSettingsGroupSection(
         title = "设备码授权",
@@ -467,88 +456,17 @@ private fun CodexDeviceCodeCard(
         ) {
             if (code != null) {
                 var seconds by remember(code) { mutableLongStateOf(0L) }
-                var openFailed by remember(code) { mutableStateOf(false) }
                 LaunchedEffect(state.activeAttemptId) {
                     do {
                         seconds = ((state.codeDeadlineElapsedMs - SystemClock.elapsedRealtime()) / 1000).coerceAtLeast(0)
                         delay(1000)
                     } while (seconds > 0)
                 }
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = KiyoriUiShapes.control,
-                    color = scheme.surfaceContainerHighest,
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        SelectionContainer {
-                            Text(
-                                text = code,
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.primaryText,
-                            )
-                        }
-                        Text(
-                            text = "剩余 ${seconds / 60} 分 ${seconds % 60} 秒",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.secondaryText,
-                        )
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            val clip = ClipData.newPlainText("Codex Device Code", code).apply {
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    description.extras = PersistableBundle().apply {
-                                        putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
-                                    }
-                                }
-                            }
-                            cm?.setPrimaryClip(clip)
-                            Toast.makeText(context, "已复制授权码", Toast.LENGTH_SHORT).show()
-                        },
-                        shape = KiyoriUiShapes.control,
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                    ) {
-                        Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Text("复制授权码", modifier = Modifier.padding(start = 6.dp))
-                    }
-                    Button(
-                        onClick = {
-                            openFailed = runCatching {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, Uri.parse(state.verificationUrl))
-                                        .addCategory(Intent.CATEGORY_BROWSABLE)
-                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                )
-                            }.isFailure
-                        },
-                        shape = KiyoriUiShapes.control,
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                    ) {
-                        Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Text("打开授权页", modifier = Modifier.padding(start = 6.dp))
-                    }
-                }
-                if (openFailed) {
-                    SelectionContainer {
-                        Text(
-                            text = state.verificationUrl,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.secondaryText,
-                        )
-                    }
-                }
+                DeviceCodeActions(
+                    code, AccountSite.CODEX, "剩余 ${seconds / 60} 分 ${seconds % 60} 秒",
+                    enabled = seconds > 0 && state.verificationUrl == AccountSite.CODEX.url,
+                    onOpen = { requireNotNull(web).open(AccountSite.CODEX) },
+                )
             } else {
                 Text(
                     text = "正在向 Codex 配套组件请求设备授权码…",

@@ -533,9 +533,15 @@ jobs:
           # 先构建独立引擎，完整检查复用其已验证输出。
           tasks=(":app:assembleDebug" ":nightmare:testDebugUnitTest" ":webtoapp:testDebugUnitTest" ":app:testDebugUnitTest" ":app:lintDebug" ":buildSrc:test")
           if ! git diff --quiet "$BASE_SHA" "$CANDIDATE_SHA" -- apps/codex-runtime/ libraries/agent-runtime-contract/ \
-              config/agent-runtimes/ tools/android/prepare_codex_runtime.py 'buildSrc/**/VerifyCodexRuntimeInputsTask*.kt'; then
+              config/agent-runtimes/codex.lock.json tools/android/prepare_codex_runtime.py 'buildSrc/**/VerifyCodexRuntimeInputsTask*.kt'; then
             .venv/bin/python -B tools/android/prepare_codex_runtime.py
             tasks+=(":codex-runtime:testDebugUnitTest" ":codex-runtime:assembleDebug")
+          fi
+          if ! git diff --quiet "$BASE_SHA" "$CANDIDATE_SHA" -- apps/antigravity-runtime/ libraries/agent-runtime-contract/ \
+              apps/android/src/main/java/com/kiyori/platform/engines/acp/ \
+              config/agent-runtimes/antigravity.lock.json tools/android/prepare_antigravity_runtime.py; then
+            # 只测宿主和协议，不下载、上传或分发 Google 程序。
+            tasks+=(":antigravity-runtime:testDebugUnitTest")
           fi
           .venv/bin/python -B tools/nightmare_mobile/integration.py prepare
           .venv/bin/python -B -m unittest discover -s tools/nightmare_mobile -p 'test_*.py'

@@ -295,10 +295,12 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
     ): BridgeProxyResolution = runBlocking(Dispatchers.IO) {
         val host = uri?.host?.trim()?.lowercase().orEmpty()
         val snapshot = resolveRouteSnapshot(module = module, recordLog = false)
+        val siteDirect = host.isNotEmpty() && !snapshot.usesSystemProxy &&
+            sharesBrowserSiteProxyRules(module) && isBrowserSiteProxyDisabled(host)
         val bypass = host.isNotEmpty() && shouldBypassKiyoriProxy(host, snapshot.config.proxyPrivateNetworks)
         val resolution =
             when {
-                bypass ->
+                bypass || siteDirect ->
                     BridgeProxyResolution(
                         proxyType = "DIRECT",
                         host = "",
@@ -306,7 +308,7 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
                         routeMode = "DIRECT",
                         proxyPrivateNetworks = snapshot.config.proxyPrivateNetworks,
                         runtimeGeneration = snapshot.runtimeGeneration,
-                        statusSummary = "本机/局域网地址直连",
+                        statusSummary = if (siteDirect) "浏览器站点规则直连" else "本机/局域网地址直连",
                     )
                 snapshot.usesSystemProxy ->
                     BridgeProxyResolution(

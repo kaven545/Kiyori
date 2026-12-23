@@ -10,7 +10,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** 仅验证码能投影到 UI；device_code 和候选令牌只存在于当前协程。 */
-data class GitHubDeviceChallenge(val userCode: String, val verificationUri: String, val expiresIn: Long) {
+data class GitHubDeviceChallenge(
+    val userCode: String,
+    val verificationUri: String,
+    val expiresIn: Long,
+    val deadlineMs: Long = System.nanoTime() / 1_000_000 + expiresIn * 1000,
+) {
     override fun toString() = "GitHubDeviceChallenge([redacted])"
 }
 
@@ -58,7 +63,7 @@ internal class GitHubDeviceLogin(
             val remaining = deadline - elapsed()
             if (remaining <= 0) throw GitHubAccountException(GitHubAccountProblem.DEVICE_EXPIRED)
             return withTimeoutOrNull(remaining) {
-                onChallenge(authorization.challenge)
+                onChallenge(authorization.challenge.copy(deadlineMs = deadline))
                 var interval = authorization.interval
                 while (true) {
                     val wait = interval * 1000

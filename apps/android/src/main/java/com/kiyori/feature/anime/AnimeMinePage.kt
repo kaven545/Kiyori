@@ -1,5 +1,8 @@
 package com.kiyori.feature.anime
 
+import com.kiyori.app.ai.navigation.LocalAccountWeb
+import com.kiyori.app.ai.navigation.AccountSite
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
@@ -67,8 +70,11 @@ import kotlinx.coroutines.*
         item("data") { AnimeMineSectionTitle("资料与同步"); AnimeMineGroup(listOf(AnimePage.COLLECTION_SYNC,AnimePage.DEVICE_SYNC,AnimePage.STORAGE),open) }
         item("settings") { AnimeMineGroup(listOf(AnimePage.SETTINGS)) { requireNotNull(openSettings).invoke() } }
     }
+    val accountWeb = LocalAccountWeb.current
     if(login) AnimeBangumiLoginDialog(accountState,network,
-        onDismiss = { login = false },onChanged = { version++ },onBrowser = { site -> login = false; onBrowserLogin(site) },
+        onDismiss = { login = false },onChanged = { version++ },onBrowser = { site ->
+            if (accountWeb != null) accountWeb.open(AccountSite.forUrl(site)) else onBrowserLogin(site)
+        },
         onSync = { login = false; open(AnimePage.COLLECTION_SYNC) })
 }
 
@@ -188,7 +194,12 @@ import kotlinx.coroutines.*
             finally { busy = false }
         }
     }
-    KiyoriAlertDialog(onDismissRequest = onDismiss,title = { Text(if(state.profile == null) "登录 Bangumi" else "Bangumi 账号") },
+    KiyoriAlertDialog(onDismissRequest = { if (!busy) onDismiss() },
+        properties = androidx.compose.ui.window.DialogProperties(
+            securePolicy = androidx.compose.ui.window.SecureFlagPolicy.SecureOn,
+            dismissOnClickOutside = false, dismissOnBackPress = !busy,
+        ),
+        title = { Text(if(state.profile == null) "登录 Bangumi" else "Bangumi 账号") },
         text = { Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
             state.profile?.let { Text("${it.nickname} · @${it.username}") }
             if(state.profile != null && onSync != null) OutlinedButton(onSync,Modifier.fillMaxWidth(),enabled = !busy) { Text("管理账号与本地资料同步") }
@@ -207,16 +218,16 @@ import kotlinx.coroutines.*
                 if(!busy) AnimeChoiceMenu(site,animeBangumiBrowserSites) { site = it }
                 else Text(site,style = MaterialTheme.typography.bodySmall)
                 OutlinedButton({ perform { account.login(network,animeBrowserBangumiSession(context,site)) } },Modifier.fillMaxWidth(),enabled = !busy) { Text("获取浏览器 Cookie 并登录") }
-                TextButton({ onBrowser(site) },Modifier.fillMaxWidth(),enabled = !busy) { Text("在内置浏览器登录 Bangumi") }
+                TextButton({ onBrowser(site) },Modifier.fillMaxWidth(),enabled = !busy) { Text("打开普通标签登录，返回后导入") }
             } else {
                 Text("推荐使用 Access Token，支持官方收藏接口，无需匹配浏览器 UA。",style = MaterialTheme.typography.bodySmall)
-                TextButton({ onBrowser("https://next.bgm.tv/demo/access-token") },Modifier.fillMaxWidth(),enabled = !busy) { Text("在浏览器获取 Access Token") }
+                TextButton({ onBrowser("https://next.bgm.tv/demo/access-token") },Modifier.fillMaxWidth(),enabled = !busy) { Text("获取 Access Token，返回后粘贴") }
             }
             error?.let { Text(it,color = MaterialTheme.colorScheme.error,style = MaterialTheme.typography.bodySmall) }
             if(busy) { LinearProgressIndicator(Modifier.fillMaxWidth()); TextButton({ job?.cancel() }) { Text("取消验证") } }
             if(state.mode != null) TextButton({ logout = true },enabled = !busy) { Text("退出本机账号") }
         } },confirmButton = { TextButton({ perform { account.login(network,if(mode == AnimeBangumiLoginMode.COOKIE) AnimeBangumiSession.cookie(raw,ua) else AnimeBangumiSession.token(raw)) } },enabled = !busy && raw.isNotBlank()) { Text("验证并登录") } },
-        dismissButton = { TextButton(onDismiss) { Text(if(state.profile == null) "暂不登录" else "关闭") } })
+        dismissButton = { TextButton(onDismiss, enabled = !busy) { Text(if(state.profile == null) "暂不登录" else "关闭") } })
     if(logout) KiyoriAlertDialog(onDismissRequest = { logout = false },title = { Text("退出本机 Bangumi 账号？") },
         text = { Text("移除番剧登录凭据并关闭账号自动同步；本地追番、观看历史、WebDAV 配置和浏览器登录信息保留。") },
         confirmButton = { TextButton({ logout = false; perform { account.logout() } }) { Text("退出") } },dismissButton = { TextButton({ logout = false }) { Text("取消") } })

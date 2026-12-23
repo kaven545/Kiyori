@@ -80,6 +80,7 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Signature-protected IPC binding to the optional isolated-UID Codex companion runtime. -->
     <uses-permission android:name="com.kiyori.permission.BIND_CODEX_RUNTIME" />
+    <uses-permission android:name="com.kiyori.permission.BIND_ANTIGRAVITY_RUNTIME" />
 
     <queries>
         <package android:name="com.google.android.gms" />
@@ -95,6 +96,8 @@
         <package android:name="moe.shizuku.privileged.api" />
         <!-- Android 11+ package visibility for the optional isolated-UID Codex runtime companion. -->
         <package android:name="com.kiyori.codexruntime" />
+        <package android:name="com.kiyori.antigravityruntime" />
+        <package android:name="com.kiyori.antigravityruntime.clone" />
         <package android:name="com.kiyori.codexruntime.clone" />
     </queries>
 

@@ -32,6 +32,9 @@ import com.kiyori.app.ai.components.AppContent
 import com.kiyori.app.ai.navigation.AppRouterState
 import com.kiyori.app.ai.navigation.LocalAppNavigationModel
 import com.kiyori.app.ai.navigation.LocalOpenBrowser
+import com.kiyori.app.ai.navigation.AccountWeb
+import com.kiyori.app.ai.navigation.AccountWebLayer
+import com.kiyori.app.ai.navigation.LocalAccountWeb
 import com.kiyori.app.ai.navigation.LocalRouteBackGuardRegistry
 import com.kiyori.app.ai.navigation.NavigationEntrySpec
 import com.kiyori.app.ai.navigation.RouteBackGuardRegistry
@@ -324,6 +327,8 @@ fun KiyoriApp(
         shellState = nextState
     }
     val currentRouteEntry = routerState.currentEntry
+    val accountWeb = remember(currentRouteEntry.instanceId, shellState.settingsNavigation?.sessionId,
+        shellState.primaryDestination, shellState.settingsNavigation?.currentRoute) { AccountWeb() }
     val currentScreen = operitNavigation.resolveScreen(currentRouteEntry) ?: Screen.AiChat
     val selectedItem = currentScreen.navItem
     val currentAiPrimaryEntryId = routerState.backStack.first().navigationRootEntryId
@@ -507,11 +512,15 @@ fun KiyoriApp(
         ) {
             return@LaunchedEffect
         }
-        isNavigatingBack = false
-        routerState.resetTo(
-            aiChatDrawerEntry.toAiPrimaryRouteEntry(RouteEntrySource.DEFAULT),
-        )
-        updateShellState(shellState.openExternalDestination(destination))
+        val restored = destination == KiyoriShellExternalDestination.BROWSER_HOME_FROM_MINIMIZED_INDICATOR &&
+            accountWeb.resume(browserCoordinator.value.activeSessionId())
+        if (!restored) {
+            isNavigatingBack = false
+            routerState.resetTo(
+                aiChatDrawerEntry.toAiPrimaryRouteEntry(RouteEntrySource.DEFAULT),
+            )
+            updateShellState(shellState.openExternalDestination(destination))
+        }
         lastHandledKiyoriShellRequestId = kiyoriShellRequestId
         onKiyoriShellRequestHandled(kiyoriShellRequestId)
     }
@@ -965,6 +974,7 @@ fun KiyoriApp(
             com.kiyori.ui.components.LocalKiyoriDrawerNetworkStatus provides
                 com.kiyori.ui.components.KiyoriDrawerNetworkStatus(isNetworkAvailable, networkType),
             LocalRouteBackGuardRegistry provides routeBackGuardRegistry,
+            LocalAccountWeb provides accountWeb,
             LocalOpenBrowser provides {
                 updateShellState(
                     shellState.openBrowser(
@@ -1140,7 +1150,9 @@ fun KiyoriApp(
                                 initialRoute = KiyoriSettingsRoute.BROWSER_PASSWORD_MANAGER))
                         },
                     ) {
-                    KiyoriBrowserHome(
+                    // 从浏览器进入设置时，底层宿主仍驻留。账号层独占 WebView 到离开该页，
+                    // 旧宿主须重新获取展示权，否则返回浏览器会留下空白视图。
+                    if (!accountWeb.ownsBrowser) KiyoriBrowserHome(
                         onAskAiAboutText = { text ->
                             com.kiyori.app.ai.SharedFileHandler.setSharedText(text)
                             openAiHome(AiHomeQuickAction.FOCUS_INPUT)
@@ -1238,6 +1250,7 @@ fun KiyoriApp(
                     )
                 },
             )
+            AccountWebLayer(accountWeb)
         }
 
     }
@@ -1249,6 +1262,7 @@ internal fun resolveKiyoriSettingsSearchDetail(detail: KiyoriSettingsDetail): Sc
     KiyoriSettingsDetail.KIYORI_ACCOUNT_ACCESS -> Screen.KiyoriAccountAccess
     KiyoriSettingsDetail.KIYORI_ACCOUNT_SECURITY -> Screen.KiyoriAccountSecurity
     KiyoriSettingsDetail.CODEX_ACCOUNTS -> Screen.CodexAccounts
+    KiyoriSettingsDetail.ANTIGRAVITY_ACCOUNT -> Screen.AntigravityAccount
     KiyoriSettingsDetail.CHATGPT_ACCOUNT_DETAIL -> Screen.ChatGptAccount
     KiyoriSettingsDetail.DEEPSEEK_ACCOUNT_DETAIL -> Screen.DeepSeekAccount
     KiyoriSettingsDetail.GITHUB_ACCOUNT_DETAIL -> Screen.GitHubAccount

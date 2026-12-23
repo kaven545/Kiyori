@@ -37,6 +37,7 @@ include(":nightmare")
 include(":webtoapp", ":webtoapp:shell")
 include(":agent-runtime-contract")
 include(":codex-runtime")
+include(":antigravity-runtime")
 
 // Logical module identities stay stable; directories describe repository roles.
 project(":app").projectDir = file("apps/android")
@@ -56,3 +57,4 @@ project(":webtoapp").projectDir = file("libraries/webtoapp")
 project(":webtoapp:shell").projectDir = file("libraries/webtoapp/shell")
 project(":agent-runtime-contract").projectDir = file("libraries/agent-runtime-contract")
 project(":codex-runtime").projectDir = file("apps/codex-runtime")
+project(":antigravity-runtime").projectDir = file("apps/antigravity-runtime")

@@ -1,7 +1,8 @@
 package com.kiyori.integration.ai
 
-import android.content.Intent
-import android.net.Uri
+import com.kiyori.app.ai.navigation.LocalAccountWeb
+import com.kiyori.app.ai.navigation.AccountSite
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Movie
@@ -12,7 +13,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
-import com.ai.assistance.operit.ui.main.MainActivity
 import com.kiyori.app.ai.shell.AccountBadgeStyle
 import com.kiyori.app.ai.shell.ConnectedAccountDetailHero
 import com.kiyori.app.ai.shell.KiyoriAccountDirectoryRow
@@ -177,15 +177,13 @@ internal fun KiyoriBangumiAccountSection() {
             }
         }
     }
+    val accountWeb = LocalAccountWeb.current
     if (login) AnimeBangumiLoginDialog(state, network, { login = false }, { revision++ }, onBrowser = { site ->
         try {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(site), context, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP))
-            login = false
-        } catch (_: android.content.ActivityNotFoundException) {
-            browserError = "无法打开内置浏览器，请从浏览器首页访问 Bangumi"; login = false
-        } catch (_: SecurityException) {
-            browserError = "系统不允许打开内置浏览器"; login = false
+            requireNotNull(accountWeb).open(AccountSite.forUrl(site))
+            browserError = null
+        } catch (_: RuntimeException) {
+            browserError = "无法打开内置浏览器，请重试"
         }
     })
 }

@@ -1,11 +1,12 @@
 package com.kiyori.app.ai.shell
 
-import android.content.Intent
-import android.net.Uri
+import com.kiyori.app.ai.navigation.AccountSite
+import com.kiyori.app.ai.navigation.LocalAccountWeb
+import com.kiyori.app.ai.navigation.rememberBrowserChoice
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -22,7 +23,6 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -35,7 +35,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -51,7 +50,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ai.assistance.operit.BuildConfig
 import com.ai.assistance.operit.R
 import com.kiyori.app.ai.components.LocalKiyoriEmbeddedSettingsNavigation
-import com.kiyori.app.ai.navigation.LocalOpenUrlInBrowser
 import com.kiyori.capability.accounts.AttemptState
 import com.kiyori.capability.accounts.ChatGptEligibilityMode
 import com.kiyori.capability.accounts.ConnectionId
@@ -107,31 +105,14 @@ internal fun ChatGptAccountDetailPage(
     var renew by remember(active?.connectionId, active?.grantEpoch) { mutableStateOf(false) }
     var confirmRemoveId by remember { mutableStateOf<ConnectionId?>(null) }
 
-    val openInAppBrowser = LocalOpenUrlInBrowser.current
-    val preferInAppBrowser = remember(context) {
-        HostCodexProxyRelay.isEmbeddedProxyPreferredForBrowser(context)
-    }
-    var useSystemBrowser by rememberSaveable { mutableStateOf(!preferInAppBrowser) }
-    val proxyRouteSummary = remember(context) {
-        HostCodexProxyRelay.currentProxySummary(context)
-    }
+    val web = LocalAccountWeb.current
+    val chooseBrowser = rememberBrowserChoice()
+    val proxyRouteSummary = remember(context) { HostCodexProxyRelay.currentProxySummary(context) }
 
-    fun launchUrl(url: String, forceExternal: Boolean = false) {
-        if (!forceExternal && !useSystemBrowser && openInAppBrowser != null) {
-            openInAppBrowser(url)
-        } else {
-            context.applicationContext.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                    .addCategory(Intent.CATEGORY_BROWSABLE)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
-        }
-    }
-
-    fun connect(id: ConnectionId?, forceExternal: Boolean = false) {
+    fun connect(id: ConnectionId?) {
         browserFailed = false
-        directory.chatGptOwner.connect(id) { url ->
-            launchUrl(url, forceExternal = forceExternal)
+        chooseBrowser { browser ->
+            directory.chatGptOwner.connect(id) { url -> context.startActivity(browser.intent(url)) }
         }
     }
 
@@ -376,27 +357,12 @@ internal fun ChatGptAccountDetailPage(
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.secondaryText,
                     )
-                    if (openInAppBrowser != null && !overview.busy) {
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            listOf(false to "内置浏览器", true to "系统浏览器").forEach { (system, label) ->
-                                FilterChip(
-                                    selected = useSystemBrowser == system,
-                                    onClick = {
-                                        useSystemBrowser = system
-                                        browserFailed = false
-                                    },
-                                    label = { Text(label) },
-                                )
-                            }
-                        }
-                    }
+                    Text("授权使用你选择的外部浏览器。返回后自动检查登录结果。",
+                        style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
                     if (active != null && !overview.busy) {
                         OutlinedButton(
                             onClick = {
-                                browserFailed = runCatching { launchUrl("https://chatgpt.com/settings/usage") }.isFailure
+                                browserFailed = runCatching { requireNotNull(web).open(AccountSite.USAGE) }.isFailure
                             },
                             shape = KiyoriUiShapes.control,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -471,6 +437,7 @@ internal fun DeepSeekAccountDetailPage(
     var apiConfigs by remember { mutableStateOf<List<DeepSeekApiConfigSummary>>(emptyList()) }
     val host = directory.deepSeekBridge
     var launchUrl by remember { mutableStateOf("") }
+    val chooseBrowser = rememberBrowserChoice()
     var pending by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var confirmLogout by remember { mutableStateOf(false) }
@@ -624,19 +591,18 @@ internal fun DeepSeekAccountDetailPage(
                                 Button(
                                     enabled = !pending,
                                     onClick = {
-                                        perform {
-                                            val url = host.startLocalSignIn(
-                                                BuildConfig.VERSION_NAME,
-                                                Locale.getDefault().toLanguageTag(),
-                                            ).getOrThrow()
-                                            try {
-                                                context.startActivity(
-                                                    Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                                                        .addCategory(Intent.CATEGORY_BROWSABLE),
-                                                )
-                                            } catch (e: Exception) {
-                                                host.cancelSignIn()
-                                                throw e
+                                        chooseBrowser { browser ->
+                                            perform {
+                                                val url = host.startLocalSignIn(
+                                                    BuildConfig.VERSION_NAME,
+                                                    Locale.getDefault().toLanguageTag(),
+                                                ).getOrThrow()
+                                                try {
+                                                    context.startActivity(browser.intent(url))
+                                                } catch (failure: RuntimeException) {
+                                                    host.cancelSignIn()
+                                                    throw failure
+                                                }
                                             }
                                         }
                                     },

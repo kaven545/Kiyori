@@ -13,6 +13,8 @@ Kiyori/
 ├── .github/              GitHub Actions、Issue 与 PR 模板
 ├── apps/
 │   ├── android/          Android 主应用
+│   ├── antigravity-runtime/  Android ARM64 同签名 Antigravity 账号配套服务
+│   ├── codex-runtime/    Codex 独立配套应用
 │   └── web-chat/         React、Vite 与 TypeScript WebChat
 ├── buildSrc/             Gradle 自定义任务实现与行为测试，不进入 APK
 ├── ci/                   可复现检查、脚本与测试

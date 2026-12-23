@@ -19,6 +19,7 @@ class KiyoriAccountCenterNavigationTest {
         assertSame(Screen.KiyoriAccountAccess, resolveKiyoriSettingsSearchDetail(KiyoriSettingsDetail.KIYORI_ACCOUNT_ACCESS))
         assertSame(Screen.KiyoriAccountSecurity, resolveKiyoriSettingsSearchDetail(KiyoriSettingsDetail.KIYORI_ACCOUNT_SECURITY))
         assertSame(Screen.CodexAccounts, resolveKiyoriSettingsSearchDetail(KiyoriSettingsDetail.CODEX_ACCOUNTS))
+        assertSame(Screen.AntigravityAccount, resolveKiyoriSettingsSearchDetail(KiyoriSettingsDetail.ANTIGRAVITY_ACCOUNT))
         assertSame(Screen.ChatGptAccount, resolveKiyoriSettingsSearchDetail(KiyoriSettingsDetail.CHATGPT_ACCOUNT_DETAIL))
         assertSame(Screen.DeepSeekAccount, resolveKiyoriSettingsSearchDetail(KiyoriSettingsDetail.DEEPSEEK_ACCOUNT_DETAIL))
         assertSame(Screen.EngineManagement, resolveKiyoriSettingsSearchDetail(KiyoriSettingsDetail.ENGINE_MANAGEMENT))

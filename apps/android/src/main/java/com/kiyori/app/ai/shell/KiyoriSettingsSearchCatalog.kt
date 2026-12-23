@@ -323,6 +323,14 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
         "OpenAI Codex 官方登录 设备码 多账号 工作区 切换 额度",
     )
     addEntry(
+        "account.antigravity",
+        "Antigravity",
+        accountRoot,
+        "通过官方运行时登录 Google 账号并检查连接",
+        detail(KiyoriSettingsDetail.ANTIGRAVITY_ACCOUNT),
+        "Google 登录 Antigravity agy ACP 代理 运行时 自检",
+    )
+    addEntry(
         "account.deepseek",
         resolveString(R.string.kiyori_account_service_deepseek_harness),
         accountRoot,

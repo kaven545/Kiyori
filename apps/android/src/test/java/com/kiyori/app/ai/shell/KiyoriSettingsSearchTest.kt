@@ -128,6 +128,10 @@ class KiyoriSettingsSearchTest {
             catalog.single { it.id == "account.codex" }.target,
         )
         assertEquals(
+            KiyoriSettingsSearchTarget.Detail(KiyoriSettingsDetail.ANTIGRAVITY_ACCOUNT),
+            catalog.single { it.id == "account.antigravity" }.target,
+        )
+        assertEquals(
             KiyoriSettingsSearchTarget.Detail(KiyoriSettingsDetail.DEEPSEEK_ACCOUNT_DETAIL),
             catalog.single { it.id == "account.deepseek" }.target,
         )

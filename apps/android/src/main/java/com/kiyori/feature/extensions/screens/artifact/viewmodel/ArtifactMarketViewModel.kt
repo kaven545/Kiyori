@@ -1,8 +1,6 @@
 package com.kiyori.feature.extensions.screens.artifact.viewmodel
 
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.widget.Toast
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -34,7 +32,6 @@ import com.kiyori.feature.extensions.market.PublishArtifactRequest
 import com.kiyori.feature.extensions.market.PublishAttemptResult
 import com.kiyori.feature.extensions.market.toMarketStatsType
 import com.kiyori.feature.extensions.market.toRankMetric
-import com.kiyori.feature.github.GitHubOAuthCoordinator
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.extensions.toolpkg.PackageManager
 import com.kiyori.runtime.tools.AIToolHandler
@@ -109,22 +106,6 @@ class ArtifactMarketViewModel(
 
     init {
         refreshPublishableArtifacts()
-    }
-
-    fun initiateGitHubLogin(context: Context) {
-        viewModelScope.launch {
-            try {
-                val authUrl = GitHubOAuthCoordinator(context).createExternalAuthorizationUrl()
-                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(authUrl))
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(intent)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (e: Exception) {
-                _errorMessage.value = com.kiyori.integration.ai.github.githubAccountError(e)
-                AppLogger.e(TAG, "Failed to initiate GitHub login: ${com.kiyori.integration.ai.github.githubAccountError(e)}")
-            }
-        }
     }
 
     fun logoutFromGitHub() {

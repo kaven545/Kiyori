@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.RocketLaunch
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.LiveTv
@@ -20,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -64,7 +66,7 @@ class KiyoriAccountCenterUiTest {
         rule.setContent {
             KiyoriTheme(colorScheme = resolveKiyoriColorScheme(false)) {
                 KiyoriSettingsTheme {
-                    CompositionLocalProvider(LocalDensity provides Density(1f, 1.5f)) {
+                    CompositionLocalProvider(LocalDensity provides Density(2f, 1.5f)) {
                         Column(
                             Modifier
                                 .fillMaxSize()
@@ -93,6 +95,16 @@ class KiyoriAccountCenterUiTest {
                                     painter = painterResource(R.drawable.ic_account_openai),
                                     iconTone = KiyoriSemanticTone.GREEN,
                                     onClick = { clicked = "codex" },
+                                )
+                                KiyoriAccountDirectoryDivider()
+                                KiyoriAccountDirectoryRow(
+                                    title = "Antigravity",
+                                    subtitle = "使用 Google 账号登录官方运行时",
+                                    statusText = "等待授权",
+                                    statusStyle = AccountBadgeStyle.WARNING,
+                                    icon = Icons.Outlined.RocketLaunch,
+                                    iconTone = KiyoriSemanticTone.PURPLE,
+                                    onClick = { clicked = "google" },
                                 )
                                 KiyoriAccountDirectoryDivider()
                                 KiyoriAccountDirectoryRow(
@@ -161,11 +173,16 @@ class KiyoriAccountCenterUiTest {
         assertEquals("kiyori", clicked)
         rule.onNodeWithText("Codex").assertIsDisplayed().performClick()
         assertEquals("codex", clicked)
-        rule.onNodeWithText("DeepSeek Harness").assertIsDisplayed().performClick()
+        rule.onNodeWithText("Antigravity").performScrollTo().assertIsDisplayed().performClick()
+        assertEquals("google", clicked)
+        rule.onNodeWithText("DeepSeek Harness").performScrollTo().assertIsDisplayed().performClick()
         assertEquals("deepseek", clicked)
-        rule.onNodeWithText("需重新授权").assertIsDisplayed().performClick()
-        assertEquals("bilibili", clicked)
         saveScreenshot("account-center-root")
+        rule.onNodeWithText("需重新授权").performScrollTo().assertIsDisplayed().performClick()
+        assertEquals("bilibili", clicked)
+        rule.onNodeWithText("Bangumi").performScrollTo().assertIsDisplayed().performClick()
+        assertEquals("bangumi", clicked)
+        saveScreenshot("account-center-services")
     }
 
     @Test

@@ -187,6 +187,25 @@ internal class BrowserPresentationCoordinator private constructor(context: Conte
         }
     }
 
+    /** 账号导入只读取普通模式。不要覆盖当前页面，或将来源标签的无痕属性带到登录页。 */
+    internal fun openAccountSite(url: String, existingId: String?): String =
+        tools.runOnMainSync {
+            tools.ensureBrowserPresentationOnMain(appContext)
+            val previous = existingId?.let { tools.getSession(it) }
+            val session = if (previous?.profile == WebSessionProfile.NORMAL && previous.currentUrl == url) {
+                tools.activateSessionOnMain(previous.id)
+                previous
+            } else {
+                tools.createSessionTabOnMain(
+                    appContext = appContext, initialUrl = url, profile = WebSessionProfile.NORMAL,
+                    creationReason = BrowserWindowCreationReason.OPEN_IN_NEW_WINDOW,
+                )
+            }
+            tools.ensureSessionAttachedOnMain(session.id)
+            tools.refreshSessionUiOnMain(session.id)
+            session.id
+        }
+
     fun openUrlInSiblingSession(url: String, active: Boolean) {
         tools.runOnMainSync<Unit> {
             tools.ensureBrowserPresentationOnMain(appContext)

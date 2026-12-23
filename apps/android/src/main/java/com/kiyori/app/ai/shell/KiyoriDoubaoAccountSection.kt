@@ -1,7 +1,8 @@
 package com.kiyori.app.ai.shell
 
-import android.content.Intent
-import android.net.Uri
+import com.kiyori.app.ai.navigation.LocalAccountWeb
+import com.kiyori.app.ai.navigation.AccountSite
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -20,7 +21,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
-import com.ai.assistance.operit.ui.main.MainActivity
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
@@ -120,6 +120,7 @@ internal fun KiyoriDoubaoAccountSection() {
     val repository = remember(context) { DoubaoAccountRepository.getInstance(context) }
     val account by repository.account.collectAsState()
     val scope = rememberCoroutineScope()
+    val accountWeb = LocalAccountWeb.current
     var dialog by remember { mutableStateOf(false) }
     var remove by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
@@ -299,12 +300,7 @@ internal fun KiyoriDoubaoAccountSection() {
                         enabled = !busy,
                         onClick = {
                             try {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, Uri.parse("https://www.doubao.com/chat/"), context, MainActivity::class.java)
-                                        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-                                )
-                                dialog = false
-                                cookie = ""
+                                requireNotNull(accountWeb).open(AccountSite.DOUBAO)
                             } catch (failure: Exception) {
                                 error = "无法打开浏览器，请从浏览器首页访问豆包"
                             }
@@ -317,7 +313,7 @@ internal fun KiyoriDoubaoAccountSection() {
                         Text("打开 Kiyori 浏览器登录豆包")
                     }
                     Text(
-                        text = "请使用 Kiyori 普通浏览模式登录后返回一键读取；不会访问无痕模式、外部浏览器或其他应用的 Cookie。",
+                        text = "在普通标签登录，点左上角返回后再读取。不会读取无痕或外部浏览器。",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.secondaryText,
                     )

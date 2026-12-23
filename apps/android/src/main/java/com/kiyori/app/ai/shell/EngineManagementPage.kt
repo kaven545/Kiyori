@@ -51,7 +51,7 @@ import kotlinx.coroutines.withContext
 /**
  * Unified Agent Runtimes directory backed by the SINGLE [RuntimeStatusProjection] state source:
  * - Group 1 ("新对话默认"): Kiyori (built-in default)
- * - Group 2 ("其他运行时"): Codex, DeepSeek Harness, and Antigravity (preview-only slot)
+ * - Group 2 ("其他运行时"): Codex, DeepSeek Harness, and Antigravity account diagnostics
  *
  * Guarantees 100% consistent readiness & tone across directory list, detail pages, and chat drawer.
  */
@@ -61,6 +61,7 @@ internal fun EngineManagementPage(
     onOpenToolPermissions: () -> Unit,
     onOpenKiyoriRuntime: () -> Unit = onOpenToolPermissions,
     onOpenCodexSettings: () -> Unit = {},
+    onOpenAntigravity: () -> Unit = {},
     onOpenDshRuntime: () -> Unit = onOpenAccounts,
     @Suppress("UNUSED_PARAMETER") onOpenDeepSeekAccount: () -> Unit = onOpenAccounts,
     modifier: Modifier = Modifier,
@@ -78,7 +79,6 @@ internal fun EngineManagementPage(
 
     var dshProbe by remember { mutableStateOf<DshSessionCapabilityProbe?>(null) }
     var dshChecking by remember { mutableStateOf(false) }
-    var showAntigravityInfo by remember { mutableStateOf(false) }
 
     LaunchedEffect(deepSeekOverview.hostAvailable, deepSeekOverview.activeRegistration?.grantEpoch) {
         if (!deepSeekOverview.hostAvailable) {
@@ -107,24 +107,10 @@ internal fun EngineManagementPage(
         accountSignedIn = deepSeekOverview.activeRegistration?.hasInferenceGrant == true,
         probe = dshProbe,
     )
-    val antigravityInstance = remember { RuntimeStatusProjection.projectAntigravityPreview() }
-
-    if (showAntigravityInfo) {
-        com.kiyori.ui.components.KiyoriAlertDialog(
-            onDismissRequest = { showAntigravityInfo = false },
-            title = { Text("Antigravity 运行时（预览预留）") },
-            text = {
-                Text(
-                    "Antigravity 将以独立运行时 APK + 官方 agy CLI + 标准 ACP 协议接入，复用 Kiyori 统一工作区、产物传输与宿主能力授权。\n\n当前版本已预留协议边界、会话仲裁与工作区契约，待独立运行时组件真机验收完成后正式开放。",
-                )
-            },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = { showAntigravityInfo = false }) {
-                    Text("知道了")
-                }
-            },
-        )
+    val antigravityOwner = remember(context) {
+        com.kiyori.integration.ai.accounts.AntigravityAccountOwner.get(context)
     }
+    val antigravity by antigravityOwner.overview.collectAsStateWithLifecycle()
 
     KiyoriCollapsingSettingsPage(
         title = stringResource(R.string.kiyori_engines_title),
@@ -169,11 +155,11 @@ internal fun EngineManagementPage(
                     }
                 }
                 RuntimeDirectoryRow(
-                    title = antigravityInstance.displayName,
-                    status = antigravityInstance.statusSummary,
+                    title = "Antigravity",
+                    status = "${antigravity.summary} · 账号与组件自检，聊天暂未开放",
                     icon = Icons.Outlined.RocketLaunch,
                     tone = KiyoriSemanticTone.PURPLE,
-                    onClick = { showAntigravityInfo = true },
+                    onClick = onOpenAntigravity,
                 )
             }
         }

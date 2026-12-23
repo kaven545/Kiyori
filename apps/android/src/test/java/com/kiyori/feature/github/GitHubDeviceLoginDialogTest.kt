@@ -27,14 +27,13 @@ class GitHubDeviceLoginDialogTest {
     @get:Rule val compose = createComposeRule()
     private var visible by mutableStateOf(true)
     private var cancelled = 0
-    private var browserClicks = 0
+    private var browserOpen by mutableStateOf(false)
     private var openedUrl: String? = null
     private val url = "https://github.com/login/device"
 
-    private fun show(openBrowser: (String) -> Unit = { openedUrl = it }) {
+    private fun show(openBrowser: (String) -> Unit = { openedUrl = it; browserOpen = true }) {
         compose.setContent {
             MaterialTheme {
-                Button(onClick = { browserClicks++ }) { Text("浏览器填写验证码") }
                 if (visible) GitHubDeviceLoginDialogContent(
                     state = GitHubDeviceLoginState(running = true,
                         challenge = GitHubDeviceChallenge("ABCD-1234", url, 900)),
@@ -44,25 +43,29 @@ class GitHubDeviceLoginDialogTest {
                     onCancelLogin = { cancelled++ },
                     onRestartLogin = {},
                 )
+                if (browserOpen) androidx.compose.ui.window.Dialog(onDismissRequest = { browserOpen = false }) {
+                    Button(onClick = { browserOpen = false }) { Text("收起浏览器") }
+                }
             }
         }
     }
 
-    @Test fun openingBrowserRemovesDialogAndLeavesBrowserInteractiveWithoutCancelling() {
+    @Test fun returningFromBrowserKeepsOriginalChallengeWithoutCancelling() {
         show()
-        compose.onNodeWithText("打开 GitHub 确认授权").performScrollTo().performClick()
-        compose.onNodeWithText("GitHub 验证码授权").assertDoesNotExist()
-        compose.onNodeWithText("浏览器填写验证码").performClick()
+        compose.onNodeWithText("打开授权页").performScrollTo().performClick()
+        compose.onNodeWithText("收起浏览器").performClick()
+        compose.onNodeWithText("GitHub 验证码授权").assertIsDisplayed()
+        compose.onNodeWithText("ABCD-1234").assertExists()
         compose.runOnIdle {
             assertEquals(url, openedUrl)
-            assertEquals(1, browserClicks)
+            assertFalse(browserOpen)
             assertEquals(0, cancelled)
         }
     }
 
     @Test fun failedBrowserLaunchKeepsCodeVisibleAndShowsErrorWithoutCancelling() {
         show { throw IllegalStateException("No browser available") }
-        compose.onNodeWithText("打开 GitHub 确认授权").performScrollTo().performClick()
+        compose.onNodeWithText("打开授权页").performScrollTo().performClick()
         compose.onNodeWithText("ABCD-1234").assertExists()
         compose.onNodeWithText("无法打开浏览器，请手动访问 https://github.com/login/device 并输入验证码").assertExists()
         compose.runOnIdle { assertTrue(visible); assertEquals(0, cancelled) }

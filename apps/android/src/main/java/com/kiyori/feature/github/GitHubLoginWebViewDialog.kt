@@ -1,7 +1,8 @@
 package com.kiyori.feature.github
 
+import com.kiyori.app.ai.navigation.rememberBrowserChoice
+
 import android.annotation.SuppressLint
-import android.content.Intent
 import android.net.Uri
 import android.net.http.SslError
 import android.view.ViewGroup
@@ -73,6 +74,7 @@ private fun GitHubLoginMethodDialog(onDismissRequest: () -> Unit, onLoginSuccess
     val reducedMotion = rememberKiyoriReducedMotion()
     var launching by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    val chooseBrowser = rememberBrowserChoice()
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var tokenMode by remember { mutableStateOf(false) }
     // 凭据仅留在当前输入会话，不能进入 SavedState、日志或剪贴板回显。
@@ -90,7 +92,8 @@ private fun GitHubLoginMethodDialog(onDismissRequest: () -> Unit, onLoginSuccess
 
     KiyoriAlertDialog(
         onDismissRequest = { if (!launching) { token = ""; onDismissRequest() } },
-        properties = DialogProperties(dismissOnBackPress = !launching, dismissOnClickOutside = !launching),
+        properties = DialogProperties(securePolicy = androidx.compose.ui.window.SecureFlagPolicy.SecureOn,
+            dismissOnBackPress = !launching, dismissOnClickOutside = !launching),
         modifier = Modifier.imePadding(),
         title = { Text(stringResource(R.string.login_github), fontWeight = FontWeight.SemiBold) },
         text = {
@@ -103,7 +106,11 @@ private fun GitHubLoginMethodDialog(onDismissRequest: () -> Unit, onLoginSuccess
                     enabled = deviceConfigured && !launching,
                     shape = KiyoriUiShapes.control,
                     onClick = {
-                        scope.launch { coordinator.startDeviceLogin(); onUseDeviceLogin() }
+                        launching = true
+                        scope.launch {
+                            try { coordinator.startDeviceLogin(); onUseDeviceLogin() }
+                            finally { launching = false }
+                        }
                     },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) {
@@ -116,22 +123,24 @@ private fun GitHubLoginMethodDialog(onDismissRequest: () -> Unit, onLoginSuccess
                         shape = KiyoriUiShapes.control,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         onClick = {
-                            launching = true; error = null; statusMessage = null
-                            scope.launch {
-                                var authorization: GitHubAuthorization? = null
-                                var opened = false
-                                try {
-                                    authorization = coordinator.begin(external = true)
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(authorization.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                                    opened = true
-                                    statusMessage = localizedResources.getString(R.string.github_login_external_waiting)
-                                } catch (cancelled: CancellationException) { throw cancelled }
-                                catch (failure: Exception) { error = if (failure is GitHubAccountException) githubAccountError(failure) else "无法打开浏览器，请检查浏览器是否可用" }
-                                finally {
-                                    if (!opened && authorization != null) withContext(NonCancellable) {
-                                        try { coordinator.cancel(authorization.state) } catch (_: GitHubAccountException) { error = GitHubAccountProblem.STORAGE.publicMessage }
+                            chooseBrowser { browser ->
+                                launching = true; error = null; statusMessage = null
+                                scope.launch {
+                                    var authorization: GitHubAuthorization? = null
+                                    var opened = false
+                                    try {
+                                        authorization = coordinator.begin(external = true)
+                                        context.startActivity(browser.intent(authorization.url))
+                                        opened = true
+                                        statusMessage = localizedResources.getString(R.string.github_login_external_waiting)
+                                    } catch (cancelled: CancellationException) { throw cancelled }
+                                    catch (failure: Exception) { error = if (failure is GitHubAccountException) githubAccountError(failure) else "无法打开浏览器，请检查浏览器是否可用" }
+                                    finally {
+                                        if (!opened && authorization != null) withContext(NonCancellable) {
+                                            try { coordinator.cancel(authorization.state) } catch (_: GitHubAccountException) { error = GitHubAccountProblem.STORAGE.publicMessage }
+                                        }
+                                        launching = false
                                     }
-                                    launching = false
                                 }
                             }
                         },
@@ -156,8 +165,10 @@ private fun GitHubLoginMethodDialog(onDismissRequest: () -> Unit, onLoginSuccess
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("使用 GitHub Personal access token（classic），勾选 notifications、public_repo、user:email、read:user，并设置到期时间。此入口独立于 OAuth 应用配置，不支持细粒度令牌。", style = MaterialTheme.typography.bodySmall)
                         TextButton(enabled = !launching, onClick = {
-                            try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/settings/tokens/new"))) }
-                            catch (_: Exception) { error = "无法打开浏览器，请访问 GitHub 设置中的 Personal access tokens（classic）" }
+                            chooseBrowser { browser ->
+                                try { context.startActivity(browser.intent("https://github.com/settings/tokens/new")) }
+                                catch (_: RuntimeException) { error = "无法打开浏览器，请访问 GitHub 设置中的 Personal access tokens（classic）" }
+                            }
                         }) { Text("前往 GitHub 创建令牌") }
                         KiyoriOutlinedTextField(
                             value = token,
@@ -372,6 +383,7 @@ private fun GitHubEmbeddedLoginWebViewDialog(onDismissRequest: () -> Unit, onLog
     Dialog(
         onDismissRequest = { if (!completing) onDismissRequest() },
         properties = DialogProperties(
+            securePolicy = androidx.compose.ui.window.SecureFlagPolicy.SecureOn,
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
             dismissOnBackPress = !completing,

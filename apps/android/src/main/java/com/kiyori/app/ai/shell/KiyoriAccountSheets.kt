@@ -32,7 +32,17 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Edit
@@ -160,14 +170,20 @@ internal fun AccountStatusPill(
         color = bg,
         contentColor = fg,
     ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-        )
+        Row(
+            Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            val icon = when (style) {
+                AccountBadgeStyle.SUCCESS -> Icons.Outlined.CheckCircle
+                AccountBadgeStyle.WARNING -> Icons.Outlined.Info
+                AccountBadgeStyle.ERROR -> Icons.Outlined.ErrorOutline
+                else -> null
+            }
+            if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp))
+            Text(text, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+        }
     }
 }
 
@@ -313,6 +329,7 @@ internal fun KiyoriAccountAuthFlowDialog(
     Dialog(
         onDismissRequest = { if (!busy) onDismiss() },
         properties = DialogProperties(
+            securePolicy = SecureFlagPolicy.SecureOn,
             dismissOnBackPress = !busy,
             dismissOnClickOutside = false,
             usePlatformDefaultWidth = false,
@@ -387,6 +404,9 @@ internal fun KiyoriAccountAuthFlowDialog(
 
                     Column(
                         modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .widthIn(max = 560.dp)
+                            .fillMaxWidth()
                             .weight(1f)
                             .verticalScroll(rememberScrollState())
                             .padding(horizontal = 20.dp, vertical = 20.dp),
@@ -426,7 +446,7 @@ internal fun KiyoriAccountAuthFlowDialog(
                             color = scheme.surfaceContainerHigh,
                         ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(4.dp),
+                                modifier = Modifier.fillMaxWidth().selectableGroup().padding(4.dp),
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 listOf(
@@ -450,13 +470,15 @@ internal fun KiyoriAccountAuthFlowDialog(
                                         modifier = Modifier
                                             .weight(1f)
                                             .clip(KiyoriUiShapes.small)
-                                            .clickable(enabled = !busy && !selected) { onSwitchMode(tab) },
+                                            .selectable(selected = selected, enabled = !busy, role = Role.Tab) {
+                                                if (!selected) onSwitchMode(tab)
+                                            },
                                         shape = KiyoriUiShapes.small,
                                         color = tabBg,
                                         shadowElevation = if (selected) 1.dp else 0.dp,
                                     ) {
                                         Box(
-                                            modifier = Modifier.padding(vertical = 10.dp),
+                                            modifier = Modifier.heightIn(min = 48.dp).padding(vertical = 8.dp),
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             Text(
@@ -464,6 +486,7 @@ internal fun KiyoriAccountAuthFlowDialog(
                                                 style = MaterialTheme.typography.labelLarge,
                                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                                 color = tabTextColor,
+                                                textAlign = TextAlign.Center,
                                             )
                                         }
                                     }

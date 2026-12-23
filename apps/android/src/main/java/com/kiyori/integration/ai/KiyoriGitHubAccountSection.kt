@@ -1,6 +1,6 @@
 package com.kiyori.integration.ai
 
-import android.content.Intent
+import com.kiyori.app.ai.navigation.rememberBrowserChoice
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
@@ -174,9 +174,12 @@ internal fun KiyoriGitHubAccountSection() {
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
 
+    val chooseBrowser = rememberBrowserChoice()
     fun open(url: String) {
-        try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-        catch (_: Exception) { message = "无法打开浏览器，请检查浏览器是否可用"; error = true }
+        chooseBrowser { browser ->
+            try { context.startActivity(browser.intent(url)) }
+            catch (_: RuntimeException) { message = "无法打开浏览器，请检查浏览器是否可用"; error = true }
+        }
     }
 
     val user = state.user

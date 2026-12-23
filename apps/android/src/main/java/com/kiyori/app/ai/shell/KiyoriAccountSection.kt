@@ -3,8 +3,8 @@ package com.kiyori.app.ai.shell
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
+import com.kiyori.app.ai.navigation.AccountSite
+import com.kiyori.app.ai.navigation.LocalAccountWeb
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -87,7 +87,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.ai.assistance.operit.R
-import com.ai.assistance.operit.ui.main.MainActivity
 import com.kiyori.capability.entitlement.KiyoriActivationCodeFormatter
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
@@ -152,6 +151,8 @@ internal fun KiyoriAccountSection(
 ) {
     val context = LocalContext.current
     val owner = remember(context) { KiyoriAccountRepository.getInstance(context) }
+    val accountWeb = LocalAccountWeb.current
+    val portal = remember(owner) { AccountSite.portal(owner) }
     val view by owner.view.collectAsStateWithLifecycle()
     val moduleCatalogNames by owner.moduleCatalogNames.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -697,7 +698,7 @@ internal fun KiyoriAccountSection(
                         loadActivity()
                     }
                 }
-                owner.originUrl?.let { portalUrl ->
+                if (portal != null && accountWeb != null) {
                     KiyoriSettingsDivider()
                     AccountRow(
                         title = R.string.kiyori_account_open_web_portal,
@@ -706,14 +707,7 @@ internal fun KiyoriAccountSection(
                         icon = Icons.Outlined.OpenInBrowser,
                         iconTone = KiyoriSemanticTone.BLUE,
                     ) {
-                        runCatching {
-                            context.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse(portalUrl), context, MainActivity::class.java)
-                                    .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-                            )
-                        }.onFailure {
-                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(portalUrl))) }
-                        }
+                        accountWeb.open(portal)
                     }
                 }
                 KiyoriSettingsDivider()

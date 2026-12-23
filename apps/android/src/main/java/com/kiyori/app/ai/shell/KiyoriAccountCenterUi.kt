@@ -285,7 +285,7 @@ private fun KiyoriAccountDirectoryRowLayout(
             .heightIn(min = 66.dp)
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
-        val compact = maxWidth < 296.dp || fontScale > 1.25f
+        val compact = maxWidth < 324.dp || fontScale > 1.15f
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -315,8 +315,6 @@ private fun KiyoriAccountDirectoryRowLayout(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = colors.primaryText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 if (subtitle.isNotBlank()) {
@@ -324,8 +322,6 @@ private fun KiyoriAccountDirectoryRowLayout(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.secondaryText,
-                        maxLines = if (compact) 3 else 2,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -508,6 +504,7 @@ internal fun ConnectedAccountDetailHero(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ConnectedAccountDetailHeroLayout(
     title: String,
@@ -535,11 +532,18 @@ private fun ConnectedAccountDetailHeroLayout(
             ) {
                 badge()
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.align(Alignment.CenterVertically).semantics { heading() },
+                        )
+                        AccountStatusPill(statusText, statusStyle, Modifier.align(Alignment.CenterVertically))
+                    }
                     if (subtitle.isNotBlank()) {
                         Text(
                             text = subtitle,
@@ -549,7 +553,6 @@ private fun ConnectedAccountDetailHeroLayout(
                     }
                 }
             }
-            AccountStatusPill(text = statusText, style = statusStyle)
             supportingContent()
         }
     }

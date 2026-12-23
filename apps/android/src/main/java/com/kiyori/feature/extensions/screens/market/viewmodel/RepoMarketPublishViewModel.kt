@@ -1,9 +1,7 @@
 package com.kiyori.feature.extensions.screens.market.viewmodel
 
 import android.content.Context
-import android.content.Intent
 import android.content.SharedPreferences
-import android.net.Uri
 import android.widget.Toast
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -21,7 +19,6 @@ import com.ai.assistance.operit.data.api.MarketV2PublishSource
 import com.ai.assistance.operit.data.api.MarketV2PublishVersion
 import com.ai.assistance.operit.data.preferences.GitHubAuthPreferences
 import com.kiyori.feature.extensions.market.MarketStatsType
-import com.kiyori.feature.github.GitHubOAuthCoordinator
 import com.kiyori.platform.util.AppLogger
 import java.net.URI
 import kotlin.coroutines.coroutineContext
@@ -153,22 +150,6 @@ class RepoMarketPublishViewModel(
 
     fun clearError() {
         _errorMessage.value = null
-    }
-
-    fun initiateGitHubLogin(context: Context) {
-        viewModelScope.launch {
-            try {
-                val authUrl = GitHubOAuthCoordinator(context).createExternalAuthorizationUrl()
-                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(authUrl))
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(intent)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (e: Exception) {
-                _errorMessage.value = context.getString(R.string.skillmarket_login_failed, com.kiyori.integration.ai.github.githubAccountError(e))
-                AppLogger.e(TAG, "Failed to initiate GitHub login: ${com.kiyori.integration.ai.github.githubAccountError(e)}")
-            }
-        }
     }
 
     fun logoutFromGitHub() {

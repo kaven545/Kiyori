@@ -717,6 +717,7 @@ sealed class Screen(
                         when (action) {
                             KiyoriAccountCenterAction.OPEN_KIYORI -> KiyoriAccountDetail
                             KiyoriAccountCenterAction.OPEN_CODEX -> CodexAccounts
+                            KiyoriAccountCenterAction.OPEN_ANTIGRAVITY -> AntigravityAccount
                             KiyoriAccountCenterAction.OPEN_DEEPSEEK -> DeepSeekAccount
                             KiyoriAccountCenterAction.OPEN_DOUBAO -> DoubaoAccount
                             KiyoriAccountCenterAction.OPEN_GITHUB -> GitHubAccount
@@ -799,6 +800,27 @@ sealed class Screen(
         }
     }
 
+    data object AntigravityAccount :
+            Screen(
+                navItem = NavItem.Settings,
+                titleRes = R.string.kiyori_account_settings_title,
+                participatesInCrossfadeTransition = false,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            com.kiyori.app.ai.shell.AntigravityAccountPage()
+        }
+    }
+
     data object ChatGptAccount :
             Screen(
                 navItem = NavItem.Settings,
@@ -866,6 +888,7 @@ sealed class Screen(
                 onOpenToolPermissions = { navigateTo(ToolPermission) },
                 onOpenKiyoriRuntime = { navigateTo(KiyoriRuntime) },
                 onOpenCodexSettings = { navigateTo(CodexSettings) },
+                onOpenAntigravity = { navigateTo(AntigravityAccount) },
                 onOpenDshRuntime = { navigateTo(DshRuntime) },
                 onOpenDeepSeekAccount = { navigateTo(DeepSeekAccount) },
             )
