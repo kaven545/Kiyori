@@ -51,6 +51,27 @@ class RunDeliveryCoordinator(
     private val mutex = Mutex()
 
     /**
+     * Resolves an unambiguous persisted assistant [com.ai.assistance.operit.data.model.MessageEntity]
+     * by `(chatId, messageTimestamp)` and anchors a durable [TurnTargetEntity] for [hostedRunId].
+     */
+    suspend fun registerTurnTargetByTimestamp(
+        chatId: String,
+        messageTimestamp: Long,
+        variantIndexAtStart: Int,
+        hostedRunId: String,
+    ): MessageTarget? = runCatching {
+        val matches = database.messageDao().getMessagesByTimestamp(chatId, messageTimestamp)
+        val exact = matches.singleOrNull() ?: return null
+        registerTurnTarget(
+            chatId = chatId,
+            messageId = exact.messageId,
+            messageTimestamp = messageTimestamp,
+            variantIndexAtStart = variantIndexAtStart,
+            hostedRunId = hostedRunId,
+        )
+    }.getOrNull()
+
+    /**
      * Registers a durable [TurnTargetEntity] anchoring [hostedRunId] (or a local turn) to the
      * exact Room primary keys and current `contentRevision` at turn start.
      */

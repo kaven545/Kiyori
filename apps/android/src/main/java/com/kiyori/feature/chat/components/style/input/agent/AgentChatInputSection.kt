@@ -53,6 +53,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.TipsAndUpdates
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Whatshot
@@ -994,25 +995,45 @@ fun AgentChatInputSection(
                                     modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    // 内联思考状态位：关闭时呈现 6dp 主题色圆点，开启思考时平滑切换为 14dp 星芒图标，零额外横向占位。
-                                    AnimatedContent(
-                                        targetState = enableThinkingMode,
-                                        label = "agentModelThinkingIndicator",
-                                    ) { thinking ->
-                                        if (thinking) {
+                                    // 运行时与思考状态图标：Codex / DSH 展示辨识度运行时图标，Kiyori 保留思考星芒/主题圆点。
+                                    when {
+                                        execution?.isCodex == true -> {
                                             Icon(
-                                                imageVector = Icons.Outlined.AutoAwesome,
-                                                contentDescription = thinkingModeDesc,
+                                                imageVector = Icons.Outlined.Terminal,
+                                                contentDescription = "Codex",
                                                 tint = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.size(14.dp),
                                             )
-                                        } else {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(6.dp)
-                                                    .clip(CircleShape)
-                                                    .background(MaterialTheme.colorScheme.primary)
+                                        }
+                                        execution?.isDsh == true -> {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Hub,
+                                                contentDescription = "DSH",
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(14.dp),
                                             )
+                                        }
+                                        else -> {
+                                            AnimatedContent(
+                                                targetState = enableThinkingMode,
+                                                label = "agentModelThinkingIndicator",
+                                            ) { thinking ->
+                                                if (thinking) {
+                                                    Icon(
+                                                        imageVector = Icons.Outlined.AutoAwesome,
+                                                        contentDescription = thinkingModeDesc,
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.size(14.dp),
+                                                    )
+                                                } else {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(6.dp)
+                                                            .clip(CircleShape)
+                                                            .background(MaterialTheme.colorScheme.primary)
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                     Spacer(modifier = Modifier.width(6.dp))
@@ -1659,7 +1680,9 @@ internal fun AgentModelSelectorDrawer(
             compact = true,
             showScrollHandle = true,
             footer = {
-                if (tabEngine == com.kiyori.capability.engines.EngineId.KIYORI && controls?.bound != true) FilledTonalButton(
+                val showKiyoriModelFooter = tabEngine == com.kiyori.capability.engines.EngineId.KIYORI &&
+                    !(controls?.bound == true && controls.usesHostedRunner)
+                if (showKiyoriModelFooter) FilledTonalButton(
                     onClick = {
                         dismissDrawer()
                         onManageModels()
@@ -1679,9 +1702,8 @@ internal fun AgentModelSelectorDrawer(
         ) {
             if (controls != null) {
                 EngineTabs(controls, tabEngine, { tabEngine = it }, dismissDrawer)
-                val usingKiyoriBuiltInPlan = tabEngine == com.kiyori.capability.engines.EngineId.KIYORI &&
-                    controls.isKiyori && controls.choice.fundingKind == "chatgpt_plan"
-                if (tabEngine != com.kiyori.capability.engines.EngineId.KIYORI || controls.bound || usingKiyoriBuiltInPlan) {
+                val boundToHostedRunner = controls.bound && controls.usesHostedRunner
+                if (tabEngine != com.kiyori.capability.engines.EngineId.KIYORI || boundToHostedRunner || controls.isQuarantined || controls.unknownEngine) {
                     return@KiyoriDrawerScaffold
                 }
             }

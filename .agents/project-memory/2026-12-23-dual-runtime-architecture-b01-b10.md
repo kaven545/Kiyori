@@ -10,7 +10,9 @@
 2. **严格注册表与统一单层只读浏览选择器（B01–B04）**：
    - `ResolveTurnPlan` 生产默认 `allowTestAdapters = false`，严格拦截未注册引擎与 `EngineId.ANTIGRAVITY`；`TrustedEngineRegistry` 与 `RouteHandlerRegistry` 均隔离重复 `EngineId` 冲突。
    - `CodexConnectionPlugin.nativeImages` 强制要求独立正向 `nativeImageCapabilityProven`，禁止由视觉输入推导原生生图授权。
-   - `EngineModelPanel` 彻底移除切标签自动 `applyChoice` 与目录加载后自动选中（零写入浏览），取消 Kiyori 与 Codex 两层来源切换：Kiyori 合并 API/本地与直连套餐，Codex 新对话默认直达官方登录（旧套餐 Codex 线程保留兼容继续与新建官方分支入口），付费确认与开分支改为单层内联复核页（`RuntimeModelSheet` + `ModelPickerReducer`）。
+   - `EngineModelPanel` 彻底移除切标签自动 `applyChoice` 与目录加载后自动选中（零写入浏览），取消 Kiyori 与 Codex 两层来源切换：**Kiyori 标签页纯粹展示自有 API 与本地模型（不混入 Codex 模型与「官方登录 / ChatGPT 套餐」内容，仅已绑定旧直连会话保留只读兼容横幅）**，Codex 新对话默认直达官方登录（旧套餐 Codex 线程保留兼容继续与新建官方分支入口），顶部提供 `Kiyori | Codex | DSH | Antigravity` 四标签（Antigravity 为预览预留），付费确认与开分支改为单层内联复核页（`RuntimeModelSheet` + `ModelPickerReducer`）。
+   - `RuntimeArchitecture.kt` 提供单一权威 `RuntimeStatusProjection` 与 `WorkspaceFileId`（`kiyori://workspace/<rootKey>/<relPath>` 与 `<rootKey>:<relPath>` 解码），由 `EngineManagementPage`、`CodexSettingsPage`、`DshRuntimePage`、`KiyoriRuntimePage` 与 `EngineModelPanel` 统一消费。
+   - `EngineAssembly` 已将 `WorkspaceRootRepository`、`WorkspaceAccessResolver`、`ArtifactIndex`、`ArtifactTransferService`、`TerminalSessionBroker`、`RuntimeSessionArbiter` 与启动期 `DeliveryRecovery` 全部实接线至 `ConversationTools`（含 `kiyori_artifact_list/stat/view/export`）、`ExternalEngineTurnRunner`（`TurnTargetEntity` + 生图自动入库）与 `KiyoriApp` 的 `WorkspaceOpenCoordinator`；`HostCallBudget` 升级至 `STANDARD_LIMIT = 256`（含连续 5 次相同失败循环守卫）；`DshGatewayTransport` 与 `DshJournalCodec` 对齐官方 `request.content`、`selected` 复合对象与 `/api/remote.mux` 帧契约。
    - `UsagePresentationBuilder` 仅在服务端明确证明同 `(subject, workspace, poolId, windowId)` 时去重取最新权威快照（绝不求和或按邮箱合并），缺失额度保持 `null`（不显示 `0%`）。
 3. **统一工作区、终端会话、受控产物导出与工具准入（B05–B08）**：
    - `WorkspaceRootRepository` + `WorkspaceAccessResolver` + `WorkspaceOpenCoordinator` 使用稳定 `rootKey`、最长前缀嵌套只读边界、逐段防符号链接逃逸、`chat_gallery` 独立路由及显式空根不回退。

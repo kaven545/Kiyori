@@ -617,7 +617,7 @@ internal fun ChatGptAccountDetailPage(
         item(key = "chatgpt_codex_official") {
             KiyoriSettingsGroupSection(
                 title = "Codex 官方登录（设备码）",
-                description = "凭据仅由配套组件隔离保管，可独立用于 Codex 对话与原生图片生成。",
+                description = "Codex 新对话默认使用官方登录；凭据仅由配套组件隔离保管，支持官方模型目录、联网搜索与原生绘图。",
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -626,45 +626,11 @@ internal fun ChatGptAccountDetailPage(
                     val hasPlan = active?.hasInferenceGrant == true
                     val hasManaged = managedOverview.isConnected
                     if (hasPlan && hasManaged && managedRec != null) {
-                        Text("新建 Codex 对话默认使用", style = MaterialTheme.typography.labelLarge)
-                        androidx.compose.foundation.layout.FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            androidx.compose.material3.FilterChip(
-                                selected = codexPreset.fundingKind != "codex_managed",
-                                onClick = {
-                                    scope.launch(Dispatchers.IO) {
-                                        assembly.bindingRepository.updateCodexPreset {
-                                            it.copy(
-                                                fundingKind = "chatgpt_plan",
-                                                registrationId = active?.connectionId?.value,
-                                                grantEpoch = active?.grantEpoch,
-                                                managedLoginId = null,
-                                                managedIdentity = null,
-                                            )
-                                        }
-                                    }
-                                },
-                                label = { Text("ChatGPT 套餐") },
-                            )
-                            androidx.compose.material3.FilterChip(
-                                selected = codexPreset.fundingKind == "codex_managed",
-                                onClick = {
-                                    scope.launch(Dispatchers.IO) {
-                                        assembly.bindingRepository.updateCodexPreset {
-                                            it.copy(
-                                                fundingKind = "codex_managed",
-                                                registrationId = null,
-                                                grantEpoch = managedRec.grantEpoch,
-                                                managedLoginId = managedRec.partitionId,
-                                                managedIdentity = managedRec.displayLabel,
-                                            )
-                                        }
-                                    }
-                                },
-                                label = { Text("Codex 官方登录") },
-                            )
-                        }
+                        Text(
+                            text = "已同时连接旧版套餐与 Codex 官方登录。新建 Codex 对话默认使用官方登录；历史套餐线程保持兼容不受影响，同一工作区共享额度不会重复叠加。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = LocalKiyoriSettingsColors.current.secondaryText,
+                        )
                     }
 
                     if (managedOverview.isBusy) {
@@ -736,24 +702,65 @@ internal fun ChatGptAccountDetailPage(
                         )
                         val limits = managedOverview.rateLimits
                         if (limits != null) {
+                            val nowWall = System.currentTimeMillis()
+                            val quotaKey = com.kiyori.capability.engines.QuotaKey(
+                                runtimeId = com.kiyori.capability.engines.RuntimeId.COMPANION_CODEX.value,
+                                fundingKind = "codex_managed",
+                                opaqueAccountRef = managedRec.partitionId,
+                                grantEpoch = managedRec.grantEpoch,
+                                restoreGeneration = "active",
+                                billingWorkspaceRef = managedRec.workspaceName,
+                            )
+                            val records = buildList {
+                                limits.primary?.let { w ->
+                                    add(
+                                        com.kiyori.integration.ai.accounts.QuotaSourceRecord(
+                                            quotaKey = quotaKey,
+                                            sourceLabel = "Codex 官方登录",
+                                            workspaceLabel = managedRec.workspaceName,
+                                            serverSubjectRef = null,
+                                            serverPoolId = null,
+                                            windowId = com.kiyori.feature.chat.components.ChatStatisticsFormatter.formatQuotaWindowTitle(
+                                                w.windowDurationMins,
+                                                isPrimary = true,
+                                            ),
+                                            usedPercent = w.usedPercent?.toInt(),
+                                            resetsAtEpochSeconds = w.resetsAtEpochSeconds,
+                                            observedAtMillis = nowWall,
+                                        ),
+                                    )
+                                }
+                                limits.secondary?.let { w ->
+                                    add(
+                                        com.kiyori.integration.ai.accounts.QuotaSourceRecord(
+                                            quotaKey = quotaKey,
+                                            sourceLabel = "Codex 官方登录",
+                                            workspaceLabel = managedRec.workspaceName,
+                                            serverSubjectRef = null,
+                                            serverPoolId = null,
+                                            windowId = com.kiyori.feature.chat.components.ChatStatisticsFormatter.formatQuotaWindowTitle(
+                                                w.windowDurationMins,
+                                                isPrimary = false,
+                                            ),
+                                            usedPercent = w.usedPercent?.toInt(),
+                                            resetsAtEpochSeconds = w.resetsAtEpochSeconds,
+                                            observedAtMillis = nowWall,
+                                        ),
+                                    )
+                                }
+                            }
+                            val groups = com.kiyori.integration.ai.accounts.UsagePresentationBuilder.build(records)
                             val quotaLine = when (limits.ordinaryUsageAllowed) {
                                 true -> "常规额度：正常"
                                 false -> "常规额度：已达限额"
                                 null -> "常规额度：待刷新"
                             }
-                            val primaryPct = limits.primary?.let { w ->
-                                val title = com.kiyori.feature.chat.components.ChatStatisticsFormatter.formatQuotaWindowTitle(w.windowDurationMins, isPrimary = true)
-                                val rem = com.kiyori.feature.chat.components.ChatStatisticsFormatter.formatQuotaPercent(
-                                    com.kiyori.feature.chat.components.ChatStatisticsFormatter.remainingPercent(w.usedPercent),
-                                )
-                                rem?.let { "$title 剩 $it" }
-                            }
-                            val secondaryPct = limits.secondary?.let { w ->
-                                val title = com.kiyori.feature.chat.components.ChatStatisticsFormatter.formatQuotaWindowTitle(w.windowDurationMins, isPrimary = false)
-                                val rem = com.kiyori.feature.chat.components.ChatStatisticsFormatter.formatQuotaPercent(
-                                    com.kiyori.feature.chat.components.ChatStatisticsFormatter.remainingPercent(w.usedPercent),
-                                )
-                                rem?.let { "$title 剩 $it" }
+                            val windowTexts = groups.mapNotNull { g ->
+                                val label = g.windowId ?: return@mapNotNull null
+                                val remStr = g.remainingPercent?.let {
+                                    com.kiyori.feature.chat.components.ChatStatisticsFormatter.formatQuotaPercent(it.toDouble())
+                                } ?: "暂无额度信息"
+                                "$label 剩 $remStr"
                             }
                             val credits = when {
                                 limits.creditsUnlimited || limits.creditsBalance.equals("unlimited", ignoreCase = true) -> "额外额度：无限"
@@ -761,7 +768,7 @@ internal fun ChatGptAccountDetailPage(
                                 else -> null
                             }
                             Text(
-                                text = listOfNotNull(quotaLine, primaryPct, secondaryPct, credits).joinToString(" · "),
+                                text = (listOf(quotaLine) + windowTexts + listOfNotNull(credits)).joinToString(" · "),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (limits.ordinaryUsageAllowed == false) MaterialTheme.colorScheme.error
                                 else LocalKiyoriSettingsColors.current.secondaryText,

@@ -2,16 +2,45 @@ package com.kiyori.platform.engines.dsh
 
 import com.kiyori.platform.accounts.deepseek.DshSessionCapabilityProbe
 import com.kiyori.platform.accounts.deepseek.DshSessionTransport
+import org.json.JSONArray
 import org.json.JSONObject
+
+/**
+ * Upstream DeepSeek Harness WebSocket multiplex subscription frame (`/api/remote.mux`)
+ * replacing HTTP polling for real streaming `session/follow` subscriptions.
+ */
+data class DshMuxSubscribeFrame(
+    val streamId: String,
+    val method: String = "session/follow",
+    val sessionId: String,
+    val sinceSeq: Long,
+    val assistantStream: Boolean = true,
+) {
+    fun toWireJson(): JSONObject = JSONObject()
+        .put("op", "subscribe")
+        .put("streamId", streamId)
+        .put("method", method)
+        .put(
+            "params",
+            JSONObject()
+                .put("address", JSONObject().put("sessionId", sessionId))
+                .put("sinceSeq", sinceSeq)
+                .put("assistantStream", assistantStream),
+        )
+
+    companion object {
+        const val MUX_ENDPOINT_PATH = "/api/remote.mux"
+    }
+}
 
 /**
  * Native DeepSeek Harness (DSH) Host gateway aligned to upstream DSH Web Host RPC contracts:
  * - `models/catalog`
  * - `session/create` (with `workspaceId` / `cwd`)
- * - `session/selectModel` (verifies explicit `selected == true`)
- * - `session/follow` (opening snapshot + monotonic `seq` + `surfaceOp` + gap detection; NO `watch -> events` fallback)
+ * - `session/selectModel` (supports composite `(provider, model)` + decodes object or boolean `selected`)
+ * - `session/follow` (opening snapshot + monotonic `seq` + `surfaceOp` + gap detection; `/api/remote.mux` framing ready)
  * - `session/events` (explicit gap backfill range query ONLY)
- * - `session/prompt` (persisted `requestId` + `mode` + explicit `accepted == true`)
+ * - `session/prompt` (official structured `request.content` blocks + persisted `requestId` + `mode` + explicit `accepted == true`)
  * - `session/cancel` (honest session-scoped cancel)
  * - `$events/result` (peer-authority-validated approval resolution)
  */
@@ -56,12 +85,19 @@ class DshGatewayTransport(
         }
     }
 
-    suspend fun selectModel(sessionId: String, modelId: String): Result<DshSelectModelResult> {
+    suspend fun selectModel(
+        sessionId: String,
+        modelId: String,
+        provider: String? = null,
+    ): Result<DshSelectModelResult> {
         val transport = transportProvider()
             ?: return Result.failure(IllegalStateException("DSH_HOST_UNAVAILABLE"))
         val args = JSONObject()
             .put("sessionId", sessionId)
             .put("model", modelId)
+            .apply {
+                provider?.takeIf { it.isNotBlank() }?.let { put("provider", it) }
+            }
         return transport.callSessionRpc("session/selectModel", args).mapCatching { raw ->
             codec.decodeSelectModel(raw)
         }
@@ -125,10 +161,22 @@ class DshGatewayTransport(
     ): Result<DshPromptAck> {
         val transport = transportProvider()
             ?: return Result.failure(IllegalStateException("DSH_HOST_UNAVAILABLE"))
-        val args = JSONObject()
+        val contentBlocks = JSONArray().put(
+            JSONObject()
+                .put("type", "text")
+                .put("text", promptText),
+        )
+        val requestObj = JSONObject()
             .put("sessionId", sessionId)
             .put("requestId", requestId)
-            .put("prompt", promptText)
+            .put("mode", mode)
+            .put("content", contentBlocks)
+        // Official upstream DSH Gateway shape nests `request: { sessionId, requestId, mode, content[] }`;
+        // top-level `sessionId` / `requestId` / `mode` are retained for strict envelope tracing.
+        val args = JSONObject()
+            .put("request", requestObj)
+            .put("sessionId", sessionId)
+            .put("requestId", requestId)
             .put("mode", mode)
         return transport.callSessionRpc("session/prompt", args).mapCatching { raw ->
             codec.decodePromptAck(raw)

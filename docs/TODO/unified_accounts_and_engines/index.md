@@ -6,6 +6,32 @@ last_updated: 2026-12-23
 
 # 统一账号与智能体引擎融合专项
 
+## 2026-12-23 多运行时纯净交互与全链路实接线收口（Kiyori / Codex / DSH / Antigravity）
+
+起点 `c0b06ce85`。针对底部模型胶囊抽屉与全链路生产接线进行深度优化与彻底闭环（`:app`、`:agent-runtime-contract` 与 `:codex-runtime` 均保持 `0.1.0 (1)`）：
+
+1. **底部模型胶囊与四运行时抽屉彻底净化**：
+   - `EngineModelPanel` 彻底移除 Kiyori 标签页中的 Codex 模型与「ChatGPT 套餐 · Kiyori 直连 / 官方登录」内容；Kiyori 标签页纯粹展示自有 API 与本地模型（仅已绑定旧版 `KIYORI + chatgpt_plan` 会话显示只读兼容横幅与一键新建标准分支）。
+   - 顶部横向可滚动四标签升级为 `Kiyori | Codex | DSH | Antigravity`（`Antigravity` 呈现诚实预览预留卡片，零写入、`ResolveTurnPlan` 仍 fail-closed）；补齐 `/model` 斜杠抽屉（`AIChatScreen`）的 Kiyori 自有模型列表；升级底部左下角模型胶囊（`AgentChatInputSection`）按运行时展示明确图标（Kiyori 思考星芒/圆点、Codex 终端、DSH 节点）；修复 `AgentChatInputSection` 与 `ClassicChatSettingsBar` 切回 Kiyori 时隐藏本地/API 模型列表的分支缺陷。
+2. **五维运行时架构与单一状态源**：
+   - 新增 `RuntimeArchitecture.kt`（`RuntimeLocation`、`RuntimeInstance`、`RuntimeLifecycleState`、`UnifiedAgentCapabilities`、`WorkspaceFileId` / `kiyori://workspace/<rootKey>/<relPath>` URI 与 `<rootKey>:<relPath>` 前缀编解码、单一权威 `RuntimeStatusProjection`）。
+   - `EngineManagementPage`、`KiyoriRuntimePage`、`CodexSettingsPage`、`DshRuntimePage` 与 `EngineModelPanel` 统一消费 `RuntimeStatusProjection`（消除 DSH 列表与详情页绿/橙状态冲突，修正 `KiyoriRuntimePage` 过时两层文案）；`CodexSettingsPage` 与 `ConnectedServicePages` 移除显眼的「ChatGPT 套餐 vs Codex 官方登录」双来源竞争开关，新对话默认直达 Codex 官方登录，并在 `ConnectedServicePages` 接入 `UsagePresentationBuilder` 展示额度窗口。
+3. **生产链路实接线闭环（工作区、产物、投递、终端、预算、仲裁与 DSH 官方协议）**：
+   - `EngineAssembly` 正式装配 `WorkspaceRootRepository`、`WorkspaceAccessResolver`、`ArtifactIndex`、`ArtifactTransferService`、`TerminalSessionBroker` 与 `RuntimeSessionArbiter`，并在启动时后台触发 `deliveryRecovery.recoverPendingTerminalDeliveries()`，删聊同步清理 `ArtifactIndex` 私有原件（保留用户工作区导出副本）；`KiyoriApp` 为 `WorkspaceOpenCoordinator` 注入真实 `resolveArtifactOpenRoot`（支持稳定 `rootKey` 与 `chat_gallery`，未映射旧 `root_0` 触发 `ROOT_RELOCATE_REQUIRED`）。
+   - `ConversationTools` 正式实现 `kiyori_artifact_list`、`kiyori_artifact_stat`、`kiyori_artifact_view`（透传 `degradationNotice`）与 `kiyori_artifact_export`（同步在 `EngineToolCatalog` 声明读写风险分级），并升级 `resolveBoundRoots` / `resolveTargetFile` 支持稳定 `rootKey`、`kiyori://workspace/...` 与 `<rootKey>:<relPath>` 解码；`handleTerminalExec` 接入 `TerminalSessionBroker` 与缺失 `rg` 结构化提示；`ExternalEngineTurnRunner` 自动登记 Room 37 `TurnTargetEntity` 与生图 `ArtifactIndex`。
+   - `HostCallBudget` 新增 `HostBudgetTier`（`FAST = 64`、`STANDARD = 256`、`DEEP = 1024`）与连续 5 次相同失败循环守卫，`CodexEngineAdapter` 生产默认升级至 `STANDARD_LIMIT = 256` 并在系统指令引导使用 `kiyori_artifact_*` 替代 Base64 文件写入；`DshGatewayTransport` 与 `DshJournalCodec` 对齐上游官方 `session/prompt` 的 `request.content` 块结构、`session/selectModel` 的 `(provider, model)` 复合选择与对象/布尔双态解码，并补齐 `/api/remote.mux` 订阅帧（`DshMuxSubscribeFrame`）。
+
+### 本轮验证与候选包（2026-12-23 收口）
+
+- Android 定向 JVM 与 Robolectric 单元测试（含新增 `RuntimeArchitectureAndWiringTest`）：`:app:testDebugUnitTest`（49 类 196 例）+ `:codex-runtime:testDebugUnitTest`（1 类 7 例），合计 **50 类 203 例，0 失败 / 0 错误 / 0 跳过**。
+- 串行主包构建：`.\gradlew.bat :app:assembleDebug --no-daemon --console=plain` 通过（含单启动器、脚本代理与播放器打包校验）。
+- 尚未验证边界（`verification_pending`）：Android ARM64 真机覆盖安装、模型胶囊四标签与 `/model` 真机交互、Room 36 → 37 实机升级、Codex 官方登录真机生图 + `kiyori_artifact_export` 实测、真实本机 DSH Host `/api/remote.mux` 联调与 Antigravity 独立运行时实机验收。
+
+| 2026-12-23 收口 Debug 包 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| app-debug.apk | 578998967 | `338a32e3571569a9e9cbd1b78985ca28c71a1233778e34701c9b76b3f9e7ed8d` |
+| codex-runtime-debug.apk | 162916934 | `544e414868c891e6db224d32c48785b568ebbaadf0c7e0b6c6ed676f1931d628` |
+
 ## 2026-12-23 Kiyori 与 Codex 双运行时全链路架构重构（B00–B11 / F01–F18）
 
 起点 `29e33277f`。对照《Kiyori 与 Codex 双运行时工程实施书》（`Kiyori-Gemini-Kit`）完整实施 B00–B11 全部批次，全面消除 F01–F18 架构与交互矛盾（`:app`、`:agent-runtime-contract` 与 `:codex-runtime` 均保持未发布开发期 `versionName = "0.1.0"`、`versionCode = 1`）：

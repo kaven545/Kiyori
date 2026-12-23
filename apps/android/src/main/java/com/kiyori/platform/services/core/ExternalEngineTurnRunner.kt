@@ -317,6 +317,8 @@ class ExternalEngineTurnRunner(
     private val onArtifactPersisted: (suspend (com.kiyori.capability.engines.WorkspaceArtifactReceipt, Long?, Int) -> Unit)? = null,
     private val runJournal: com.kiyori.data.engines.RunJournal? = null,
     private val settlementCoordinator: RunSettlementCoordinator = RunSettlementCoordinator(runJournal),
+    private val artifactIndex: com.kiyori.data.engines.ArtifactIndex? = null,
+    private val deliveryCoordinator: com.kiyori.data.engines.RunDeliveryCoordinator? = null,
 ) {
     // A single companion owns a partition at a time. Wait before acquiring a lease or sending
     // any RPC, and keep the queue cancellable using the original per-chat admission job.
@@ -624,6 +626,13 @@ class ExternalEngineTurnRunner(
                 messageTimestamp = assistantMessage.timestamp,
                 variantIndex = assistantMessage.selectedVariantIndex,
             )
+            // Anchor Room 37 TurnTargetEntity with real messageId + variantId + contentRevision CAS
+            deliveryCoordinator?.registerTurnTargetByTimestamp(
+                chatId = plan.chatId,
+                messageTimestamp = assistantMessage.timestamp,
+                variantIndexAtStart = assistantMessage.selectedVariantIndex,
+                hostedRunId = runId.value,
+            )
 
             if (plan.engine == com.kiyori.capability.engines.EngineId.CODEX) {
                 check(waiting.putIfAbsent(plan.chatId, slot) == null)
@@ -794,12 +803,33 @@ class ExternalEngineTurnRunner(
                     is EngineEvent.ItemUpsert -> {
                         // Normalize once so history, the live timeline and audit agree on persisted output.
                         val item = resolveImageResult(event, plan.chatId, saveGeneratedImage)
-                        // F01 / S16: Persist verified generated image receipt only after real file save & readback!
+                        // F01 / S16 / B07: Persist verified generated image receipt AND register in unified ArtifactIndex!
                         if (item.kind == EngineItemKind.IMAGE_GENERATION && item.state == "COMPLETED" && !item.imagePath.isNullOrBlank()) {
                             val imgFile = java.io.File(item.imagePath)
                             if (imgFile.isFile && imgFile.canRead() && imgFile.length() > 0L) {
+                                val registeredHandle = artifactIndex?.let { index ->
+                                    runCatching {
+                                        val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                                        android.graphics.BitmapFactory.decodeFile(imgFile.absolutePath, opts)
+                                        val w = opts.outWidth.takeIf { it > 0 }
+                                        val h = opts.outHeight.takeIf { it > 0 }
+                                        val mime = opts.outMimeType?.takeIf { it.isNotBlank() } ?: "image/png"
+                                        java.io.FileInputStream(imgFile).use { stream ->
+                                            index.registerStream(
+                                                chatId = plan.chatId,
+                                                turnKey = "hosted:${runId.value}",
+                                                originKey = item.itemId,
+                                                kind = com.kiyori.capability.engines.ArtifactKind.GENERATED_IMAGE,
+                                                declaredMime = mime,
+                                                inputStream = stream,
+                                                width = w,
+                                                height = h,
+                                            ).getOrNull()
+                                        }
+                                    }.getOrNull()
+                                }
                                 val imgReceipt = com.kiyori.capability.engines.WorkspaceArtifactReceipt(
-                                    receiptId = "img_${item.itemId}",
+                                    receiptId = registeredHandle?.artifactId ?: "img_${item.itemId}",
                                     chatId = plan.chatId,
                                     runId = runId,
                                     callId = item.itemId,
@@ -809,8 +839,8 @@ class ExternalEngineTurnRunner(
                                     relativePath = imgFile.name,
                                     fileName = imgFile.name,
                                     action = com.kiyori.capability.engines.WorkspaceArtifactAction.CREATED,
-                                    digest = "",
-                                    sizeBytes = imgFile.length(),
+                                    digest = registeredHandle?.sha256.orEmpty(),
+                                    sizeBytes = registeredHandle?.byteCount ?: imgFile.length(),
                                     timestampMillis = eventNow,
                                     fileGeneration = imgFile.lastModified(),
                                     isCreate = true,

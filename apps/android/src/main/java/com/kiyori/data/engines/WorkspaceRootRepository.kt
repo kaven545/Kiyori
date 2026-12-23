@@ -89,6 +89,64 @@ class WorkspaceRootRepository(
     fun getAnyMount(rootKey: String): WorkspaceRootMount? =
         mountsByKeyAndEnv.values.firstOrNull { it.rootKey == rootKey }
 
+    /**
+     * Returns an existing active root registered for the same `(environmentKey, canonicalPhysicalPath)`,
+     * or registers a new stable random `rootKey` if none exists yet. Guarantees stable IDs across
+     * multiple tool calls and root list reorderings (F06).
+     */
+    fun getOrRegisterLocalRootSync(
+        ownerScopeRef: String,
+        alias: String,
+        backendKind: WorkspaceBackendKind,
+        environmentKey: String,
+        verifiedDisplayPath: String,
+        hostPhysicalPath: String,
+        volumeOrHostRef: String = "primary",
+        readOnly: Boolean = false,
+    ): WorkspaceRootRecord {
+        val normPhysical = normalizePosix(hostPhysicalPath)
+        val existingMount = mountsByKeyAndEnv.values.firstOrNull { mount ->
+            mount.environmentKey == environmentKey &&
+                normalizePosix(mount.hostPhysicalPath ?: mount.verifiedDisplayPath) == normPhysical &&
+                getRoot(mount.rootKey) != null
+        }
+        if (existingMount != null) {
+            getRoot(existingMount.rootKey)?.let { return it }
+        }
+        val rootKey = WorkspacePathValidator.generateStableRootKey()
+        val record = WorkspaceRootRecord(
+            rootKey = rootKey,
+            alias = alias,
+            ownerScopeRef = ownerScopeRef,
+            backendKind = backendKind,
+            volumeOrHostRef = volumeOrHostRef,
+            revision = 1L,
+            readOnly = readOnly,
+            active = true,
+        )
+        recordsByKey[rootKey] = record
+        mountsByKeyAndEnv["$rootKey|$environmentKey"] = WorkspaceRootMount(
+            rootKey = rootKey,
+            environmentKey = environmentKey,
+            mountRevision = 1L,
+            verifiedDisplayPath = verifiedDisplayPath,
+            hostPhysicalPath = normPhysical,
+            writable = !readOnly,
+            hostFingerprint = null,
+        )
+        return record
+    }
+
+    /**
+     * Resolves an authoritative host absolute path for [WorkspaceOpenCoordinator] by `rootKey`.
+     */
+    fun resolveHostAbsolutePath(rootKey: String): String? {
+        if (getRoot(rootKey) == null) return null
+        val mount = getAnyMount(rootKey) ?: return null
+        return mount.hostPhysicalPath?.takeIf { it.isNotBlank() }
+            ?: mount.verifiedDisplayPath.takeIf { it.startsWith("/") }
+    }
+
     suspend fun revokeRoot(rootKey: String) {
         val prev = recordsByKey[rootKey] ?: return
         recordsByKey[rootKey] = prev.copy(active = false, revision = prev.revision + 1L)

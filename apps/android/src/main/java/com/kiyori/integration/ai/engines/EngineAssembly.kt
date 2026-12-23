@@ -206,6 +206,12 @@ class EngineAssembly private constructor(
     val settlementCoordinator: com.kiyori.platform.services.core.RunSettlementCoordinator,
     val deliveryCoordinator: com.kiyori.data.engines.RunDeliveryCoordinator,
     val deliveryRecovery: com.kiyori.data.engines.DeliveryRecovery,
+    val workspaceRootRepository: com.kiyori.data.engines.WorkspaceRootRepository,
+    val workspaceAccessResolver: com.kiyori.platform.storage.WorkspaceAccessResolver,
+    val artifactIndex: com.kiyori.data.engines.ArtifactIndex,
+    val artifactTransferService: ArtifactTransferService,
+    val terminalSessionBroker: TerminalSessionBroker,
+    val sessionArbiter: com.kiyori.platform.engines.RuntimeSessionArbiter,
     val artifactReceiptRepository: com.kiyori.data.engines.ArtifactReceiptRepository,
     val submitCoordinator: com.kiyori.platform.services.core.ConversationSubmitCoordinator,
     val managedCodexOwner: com.kiyori.integration.ai.accounts.CodexManagedConnectionOwner,
@@ -222,6 +228,17 @@ class EngineAssembly private constructor(
     internal val routeResolver = ConversationRouteResolver(this)
     private val db by lazy { AppDatabase.getDatabase(appContext) }
     private val projectRepository by lazy { AgentProjectRepository(db) }
+
+    /**
+     * Authoritative root resolver for [com.kiyori.integration.ai.navigation.WorkspaceOpenCoordinator]:
+     * resolves `chat_gallery` to Kiyori's private generated-image folder, resolves registered stable
+     * workspace `rootKey`s via [workspaceRootRepository], and returns `null` for legacy unmapped
+     * sequential keys (`root_0`) so UI triggers `ROOT_RELOCATE_REQUIRED` instead of a broken path (F06).
+     */
+    fun resolveArtifactOpenRoot(rootKey: String): String? {
+        if (rootKey == "chat_gallery") return tools.images.rootDir.absolutePath
+        return workspaceRootRepository.resolveHostAbsolutePath(rootKey)
+    }
 
     /**
      * Authoritative UI target for observing/refreshing quota for a specific Codex conversation.
@@ -1002,10 +1019,73 @@ class EngineAssembly private constructor(
                     val linkStore = LocalEngineLinkStore(appCtx)
                     val quotaStore = com.kiyori.platform.engines.EncryptedQuotaStore(appCtx)
                     val artifactReceiptRepository = com.kiyori.data.engines.ArtifactReceiptRepository(appCtx, db, linkStore)
+                    val runtimeSupportDao = db.runtimeSupportDao()
+                    val workspaceRootRepository = com.kiyori.data.engines.WorkspaceRootRepository(runtimeSupportDao = runtimeSupportDao)
+                    val workspaceAccessResolver = com.kiyori.platform.storage.WorkspaceAccessResolver(
+                        rootRepository = workspaceRootRepository,
+                        currentEmulatedStorageRootProvider = { PRootMountMapping.currentEmulatedStoragePath() },
+                    )
+                    val artifactIndex = com.kiyori.data.engines.ArtifactIndex(
+                        storageRootDir = java.io.File(appCtx.noBackupFilesDir, "artifacts"),
+                        runtimeSupportDao = runtimeSupportDao,
+                    )
+                    val artifactTransferService = ArtifactTransferService(
+                        artifactIndex = artifactIndex,
+                        accessResolver = workspaceAccessResolver,
+                        runtimeSupportDao = runtimeSupportDao,
+                    )
+                    val terminalSessionBroker = TerminalSessionBroker(
+                        backend = object : TerminalBackendPort {
+                            private val toolHandler by lazy {
+                                com.kiyori.runtime.tools.AIToolHandler.getInstance(appCtx)
+                            }
+                            override suspend fun createSession(shortName: String, workingDirectory: String): Result<String> = runCatching {
+                                if (toolHandler.getAllToolNames().isEmpty()) {
+                                    runCatching { toolHandler.registerDefaultTools() }
+                                }
+                                val res = toolHandler.executeTool(
+                                    com.ai.assistance.operit.data.model.AITool(
+                                        name = "create_terminal_session",
+                                        parameters = listOf(
+                                            com.ai.assistance.operit.data.model.ToolParameter("session_name", shortName),
+                                            com.ai.assistance.operit.data.model.ToolParameter("working_directory", workingDirectory),
+                                        ),
+                                    ),
+                                )
+                                check(res.success) { res.error ?: res.result.toString().ifBlank { "CREATE_TERMINAL_FAILED" } }
+                                Regex("""session[_\s-]*id["':=\s]+([A-Za-z0-9._-]+)""", RegexOption.IGNORE_CASE)
+                                    .find(res.result.toString())?.groupValues?.getOrNull(1)
+                                    ?: error("TERMINAL_SESSION_ID_MISSING")
+                            }
+
+                            override suspend fun queryPhysicalCwd(backendHandleId: String): Result<String> = runCatching {
+                                val res = toolHandler.executeTool(
+                                    com.ai.assistance.operit.data.model.AITool(
+                                        name = "execute_in_terminal_session",
+                                        parameters = listOf(
+                                            com.ai.assistance.operit.data.model.ToolParameter("session_id", backendHandleId),
+                                            com.ai.assistance.operit.data.model.ToolParameter("command", "pwd -P"),
+                                        ),
+                                    ),
+                                )
+                                check(res.success) { res.error ?: "PWD_QUERY_FAILED" }
+                                res.result.toString().lineSequence().map { it.trim() }.firstOrNull { it.startsWith("/") }
+                                    ?: error("PWD_UNPARSEABLE")
+                            }
+
+                            override suspend fun probeRipgrepVersion(environmentKey: String): String? = null
+
+                            override suspend fun closeSession(backendHandleId: String): Boolean = true
+                        },
+                    )
+                    val sessionArbiter = com.kiyori.platform.engines.RuntimeSessionArbiter(maxCapacity = 1)
                     val bindingRepo = EngineBindingRepository(
                         database = db,
                         localLinkStore = linkStore,
-                        onChatDeletedHook = { chatId -> artifactReceiptRepository.onChatDeleted(chatId) },
+                        onChatDeletedHook = { chatId ->
+                            artifactReceiptRepository.onChatDeleted(chatId)
+                            artifactIndex.onChatDeleted(chatId)
+                        },
                     )
                     val runRepo = EngineRunRepository(db, linkStore)
                     val runJournal = com.kiyori.data.engines.RunJournal(runRepo, linkStore)
@@ -1031,22 +1111,35 @@ class EngineAssembly private constructor(
                     lateinit var managedOwner: com.kiyori.integration.ai.accounts.CodexManagedConnectionOwner
                     lateinit var quotaRepository: com.kiyori.data.engines.CodexQuotaRepository
                     var assemblyRef: EngineAssembly? = null
-                    val tools = ConversationTools(appCtx, broker, grantStore, patchRepo, { bindingRepo.codexPreset.value }) { funding ->
-                        when (funding) {
-                            is FundingRef.ChatGptPlan -> directory.chatGpt.value.registrations.any {
-                                it.connectionId == funding.registration && it.grantEpoch == funding.grantEpoch && it.hasInferenceGrant
+                    val tools = ConversationTools(
+                        context = appCtx,
+                        broker = broker,
+                        grants = grantStore,
+                        patchProposals = patchRepo,
+                        connection = { bindingRepo.codexPreset.value },
+                        authorized = { funding ->
+                            when (funding) {
+                                is FundingRef.ChatGptPlan -> directory.chatGpt.value.registrations.any {
+                                    it.connectionId == funding.registration && it.grantEpoch == funding.grantEpoch && it.hasInferenceGrant
+                                }
+                                is FundingRef.CodexManaged ->
+                                    managedOwner.isPartitionAuthorized(funding.partitionId, funding.grantEpoch)
+                                else -> false
                             }
-                            is FundingRef.CodexManaged ->
-                                managedOwner.isPartitionAuthorized(funding.partitionId, funding.grantEpoch)
-                            else -> false
-                        }
-                    }
+                        },
+                        workspaceRootRepository = workspaceRootRepository,
+                        workspaceAccessResolver = workspaceAccessResolver,
+                        artifactIndex = artifactIndex,
+                        artifactTransferService = artifactTransferService,
+                        terminalSessionBroker = terminalSessionBroker,
+                    )
                     codexAdapter = CodexEngineAdapter(
                         runtimeConnector = connector,
                         chatGptOwner = directory.chatGptOwner,
                         toolHandler = tools,
                         proxyRelayFactory = { HostCodexProxyRelay(appCtx) },
                         managedRelayFactory = managedRelayFactory,
+                        sessionArbiter = sessionArbiter,
                         restoreGenerationProvider = { linkStore.currentRestoreGeneration() },
                         onSparseQuotaPush = { lease, source, sparse ->
                             quotaRepository.onPushAsync(lease, source, sparse)
@@ -1172,6 +1265,8 @@ class EngineAssembly private constructor(
                         runRepository = runRepo,
                         runJournal = runJournal,
                         settlementCoordinator = settlementCoordinator,
+                        artifactIndex = artifactIndex,
+                        deliveryCoordinator = deliveryCoordinator,
                         onArtifactPersisted = { receipt, msgTs, varIdx ->
                             artifactReceiptRepository.recordReceipt(
                                 receipt = receipt,
@@ -1254,6 +1349,10 @@ class EngineAssembly private constructor(
                     val backgroundScope = kotlinx.coroutines.CoroutineScope(
                         kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO,
                     )
+                    // F11: Recover terminal runs whose Room delivery was interrupted before completion.
+                    backgroundScope.launch {
+                        runCatching { deliveryRecovery.recoverPendingTerminalDeliveries() }
+                    }
                     // S01: Revoke ChatGPT Plan quota slots immediately when a registration is logged out,
                     // revoked, or rotated to a new grantEpoch.
                     backgroundScope.launch {
@@ -1313,6 +1412,12 @@ class EngineAssembly private constructor(
                         settlementCoordinator = settlementCoordinator,
                         deliveryCoordinator = deliveryCoordinator,
                         deliveryRecovery = deliveryRecovery,
+                        workspaceRootRepository = workspaceRootRepository,
+                        workspaceAccessResolver = workspaceAccessResolver,
+                        artifactIndex = artifactIndex,
+                        artifactTransferService = artifactTransferService,
+                        terminalSessionBroker = terminalSessionBroker,
+                        sessionArbiter = sessionArbiter,
                         artifactReceiptRepository = artifactReceiptRepository,
                         submitCoordinator = submitCoordinator,
                         managedCodexOwner = managedOwner,

@@ -94,6 +94,11 @@ class ConversationTools internal constructor(
     private val patchProposals: PatchProposalRepository,
     private val connection: () -> com.kiyori.platform.engines.DefaultEnginePreference,
     private val authorized: (FundingRef) -> Boolean,
+    private val workspaceRootRepository: com.kiyori.data.engines.WorkspaceRootRepository? = null,
+    private val workspaceAccessResolver: com.kiyori.platform.storage.WorkspaceAccessResolver? = null,
+    private val artifactIndex: com.kiyori.data.engines.ArtifactIndex? = null,
+    private val artifactTransferService: ArtifactTransferService? = null,
+    private val terminalSessionBroker: TerminalSessionBroker? = null,
 ) : CodexToolHandler {
     internal data class HostAuthContext(
         val funding: FundingRef,
@@ -290,6 +295,10 @@ class ConversationTools internal constructor(
                     "kiyori_fs_write_commit" -> handleFsWriteCommit(run, source, callId, args)
                     "kiyori_fs_write_abort" -> handleFsWriteAbort(run, args)
                     "kiyori_fs_delete" -> handleFsDelete(run, source, callId, args)
+                    "kiyori_artifact_list" -> handleArtifactList(run, args)
+                    "kiyori_artifact_stat" -> handleArtifactStat(run, args)
+                    "kiyori_artifact_view" -> handleArtifactView(run, source, args)
+                    "kiyori_artifact_export" -> handleArtifactExport(run, source, callId, args)
                     "kiyori_terminal_exec" -> handleTerminalExec(run, source, args)
                     "kiyori_web_search" -> handleWebSearch(run, source, args)
                     "kiyori_visit_web" -> handleVisitWeb(run, source, args)
@@ -648,9 +657,375 @@ class ConversationTools internal constructor(
             .put("height", prepared.height)
             .put("mimeType", prepared.mimeType)
             .put("encodedBytes", prepared.encodedBytes)
+            .apply {
+                prepared.degradationNotice?.let { put("degradationNotice", it) }
+            }
             .toString()
         return CodexDynamicTools.resultWithInputImage(metadata, prepared.dataUrl)
     }
+
+    // region Unified Managed Artifacts (kiyori_artifact_list / stat / view / export — Chapter 06 / F09)
+
+    private suspend fun handleArtifactList(run: AdmittedRun, args: JSONObject): JSONObject {
+        val index = artifactIndex ?: return CodexDynamicTools.result(
+            true,
+            JSONObject()
+                .put("artifacts", JSONArray())
+                .put("hasMore", false)
+                .toString(),
+        )
+        val scope = args.optString("scope").trim().lowercase()
+        val turnKey = if (scope == "turn" || scope == "current_turn") "hosted:${run.runId.value}" else null
+        val cursor = args.optString("cursor").trim().takeIf { it.isNotEmpty() }
+        val limit = args.optInt("limit", 10).coerceIn(1, 50)
+        val (items, nextCursor) = index.listForTurn(
+            chatId = run.chatId,
+            turnKey = turnKey,
+            cursor = cursor,
+            limit = limit,
+        )
+        val arr = JSONArray()
+        for (h in items) {
+            arr.put(
+                JSONObject()
+                    .put("artifactId", h.artifactId)
+                    .put("kind", h.kind.name.lowercase())
+                    .put("mimeType", h.mime)
+                    .put("byteCount", h.byteCount)
+                    .put("sha256", h.sha256)
+                    .put("createdAtMillis", h.createdAtMillis)
+                    .put("canExport", true)
+                    .put("canView", h.mime.startsWith("image/"))
+                    .apply {
+                        h.width?.let { put("width", it) }
+                        h.height?.let { put("height", it) }
+                    },
+            )
+        }
+        return CodexDynamicTools.result(
+            true,
+            JSONObject()
+                .put("artifacts", arr)
+                .put("count", items.size)
+                .put("hasMore", nextCursor != null)
+                .apply { nextCursor?.let { put("nextCursor", it) } }
+                .toString(),
+        )
+    }
+
+    private suspend fun handleArtifactStat(run: AdmittedRun, args: JSONObject): JSONObject {
+        val index = artifactIndex ?: return CodexDynamicTools.result(
+            false,
+            JSONObject().put("code", "ARTIFACT_NOT_FOUND").put("retryable", false).toString(),
+        )
+        val artifactId = args.optString("artifactId").trim()
+        if (artifactId.isEmpty()) {
+            return CodexDynamicTools.result(
+                false,
+                JSONObject().put("code", "INVALID_ARGUMENT").put("field", "artifactId").put("retryable", false).toString(),
+            )
+        }
+        val pair = index.getReadableFileForChat(run.chatId, artifactId)
+            ?: return CodexDynamicTools.result(
+                false,
+                JSONObject()
+                    .put("code", "ARTIFACT_NOT_FOUND")
+                    .put("message", "当前对话中未找到该产物。")
+                    .put("retryable", false)
+                    .toString(),
+            )
+        val (h, file) = pair
+        return CodexDynamicTools.result(
+            true,
+            JSONObject()
+                .put("artifactId", h.artifactId)
+                .put("kind", h.kind.name.lowercase())
+                .put("mimeType", h.mime)
+                .put("byteCount", h.byteCount)
+                .put("sha256", h.sha256)
+                .put("originalExists", file.isFile && file.canRead())
+                .put("createdAtMillis", h.createdAtMillis)
+                .put("canExport", true)
+                .put("canView", h.mime.startsWith("image/"))
+                .apply {
+                    h.width?.let { put("width", it) }
+                    h.height?.let { put("height", it) }
+                }
+                .toString(),
+        )
+    }
+
+    private suspend fun handleArtifactView(run: AdmittedRun, source: HostAuthContext, args: JSONObject): JSONObject {
+        if (!run.plan.modelSupportsVision) {
+            return CodexDynamicTools.result(
+                false,
+                JSONObject()
+                    .put("code", "MODEL_DOES_NOT_SUPPORT_VISION")
+                    .put("message", "当前模型不支持图片输入。")
+                    .put("retryable", false)
+                    .toString(),
+            )
+        }
+        val index = artifactIndex ?: return CodexDynamicTools.result(false, "ARTIFACT_NOT_FOUND")
+        val artifactId = args.optString("artifactId").trim()
+        if (artifactId.isEmpty()) return CodexDynamicTools.result(false, "INVALID_ARGUMENT")
+        val (handle, file) = index.getReadableFileForChat(run.chatId, artifactId)
+            ?: return CodexDynamicTools.result(
+                false,
+                JSONObject().put("code", "ARTIFACT_NOT_FOUND").put("retryable", false).toString(),
+            )
+        if (!handle.mime.startsWith("image/")) {
+            return CodexDynamicTools.result(
+                false,
+                JSONObject()
+                    .put("code", "ARTIFACT_NOT_IMAGE")
+                    .put("mimeType", handle.mime)
+                    .put("retryable", false)
+                    .toString(),
+            )
+        }
+        val approved = requireApprovalIfNeeded(
+            run = run,
+            source = source,
+            toolName = "kiyori_artifact_view",
+            category = "files_view_image",
+            title = "向模型发送会话产物图片 · ${handle.artifactId}",
+            preview = "只读查看产物 ${handle.artifactId} (${handle.mime}, ${handle.byteCount} B)",
+            autoApproveInAutoReview = true,
+            autoApproveInAsk = false,
+        )
+        if (!approved) return denied()
+        val prepared = withContext(Dispatchers.IO) {
+            com.kiyori.platform.engines.CodexImageInput.prepareWorkspaceImage(file.canonicalFile)
+        }.getOrElse { err ->
+            return CodexDynamicTools.result(
+                false,
+                JSONObject()
+                    .put("code", err.message ?: "IMAGE_READ_FAILED")
+                    .put("artifactId", artifactId)
+                    .put("retryable", false)
+                    .toString(),
+            )
+        }
+        val metadata = JSONObject()
+            .put("viewed", true)
+            .put("artifactId", handle.artifactId)
+            .put("originalMimeType", handle.mime)
+            .put("width", prepared.width)
+            .put("height", prepared.height)
+            .put("mimeType", prepared.mimeType)
+            .put("encodedBytes", prepared.encodedBytes)
+            .apply {
+                prepared.degradationNotice?.let { put("degradationNotice", it) }
+            }
+            .toString()
+        return CodexDynamicTools.resultWithInputImage(metadata, prepared.dataUrl)
+    }
+
+    private suspend fun handleArtifactExport(
+        run: AdmittedRun,
+        source: HostAuthContext,
+        callId: String,
+        args: JSONObject,
+    ): JSONObject {
+        val transfer = artifactTransferService
+            ?: return CodexDynamicTools.result(
+                false,
+                JSONObject().put("code", "ARTIFACT_SERVICE_UNAVAILABLE").put("retryable", false).toString(),
+            )
+        val roots = resolveBoundRoots(run.plan)
+        if (roots.isEmpty()) return CodexDynamicTools.result(false, "NO_WORKSPACE_BOUND")
+
+        val artifactId = args.optString("artifactId").trim()
+        val rawPath = args.optString("path").trim()
+        val requestedRootId = args.optString("rootId").trim().takeIf { it.isNotEmpty() }
+        val modeStr = args.optString("mode").trim().lowercase()
+        val expectedSha = args.optString("expectedTargetSha256").trim().takeIf { it.isNotEmpty() }
+        val opId = args.optString("operationId").trim().ifEmpty { "op_${run.runId.value}_$callId" }
+
+        if (artifactId.isEmpty() || rawPath.isEmpty()) {
+            return CodexDynamicTools.result(
+                false,
+                JSONObject()
+                    .put("code", "INVALID_ARGUMENT")
+                    .put("message", "artifactId 和 path 均为必填项。")
+                    .put("retryable", false)
+                    .toString(),
+            )
+        }
+
+        val parsedUri = com.kiyori.capability.engines.WorkspaceFileId.parseLogicalUri(rawPath)
+        val parsedPrefix = com.kiyori.capability.engines.WorkspaceFileId.parseRootPrefixedPath(
+            rawPath,
+            roots.map { it.rootId }.toSet(),
+        )
+        val effectiveRootId = parsedUri?.rootKey ?: parsedPrefix?.rootKey ?: requestedRootId ?: roots.first().rootId
+        val effectiveRelPath = parsedUri?.relativePath ?: parsedPrefix?.relativePath ?: rawPath
+        val matchedRoot = roots.firstOrNull { it.rootId == effectiveRootId }
+            ?: return CodexDynamicTools.result(
+                false,
+                JSONObject()
+                    .put("code", "WORKSPACE_ROOT_NOT_FOUND")
+                    .put("rootId", effectiveRootId)
+                    .put("retryable", false)
+                    .toString(),
+            )
+
+        val exportMode = when (modeStr) {
+            "auto_rename" -> com.kiyori.capability.engines.ArtifactExportMode.AUTO_RENAME
+            "replace_if_match" -> com.kiyori.capability.engines.ArtifactExportMode.REPLACE_IF_MATCH
+            else -> com.kiyori.capability.engines.ArtifactExportMode.CREATE_ONLY
+        }
+
+        val approved = requireApprovalIfNeeded(
+            run = run,
+            source = source,
+            toolName = "kiyori_artifact_export",
+            category = "files_write",
+            title = "导出产物到工作区 · ${effectiveRelPath.substringAfterLast('/')}",
+            preview = "将原件产物 $artifactId 按原始字节导出至 ${matchedRoot.rootId}:$effectiveRelPath（mode=${exportMode.name.lowercase()}）",
+            targetPath = "${matchedRoot.rootId}:$effectiveRelPath",
+            autoApproveInAutoReview = false,
+            autoApproveInAsk = false,
+        )
+        if (!approved) return denied()
+
+        val subjectRef = "engine:${run.plan.engine.value}:${run.plan.bindingId.value}"
+        val nowMs = System.currentTimeMillis()
+        val grant = com.kiyori.capability.engines.WorkspaceAccessGrant(
+            grantId = "turn_${run.runId.value}",
+            subjectRef = subjectRef,
+            chatId = run.chatId,
+            bindingId = run.plan.bindingId.value,
+            runId = run.runId.value,
+            rootKey = matchedRoot.rootId,
+            allowedActions = setOf(
+                com.kiyori.capability.engines.WorkspacePermissionAction.READ,
+                com.kiyori.capability.engines.WorkspacePermissionAction.CREATE,
+                com.kiyori.capability.engines.WorkspacePermissionAction.REPLACE,
+            ),
+            epoch = run.plan.revision,
+            expiresAtMillis = nowMs + 600_000L,
+        )
+        val outcome = withContext(Dispatchers.IO) {
+            transfer.exportToWorkspace(
+                subjectRef = subjectRef,
+                chatId = run.chatId,
+                turnKey = "hosted:${run.runId.value}",
+                environmentKey = matchedRoot.binding.environment,
+                request = com.kiyori.capability.engines.ArtifactExportRequest(
+                    artifactId = artifactId,
+                    rootId = matchedRoot.rootId,
+                    path = effectiveRelPath,
+                    mode = exportMode,
+                    operationId = opId,
+                    expectedTargetDigest = expectedSha,
+                ),
+                grant = grant,
+            )
+        }
+
+        return when (outcome) {
+            is com.kiyori.capability.engines.ArtifactExportOutcome.Exported -> {
+                val receipt = WorkspaceArtifactReceipt(
+                    receiptId = outcome.receiptId,
+                    chatId = run.chatId,
+                    runId = run.runId,
+                    callId = callId,
+                    rootKey = outcome.rootKey,
+                    rootAlias = matchedRoot.binding.displayPath.substringAfterLast('/').ifBlank { matchedRoot.rootId },
+                    environmentKey = matchedRoot.binding.environment,
+                    relativePath = outcome.relativePath,
+                    fileName = outcome.relativePath.substringAfterLast('/'),
+                    action = if (exportMode == com.kiyori.capability.engines.ArtifactExportMode.REPLACE_IF_MATCH) {
+                        WorkspaceArtifactAction.UPDATED
+                    } else {
+                        WorkspaceArtifactAction.CREATED
+                    },
+                    digest = outcome.sha256,
+                    sizeBytes = outcome.sizeBytes,
+                    timestampMillis = System.currentTimeMillis(),
+                    fileGeneration = System.currentTimeMillis(),
+                    isCreate = exportMode != com.kiyori.capability.engines.ArtifactExportMode.REPLACE_IF_MATCH,
+                    verifiedReadback = outcome.verifiedReadback,
+                )
+                recordArtifactReceipt(receipt)
+                val logicalUri = com.kiyori.capability.engines.WorkspaceFileId(
+                    rootKey = outcome.rootKey,
+                    relativePath = outcome.relativePath,
+                ).toLogicalUri()
+                CodexDynamicTools.result(
+                    true,
+                    JSONObject()
+                        .put("exported", true)
+                        .put("receiptId", outcome.receiptId)
+                        .put("artifactId", artifactId)
+                        .put("rootId", outcome.rootKey)
+                        .put("relativePath", outcome.relativePath)
+                        .put("logicalUri", logicalUri)
+                        .put("environment", matchedRoot.binding.environment)
+                        .put("byteCount", outcome.sizeBytes)
+                        .put("sha256", outcome.sha256)
+                        .put("verifiedReadback", outcome.verifiedReadback)
+                        .put("wasAutoRenamed", outcome.wasAutoRenamed)
+                        .put("operationId", opId)
+                        .toString(),
+                )
+            }
+            is com.kiyori.capability.engines.ArtifactExportOutcome.TargetExists -> CodexDynamicTools.result(
+                false,
+                JSONObject()
+                    .put("code", "TARGET_EXISTS_CONFLICT")
+                    .put("existingPath", outcome.relativePath)
+                    .put("suggestedRelativePath", outcome.suggestedAlternativePath)
+                    .put("message", "目标文件已存在，未覆盖原文件。可改用建议文件名或指定 auto_rename / replace_if_match。")
+                    .put("retryable", true)
+                    .toString(),
+            )
+            is com.kiyori.capability.engines.ArtifactExportOutcome.TargetChanged -> CodexDynamicTools.result(
+                false,
+                JSONObject()
+                    .put("code", "TARGET_DIGEST_MISMATCH")
+                    .put("message", outcome.safeMessage)
+                    .put("retryable", true)
+                    .toString(),
+            )
+            is com.kiyori.capability.engines.ArtifactExportOutcome.SourceChanged -> CodexDynamicTools.result(
+                false,
+                JSONObject()
+                    .put("code", "SOURCE_CHANGED")
+                    .put("message", outcome.safeMessage)
+                    .put("retryable", false)
+                    .toString(),
+            )
+            is com.kiyori.capability.engines.ArtifactExportOutcome.IdempotencyConflict -> CodexDynamicTools.result(
+                false,
+                JSONObject()
+                    .put("code", "IDEMPOTENCY_CONFLICT")
+                    .put("operationId", outcome.operationId)
+                    .put("retryable", false)
+                    .toString(),
+            )
+            is com.kiyori.capability.engines.ArtifactExportOutcome.AccessDenied -> CodexDynamicTools.result(
+                false,
+                JSONObject()
+                    .put("code", outcome.code)
+                    .put("message", outcome.safeMessage)
+                    .put("retryable", false)
+                    .toString(),
+            )
+            is com.kiyori.capability.engines.ArtifactExportOutcome.Failed -> CodexDynamicTools.result(
+                false,
+                JSONObject()
+                    .put("code", outcome.code)
+                    .put("message", outcome.safeMessage)
+                    .put("retryable", false)
+                    .toString(),
+            )
+        }
+    }
+
+    // endregion
 
     private suspend fun handleFsEdit(run: AdmittedRun, source: HostAuthContext, callId: String, args: JSONObject): JSONObject {
         if (isExplicitlyForbidden("edit_file") || isExplicitlyForbidden("apply_file")) {
@@ -1380,9 +1755,9 @@ class ConversationTools internal constructor(
             return CodexDynamicTools.result(false, "TOOL_FORBIDDEN_BY_POLICY")
         }
         val command = args.optString("command").trim()
-        val chatScopedDefault = "codex_${run.chatId.replace(Regex("[^A-Za-z0-9]"), "").take(8).ifBlank { "main" }}"
-        val sessionName = args.optString("sessionName").trim().ifBlank { chatScopedDefault }
-        val primaryTerminalDir = resolveBoundRoots(run.plan).firstOrNull()?.binding?.terminalPath
+        val roots = resolveBoundRoots(run.plan)
+        val primaryRoot = roots.firstOrNull()
+        val primaryTerminalDir = primaryRoot?.binding?.terminalPath
         val isSafeReadOnlyCmd = isBenignReadOnlyCommand(command)
         val approved = requireApprovalIfNeeded(
             run = run,
@@ -1397,19 +1772,82 @@ class ConversationTools internal constructor(
 
         return withContext(Dispatchers.IO) {
             ensureDefaultToolsRegistered()
-            val createParams = buildList {
-                add(ToolParameter("session_name", sessionName))
-                if (!primaryTerminalDir.isNullOrBlank()) {
-                    add(ToolParameter("working_directory", primaryTerminalDir))
+            val broker = terminalSessionBroker
+            val sessionId: String
+            if (broker != null && primaryRoot != null && !primaryTerminalDir.isNullOrBlank()) {
+                val partKey = TerminalSessionPartitionKey(
+                    chatId = run.chatId,
+                    bindingId = run.plan.bindingId.value,
+                    environmentInstanceKey = primaryRoot.binding.environment,
+                    rootKey = primaryRoot.rootId,
+                    mountRevision = 1L,
+                    subjectRef = "engine:${run.plan.engine.value}",
+                    permissionEpoch = run.plan.revision,
+                )
+                val outcome = broker.acquireSession(
+                    key = partKey,
+                    approvedRootPath = primaryTerminalDir,
+                    isReadOnlyOrLowTrust = run.plan.permissionPreset == CodexPermissionPreset.READ_ONLY,
+                    hasProvenFilesystemSandbox = false,
+                )
+                when (outcome) {
+                    is TerminalSessionOutcome.Failed -> {
+                        return@withContext CodexDynamicTools.result(
+                            false,
+                            JSONObject()
+                                .put("code", outcome.code.name)
+                                .put("message", outcome.safeMessage)
+                                .apply { outcome.fallbackHint?.let { put("fallbackHint", it) } }
+                                .put("retryable", false)
+                                .toString(),
+                        )
+                    }
+                    is TerminalSessionOutcome.Ready -> {
+                        sessionId = outcome.handle.backendHandleId
+                    }
                 }
+            } else {
+                // Full non-truncated hash suffix avoids cross-chat prefix collisions (F07)
+                val digestSuffix = runCatching {
+                    java.security.MessageDigest.getInstance("SHA-256")
+                        .digest("${run.chatId}|${run.plan.bindingId.value}".toByteArray(Charsets.UTF_8))
+                        .joinToString("") { "%02x".format(it) }.take(12)
+                }.getOrDefault("main")
+                val chatScopedDefault = "kiyori_$digestSuffix"
+                val sessionName = args.optString("sessionName").trim().ifBlank { chatScopedDefault }
+                val createParams = buildList {
+                    add(ToolParameter("session_name", sessionName))
+                    if (!primaryTerminalDir.isNullOrBlank()) {
+                        add(ToolParameter("working_directory", primaryTerminalDir))
+                    }
+                }
+                val createRes = toolHandler.executeTool(
+                    AITool(
+                        name = "create_terminal_session",
+                        parameters = createParams,
+                    ),
+                )
+                if (!createRes.success) {
+                    // F07: NEVER blindly execute commands when session creation failed!
+                    return@withContext CodexDynamicTools.result(
+                        false,
+                        JSONObject()
+                            .put("code", "TERMINAL_SESSION_CREATE_FAILED")
+                            .put("message", createRes.error ?: createRes.result.toString().ifBlank { "无法创建终端会话" })
+                            .put("retryable", true)
+                            .toString(),
+                    )
+                }
+                sessionId = extractSessionId(createRes.result.toString())
+                    ?: return@withContext CodexDynamicTools.result(
+                        false,
+                        JSONObject()
+                            .put("code", "TERMINAL_SESSION_ID_MISSING")
+                            .put("message", "终端未返回有效会话句柄，已中止执行。")
+                            .put("retryable", true)
+                            .toString(),
+                    )
             }
-            val createRes = toolHandler.executeTool(
-                AITool(
-                    name = "create_terminal_session",
-                    parameters = createParams,
-                ),
-            )
-            val sessionId = extractSessionId(createRes.result.toString()) ?: sessionName
             val execRes = toolHandler.executeTool(
                 AITool(
                     name = "execute_in_terminal_session",
@@ -1421,11 +1859,19 @@ class ConversationTools internal constructor(
             )
             val resultStr = execRes.result.toString().trim()
             val errorStr = execRes.error?.trim().orEmpty()
-            val output = when {
+            var output = when {
                 execRes.success -> resultStr
                 errorStr.isNotEmpty() && resultStr.isNotEmpty() && resultStr != errorStr -> "$errorStr\n$resultStr"
                 errorStr.isNotEmpty() -> errorStr
                 else -> resultStr.ifEmpty { "Command execution failed" }
+            }
+            // F07: Explicit guidance when `rg` is missing in Ubuntu environment (never auto-apt!)
+            val invokedRg = Regex("""(^|[;&|\s])rg(\s|$)""").containsMatchIn(command)
+            if (invokedRg && (output.contains("command not found", ignoreCase = true) ||
+                    output.contains("rg: not found", ignoreCase = true) ||
+                    output.contains("No such file or directory", ignoreCase = true))
+            ) {
+                output = "$output\n[KIYORI_ENV_HINT] 当前终端环境未安装 ripgrep (rg)。请改用宿主受控工具 kiyori_fs_search 或标准 grep，无需自动执行 apt 安装。"
             }
             CodexDynamicTools.result(execRes.success, output)
         }
@@ -2683,6 +3129,9 @@ class ConversationTools internal constructor(
     )
 
     private fun resolveBoundRoots(plan: com.kiyori.capability.engines.TurnPlan): List<ResolvedRoot> {
+        if (workspaceRootRepository?.isExplicitlyEmpty(plan.chatId) == true) {
+            return emptyList()
+        }
         val rawBindings = if (plan.workspaceBindings.isNotEmpty()) {
             plan.workspaceBindings
         } else {
@@ -2699,18 +3148,38 @@ class ConversationTools internal constructor(
             }
         }.distinctBy { it.second.path }
         return unique.mapIndexed { idx, (b, dir) ->
-            ResolvedRoot(rootId = "root_$idx", binding = b, hostDir = dir)
+            val stableId = workspaceRootRepository?.getOrRegisterLocalRootSync(
+                ownerScopeRef = "chat:${plan.chatId}",
+                alias = b.displayPath.substringAfterLast('/').ifBlank { "workspace_$idx" },
+                backendKind = if (b.environment.equals("linux", ignoreCase = true)) {
+                    com.kiyori.capability.engines.WorkspaceBackendKind.UBUNTU_PROOT
+                } else {
+                    com.kiyori.capability.engines.WorkspaceBackendKind.ANDROID_DIRECT
+                },
+                environmentKey = b.environment,
+                verifiedDisplayPath = b.displayPath,
+                hostPhysicalPath = dir.path,
+            )?.rootKey ?: "root_$idx"
+            ResolvedRoot(rootId = stableId, binding = b, hostDir = dir)
         }
     }
 
     private fun resolveTargetFile(rawPath: String, roots: List<ResolvedRoot>, rootId: String? = null): File? {
         if (roots.isEmpty()) return null
-        val preferredRoot = if (!rootId.isNullOrBlank()) {
-            roots.firstOrNull { it.rootId == rootId } ?: return null
+        val trimmedRaw = rawPath.trim()
+        val knownRootIds = roots.map { it.rootId }.toSet()
+        // Decode `kiyori://workspace/<rootKey>/<relPath>` and `<rootKey>:<relPath>` consistently!
+        val parsedFileId = com.kiyori.capability.engines.WorkspaceFileId.parseLogicalUri(trimmedRaw)
+            ?: com.kiyori.capability.engines.WorkspaceFileId.parseRootPrefixedPath(trimmedRaw, knownRootIds)
+        val effectiveRootId = parsedFileId?.rootKey ?: rootId
+        val effectivePathStr = parsedFileId?.relativePath ?: trimmedRaw
+
+        val preferredRoot = if (!effectiveRootId.isNullOrBlank()) {
+            roots.firstOrNull { it.rootId == effectiveRootId } ?: return null
         } else {
             roots.first()
         }
-        val cleaned = rawPath.trim().replace('\\', '/')
+        val cleaned = effectivePathStr.trim().replace('\\', '/')
         val emulatedRoot = PRootMountMapping.currentEmulatedStoragePath()
         val normalizedInput = when {
             cleaned == "/sdcard" -> emulatedRoot
@@ -2735,7 +3204,7 @@ class ConversationTools internal constructor(
             else -> File(preferredRoot.hostDir, normalizedInput)
         }
         val canonical = runCatching { candidate.canonicalFile }.getOrNull() ?: return null
-        val allowedRoots = if (rootId != null) listOf(preferredRoot) else roots
+        val allowedRoots = if (effectiveRootId != null) listOf(preferredRoot) else roots
         val inside = allowedRoots.any { root ->
             canonical.path == root.hostDir.path || canonical.path.startsWith(root.hostDir.path + File.separator)
         }
@@ -2852,6 +3321,7 @@ class ConversationTools internal constructor(
             "kiyori_fs_write_commit",
             "kiyori_fs_write_abort",
             "kiyori_fs_delete",
+            "kiyori_artifact_export",
             "kiyori_terminal_exec",
             "kiyori_memory_save",
             "kiyori_plan_update",

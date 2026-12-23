@@ -938,7 +938,12 @@ fun KiyoriApp(
                 isNavigatingBack = false
             },
         )
-        val workspaceOpenCoordinator = remember { com.kiyori.integration.ai.navigation.WorkspaceOpenCoordinator() }
+        val engineAssemblyForOpen = remember(context) { com.kiyori.integration.ai.engines.EngineAssembly.getInstance(context) }
+        val workspaceOpenCoordinator = remember(engineAssemblyForOpen) {
+            com.kiyori.integration.ai.navigation.WorkspaceOpenCoordinator(
+                rootPathResolver = { rootKey, _ -> engineAssemblyForOpen.resolveArtifactOpenRoot(rootKey) },
+            )
+        }
         CompositionLocalProvider(
             com.kiyori.integration.ai.navigation.LocalChatOpenRequest provides chatOpenRequest,
             com.kiyori.integration.ai.navigation.LocalConsumeChatOpenRequest provides onChatOpenHandled,

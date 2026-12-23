@@ -10,6 +10,12 @@ package com.kiyori.runtime.engines.codex
  *
  * Verified against all 2,107 reachable states in the specification state model (G3/G4/7.3).
  */
+enum class HostBudgetTier(val ordinaryLimit: Int) {
+    FAST(64),
+    STANDARD(256),
+    DEEP(1024),
+}
+
 enum class HostBudgetPhase {
     NORMAL,
     WRAP_UP_8,
@@ -80,6 +86,38 @@ class HostCallBudget(
     private val admittedCallIds = HashSet<String>()
     private val pendingBeginByCallId = LinkedHashMap<String, DraftReservation>()
     private val draftsByWriteId = LinkedHashMap<String, DraftReservation>()
+    private var lastFailureSignature: String? = null
+    private var consecutiveIdenticalFailures = 0
+
+    /**
+     * Records a tool outcome for anti-loop protection: after [MAX_CONSECUTIVE_IDENTICAL_FAILURES]
+     * identical repeated failures (same tool + args digest + error code), signals a runaway loop
+     * so long budgets (256/1024) never burn calls in an infinite retry cycle.
+     */
+    fun recordOutcome(
+        toolName: String,
+        argsDigest: String,
+        success: Boolean,
+        errorCode: String? = null,
+    ): Boolean = synchronized(lock) {
+        if (success) {
+            lastFailureSignature = null
+            consecutiveIdenticalFailures = 0
+            return@synchronized false
+        }
+        val sig = "$toolName|$argsDigest|${errorCode.orEmpty()}"
+        if (sig == lastFailureSignature) {
+            consecutiveIdenticalFailures += 1
+        } else {
+            lastFailureSignature = sig
+            consecutiveIdenticalFailures = 1
+        }
+        consecutiveIdenticalFailures >= MAX_CONSECUTIVE_IDENTICAL_FAILURES
+    }
+
+    fun isRetryLoopTripped(): Boolean = synchronized(lock) {
+        consecutiveIdenticalFailures >= MAX_CONSECUTIVE_IDENTICAL_FAILURES
+    }
 
     fun snapshot(): HostBudgetSnapshot = synchronized(lock) { snapshotLocked() }
 
@@ -308,5 +346,9 @@ class HostCallBudget(
 
     companion object {
         const val DEFAULT_LIMIT = 48
+        const val STANDARD_LIMIT = 256
+        const val MAX_CONSECUTIVE_IDENTICAL_FAILURES = 5
+
+        fun forTier(tier: HostBudgetTier): HostCallBudget = HostCallBudget(limit = tier.ordinaryLimit)
     }
 }

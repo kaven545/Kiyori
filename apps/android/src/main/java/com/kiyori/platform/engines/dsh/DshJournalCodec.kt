@@ -18,6 +18,7 @@ data class DshModelCatalogEntry(
 data class DshSelectModelResult(
     val selected: Boolean,
     val modelId: String?,
+    val provider: String? = null,
 )
 
 enum class DshSurfaceOp {
@@ -99,11 +100,25 @@ class DshJournalCodec {
         val obj = raw as? JSONObject
             ?: throw DshProtocolConflictException("DSH_INVALID_SELECT_MODEL", "session/selectModel did not return JSONObject")
         if (!obj.has("selected") || obj.isNull("selected")) {
-            throw DshProtocolConflictException("DSH_MISSING_SELECTED_FLAG", "session/selectModel missing explicit selected boolean")
+            throw DshProtocolConflictException("DSH_MISSING_SELECTED_FLAG", "session/selectModel missing explicit selected field")
         }
-        val selected = obj.optBoolean("selected", false)
-        val modelId = obj.optString("model").ifBlank { obj.optString("modelId") }.trim().takeIf { it.isNotEmpty() }
-        return DshSelectModelResult(selected = selected, modelId = modelId)
+        return when (val selectedField = obj.opt("selected")) {
+            is JSONObject -> {
+                // Official upstream DSH returns `selected: { provider, model }` object
+                val provider = selectedField.optString("provider").trim().takeIf { it.isNotEmpty() }
+                val model = selectedField.optString("model").ifBlank { selectedField.optString("modelId") }.trim()
+                if (model.isEmpty()) {
+                    throw DshProtocolConflictException("DSH_INVALID_SELECT_MODEL", "selected object missing model")
+                }
+                DshSelectModelResult(selected = true, modelId = model, provider = provider)
+            }
+            is Boolean -> {
+                val modelId = obj.optString("model").ifBlank { obj.optString("modelId") }.trim().takeIf { it.isNotEmpty() }
+                val provider = obj.optString("provider").trim().takeIf { it.isNotEmpty() }
+                DshSelectModelResult(selected = selectedField, modelId = modelId, provider = provider)
+            }
+            else -> throw DshProtocolConflictException("DSH_INVALID_SELECT_MODEL", "selected field must be object or boolean")
+        }
     }
 
     fun decodePromptAck(raw: Any?): DshPromptAck {

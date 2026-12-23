@@ -148,10 +148,9 @@ internal fun CodexSettingsPage(
     val hasManagedSource = managedOverview.isConnected && managedRec != null
 
     val currentSource = when {
-        pref.fundingKind == "codex_managed" && hasManagedSource -> CodexSettingsSource.CODEX_OFFICIAL
+        hasManagedSource -> CodexSettingsSource.CODEX_OFFICIAL
         pref.fundingKind == "chatgpt_plan" && hasPlanSource -> CodexSettingsSource.CHATGPT_PLAN
-        hasManagedSource && !hasPlanSource -> CodexSettingsSource.CODEX_OFFICIAL
-        else -> CodexSettingsSource.CHATGPT_PLAN
+        else -> CodexSettingsSource.CODEX_OFFICIAL
     }
     val hasActiveSource = when (currentSource) {
         CodexSettingsSource.CODEX_OFFICIAL -> hasManagedSource
@@ -377,7 +376,7 @@ internal fun CodexSettingsPage(
                     probe.issue != null -> Triple(stringResource(requireNotNull(probe.issue).explanation), "重新检测", triggerProbe)
                     probe.state != RuntimeInstallState.READY -> Triple("运行启动检查，验证签名、连接与协议", "检测组件", triggerProbe)
                     requiresUpdate -> Triple("当前配套组件缺少官方登录能力，请更新", "重新检测", triggerProbe)
-                    !hasActiveSource -> Triple("配套组件就绪 · 请先连接 ChatGPT 套餐或 Codex 官方登录", "前往登录", onOpenAccounts)
+                    !hasActiveSource -> Triple("配套组件就绪 · 请先完成 Codex 官方登录", "前往登录", onOpenAccounts)
                     loadingCatalog -> Triple("正在读取可用模型目录…", "管理账号", onOpenAccounts)
                     models.isEmpty() -> Triple("配套组件与账号已就绪 · 模型目录待拉取", "刷新模型", triggerRefresh)
                     else -> Triple("默认模型已不在目录中，请重新选择", "刷新模型", triggerRefresh)
@@ -433,58 +432,19 @@ internal fun CodexSettingsPage(
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.secondaryText,
                 )
-                // 2.1 Account source selector (verified sources only)
-                Text("账号来源", style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = currentSource == CodexSettingsSource.CHATGPT_PLAN,
-                        enabled = hasPlanSource,
-                        onClick = {
-                            val acc = activePlanAccount ?: return@FilterChip
-                            updatePreset {
-                                it.copy(
-                                    fundingKind = "chatgpt_plan",
-                                    registrationId = acc.connectionId.value,
-                                    grantEpoch = acc.grantEpoch,
-                                    managedLoginId = null,
-                                    managedIdentity = null,
-                                    modelId = null,
-                                    effortId = null,
-                                )
-                            }
-                        },
-                        label = { Text(if (hasPlanSource) "ChatGPT 套餐" else "ChatGPT 套餐（未授权）") },
-                    )
-                    FilterChip(
-                        selected = currentSource == CodexSettingsSource.CODEX_OFFICIAL,
-                        enabled = hasManagedSource && !managedCapabilityMissing,
-                        onClick = {
-                            val rec = managedRec ?: return@FilterChip
-                            updatePreset {
-                                it.copy(
-                                    fundingKind = "codex_managed",
-                                    registrationId = null,
-                                    grantEpoch = rec.grantEpoch,
-                                    managedLoginId = rec.partitionId,
-                                    managedIdentity = rec.displayLabel,
-                                    modelId = null,
-                                    effortId = null,
-                                )
-                            }
-                        },
-                        label = {
-                            Text(
-                                when {
-                                    managedCapabilityMissing -> "Codex 官方登录（需更新组件）"
-                                    hasManagedSource -> "Codex 官方登录"
-                                    else -> "Codex 官方登录（未连接）"
-                                },
-                            )
-                        },
-                    )
-                }
+                // 2.1 Official Login summary (Codex new chats default cleanly to Official Login; zero competing source toggle)
+                Text(
+                    text = when {
+                        managedCapabilityMissing -> "登录方式：Codex 官方登录（需更新配套组件）"
+                        hasManagedSource -> "登录方式：Codex 官方登录 · ${managedRec?.workspaceName ?: managedRec?.displayLabel ?: "个人"}"
+                        hasPlanSource -> "当前仅检测到旧版 ChatGPT 套餐授权（历史线程仍兼容）；建议在「我的账号」完成 Codex 官方登录以启用全部新对话能力。"
+                        else -> "尚未完成 Codex 官方登录，请前往「我的账号」通过设备码登录。"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.secondaryText,
+                )
                 OutlinedButton(onClick = onOpenAccounts, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
-                    Text("在「我的账号」管理 ChatGPT 登录与额度")
+                    Text("在「我的账号」管理 Codex 官方登录与额度")
                 }
 
                 if (hasActiveSource) {

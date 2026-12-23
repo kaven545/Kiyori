@@ -571,9 +571,8 @@ fun ClassicChatSettingsBar(
                             ) {
                             var tabEngine by remember(execution?.chatId) { mutableStateOf(execution?.engineId ?: com.kiyori.capability.engines.EngineId.KIYORI) }
                             if (execution != null) EngineTabs(execution, tabEngine, { tabEngine = it }) { showMenu = false }
-                            val usingKiyoriBuiltInPlan = tabEngine == com.kiyori.capability.engines.EngineId.KIYORI &&
-                                execution?.isKiyori == true && execution.choice.fundingKind == "chatgpt_plan"
-                            if (tabEngine == com.kiyori.capability.engines.EngineId.KIYORI && execution?.bound != true && !usingKiyoriBuiltInPlan) {
+                            val boundToHostedRunner = execution?.bound == true && execution.usesHostedRunner
+                            if (tabEngine == com.kiyori.capability.engines.EngineId.KIYORI && !boundToHostedRunner && execution?.isQuarantined != true && execution?.unknownEngine != true) {
                             ModelSelectorItem(
                                 configSummaries = configSummaries,
                                 currentConfigMapping = effectiveCurrentConfigMapping,

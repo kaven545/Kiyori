@@ -226,10 +226,18 @@ class ArtifactIndex(
      * Opens a controlled read-only input stream ONLY for the owning chat (B07-10).
      */
     suspend fun openControlledStream(chatId: String, artifactId: String): Pair<ArtifactHandle, InputStream>? {
+        val (handle, file) = getReadableFileForChat(chatId, artifactId) ?: return null
+        return handle to FileInputStream(file)
+    }
+
+    /**
+     * Resolves the controlled private original [File] ONLY for the owning chat (used by vision codec).
+     */
+    suspend fun getReadableFileForChat(chatId: String, artifactId: String): Pair<ArtifactHandle, File>? {
         val handle = getForChat(chatId, artifactId) ?: return null
         val file = filesById[artifactId] ?: return null
         if (!file.isFile) return null
-        return handle to FileInputStream(file)
+        return handle to file
     }
 
     /**

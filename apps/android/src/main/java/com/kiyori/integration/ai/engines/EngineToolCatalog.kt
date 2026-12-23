@@ -99,6 +99,10 @@ object EngineToolCatalog {
         "kiyori_fs_write_abort",
         "kiyori_fs_edit",
         "kiyori_fs_delete",
+        "kiyori_artifact_list",
+        "kiyori_artifact_stat",
+        "kiyori_artifact_view",
+        "kiyori_artifact_export",
     )
 
     /**
@@ -388,6 +392,7 @@ object EngineToolCatalog {
             "kiyori_fs_write_commit",
             "kiyori_fs_write_abort",
             "kiyori_fs_delete",
+            "kiyori_artifact_export",
             "kiyori_propose_patch",
             "kiyori_memory_save",
             "kiyori_plan_update",

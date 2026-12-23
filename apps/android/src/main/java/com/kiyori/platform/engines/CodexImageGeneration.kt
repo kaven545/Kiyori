@@ -21,6 +21,7 @@ import org.json.JSONObject
 class CodexImageGeneration(context: Context) {
     private val appContext = context.applicationContext
     private val root = File(appContext.noBackupFilesDir, "codex_images")
+    val rootDir: File get() = root
     private val changes = MutableStateFlow(0L)
     val revision = changes.asStateFlow()
     private val client by lazy {

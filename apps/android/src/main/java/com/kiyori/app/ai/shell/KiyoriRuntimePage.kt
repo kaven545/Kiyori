@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -12,45 +11,35 @@ import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kiyori.app.ai.components.LocalKiyoriEmbeddedSettingsNavigation
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
-import com.kiyori.integration.ai.accounts.DefaultConnectionDirectory
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 
 /**
  * Detail page for the built-in Kiyori agent runtime.
- * Clarifies capabilities, ChatGPT Plan direct routing (zero companion required), and links to
- * model configs, functional models, and tool permissions.
+ * Purely owns Kiyori's native API & Local models, functional assignments, and tool permissions —
+ * zero Codex / Official Login clutter.
  */
 @Composable
 internal fun KiyoriRuntimePage(
     onOpenModelConfig: () -> Unit,
     onOpenFunctionalConfig: () -> Unit,
     onOpenToolPermissions: () -> Unit,
-    onOpenChatGptAccount: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onOpenChatGptAccount: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val navigation = LocalKiyoriEmbeddedSettingsNavigation.current
-    val context = LocalContext.current
     val colors = LocalKiyoriSettingsColors.current
-    val directory = remember(context) { DefaultConnectionDirectory.getInstance(context) }
-    val chatGpt by directory.chatGpt.collectAsStateWithLifecycle()
-    val hasPlan = chatGpt.registrations.any { it.hasInferenceGrant }
 
     KiyoriCollapsingSettingsPage(
         title = "Kiyori",
@@ -86,7 +75,7 @@ internal fun KiyoriRuntimePage(
                         }
                     }
                     Text(
-                        text = "由 Kiyori 直接驱动工具、记忆、角色卡、语音与工作区。除自有 API 与本地模型外，还可直接连接 ChatGPT 套餐模型，无需安装 Codex 配套组件。",
+                        text = "由 Kiyori 直接驱动自有 API 与本地模型，完整支持角色卡、长期记忆、Android 宿主工具、Ubuntu 终端、MCP、Skills 与工作区。",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.secondaryText,
                     )
@@ -100,8 +89,8 @@ internal fun KiyoriRuntimePage(
                 description = "",
             ) {
                 KiyoriSettingsRow(
-                    title = "模型与 API",
-                    description = "管理自有 API 密钥、端点与本地 MNN 模型",
+                    title = "模型与服务商",
+                    description = "管理自有 API 密钥、自定义端点与本地 MNN / llama.cpp 模型",
                     kind = KiyoriSettingsRowKind.NAVIGATION,
                     icon = Icons.Outlined.Settings,
                     iconTone = KiyoriSemanticTone.BLUE,
@@ -125,36 +114,6 @@ internal fun KiyoriRuntimePage(
                     iconTone = KiyoriSemanticTone.ORANGE,
                     onClick = onOpenToolPermissions,
                 )
-            }
-        }
-
-        item(key = "kiyori_plan_direct") {
-            Surface(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                shape = KiyoriUiShapes.card,
-                color = colors.cardBackground,
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text("直连 ChatGPT 套餐", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        text = if (hasPlan) {
-                            "已检测到已授权的 ChatGPT 套餐。可在对话的模型与运行时面板中选择「Kiyori → ChatGPT 套餐」直接使用。"
-                        } else {
-                            "授权 ChatGPT 套餐后，可在 Kiyori 内直接使用套餐模型，同时保留全部 Kiyori 工具与记忆能力。"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.secondaryText,
-                    )
-                    OutlinedButton(
-                        onClick = onOpenChatGptAccount,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    ) {
-                        Text(if (hasPlan) "管理 ChatGPT 登录" else "前往授权 ChatGPT 套餐")
-                    }
-                }
             }
         }
     }

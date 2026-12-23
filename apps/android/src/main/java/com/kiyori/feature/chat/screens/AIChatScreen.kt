@@ -2865,6 +2865,19 @@ private fun MentionSuggestionOverlay(
     }
     if (showSlashModelDrawer && slashExecution != null) {
         var tabEngine by remember(slashExecution.chatId) { mutableStateOf(slashExecution.engineId) }
+        val modelConfigManager = remember(context) { com.kiyori.data.preferences.ModelConfigManager(context) }
+        val functionalConfigManager = remember(context) { com.ai.assistance.operit.data.preferences.FunctionalConfigManager(context) }
+        val slashConfigSummaries by remember(modelConfigManager) {
+            modelConfigManager.configSummariesFlow
+        }.collectAsState(initial = emptyList())
+        val slashMappings by remember(functionalConfigManager) {
+            functionalConfigManager.functionConfigMappingWithIndexFlow
+        }.collectAsState(initial = emptyMap())
+        val slashMapping = slashMappings[com.ai.assistance.operit.data.model.FunctionType.CHAT]
+            ?: com.ai.assistance.operit.data.preferences.FunctionConfigMapping(
+                com.ai.assistance.operit.data.preferences.FunctionalConfigManager.DEFAULT_CONFIG_ID,
+                0,
+            )
         com.kiyori.ui.components.KiyoriModalBottomDrawer(
             onDismissRequest = { showSlashModelDrawer = false },
         ) { dismissDrawer ->
@@ -2879,6 +2892,44 @@ private fun MentionSuggestionOverlay(
                     onSelectEngine = { tabEngine = it },
                     close = dismissDrawer,
                 )
+                val boundToHosted = slashExecution.bound && slashExecution.usesHostedRunner
+                if (tabEngine == com.kiyori.capability.engines.EngineId.KIYORI && !boundToHosted &&
+                    !slashExecution.isQuarantined && !slashExecution.unknownEngine
+                ) {
+                    val effectiveMap = slashExecution.mapping ?: slashMapping
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        slashConfigSummaries.forEach { cfg ->
+                            val models = com.ai.assistance.operit.data.model.getModelList(cfg.modelName)
+                            val validIdx = com.ai.assistance.operit.data.model.getValidModelIndex(cfg.modelName, effectiveMap.modelIndex)
+                            models.forEachIndexed { idx, modelName ->
+                                val isSel = slashExecution.isKiyori &&
+                                    slashExecution.choice.fundingKind != "chatgpt_plan" &&
+                                    cfg.id == effectiveMap.configId &&
+                                    idx == validIdx
+                                com.kiyori.ui.engines.UnifiedModelRowItem(
+                                    title = modelName,
+                                    subtitle = cfg.name,
+                                    iconKind = if (cfg.apiProviderType == com.ai.assistance.operit.data.model.ApiProviderType.MNN ||
+                                        cfg.apiProviderType == com.ai.assistance.operit.data.model.ApiProviderType.LLAMA_CPP
+                                    ) {
+                                        com.kiyori.capability.engines.ModelRowIconKind.DEVICE
+                                    } else {
+                                        com.kiyori.capability.engines.ModelRowIconKind.CLOUD
+                                    },
+                                    selected = isSel,
+                                    enabled = slashExecution.editable,
+                                    onClick = {
+                                        if (isSel) {
+                                            dismissDrawer()
+                                        } else {
+                                            slashExecution.native(cfg.id, idx, modelName) { dismissDrawer() }
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
