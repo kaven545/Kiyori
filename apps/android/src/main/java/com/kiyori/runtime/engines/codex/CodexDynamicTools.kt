@@ -170,13 +170,20 @@ object CodexDynamicTools {
             name = "kiyori_fs_read",
             group = "files",
             displayTitle = "读取工作区文件",
-            help = "Read a bounded line slice (lineCount 1..500) of a UTF-8 text file (<= 1 MiB) inside the bound project/workspace.",
+            help = "Read a bounded line slice (lineCount 1..500) of a UTF-8 text file (<= 1 MiB) inside the bound project/workspace. Returns lineEnding ('lf'|'crlf'|'cr'|'mixed'|'none'); set lineEndings='raw' to keep original CRLF/CR characters verbatim.",
             isMutating = false,
             fields = listOf(
                 FieldSpec("path", maxLen = 1024, allowEmpty = true),
                 FieldSpec("startLine", type = "integer", minInt = 1, maxInt = 1_000_000),
                 FieldSpec("lineCount", type = "integer", minInt = 1, maxInt = 500, description = "Number of lines to read (1..500)."),
                 FieldSpec("rootId", maxLen = 64, required = false, allowEmpty = true),
+                FieldSpec(
+                    name = "lineEndings",
+                    maxLen = 16,
+                    required = false,
+                    enumValues = setOf("normalized", "raw"),
+                    description = "Use 'raw' to preserve original CRLF/CR line terminators in content; default 'normalized' joins lines with LF.",
+                ),
             ),
         ),
         "kiyori_fs_search" to Spec(
@@ -200,6 +207,7 @@ object CodexDynamicTools {
             fields = listOf(
                 FieldSpec("path", maxLen = 1024),
                 FieldSpec("rootId", maxLen = 64, required = false, allowEmpty = true),
+                FieldSpec("detail", maxLen = 16, required = false, enumValues = setOf("low", "high", "auto")),
             ),
         ),
         // --- Chapter 06.2 Controlled Managed Artifact Tools (no binary Data URL transfer through paramsJson) ---
@@ -255,7 +263,7 @@ object CodexDynamicTools {
             name = "kiyori_fs_edit",
             group = "files",
             displayTitle = "编辑工作区文件",
-            help = "Replace an exact target snippet in a bound workspace file (records undoable diff in Kiyori Changes tab; oldText <= 64,000, newText <= 96,000 UTF-16 units).",
+            help = "Replace a target snippet in a bound workspace file with EOL-aware matching (CRLF/LF compatible) and optional expectedDigest/startLine/endLine anchors (records undoable diff in Kiyori Changes tab; oldText <= 64,000, newText <= 96,000 UTF-16 units).",
             isMutating = true,
             fields = listOf(
                 FieldSpec("path", maxLen = 1024, allowEmpty = true),
@@ -263,19 +271,36 @@ object CodexDynamicTools {
                 FieldSpec("newText", maxLen = 96_000, allowEmpty = true),
                 FieldSpec("explanation", maxLen = 1000),
                 FieldSpec("rootId", maxLen = 64, required = false, allowEmpty = true),
+                FieldSpec("expectedDigest", maxLen = 128, required = false, allowEmpty = true, description = "Optional SHA-256 digest from kiyori_fs_read to guard against concurrent edits."),
+                FieldSpec("startLine", type = "integer", required = false, minInt = 1, maxInt = 1_000_000, description = "Optional 1-based start line limiting the edit search range (or direct range replacement when oldText is empty)."),
+                FieldSpec("endLine", type = "integer", required = false, minInt = 1, maxInt = 1_000_000, description = "Optional 1-based inclusive end line limiting the edit search range."),
+                FieldSpec(
+                    name = "lineEnding",
+                    maxLen = 16,
+                    required = false,
+                    enumValues = setOf("preserve", "as_input", "lf", "crlf"),
+                    description = "Line ending policy for the edited file: 'preserve' (default, keeps file EOL), 'as_input', 'lf', or 'crlf'.",
+                ),
             ),
         ),
         "kiyori_fs_write" to Spec(
             name = "kiyori_fs_write",
             group = "files",
             displayTitle = "写入工作区文件",
-            help = "Create or overwrite a short text file inside the bound workspace (records undoable diff; for large files use kiyori_fs_write_begin/_chunk/_commit).",
+            help = "Create or overwrite a short text file inside the bound workspace preserving exact input line endings by default (lineEnding='as_input'|'preserve'|'lf'|'crlf'; records undoable diff; for large files use kiyori_fs_write_begin/_chunk/_commit).",
             isMutating = true,
             fields = listOf(
                 FieldSpec("path", maxLen = 1024, allowEmpty = true),
                 FieldSpec("content", maxLen = 96_000, allowEmpty = true),
                 FieldSpec("explanation", maxLen = 1000),
                 FieldSpec("rootId", maxLen = 64, required = false, allowEmpty = true),
+                FieldSpec(
+                    name = "lineEnding",
+                    maxLen = 16,
+                    required = false,
+                    enumValues = setOf("as_input", "preserve", "lf", "crlf"),
+                    description = "Line ending policy: 'as_input' (default, writes exact input EOL), 'preserve', 'lf', or 'crlf'.",
+                ),
             ),
         ),
         "kiyori_fs_write_begin" to Spec(
@@ -290,6 +315,13 @@ object CodexDynamicTools {
                 FieldSpec("explanation", maxLen = 1000),
                 FieldSpec("expectedBaseDigest", maxLen = 128, required = false, allowEmpty = true),
                 FieldSpec("rootId", maxLen = 64, required = false, allowEmpty = true),
+                FieldSpec(
+                    name = "lineEnding",
+                    maxLen = 16,
+                    required = false,
+                    enumValues = setOf("as_input", "preserve", "lf", "crlf"),
+                    description = "Line ending policy on commit: 'as_input' (default), 'preserve', 'lf', or 'crlf'.",
+                ),
             ),
         ),
         "kiyori_fs_write_chunk" to Spec(
@@ -353,11 +385,12 @@ object CodexDynamicTools {
             name = "kiyori_terminal_exec",
             group = "terminal",
             displayTitle = "终端命令执行",
-            help = "Execute a shell/Python/Node/git command inside Kiyori's built-in Linux/Android terminal session.",
+            help = "Execute a shell/Python/Node/git command inside Kiyori's built-in Linux/Android terminal session with bounded timeout (default 120000 ms, range 1000..600000 ms).",
             isMutating = true,
             fields = listOf(
                 FieldSpec("command", maxLen = 8000),
                 FieldSpec("sessionName", maxLen = 128, allowEmpty = true),
+                FieldSpec("timeoutMs", type = "integer", required = false, minInt = 1_000, maxInt = 600_000, description = "Optional command timeout in milliseconds (1000..600000, default 120000)."),
             ),
         ),
         // --- L0 Web Search & Shared Browser (separated permissions: web_search vs web_open) ---
@@ -421,7 +454,7 @@ object CodexDynamicTools {
             name = "kiyori_read_skill",
             group = "extensions",
             displayTitle = "读取 Kiyori 技能文档",
-            help = "Read bounded text of an AI-visible Kiyori Skill by stable skillId (paginated by character cursor). Reading a skill never grants tool permissions.",
+            help = "Read bounded text of an AI-visible Kiyori host Skill listed by kiyori_list_extensions(category='skills') (separate from Codex built-in/session skills). Reading a skill never grants tool permissions.",
             isMutating = false,
             fields = listOf(
                 FieldSpec("skillId", maxLen = 256),

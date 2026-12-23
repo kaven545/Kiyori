@@ -156,9 +156,15 @@ class TerminalSessionBroker(
         TerminalSessionOutcome.Ready(handle, reused = false)
     }
 
-    /** Marks a session contaminated (e.g. after timeout where child process termination wasn't proven). */
+    /**
+     * Marks a session contaminated (e.g. after timeout where child process termination wasn't proven)
+     * and attempts to close the underlying backend session so leaked PTYs do not accumulate.
+     */
     suspend fun markContaminated(key: TerminalSessionPartitionKey) = lock.withLock {
-        activeHandles[key]?.let { activeHandles[key] = it.copy(contaminated = true) }
+        activeHandles[key]?.let { existing ->
+            activeHandles[key] = existing.copy(contaminated = true)
+            runCatching { backend.closeSession(existing.backendHandleId) }
+        }
     }
 
     /** Invalidates all sessions belonging to a root whose mount revision changed (B06-02). */

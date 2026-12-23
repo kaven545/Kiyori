@@ -1068,17 +1068,30 @@ class EngineAssembly private constructor(
                                         parameters = listOf(
                                             com.ai.assistance.operit.data.model.ToolParameter("session_id", backendHandleId),
                                             com.ai.assistance.operit.data.model.ToolParameter("command", "pwd -P"),
+                                            com.ai.assistance.operit.data.model.ToolParameter("timeout_ms", "10000"),
                                         ),
                                     ),
                                 )
                                 check(res.success) { res.error ?: "PWD_QUERY_FAILED" }
-                                res.result.toString().lineSequence().map { it.trim() }.firstOrNull { it.startsWith("/") }
+                                val rawOutput = (res.result as? com.ai.assistance.operit.core.tools.TerminalCommandResultData)?.output
+                                    ?: res.result.toString().substringAfter("Output:", res.result.toString())
+                                rawOutput.lineSequence().map { it.trim() }.firstOrNull { it.startsWith("/") }
                                     ?: error("PWD_UNPARSEABLE")
                             }
 
                             override suspend fun probeRipgrepVersion(environmentKey: String): String? = null
 
-                            override suspend fun closeSession(backendHandleId: String): Boolean = true
+                            override suspend fun closeSession(backendHandleId: String): Boolean = runCatching {
+                                val res = toolHandler.executeTool(
+                                    com.ai.assistance.operit.data.model.AITool(
+                                        name = "close_terminal_session",
+                                        parameters = listOf(
+                                            com.ai.assistance.operit.data.model.ToolParameter("session_id", backendHandleId),
+                                        ),
+                                    ),
+                                )
+                                res.success
+                            }.getOrDefault(false)
                         },
                     )
                     val sessionArbiter = com.kiyori.platform.engines.RuntimeSessionArbiter(maxCapacity = 1)

@@ -86,6 +86,7 @@ object EngineToolCatalog {
     /** Tools that can never be invoked recursively through generic extension dispatch. */
     private val RECURSIVE_OR_BLOCKED_EXTENSIONS = setOf(
         "search", "proxy", "tool_search", "use_package", "package_proxy",
+        "execute_sandbox_script_direct",
         "kiyori_list_extensions",
         "kiyori_call_extension",
         "kiyori_image",

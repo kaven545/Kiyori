@@ -96,6 +96,7 @@ class PatchProposalRepository(
         expectedBaseDigest: String,
         proposedContent: String,
         explanation: String,
+        lineEndingPolicy: LineEndingPolicy = LineEndingPolicy.PRESERVE_EXISTING,
     ): Result<PatchProposalRecord> {
         val grant = grantStore.getValidGrant(grantId)
             ?: return Result.failure(IllegalStateException("WORKSPACE_GRANT_INVALID"))
@@ -123,24 +124,13 @@ class PatchProposalRepository(
             }
         }
 
-        // Strip any leading BOM from proposedContent so at most one UTF-8 BOM is written back.
-        val cleanedProposed = proposedContent.removePrefix("\uFEFF")
-        val normalizedBody = if (isCreate) {
-            // Preserve exact input newline semantics for newly created files.
-            cleanedProposed
-        } else {
-            // Preserve UTF-8 BOM, line endings, and trailing newline semantics on overwrite.
-            cleanedProposed
-                .replace("\r\n", "\n")
-                .let { if (entry.lineEnding == "\r\n") it.replace("\n", "\r\n") else it }
-                .let { body ->
-                    if (entry.endsWithNewline && body.isNotEmpty() && !body.endsWith(entry.lineEnding)) {
-                        body + entry.lineEnding
-                    } else {
-                        body
-                    }
-                }
-        }
+        val normalizedBody = WorkspaceTextLineEndings.applyPolicy(
+            content = proposedContent,
+            policy = lineEndingPolicy,
+            isCreate = isCreate,
+            existingLineEnding = entry.lineEnding,
+            existingEndsWithNewline = entry.endsWithNewline,
+        )
         val bodyBytes = normalizedBody.toByteArray(Charsets.UTF_8)
         val targetBytes = if (!isCreate && entry.hasUtf8Bom) {
             byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + bodyBytes
@@ -558,6 +548,10 @@ class PatchProposalRepository(
         }
         if (truncated) {
             sb.appendLine("@@ 差异未完整计算（已达预览上限） @@")
+        } else if (!isCreate && added == 0 && removed == 0 && oldText != newText) {
+            val oldEol = WorkspaceTextLineEndings.detect(oldText)
+            val newEol = WorkspaceTextLineEndings.detect(newText)
+            sb.appendLine("@@ 仅换行符或末尾换行变更 ($oldEol -> $newEol) @@")
         }
         return DiffSummary(sb.toString(), added, removed, truncated)
     }

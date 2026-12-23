@@ -1285,8 +1285,16 @@ internal class LiveCodexSession(
                             requireNotNull(handler).invoke(run, callId, name, args)
                         } catch (cancel: kotlinx.coroutines.CancellationException) {
                             throw cancel
-                        } catch (_: Throwable) {
-                            CodexDynamicTools.result(false, "KIYORI_TOOL_FAILED")
+                        } catch (error: Throwable) {
+                            CodexDynamicTools.result(
+                                false,
+                                JSONObject()
+                                    .put("code", "KIYORI_TOOL_FAILED")
+                                    .put("errorType", error.javaClass.simpleName)
+                                    .put("message", CodexDynamicTools.redactSecrets(error.message.orEmpty()).take(240).ifBlank { "Host tool execution threw ${error.javaClass.simpleName}" })
+                                    .put("retryable", false)
+                                    .toString(),
+                            )
                         }
                         val ok = answer.optBoolean("success", false)
                         val outputText = answer.optJSONArray("contentItems")

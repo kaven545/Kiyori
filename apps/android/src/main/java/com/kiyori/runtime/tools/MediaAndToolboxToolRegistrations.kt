@@ -13,9 +13,30 @@ internal fun calculationValue(value: String?): Double? =
         ?.toDoubleOrNull()?.takeIf { it.isFinite() && value == CALCULATION_PREFIX + it }
 
 internal fun executeCalculation(tool: com.ai.assistance.operit.data.model.AITool): ToolResult {
-    val expression = tool.parameters.find { it.name == "expression" }?.value ?: ""
+    val expression = tool.parameters.find { it.name == "expression" }?.value?.trim() ?: ""
+    if (expression.isEmpty()) {
+        return ToolResult(
+            toolName = tool.name,
+            success = false,
+            result = StringResultData(""),
+            error = "Calculation error: expression must not be empty"
+        )
+    }
     return try {
         val result = ToolGetter.getCalculator().evalExpression(expression)
+        if (!result.isFinite()) {
+            val label = when {
+                result.isNaN() -> "NaN"
+                result == Double.POSITIVE_INFINITY -> "Infinity"
+                else -> "-Infinity"
+            }
+            return ToolResult(
+                toolName = tool.name,
+                success = false,
+                result = StringResultData(CALCULATION_PREFIX + label),
+                error = "Non-finite arithmetic result ($label): check for division by zero or invalid domain"
+            )
+        }
         ToolResult(tool.name, true, StringResultData(CALCULATION_PREFIX + result))
     } catch (e: Exception) {
         ToolResult(tool.name, false, StringResultData(""), error = "Calculation error: ${e.message}")

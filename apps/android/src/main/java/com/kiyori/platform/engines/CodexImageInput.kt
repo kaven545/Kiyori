@@ -38,12 +38,22 @@ internal object CodexImageInput {
         val mimeType: String,
         val encodedBytes: Int,
         val degradationNotice: String? = null,
+        val detail: String = "auto",
+        val originalMimeType: String? = null,
     )
+
+    internal fun maxDimensionForDetail(detail: String?): Pair<String, Int> =
+        when (detail?.trim()?.lowercase()) {
+            "low" -> "low" to 768
+            "high" -> "high" to 2048
+            else -> "auto" to 1600
+        }
 
     /**
      * Reads and prepares a workspace image file for read-only model vision inspection
-     * (`kiyori_fs_view_image`, Chapter 06.3 / B08-03..B08-04).
-     * - Validates magic bytes, pixel dimensions, subsamples to <= 1600px, and strips EXIF metadata.
+     * (`kiyori_fs_view_image` / `kiyori_artifact_view`, Chapter 06.3 / B08-03..B08-04).
+     * - Validates magic bytes, pixel dimensions, honors [detail] (`low` <= 768px, `auto` <= 1600px,
+     *   `high` <= 2048px), and strips EXIF metadata.
      * - Preserves lossless transparent PNG when alpha is present and fits within frame budget;
      *   falls back to white-composited JPEG with explicit [PreparedWorkspaceImage.degradationNotice]
      *   when PNG exceeds budget.
@@ -52,7 +62,9 @@ internal object CodexImageInput {
     fun prepareWorkspaceImage(
         file: File,
         maxDataUrlBytes: Int = 2 * 1024 * 1024,
+        detail: String? = null,
     ): Result<PreparedWorkspaceImage> = runCatching {
+        val (normalizedDetail, maxLongestSide) = maxDimensionForDetail(detail)
         require(file.isFile && !Files.isSymbolicLink(file.toPath())) { "IMAGE_UNSUPPORTED" }
         val length = file.length()
         require(length in 1L..LIMIT.toLong()) { "IMAGE_TOO_LARGE" }
@@ -67,13 +79,24 @@ internal object CodexImageInput {
             bytes[2] == 0x4E.toByte() && bytes[3] == 0x47.toByte()
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        val originalMime = options.outMimeType?.takeIf { it.isNotBlank() }
         val longest = maxOf(options.outWidth, options.outHeight)
         require(longest in 1..32768 && options.outWidth > 0 && options.outHeight > 0) { "IMAGE_UNSUPPORTED" }
-        while (longest / options.inSampleSize.coerceAtLeast(1) > 1600) {
+        while (longest / options.inSampleSize.coerceAtLeast(1) > maxLongestSide) {
             options.inSampleSize = options.inSampleSize.coerceAtLeast(1) * 2
         }
         options.inJustDecodeBounds = false
-        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: error("IMAGE_UNSUPPORTED")
+        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: error("IMAGE_UNSUPPORTED")
+        val bitmap = if (maxOf(decoded.width, decoded.height) > maxLongestSide) {
+            val scale = maxLongestSide.toFloat() / maxOf(decoded.width, decoded.height).toFloat()
+            val targetW = (decoded.width * scale).toInt().coerceAtLeast(1)
+            val targetH = (decoded.height * scale).toInt().coerceAtLeast(1)
+            val scaled = Bitmap.createScaledBitmap(decoded, targetW, targetH, true)
+            if (scaled !== decoded) decoded.recycle()
+            scaled
+        } else {
+            decoded
+        }
         val outWidth = bitmap.width
         val outHeight = bitmap.height
         val hasAlpha = bitmap.hasAlpha()
@@ -93,6 +116,8 @@ internal object CodexImageInput {
                             mimeType = "image/png",
                             encodedBytes = pngBytes.size,
                             degradationNotice = null,
+                            detail = normalizedDetail,
+                            originalMimeType = originalMime,
                         )
                     }
                 }
@@ -101,7 +126,8 @@ internal object CodexImageInput {
             // Photo or oversized PNG -> strip metadata via white-composited JPEG with bounded quality steps
             var chosenDataUrl: String? = null
             var chosenSize = 0
-            for (quality in intArrayOf(85, 72, 58)) {
+            val qualities = if (normalizedDetail == "low") intArrayOf(75, 62, 50) else intArrayOf(85, 72, 58)
+            for (quality in qualities) {
                 val output = ByteArrayOutputStream()
                 val rgb = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
                 try {
@@ -125,7 +151,13 @@ internal object CodexImageInput {
                 height = outHeight,
                 mimeType = "image/jpeg",
                 encodedBytes = chosenSize,
-                degradationNotice = if (hasAlpha) "原图含透明通道，为适应帧大小已合成白底 JPEG（原件未改）" else null,
+                degradationNotice = when {
+                    hasAlpha -> "原图含透明通道，为适应帧大小已合成白底 JPEG（原件未改）"
+                    isPngSource -> "预览图已按帧预算转码为 JPEG（如需原字节 PNG 请使用 kiyori_artifact_export）"
+                    else -> null
+                },
+                detail = normalizedDetail,
+                originalMimeType = originalMime,
             )
         } finally {
             bitmap.recycle()

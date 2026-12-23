@@ -21,6 +21,7 @@ import com.kiyori.data.agent.ChatTaskStatus
 import com.kiyori.data.agent.ConversationWorkspaceRepository
 import com.kiyori.data.agent.PlanAuthor
 import com.kiyori.data.agent.PlanTaskMutation
+import com.kiyori.data.engines.LineEndingPolicy
 import com.kiyori.data.engines.PatchProposalRepository
 import com.kiyori.data.engines.StagedAbortResult
 import com.kiyori.data.engines.StagedBeginResult
@@ -29,6 +30,7 @@ import com.kiyori.data.engines.StagedCommitFreezeResult
 import com.kiyori.data.engines.StagedWorkspaceWriteStore
 import com.kiyori.data.engines.WorkspaceGrantStore
 import com.kiyori.data.engines.WorkspaceMutationCoordinator
+import com.kiyori.data.engines.WorkspaceTextLineEndings
 import com.kiyori.data.engines.WritebackResult
 import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.data.preferences.preferencesManager
@@ -465,38 +467,25 @@ class ConversationTools internal constructor(
         if (WorkspaceGrantStore.looksBinary(bytes)) {
             return@withContext CodexDynamicTools.result(false, "BINARY_FILE_BLOCKED")
         }
+        val hasUtf8Bom = WorkspaceGrantStore.hasUtf8Bom(bytes)
         val decoded = WorkspaceGrantStore.decodeUtf8Strict(bytes, stripBom = true).getOrElse {
             return@withContext CodexDynamicTools.result(false, "INVALID_UTF8_FILE")
         }
         val digest = WorkspaceGrantStore.sha256Hex(bytes)
-        val lines = decoded.replace("\r\n", "\n").lines()
+        val detectedEol = WorkspaceTextLineEndings.detect(decoded)
+        val endsWithNewline = WorkspaceTextLineEndings.endsWithNewline(decoded)
+        val preserveLineEndings = args.optString("lineEndings").trim().equals("raw", ignoreCase = true)
         val startLine = args.optInt("startLine", 1).coerceAtLeast(1)
         val lineCount = args.optInt("lineCount", 200).coerceIn(1, 500)
-        val from = (startLine - 1).coerceAtMost(lines.size)
-        val maxTo = (from + lineCount).coerceAtMost(lines.size)
         // Bound content BEFORE JSON serialization so the serialized JSON is NEVER chopped mid-string!
-        val sb = StringBuilder()
-        var actualTo = from
-        var clippedLongLine = false
-        for (i in from until maxTo) {
-            val line = lines[i]
-            val addition = if (sb.isEmpty()) line.length else line.length + 1
-            if (sb.isNotEmpty() && sb.length + addition > MAX_READ_CONTENT_CHARS) break
-            if (sb.isNotEmpty()) sb.append('\n')
-            if (line.length > MAX_READ_CONTENT_CHARS) {
-                // Unicode-safe boundary cut for single giant line
-                var cut = MAX_READ_CONTENT_CHARS
-                if (cut in 1 until line.length && Character.isHighSurrogate(line[cut - 1])) cut--
-                sb.append(line, 0, cut)
-                clippedLongLine = true
-                actualTo = i + 1
-                break
-            }
-            sb.append(line)
-            actualTo = i + 1
-        }
+        val slice = WorkspaceTextLineEndings.sliceLines(
+            text = decoded,
+            startLine = startLine,
+            lineCount = lineCount,
+            maxContentChars = MAX_READ_CONTENT_CHARS,
+            preserveLineEndings = preserveLineEndings,
+        )
         val (entryRootId, entryRel, entryDisplay) = describeRelativePath(target, roots)
-        val hasMore = actualTo < lines.size || clippedLongLine
         CodexDynamicTools.result(
             true,
             JSONObject()
@@ -505,13 +494,17 @@ class ConversationTools internal constructor(
                 .put("path", entryDisplay)
                 .put("sizeBytes", bytes.size)
                 .put("digest", digest)
-                .put("startLine", startLine)
-                .put("endLine", actualTo)
-                .put("totalLines", lines.size)
-                .put("truncated", hasMore)
-                .put("clippedLongLine", clippedLongLine)
-                .apply { if (actualTo < lines.size) put("nextLine", actualTo + 1) }
-                .put("content", sb.toString())
+                .put("lineEnding", detectedEol)
+                .put("hasUtf8Bom", hasUtf8Bom)
+                .put("endsWithNewline", endsWithNewline)
+                .put("lineEndingsReturned", if (preserveLineEndings) "raw" else "normalized")
+                .put("startLine", slice.startLine)
+                .put("endLine", slice.endLine)
+                .put("totalLines", slice.totalLines)
+                .put("truncated", slice.hasMore)
+                .put("clippedLongLine", slice.clippedLongLine)
+                .apply { slice.nextLine?.let { put("nextLine", it) } }
+                .put("content", slice.content)
                 .toString(),
         )
     }
@@ -530,6 +523,7 @@ class ConversationTools internal constructor(
         }
         val hits = JSONArray()
         var skippedLargeFiles = 0
+        val skippedLargeFileSamples = mutableListOf<String>()
         var skippedBinaryOrUnreadable = 0
         var scannedFiles = 0
         var scannedBytes = 0L
@@ -557,6 +551,9 @@ class ConversationTools internal constructor(
             val len = file.length()
             if (len > MAX_SEARCH_SINGLE_FILE_BYTES) {
                 skippedLargeFiles++
+                if (skippedLargeFileSamples.size < 5) {
+                    skippedLargeFileSamples += describeRelativePath(file, roots).third
+                }
                 return
             }
             scannedFiles++
@@ -598,7 +595,13 @@ class ConversationTools internal constructor(
             JSONObject()
                 .put("matches", hits)
                 .put("scannedFiles", scannedFiles)
+                .put("maxFileBytes", MAX_SEARCH_SINGLE_FILE_BYTES)
                 .put("skippedLargeFiles", skippedLargeFiles)
+                .apply {
+                    if (skippedLargeFileSamples.isNotEmpty()) {
+                        put("skippedLargeFileSamples", JSONArray(skippedLargeFileSamples))
+                    }
+                }
                 .put("skippedBinaryOrUnreadable", skippedBinaryOrUnreadable)
                 .put("truncated", budgetReached || hits.length() >= 80)
                 .toString(),
@@ -636,8 +639,12 @@ class ConversationTools internal constructor(
             autoApproveInAsk = false,
         )
         if (!approved) return denied()
+        val requestedDetail = args.optString("detail").trim().takeIf { it.isNotEmpty() }
         val prepared = withContext(Dispatchers.IO) {
-            com.kiyori.platform.engines.CodexImageInput.prepareWorkspaceImage(target.canonicalFile)
+            com.kiyori.platform.engines.CodexImageInput.prepareWorkspaceImage(
+                file = target.canonicalFile,
+                detail = requestedDetail,
+            )
         }.getOrElse { err ->
             return CodexDynamicTools.result(
                 false,
@@ -653,11 +660,13 @@ class ConversationTools internal constructor(
             .put("rootId", entryRootId)
             .put("relativePath", entryRel)
             .put("path", entryDisplay)
+            .put("detail", prepared.detail)
             .put("width", prepared.width)
             .put("height", prepared.height)
             .put("mimeType", prepared.mimeType)
             .put("encodedBytes", prepared.encodedBytes)
             .apply {
+                prepared.originalMimeType?.let { put("originalMimeType", it) }
                 prepared.degradationNotice?.let { put("degradationNotice", it) }
             }
             .toString()
@@ -795,8 +804,12 @@ class ConversationTools internal constructor(
             autoApproveInAsk = false,
         )
         if (!approved) return denied()
+        val requestedDetail = args.optString("detail").trim().takeIf { it.isNotEmpty() }
         val prepared = withContext(Dispatchers.IO) {
-            com.kiyori.platform.engines.CodexImageInput.prepareWorkspaceImage(file.canonicalFile)
+            com.kiyori.platform.engines.CodexImageInput.prepareWorkspaceImage(
+                file = file.canonicalFile,
+                detail = requestedDetail,
+            )
         }.getOrElse { err ->
             return CodexDynamicTools.result(
                 false,
@@ -810,6 +823,7 @@ class ConversationTools internal constructor(
         val metadata = JSONObject()
             .put("viewed", true)
             .put("artifactId", handle.artifactId)
+            .put("detail", prepared.detail)
             .put("originalMimeType", handle.mime)
             .put("width", prepared.width)
             .put("height", prepared.height)
@@ -840,7 +854,9 @@ class ConversationTools internal constructor(
         val rawPath = args.optString("path").trim()
         val requestedRootId = args.optString("rootId").trim().takeIf { it.isNotEmpty() }
         val modeStr = args.optString("mode").trim().lowercase()
-        val expectedSha = args.optString("expectedTargetSha256").trim().takeIf { it.isNotEmpty() }
+        val expectedSha = args.optString("expectedDigest").trim()
+            .ifEmpty { args.optString("expectedTargetSha256").trim() }
+            .takeIf { it.isNotEmpty() }
         val opId = args.optString("operationId").trim().ifEmpty { "op_${run.runId.value}_$callId" }
 
         if (artifactId.isEmpty() || rawPath.isEmpty()) {
@@ -1054,6 +1070,22 @@ class ConversationTools internal constructor(
         val oldText = args.optString("oldText")
         val newText = args.optString("newText")
         val explanation = args.optString("explanation").ifBlank { "Codex 文件编辑" }
+        val expectedDigest = args.optString("expectedDigest").trim().takeIf { it.isNotEmpty() }
+        val startLine = if (args.has("startLine") && !args.isNull("startLine")) args.optInt("startLine") else null
+        val endLine = if (args.has("endLine") && !args.isNull("endLine")) args.optInt("endLine") else null
+        if (startLine != null && endLine != null && endLine < startLine) {
+            return CodexDynamicTools.result(
+                false,
+                JSONObject()
+                    .put("code", "INVALID_ARGUMENT")
+                    .put("field", "endLine")
+                    .put("reason", "END_LINE_BEFORE_START_LINE")
+                    .put("retryable", true)
+                    .toString(),
+            )
+        }
+        val requestedEolRaw = args.optString("lineEnding").trim().takeIf { it.isNotEmpty() }
+        val requestedEolPolicy = LineEndingPolicy.fromWireOrDefault(requestedEolRaw, LineEndingPolicy.PRESERVE_EXISTING)
         val baseBytes = withContext(Dispatchers.IO) {
             runCatching { WorkspaceGrantStore.readRegular(target.canonicalFile) }.getOrNull()
         } ?: return CodexDynamicTools.result(false, "FILE_READ_FAILED")
@@ -1064,12 +1096,32 @@ class ConversationTools internal constructor(
             return CodexDynamicTools.result(false, "INVALID_UTF8_FILE")
         }
         val baseDigest = WorkspaceGrantStore.sha256Hex(baseBytes)
-        val updated = if (oldText.isEmpty()) {
-            newText
-        } else {
-            val idx = original.indexOf(oldText)
-            if (idx < 0) return CodexDynamicTools.result(false, "OLD_TEXT_NOT_FOUND")
-            original.replaceFirst(oldText, newText)
+        if (expectedDigest != null && !expectedDigest.equals(baseDigest, ignoreCase = true)) {
+            return CodexDynamicTools.result(
+                false,
+                JSONObject()
+                    .put("code", "FILE_CONFLICT")
+                    .put("reason", "BASELINE_DIGEST_MISMATCH")
+                    .put("expectedDigest", expectedDigest)
+                    .put("actualDigest", baseDigest)
+                    .put("retryable", true)
+                    .toString(),
+            )
+        }
+        val matchResult = WorkspaceTextLineEndings.replaceSnippet(
+            original = original,
+            oldText = oldText,
+            newText = newText,
+            startLine = startLine,
+            endLine = endLine,
+            preserveSpanLineEnding = requestedEolPolicy == LineEndingPolicy.PRESERVE_EXISTING,
+        ) ?: return CodexDynamicTools.result(false, "OLD_TEXT_NOT_FOUND")
+        val finalPolicy = when (requestedEolPolicy) {
+            LineEndingPolicy.LF -> LineEndingPolicy.LF
+            LineEndingPolicy.CRLF -> LineEndingPolicy.CRLF
+            // replaceSnippet already preserved the span's EOL when requestedEolPolicy == PRESERVE_EXISTING;
+            // commit with AS_INPUT so PatchProposalRepository never silently mangles CRLF/LF or trailing newlines!
+            LineEndingPolicy.PRESERVE_EXISTING, LineEndingPolicy.AS_INPUT -> LineEndingPolicy.AS_INPUT
         }
         val relPath = relativeToRoots(target, roots)
         return commitWorkspaceFileWrite(
@@ -1082,9 +1134,15 @@ class ConversationTools internal constructor(
             calledToolName = "kiyori_fs_edit",
             frozenBaseDigest = baseDigest,
             original = original,
-            updated = updated,
+            updated = matchResult.updatedText,
             explanation = explanation,
             isCreate = false,
+            lineEndingPolicy = finalPolicy,
+            extraReceiptFields = mapOf(
+                "eolNormalizedMatch" to matchResult.matchedNormalizedEol,
+                "matchStartLine" to matchResult.matchStartLine,
+                "matchEndLine" to matchResult.matchEndLine,
+            ),
         )
     }
 
@@ -1100,6 +1158,10 @@ class ConversationTools internal constructor(
         if (isSensitivePath(target)) return CodexDynamicTools.result(false, "SENSITIVE_FILE_BLOCKED")
 
         val content = args.optString("content")
+        val requestedEolPolicy = LineEndingPolicy.fromWireOrDefault(
+            args.optString("lineEnding").trim().takeIf { it.isNotEmpty() },
+            LineEndingPolicy.AS_INPUT,
+        )
         val proposedByteCount = content.toByteArray(Charsets.UTF_8).size.toLong()
         if (proposedByteCount > MAX_READ_FILE_BYTES) {
             return CodexDynamicTools.result(
@@ -1158,6 +1220,7 @@ class ConversationTools internal constructor(
             updated = content,
             explanation = explanation,
             isCreate = !existsOnDisk,
+            lineEndingPolicy = requestedEolPolicy,
         )
     }
 
@@ -1174,9 +1237,18 @@ class ConversationTools internal constructor(
         updated: String,
         explanation: String,
         isCreate: Boolean,
+        lineEndingPolicy: LineEndingPolicy = LineEndingPolicy.AS_INPUT,
+        extraReceiptFields: Map<String, Any?> = emptyMap(),
     ): JSONObject {
+        val effectiveUpdated = WorkspaceTextLineEndings.applyPolicy(
+            content = updated,
+            policy = lineEndingPolicy,
+            isCreate = isCreate,
+            existingLineEnding = if (original.contains("\r\n")) "\r\n" else "\n",
+            existingEndsWithNewline = original.endsWith("\n"),
+        )
         val originalBytes = original.toByteArray(Charsets.UTF_8).size
-        val updatedBytes = updated.toByteArray(Charsets.UTF_8).size
+        val updatedBytes = effectiveUpdated.toByteArray(Charsets.UTF_8).size
         val operationLabel = when {
             isCreate -> "新建文件"
             calledToolName == "kiyori_fs_edit" -> "编辑文件"
@@ -1194,8 +1266,9 @@ class ConversationTools internal constructor(
         )
         if (!approved) return denied()
 
-        // No-op write on existing file produces no mutation and no bogus undo entry.
-        if (!isCreate && original == updated) {
+        val resultLineEnding = WorkspaceTextLineEndings.detect(effectiveUpdated)
+        // No-op write on existing file produces no mutation and no bogus undo entry (never report written=true).
+        if (!isCreate && original == effectiveUpdated) {
             return CodexDynamicTools.result(
                 true,
                 JSONObject()
@@ -1205,7 +1278,10 @@ class ConversationTools internal constructor(
                     .put("absolutePath", runCatching { target.canonicalPath }.getOrDefault(target.absolutePath))
                     .put("sizeBytes", originalBytes)
                     .put("sha256", frozenBaseDigest)
+                    .put("lineEnding", resultLineEnding)
+                    .put("lineEndingPolicy", lineEndingPolicy.wireValue)
                     .put("undoAvailable", false)
+                    .apply { extraReceiptFields.forEach { (k, v) -> if (v != null) put(k, v) } }
                     .toString(),
             )
         }
@@ -1265,8 +1341,9 @@ class ConversationTools internal constructor(
                 grantId = grant.grantId,
                 fileRef = entry.fileRef,
                 expectedBaseDigest = frozenBaseDigest,
-                proposedContent = updated,
+                proposedContent = effectiveUpdated,
                 explanation = explanation,
+                lineEndingPolicy = LineEndingPolicy.AS_INPUT,
             ).getOrElse { err ->
                 val reason = err.message ?: "PROPOSAL_FAILED"
                 val code = if (reason in setOf("BASELINE_DIGEST_MISMATCH", "FILE_ALREADY_EXISTS")) {
@@ -1326,29 +1403,40 @@ class ConversationTools internal constructor(
                             .put("absolutePath", proposal.targetFile.canonicalPath)
                             .put("sizeBytes", proposal.targetBytes.size)
                             .put("sha256", writeback.verifiedDigest)
+                            .put("lineEnding", resultLineEnding)
+                            .put("lineEndingPolicy", lineEndingPolicy.wireValue)
                             .put("proposalId", proposal.proposalId)
                             .put("addedLines", proposal.addedLines)
                             .put("removedLines", proposal.removedLines)
                             .put("undoAvailable", true)
+                            .apply { extraReceiptFields.forEach { (k, v) -> if (v != null) put(k, v) } }
                             .toString(),
                     )
                 }
 
-                is WritebackResult.AlreadyApplied -> CodexDynamicTools.result(
-                    true,
-                    JSONObject()
-                        .put("written", true)
-                        .put("alreadyApplied", true)
-                        .put("rootId", matchedEntry.rootId)
-                        .put("relativePath", relativeForGrant)
-                        .put("path", displayPath)
-                        .put("absolutePath", proposal.targetFile.canonicalPath)
-                        .put("sizeBytes", proposal.targetBytes.size)
-                        .put("sha256", proposal.targetDigest)
-                        .put("proposalId", proposal.proposalId)
-                        .put("undoAvailable", proposal.baseDigest != proposal.targetDigest)
-                        .toString(),
-                )
+                is WritebackResult.AlreadyApplied -> {
+                    val isNoChange = !isCreate && proposal.baseDigest == proposal.targetDigest
+                    CodexDynamicTools.result(
+                        true,
+                        JSONObject()
+                            .put("written", !isNoChange)
+                            .apply {
+                                if (isNoChange) put("noOp", true) else put("alreadyApplied", true)
+                            }
+                            .put("rootId", matchedEntry.rootId)
+                            .put("relativePath", relativeForGrant)
+                            .put("path", displayPath)
+                            .put("absolutePath", proposal.targetFile.canonicalPath)
+                            .put("sizeBytes", proposal.targetBytes.size)
+                            .put("sha256", proposal.targetDigest)
+                            .put("lineEnding", resultLineEnding)
+                            .put("lineEndingPolicy", lineEndingPolicy.wireValue)
+                            .put("proposalId", proposal.proposalId)
+                            .put("undoAvailable", proposal.baseDigest != proposal.targetDigest)
+                            .apply { extraReceiptFields.forEach { (k, v) -> if (v != null) put(k, v) } }
+                            .toString(),
+                    )
+                }
 
                 is WritebackResult.Conflict -> CodexDynamicTools.result(
                     false,
@@ -1400,6 +1488,10 @@ class ConversationTools internal constructor(
         val mode = args.optString("mode").trim().ifBlank { "create_or_overwrite" }
         val explanation = args.optString("explanation").ifBlank { "Codex 分段写入文件" }
         val expectedBaseArg = args.optString("expectedBaseDigest").trim().takeIf { it.isNotEmpty() }
+        val requestedEolPolicy = LineEndingPolicy.fromWireOrDefault(
+            args.optString("lineEnding").trim().takeIf { it.isNotEmpty() },
+            LineEndingPolicy.AS_INPUT,
+        )
 
         val existsOnDisk = java.nio.file.Files.exists(target.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
         if (mode == "create" && existsOnDisk) {
@@ -1457,6 +1549,7 @@ class ConversationTools internal constructor(
                     explanation = explanation,
                     grantEpoch = source.grantEpoch,
                     workspaceRevision = run.plan.policyRevision,
+                    lineEndingPolicy = requestedEolPolicy,
                 )
             }
         ) {
@@ -1468,6 +1561,7 @@ class ConversationTools internal constructor(
                     .put("relativePath", entryRel)
                     .put("path", entryDisplay)
                     .put("operation", if (begun.draft.isCreate) "create" else "overwrite")
+                    .put("lineEndingPolicy", begun.draft.lineEndingPolicy.wireValue)
                     .put("nextSeq", 0)
                     .put("maxFileBytes", StagedWorkspaceWriteStore.MAX_FILE_BYTES)
                     .put("maxChunkUtf16", StagedWorkspaceWriteStore.MAX_CHUNK_UTF16)
@@ -1587,6 +1681,7 @@ class ConversationTools internal constructor(
                         updated = frozen.fullText,
                         explanation = draft.explanation,
                         isCreate = draft.isCreate,
+                        lineEndingPolicy = draft.lineEndingPolicy,
                     )
                     val receiptText = commitOutcome.optJSONArray("contentItems")
                         ?.optJSONObject(0)
@@ -1755,6 +1850,7 @@ class ConversationTools internal constructor(
             return CodexDynamicTools.result(false, "TOOL_FORBIDDEN_BY_POLICY")
         }
         val command = args.optString("command").trim()
+        val timeoutMs = args.optInt("timeoutMs", DEFAULT_TERMINAL_TIMEOUT_MS).coerceIn(1_000, MAX_TERMINAL_TIMEOUT_MS)
         val roots = resolveBoundRoots(run.plan)
         val primaryRoot = roots.firstOrNull()
         val primaryTerminalDir = primaryRoot?.binding?.terminalPath
@@ -1774,6 +1870,7 @@ class ConversationTools internal constructor(
             ensureDefaultToolsRegistered()
             val broker = terminalSessionBroker
             val sessionId: String
+            var acquiredPartKey: TerminalSessionPartitionKey? = null
             if (broker != null && primaryRoot != null && !primaryTerminalDir.isNullOrBlank()) {
                 val partKey = TerminalSessionPartitionKey(
                     chatId = run.chatId,
@@ -1798,12 +1895,13 @@ class ConversationTools internal constructor(
                                 .put("code", outcome.code.name)
                                 .put("message", outcome.safeMessage)
                                 .apply { outcome.fallbackHint?.let { put("fallbackHint", it) } }
-                                .put("retryable", false)
+                                .put("retryable", outcome.code == TerminalBrokerErrorCode.SESSION_CONTAMINATED)
                                 .toString(),
                         )
                     }
                     is TerminalSessionOutcome.Ready -> {
                         sessionId = outcome.handle.backendHandleId
+                        acquiredPartKey = partKey
                     }
                 }
             } else {
@@ -1848,22 +1946,36 @@ class ConversationTools internal constructor(
                             .toString(),
                     )
             }
+            val execStartedMs = System.currentTimeMillis()
             val execRes = toolHandler.executeTool(
                 AITool(
                     name = "execute_in_terminal_session",
                     parameters = listOf(
                         ToolParameter("session_id", sessionId),
                         ToolParameter("command", command),
+                        ToolParameter("timeout_ms", timeoutMs.toString()),
                     ),
                 ),
             )
+            val durationMs = (System.currentTimeMillis() - execStartedMs).coerceAtLeast(0L)
+            val termData = execRes.result as? com.ai.assistance.operit.core.tools.TerminalCommandResultData
+            if (termData != null && (termData.timedOut || !termData.sessionHealthy)) {
+                if (broker != null && acquiredPartKey != null) {
+                    runCatching { broker.markContaminated(acquiredPartKey) }
+                }
+            }
             val resultStr = execRes.result.toString().trim()
             val errorStr = execRes.error?.trim().orEmpty()
             var output = when {
                 execRes.success -> resultStr
                 errorStr.isNotEmpty() && resultStr.isNotEmpty() && resultStr != errorStr -> "$errorStr\n$resultStr"
                 errorStr.isNotEmpty() -> errorStr
-                else -> resultStr.ifEmpty { "Command execution failed" }
+                else -> resultStr.ifEmpty { "Command execution failed (session=$sessionId, durationMs=$durationMs)" }
+            }
+            if (termData?.timedOut == true) {
+                output = "$output\n[KIYORI_TERMINAL_TIMEOUT] 命令在 ${timeoutMs}ms 后超时（实际耗时 ${durationMs}ms，sessionHealthy=${termData.sessionHealthy}）。重试前请先核对已有副作用，必要时调大 timeoutMs（上限 ${MAX_TERMINAL_TIMEOUT_MS}ms）。"
+            } else if (!execRes.success) {
+                output = "$output\n[Duration: ${durationMs}ms]"
             }
             // F07: Explicit guidance when `rg` is missing in Ubuntu environment (never auto-apt!)
             val invokedRg = Regex("""(^|[;&|\s])rg(\s|$)""").containsMatchIn(command)
@@ -2097,7 +2209,7 @@ class ConversationTools internal constructor(
         return withContext(Dispatchers.IO) {
             val repo = MemoryRepository(appContext, profile)
             val exactResult = runCatching { repo.findMemoriesByTitle(query) }
-            val semanticResult = runCatching { repo.searchMemories(query = query) }
+            val semanticResult = runCatching { repo.runSearchMemoriesWithDebug(query = query) }
             if (exactResult.isFailure && semanticResult.isFailure) {
                 val err = exactResult.exceptionOrNull() ?: semanticResult.exceptionOrNull()
                 return@withContext CodexDynamicTools.result(
@@ -2114,7 +2226,9 @@ class ConversationTools internal constructor(
                 .filter { MemoryCognitivePolicy.isAiEnabled(it) && it.contentType == "text/plain" }
                 .take(5)
             val exactIds = exact.map { it.uuid }.toSet()
-            val semantic = semanticResult.getOrDefault(emptyList())
+            val searchComputation = semanticResult.getOrNull()
+            val candidateById = searchComputation?.debug?.candidates?.associateBy { it.memoryId }.orEmpty()
+            val semantic = searchComputation?.memories.orEmpty()
                 .filter { it.uuid !in exactIds && MemoryCognitivePolicy.isAiEnabled(it) && it.contentType == "text/plain" }
                 .take(5)
             val exactArr = JSONArray()
@@ -2128,11 +2242,20 @@ class ConversationTools internal constructor(
             }
             val semanticArr = JSONArray()
             semantic.forEach { m ->
+                val cand = candidateById[m.id]
                 semanticArr.put(
                     JSONObject()
                         .put("matchKind", "semantic")
                         .put("title", m.title)
-                        .put("content", m.content.take(2000)),
+                        .put("content", m.content.take(2000))
+                        .apply {
+                            if (cand != null) {
+                                put("score", kotlin.math.round(cand.totalScore * 1000.0) / 1000.0)
+                                put("keywordScore", kotlin.math.round(cand.keywordScore * 1000.0) / 1000.0)
+                                put("semanticScore", kotlin.math.round(cand.semanticScore * 1000.0) / 1000.0)
+                                put("isPinned", cand.isPinned)
+                            }
+                        },
                 )
             }
             CodexDynamicTools.result(
@@ -2143,6 +2266,12 @@ class ConversationTools internal constructor(
                     .put("semanticMatches", semanticArr)
                     .put("exactCount", exactArr.length())
                     .put("semanticCount", semanticArr.length())
+                    .apply {
+                        searchComputation?.debug?.let { dbg ->
+                            put("relevanceThreshold", dbg.relevanceThreshold)
+                            put("passedThresholdCount", dbg.passedThresholdCount)
+                        }
+                    }
                     .toString(),
             )
         }
@@ -2476,6 +2605,9 @@ class ConversationTools internal constructor(
             SystemToolPrompts.getAllCategoriesEn().forEach { cat ->
                 cat.tools.forEach { t -> map.putIfAbsent(t.name, t) }
             }
+        }
+        for (fallback in supplementalBuiltinToolPrompts()) {
+            map.putIfAbsent(fallback.name, fallback)
         }
         map
     }
@@ -2884,6 +3016,12 @@ class ConversationTools internal constructor(
                 .put("totalVisible", entries.size)
                 .put("hasMore", hasMore)
                 .apply {
+                    if (category == "skills") {
+                        put("scope", "kiyori_host_skills")
+                        if (entries.isEmpty()) {
+                            put("note", "当前 Kiyori 本地 AI 可见技能目录为空。此目录仅包含用户在 Kiyori 中安装并向 AI 开放的本地技能，与 Codex 内置或会话级技能相互独立。")
+                        }
+                    }
                     if (hasMore) put("nextCursor", nextCursor)
                     if (disabledMatches.length() > 0) {
                         put("disabledMatches", disabledMatches)
@@ -2906,7 +3044,14 @@ class ConversationTools internal constructor(
         if (rawSkillId !in visible) {
             return@withContext CodexDynamicTools.result(
                 false,
-                JSONObject().put("code", "SKILL_NOT_FOUND_OR_HIDDEN").put("skillId", rawSkillId).put("retryable", false).toString(),
+                JSONObject()
+                    .put("code", "SKILL_NOT_FOUND_OR_HIDDEN")
+                    .put("skillId", rawSkillId)
+                    .put("scope", "kiyori_host_skills")
+                    .put("availableSkillCount", visible.size)
+                    .put("message", "技能 '$rawSkillId' 不在 Kiyori 本地 AI 可见技能目录中（当前可见数：${visible.size}）。kiyori_read_skill 仅读取 Kiyori 宿主技能，不包含 Codex 内置或会话级技能。")
+                    .put("retryable", false)
+                    .toString(),
             )
         }
         val fullContent = runCatching { skillRepository.readSkillContent(rawSkillId) }.getOrNull()
@@ -3311,6 +3456,101 @@ class ConversationTools internal constructor(
         private const val MAX_SEARCH_TOTAL_BYTES = 24L * 1024 * 1024
         private const val MAX_SEARCH_TIME_MS = 8_000L
         private const val MAX_SKILL_PAGE_CHARS = 24_000
+        private const val DEFAULT_TERMINAL_TIMEOUT_MS = 120_000
+        private const val MAX_TERMINAL_TIMEOUT_MS = 600_000
+
+        /**
+         * Authoritative parameter schemas for callable builtin tools not listed in SystemToolPrompts
+         * so `kiyori_list_extensions(toolId=..., detail='schema')` never returns empty `{}` placeholders.
+         */
+        internal fun supplementalBuiltinToolPrompts(): List<com.ai.assistance.operit.data.model.ToolPrompt> {
+            fun p(name: String, type: String, desc: String, required: Boolean = false) =
+                com.ai.assistance.operit.data.model.ToolParameterSchema(
+                    name = name,
+                    type = type,
+                    description = desc,
+                    required = required,
+                )
+            fun t(name: String, desc: String, vararg params: com.ai.assistance.operit.data.model.ToolParameterSchema) =
+                com.ai.assistance.operit.data.model.ToolPrompt(
+                    name = name,
+                    description = desc,
+                    parametersStructured = params.toList(),
+                )
+            return listOf(
+                t(
+                    "convert_timezone",
+                    "使用 Android 原生 java.time.ZoneId / ZoneRules 精确换算 IANA 时区与夏令时。",
+                    p("target_timezone", "string", "目标时区（推荐 IANA 标识如 Asia/Shanghai、America/New_York、UTC，或常见城市/偏移如 +08:00）。", required = true),
+                    p("time", "string", "可选待转换时间（ISO-8601 或 Unix 时间戳）；省略时使用当前时间。", required = false),
+                ),
+                t(
+                    "control_flashlight",
+                    "查询或开关设备手电筒并按硬件支持调节亮度档位。",
+                    p("action", "string", "操作：status（默认）、on、off、toggle。", required = false),
+                    p("strength", "integer", "可选手电筒亮度档位（仅 action=on 时有效，与 strength_percent 互斥）。", required = false),
+                    p("strength_percent", "number", "可选手电筒亮度百分比 1..100（仅 action=on 时有效）。", required = false),
+                ),
+                t(
+                    "control_volume",
+                    "查询或调节设备音量（媒体、铃声、闹钟、通知、通话等流）。",
+                    p("action", "string", "操作：get（默认）、up、down、set、mute、unmute、toggle_mute。", required = false),
+                    p("stream", "string", "音频流类型：music/media（默认）、ring、notification、alarm、voice_call、system。", required = false),
+                    p("percent", "number", "目标音量百分比 0..100（action=set 时与 level 二选一）。", required = false),
+                    p("level", "integer", "目标绝对音量档位（action=set 时与 percent 二选一）。", required = false),
+                    p("count", "integer", "步进次数 1..20（action=up/down 时有效）。", required = false),
+                ),
+                t(
+                    "control_brightness",
+                    "查询或调节屏幕亮度与自动亮度模式（修改需授予 WRITE_SETTINGS 权限）。",
+                    p("action", "string", "操作：get（默认）、set、auto、manual。", required = false),
+                    p("percent", "number", "目标亮度百分比 0..100（action=set 时与 level 二选一）。", required = false),
+                    p("level", "integer", "目标绝对亮度 0..255（action=set 时与 percent 二选一）。", required = false),
+                ),
+                t(
+                    "sleep",
+                    "暂停指定毫秒数，用于等待异步界面或外部状态变化。",
+                    p("duration_ms", "integer", "等待时长（毫秒，非负整数，默认 1000）。", required = false),
+                ),
+                t(
+                    "toast",
+                    "在屏幕上弹出简短系统提示消息。",
+                    p("message", "string", "要显示的提示文本。", required = true),
+                ),
+                t(
+                    "send_notification",
+                    "发送本地系统通知。",
+                    p("title", "string", "通知标题。", required = true),
+                    p("message", "string", "通知正文内容。", required = true),
+                ),
+                t(
+                    "weather_service",
+                    "查询 Kiyori 统一天气引擎（支持和风天气与 Open-Meteo / MET Norway 免费多源及缓存）。",
+                    p("action", "string", "操作类型（如 current、forecast、air_quality、alerts、search_city）。", required = true),
+                    p("location", "string", "城市名或经纬度（可选，默认当前定位/保存城市）。", required = false),
+                ),
+                t(
+                    "music_library",
+                    "查询或控制 Kiyori 内置音乐库与播放器（歌单、收藏、队列、歌词、播放状态）。",
+                    p("action", "string", "具体操作名（如 status、search、library、queue、lyrics、play、pause）。", required = true),
+                ),
+                t(
+                    "question_bank",
+                    "查询、浏览、组卷或管理 Kiyori 内置题库。",
+                    p("action", "string", "具体操作名（如 browse_library、search、create_collection、add_questions）。", required = true),
+                ),
+                t(
+                    "media_studio",
+                    "协作操作 Kiyori 音视频剪辑工作台时间轴工程。",
+                    p("action", "string", "具体操作名（如 get_project、inspect_timeline、export）。", required = true),
+                ),
+                t(
+                    "web_packager",
+                    "管理应用打包工坊项目、预检并构建签名 APK 或 Windows 应用。",
+                    p("action", "string", "具体操作名（如 diagnose、list_projects、create_html_project、build_apk）。", required = true),
+                ),
+            )
+        }
         private val IGNORED_DIRS = setOf(".git", ".gradle", "build", "node_modules", ".cxx", ".venv", "__pycache__")
         private val MUTATING_OR_EXEC_TOOLS = setOf(
             "kiyori_propose_patch",
