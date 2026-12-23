@@ -574,9 +574,10 @@ class EngineAssembly private constructor(
         check(choice == null || (choice.engineId == EngineId.ANTIGRAVITY.value && choice.fundingKind == "host_account" &&
             choice.registrationId == funding.registration.value && choice.grantEpoch == funding.grantEpoch)) { "BINDING_STALE" }
         val permission = CodexPermissionPreset.parse(choice?.permissionPreset)
-        val model = connectionDirectory.antigravityOwner.overview.value.catalog?.takeIf {
+        val directory = connectionDirectory.antigravityOwner.overview.value.catalog?.takeIf {
             it.registrationId == funding.registration.value && it.grantEpoch == funding.grantEpoch
-        }?.models?.singleOrNull { it.value == requestedModelId }
+        }
+        val model = directory?.models?.singleOrNull { it.value == requestedModelId }
         val bridge = bindingRepository.antigravityPreset.value
         val catalog = EngineToolCatalog.resolveSnapshot(
             engineId = EngineId.ANTIGRAVITY,
@@ -603,7 +604,7 @@ class EngineAssembly private constructor(
                 permissionPreset = permission,
                 webSearch = "live",
                 nativeImages = true,
-                modelSupportsVision = false,
+                modelSupportsVision = model != null && directory.promptImageSupported,
             )
             is com.kiyori.capability.engines.PlanDecision.Blocked -> error(decision.reason.name)
             is com.kiyori.capability.engines.PlanDecision.NeedsConfirmation -> error("CONFIRMATION_REQUIRED")

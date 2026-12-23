@@ -18,6 +18,15 @@ val lock = JsonSlurper().parse(lockFile) as Map<*, *>
 val nativeDir = rootProject.file("build/agent-runtimes/antigravity/jniLibs")
 
 // 仅复用无宿主依赖的 ACP 实现，验证 APK 不链接主应用或其账号、文件、工具服务。
+// Only the existing ARM64 executable, never the host terminal service or its data.
+val shellDir = layout.buildDirectory.dir("generated/acpShell").get().asFile
+val stageShell = tasks.register<Sync>("stageAcpShell") {
+    from(rootProject.file("libraries/terminal/src/main/jniLibs")) {
+        include("arm64-v8a/libbash.so")
+    }
+    into(shellDir)
+}
+
 val protocolDir = layout.buildDirectory.dir("generated/probeAcp").get().asFile
 val stageProtocol = tasks.register<Sync>("stageProbeAcp") {
     from(rootProject.file("apps/android/src/main/java/com/kiyori/platform/engines/acp")) {
@@ -82,10 +91,12 @@ android {
     sourceSets.getByName("main") {
         kotlin.srcDir(protocolDir)
         jniLibs.srcDir(nativeDir)
+        jniLibs.srcDir(shellDir)
     }
     packaging.jniLibs {
         useLegacyPackaging = true
         keepDebugSymbols.add("**/libantigravity_cli.so")
+        keepDebugSymbols.add("**/libbash.so")
     }
 }
 
@@ -104,7 +115,7 @@ val verifyBinary = tasks.register<Exec>("verifyAntigravityInput") {
 }
 
 tasks.matching { it.name in setOf("mergeDebugJniLibFolders", "mergeCloneJniLibFolders") }.configureEach {
-    dependsOn(verifyBinary)
+    dependsOn(verifyBinary, stageShell)
 }
 
 dependencies {

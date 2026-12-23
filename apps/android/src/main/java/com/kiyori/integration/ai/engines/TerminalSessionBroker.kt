@@ -18,7 +18,30 @@ data class TerminalSessionPartitionKey(
     val mountRevision: Long,
     val subjectRef: String,
     val permissionEpoch: Long,
+    val sessionName: String = "",
 )
+
+/** Prevent a second command or pwd probe from entering the same PTY while a
+ * command owns its output. Drop the gate after the last waiter, including cancellation. */
+internal class TerminalCommandGate {
+    private class Gate(val mutex: Mutex = Mutex(), var users: Int = 0)
+    private val gates = mutableMapOf<Triple<String, String, String>, Gate>()
+
+    suspend fun <T> run(chat: String, binding: String, name: String, block: suspend () -> T): T {
+        val key = Triple(chat, binding, name)
+        val gate = synchronized(gates) { gates.getOrPut(key) { Gate() }.also { it.users++ } }
+        return try {
+            gate.mutex.withLock { block() }
+        } finally {
+            synchronized(gates) {
+                if (--gate.users == 0) gates.remove(key)
+            }
+        }
+    }
+}
+
+internal fun reportsMissingRipgrep(output: String) =
+    Regex("""(?im)(?:^|:\s+)(?:command not found:\s*rg|rg:\s*(?:command )?not found)\s*$""").containsMatchIn(output)
 
 data class ManagedTerminalHandle(
     val partitionKey: TerminalSessionPartitionKey,

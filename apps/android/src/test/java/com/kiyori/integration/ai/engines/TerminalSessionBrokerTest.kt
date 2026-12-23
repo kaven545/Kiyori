@@ -1,6 +1,9 @@
 package com.kiyori.integration.ai.engines
 
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -17,6 +20,28 @@ import org.junit.Test
  * - Missing `rg` reports `ripgrepAvailable = false` with safe fallback guidance (no auto apt)
  */
 class TerminalSessionBrokerTest {
+    @Test(timeout = 5000) fun sameTerminalSerializesButNamedShellsCanOverlap() = runBlocking {
+        val gate = TerminalCommandGate()
+        val release = CompletableDeferred<Unit>()
+        val first = async(start = CoroutineStart.UNDISPATCHED) { gate.run("c", "b", "") { release.await() } }
+        val queued = async(start = CoroutineStart.UNDISPATCHED) { gate.run("c", "b", "") { "second" } }
+        val cancelled = async(start = CoroutineStart.UNDISPATCHED) { gate.run("c", "b", "") { error("cancelled") } }
+        cancelled.cancel()
+        assertEquals("independent", gate.run("c", "b", "second") { "independent" })
+        assertFalse(queued.isCompleted)
+        release.complete(Unit)
+        first.await()
+        assertEquals("second", queued.await())
+        assertTrue(gate.run("c", "b", "") { true })
+    }
+
+    @Test fun missingSearchInputIsNotMissingRipgrep() {
+        assertFalse(reportsMissingRipgrep("rg: missing.txt: No such file or directory (os error 2)"))
+        assertFalse(reportsMissingRipgrep("bash: nope: command not found"))
+        assertTrue(reportsMissingRipgrep("bash: line 1: rg: command not found"))
+        assertTrue(reportsMissingRipgrep("sh: rg: not found"))
+    }
+
 
     @Test
     fun `B06-01 B06-02 B06-03 B06-04 isolates shared-prefix chats, blocks unisolated shell, detects cwd drift and missing rg`() = runBlocking {
@@ -49,6 +74,8 @@ class TerminalSessionBrokerTest {
         // B06-01: Distinct handles even with identical chat prefix!
         val r1 = broker.acquireSession(key1, "/workspace/demo", isReadOnlyOrLowTrust = false) as TerminalSessionOutcome.Ready
         val r2 = broker.acquireSession(key2, "/workspace/demo", isReadOnlyOrLowTrust = false) as TerminalSessionOutcome.Ready
+        val named = broker.acquireSession(key1.copy(sessionName = "side"), "/workspace/demo", false) as TerminalSessionOutcome.Ready
+        assertNotEquals(r1.handle.backendHandleId, named.handle.backendHandleId)
         assertNotEquals(r1.handle.backendHandleId, r2.handle.backendHandleId)
         assertNotEquals(r1.handle.opaqueShortName, r2.handle.opaqueShortName)
 

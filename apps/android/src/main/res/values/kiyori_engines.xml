@@ -73,7 +73,9 @@
     <string name="engine_setup">请在同一手机安装配套的 Kiyori Codex Runtime APK，返回后检查连接。</string>
     <string name="engine_unavailable">无法启动 Codex。请检查配套应用版本、签名及可执行文件。</string>
     <string name="engine_ready_hint">点击模型胶囊设置联网、图片和工具。项目文件需另行授权。</string>
-    <string name="engine_blocked">已暂停发送。请核对 Codex 组件、当前工作区、模型和授权。仅支持在前台发送纯文本。</string>
+    <string name="engine_blocked">暂时无法发送，请检查当前对话的引擎、模型和授权。</string>
+    <string name="engine_attachment_unsupported">当前引擎不支持此附件。请移除附件后再发送，文字内容可直接粘贴到输入框。</string>
+    <string name="engine_reply_unsupported">当前引擎不支持引用回复，请取消引用后再发送。</string>
     <string name="engine_select">使用 Codex</string>
     <string name="engine_failed">Codex 未能完成本轮，请检查连接。结果不明时请先核对，避免重复发送。</string>
     <string name="engine_account">请先在“我的账号”连接 ChatGPT 并授权套餐。</string>
@@ -103,7 +105,7 @@
     <string name="antigravity_connection_title">Antigravity 工具连接</string>
     <string name="ex_locked">当前角色或对话模式固定使用 Kiyori。</string>
     <string name="ex_busy">请在当前任务和队列结束后修改</string>
-    <string name="ex_account">请在「我的账号」中授权 ChatGPT 套餐</string>
+    <string name="ex_account">请在「我的账号」中检查当前引擎的登录和授权。</string>
     <string name="ex_refresh">刷新模型</string>
     <string name="ex_auto">自动</string>
     <string name="ex_plan">使用 ChatGPT 套餐</string>

@@ -46,6 +46,21 @@ class ConversationStatusProjectionTest {
         lastMeaningfulProgressAtMillis = lastProgressAt,
     )
 
+    @Test fun antigravityProgressKeepsPriorContextOutOfCurrentTurn() {
+        val run = baseRun().copy(engineId = "antigravity", streamedCharacters = 88,
+            usage = com.kiyori.capability.engines.EngineUsageReport(
+                contextUsedTokens = 24300, lastTokens = 48522, isTurnUsage = true))
+        fun secondary(value: EngineActivitySnapshot) =
+            ConversationStatusProjection.project(value, null, 0, true, 10001L, true).strip?.secondaryText
+        assertEquals("输出 88 字符", secondary(run))
+        assertEquals("上下文 24300 · 本轮 48522 token · 输出 88 字符",
+            secondary(run.copy(contextObservedThisTurn = true, usageObservedThisTurn = true)))
+        assertEquals(listOf("人工审查", "自动审查", "无限制"),
+            listOf("ask", "auto_review", "full_access").map {
+                antigravityPermissionTitle(com.kiyori.capability.engines.CodexPermissionPreset.parse(it))
+            })
+    }
+
     @Test
     fun `idle timeout remains uncertain and routes through the status resolver`() {
         val code = "CODEX_IDLE_STALL_TIMEOUT"

@@ -73,7 +73,9 @@
     <string name="engine_setup">Instal APK Kiyori Codex Runtime yang sesuai di ponsel ini lalu periksa koneksi.</string>
     <string name="engine_unavailable">Codex gagal dimulai. Periksa versi, tanda tangan, dan berkas eksekusi komponen.</string>
     <string name="engine_ready_hint">Atur pencarian, gambar, dan alat di pemilih model. File proyek memerlukan izin terpisah.</string>
-    <string name="engine_blocked">Pengiriman dijeda. Periksa Codex, ruang kerja, model, dan izin. Hanya teks di latar depan.</string>
+    <string name="engine_blocked">Belum bisa mengirim. Periksa mesin, model, dan izin obrolan ini.</string>
+    <string name="engine_attachment_unsupported">Mesin ini tidak mendukung lampiran ini. Hapus lampiran dan tempel teks langsung ke pesan.</string>
+    <string name="engine_reply_unsupported">Mesin ini tidak mendukung balasan dengan kutipan. Hapus kutipan sebelum mengirim.</string>
     <string name="engine_select">Gunakan Codex</string>
     <string name="engine_failed">Codex belum selesai. Periksa koneksi dan hasil sebelum mengirim kembali.</string>
     <string name="engine_account">Hubungkan ChatGPT dan izinkan paket di Akun saya.</string>
@@ -103,7 +105,7 @@
     <string name="antigravity_connection_title">Koneksi mesin Antigravity</string>
     <string name="ex_locked">Mode atau karakter ini memakai Kiyori.</string>
     <string name="ex_busy">Tunggu tugas dan antrean selesai.</string>
-    <string name="ex_account">Izinkan paket ChatGPT di Akun saya.</string>
+    <string name="ex_account">Periksa login dan izin mesin ini di Akun saya.</string>
     <string name="ex_refresh">Muat ulang model</string>
     <string name="ex_auto">Otomatis</string>
     <string name="ex_plan">Gunakan paket ChatGPT</string>

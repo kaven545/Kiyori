@@ -9,6 +9,7 @@ import java.io.DataInputStream
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -23,7 +24,9 @@ internal class AcpHostTools(plan: TurnPlan, private val handler: CodexToolHandle
             getJSONObject(i).remove("deferLoading")
         }
     }
-    private class Lease(val run: AdmittedRun, val job: Job = Job())
+    // Revoke cancels all outstanding work. A single broken tool must not cancel
+    // its siblings or poison every subsequent call in the same prompt.
+    private class Lease(val run: AdmittedRun, val job: Job = SupervisorJob())
     @Volatile private var lease: Lease? = null
 
     fun configuration(): JSONArray {
@@ -69,6 +72,9 @@ internal class AcpHostTools(plan: TurnPlan, private val handler: CodexToolHandle
                 "initialize" -> JSONObject().put("protocolVersion", "2025-06-18")
                     .put("serverInfo", JSONObject().put("name", "kiyori").put("version", "0.1.0"))
                     .put("capabilities", JSONObject().put("tools", JSONObject()))
+                    .put("instructions", "Kiyori files and terminal share the primary Kiyori workspace. " +
+                        "Use kiyori_fs_list to inspect roots. Native tools use a separate private directory. " +
+                        "Never pass private runtime paths to Kiyori tools.")
                 "ping", "server/discover" -> JSONObject()
                 "tools/list" -> JSONObject().put("tools", tools)
                 "tools/call" -> {
@@ -80,9 +86,15 @@ internal class AcpHostTools(plan: TurnPlan, private val handler: CodexToolHandle
                         val args = if (params.has("arguments")) params.getJSONObject("arguments") else JSONObject()
                         val key = if (id is String) "s:$id" else "n:$id"
                         if (key.length > 160) return badRequest()
-                        toolResult(runBlocking(Dispatchers.IO + active.job) {
-                            handler.invoke(active.run, "mcp:$key", name, args)
-                        })
+                        val answer = try {
+                            runBlocking(Dispatchers.IO + active.job) {
+                                handler.invoke(active.run, "mcp:$key", name, args)
+                            }
+                        } catch (_: Exception) {
+                            // The request was valid and may have side effects. A 400 invites a retry.
+                            CodexDynamicTools.result(false, "KIYORI_TOOL_RESULT_UNCERTAIN: verify effects before retrying")
+                        }
+                        toolResult(answer)
                     }
                 }
                 else -> null

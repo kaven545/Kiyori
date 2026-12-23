@@ -91,7 +91,7 @@ internal fun AntigravityAccountPage(onTools: () -> Unit = {}) {
     val timeFormatter = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
 
     LaunchedEffect(owner) {
-        if (!state.report.busy && state.checkedAtMillis == null) {
+        if (!hasActiveAntigravityTurn && !state.report.busy && state.checkedAtMillis == null) {
             owner.start(Operation.CHECK)
         }
     }
@@ -109,7 +109,7 @@ internal fun AntigravityAccountPage(onTools: () -> Unit = {}) {
         !state.connected -> "登录后可用"
         !state.sessionServiceSupported -> "需更新配套组件"
         state.catalogLoading -> "读取模型中"
-        state.hasUsableCatalog -> "可选择模型"
+        state.hasUsableCatalog -> "${state.catalog?.models?.size} 个模型可用"
         state.catalogError != null -> "模型读取异常"
         else -> "可读取模型"
     }
@@ -119,7 +119,7 @@ internal fun AntigravityAccountPage(onTools: () -> Unit = {}) {
         report.busy && report.url == null -> report.checks.values.firstOrNull { it.result == Result.RUNNING }?.detail
         !state.connected -> "登录后可查看当前 Google 账号支持的模型，并使用 Antigravity 对话。"
         !state.sessionServiceSupported -> "此配套组件仅支持账号检查，更新配套组件后可使用对话功能。"
-        state.hasUsableCatalog -> "支持原生搜索与生图 · 使用 Google 账号额度（${state.catalog?.models?.size ?: 0} 个模型）"
+        state.hasUsableCatalog -> "对话、原生搜索与生图可能消耗 Google 账号额度。"
         state.catalogError != null -> state.catalogError
         else -> "支持原生搜索与生图 · 使用 Google 账号额度"
     }
@@ -134,7 +134,7 @@ internal fun AntigravityAccountPage(onTools: () -> Unit = {}) {
                 icon = Icons.Outlined.RocketLaunch,
                 iconTone = KiyoriSemanticTone.PURPLE,
                 title = "Google 账号",
-                subtitle = "凭据由本机 Antigravity 管理",
+                subtitle = state.cliVersion?.let { "Antigravity CLI · $it" } ?: "凭据由配套组件管理",
                 statusText = state.summary,
                 statusStyle = state.badge,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
@@ -151,7 +151,7 @@ internal fun AntigravityAccountPage(onTools: () -> Unit = {}) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = "对话能力",
+                        text = "模型目录",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.secondaryText,
                     )
@@ -217,13 +217,6 @@ internal fun AntigravityAccountPage(onTools: () -> Unit = {}) {
                             Text("返回选择模型")
                         }
                     }
-                    state.hasValidSessionIdentity && !openedFromChat -> {
-                        Text(
-                            text = "可在对话底部的模型菜单中选择 Antigravity。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.secondaryText,
-                        )
-                    }
                 }
             }
         }
@@ -242,7 +235,7 @@ internal fun AntigravityAccountPage(onTools: () -> Unit = {}) {
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
                     shape = KiyoriUiShapes.card, color = colors.cardBackground,
                 ) {
-                    com.kiyori.ui.engines.AntigravityQuotaPanel(owner, state.registrationId, state.grantEpoch, hasActiveAntigravityTurn || state.catalogLoading)
+                    com.kiyori.ui.engines.AntigravityQuotaPanel(owner, state.registrationId, state.grantEpoch, hasActiveAntigravityTurn)
                 }
             }
         }
@@ -473,6 +466,7 @@ internal fun AntigravityAccountPage(onTools: () -> Unit = {}) {
                         color = colors.secondaryText,
                     )
                     TextButton(
+                        enabled = !hasActiveAntigravityTurn && !state.catalogLoading,
                         onClick = { confirmLogout = true },
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
                     ) {

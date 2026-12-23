@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kiyori.integration.ai.accounts.AntigravityAccountOwner
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,27 +66,54 @@ internal fun CodexPermissionDrawer(
         account.catalog?.let { it.supportsAuto && it.registrationId == execution.choice.registrationId &&
             it.grantEpoch == execution.choice.grantEpoch } == true
     } else true
-    val activePreset = CodexPermissionPreset.parse(execution.choice.permissionPreset)
-    var pendingFullAccessConfirm by remember(execution.chatId, execution.choice.revision) { mutableStateOf(false) }
+    key(execution.chatId, execution.choice.revision) {
+        PermissionPolicyDrawer(
+            agy = agy, forDefaults = false, canAuto = canAuto,
+            activePreset = CodexPermissionPreset.parse(execution.choice.permissionPreset),
+            editable = execution.editable, blockMessage = execution.editBlockMessage(),
+            onDismiss = onDismiss,
+        ) { preset, dismiss ->
+            execution.applyChoice(execution.choice.copy(permissionPreset = preset.id), dismiss)
+        }
+    }
+}
+
+internal fun antigravityPermissionTitle(preset: CodexPermissionPreset) = when (preset) {
+    CodexPermissionPreset.ASK -> "人工审查"
+    CodexPermissionPreset.AUTO_REVIEW -> "自动审查"
+    CodexPermissionPreset.FULL_ACCESS -> "无限制"
+    CodexPermissionPreset.READ_ONLY -> "只读"
+}
+
+@Composable
+internal fun PermissionPolicyDrawer(
+    agy: Boolean,
+    forDefaults: Boolean,
+    canAuto: Boolean,
+    activePreset: CodexPermissionPreset,
+    editable: Boolean,
+    blockMessage: String?,
+    onDismiss: () -> Unit,
+    onSelect: (CodexPermissionPreset, () -> Unit) -> Unit,
+) {
+    var pendingFullAccessConfirm by remember { mutableStateOf(false) }
 
     KiyoriModalBottomDrawer(onDismissRequest = onDismiss) { dismissDrawer ->
         if (pendingFullAccessConfirm) {
             KiyoriAlertDialog(
                 onDismissRequest = { pendingFullAccessConfirm = false },
-                title = { Text(if (agy) "确认启用无限制？" else "确认切换到「完全访问」") },
+                title = { Text(if (forDefaults) "将无限制设为默认权限？" else if (agy) "确认启用无限制？" else "确认切换到「完全访问」") },
                 text = {
-                    Text(if (agy) "Antigravity 在此对话中可直接执行命令、修改文件和调用已启用的工具，可能消耗账号额度。此设置持续到你再次切换，无法撤回已执行的操作。"
+                    Text(if (forDefaults) "此 Google 账号今后新建的 Antigravity 对话将默认允许执行命令、修改文件和使用已开放的工具，可能消耗额度。已有对话不变，系统限制与工具授权仍然有效。"
+                    else if (agy) "Antigravity 在此对话中可直接执行命令、修改文件和调用已启用的工具，可能消耗账号额度。此设置持续到你再次切换，无法撤回已执行的操作。"
                     else "在当前对话的已授权范围内将减少操作前询问。付费生图、系统权限、显式禁用的工具与敏感目录限制仍然生效，仅影响当前对话的下一轮执行。")
                 },
                 confirmButton = {
                     Button(
-                        enabled = execution.editable,
+                        enabled = editable,
                         onClick = {
                             pendingFullAccessConfirm = false
-                            execution.applyChoice(
-                                execution.choice.copy(permissionPreset = CodexPermissionPreset.FULL_ACCESS.id),
-                                dismissDrawer,
-                            )
+                            onSelect(CodexPermissionPreset.FULL_ACCESS, dismissDrawer)
                         },
                     ) { Text("确认启用") }
                 },
@@ -98,29 +126,33 @@ internal fun CodexPermissionDrawer(
         }
 
         KiyoriDrawerScaffold(
-            title = if (agy) "Antigravity 权限" else "权限与执行策略",
+            title = if (forDefaults) "默认权限" else if (agy) "Antigravity 权限" else "权限与执行策略",
             onClose = dismissDrawer,
             compact = true,
         ) {
-            if (!execution.editable) {
+            if (!editable) {
                 Text(
-                    text = execution.editBlockMessage() ?: "当前对话暂时无法调整权限。",
+                    text = blockMessage ?: "当前对话暂时无法调整权限。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
             } else {
                 Text(
-                    text = "从下一轮起对本对话生效。新对话仍使用运行时默认设置。",
+                    text = if (forDefaults) "仅用于此账号的新对话。你可以在对话中单独调整。" else "从下一轮起对本对话生效。新对话仍使用运行时默认设置。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
 
             val options = if (agy) listOf(
-                Triple(CodexPermissionPreset.ASK, "请求人工审查" to Icons.Outlined.GppGood, "命令和文件修改等操作由你逐次确认"),
-                Triple(CodexPermissionPreset.AUTO_REVIEW, "自动" to Icons.Outlined.AutoAwesome,
-                    if (canAuto) "由 Antigravity 审查，遇到高风险操作仍会询问" else "当前组件或账号未提供自动模式，可在运行时设置中刷新模型"),
-                Triple(CodexPermissionPreset.FULL_ACCESS, "无限制" to Icons.Outlined.WarningAmber, "自动批准原生工具请求，仍受系统与宿主工具授权约束"),
+                Triple(CodexPermissionPreset.ASK, antigravityPermissionTitle(CodexPermissionPreset.ASK) to Icons.Outlined.GppGood, "命令和文件修改等操作由你逐次确认"),
+                Triple(CodexPermissionPreset.AUTO_REVIEW, antigravityPermissionTitle(CodexPermissionPreset.AUTO_REVIEW) to Icons.Outlined.AutoAwesome,
+                    when {
+                        canAuto -> "由 Antigravity 审查，遇到高风险操作仍会询问"
+                        forDefaults -> "可保存此偏好。若运行时未确认支持，发送前会提示切换权限"
+                        else -> "当前组件或账号未提供自动模式，可在运行时设置中刷新模型"
+                    }),
+                Triple(CodexPermissionPreset.FULL_ACCESS, antigravityPermissionTitle(CodexPermissionPreset.FULL_ACCESS) to Icons.Outlined.WarningAmber, "自动批准原生工具请求，仍受系统与宿主工具授权约束"),
             ) else listOf(
                 Triple(CodexPermissionPreset.READ_ONLY, "只读" to Icons.Outlined.Lock, "禁止写入、终端执行与持久化变更"),
                 Triple(CodexPermissionPreset.ASK, "按需询问" to Icons.Outlined.GppGood, "重要操作先确认（默认）"),
@@ -135,7 +167,7 @@ internal fun CodexPermissionDrawer(
                 options.forEach { (preset, titleIcon, subtitle) ->
                     val (label, icon) = titleIcon
                     val selected = activePreset == preset
-                    val enabled = execution.editable && (canAuto || preset != CodexPermissionPreset.AUTO_REVIEW)
+                    val enabled = editable && (forDefaults || canAuto || preset != CodexPermissionPreset.AUTO_REVIEW)
                     val isFull = preset == CodexPermissionPreset.FULL_ACCESS
                     Surface(
                         shape = KiyoriUiShapes.control,
@@ -165,10 +197,7 @@ internal fun CodexPermissionDrawer(
                                 } else if (isFull) {
                                     pendingFullAccessConfirm = true
                                 } else {
-                                    execution.applyChoice(
-                                        execution.choice.copy(permissionPreset = preset.id),
-                                        dismissDrawer,
-                                    )
+                                    onSelect(preset, dismissDrawer)
                                 }
                             },
                     ) {

@@ -68,9 +68,11 @@ internal class NativeCli(
     private val workspace = File(home, "empty-workspace")
 
     internal fun startInteractiveAcp(sessionWorkspace: File): Process =
-        start(listOf("acp"), merge = false, workingDir = sessionWorkspace)
+        start(listOf("acp"), merge = false, workingDir = sessionWorkspace, interactive = true)
 
-    private fun start(args: List<String>, merge: Boolean, workingDir: File = workspace): Process {
+    private fun start(
+        args: List<String>, merge: Boolean, workingDir: File = workspace, interactive: Boolean = false,
+    ): Process {
         if (!executable.canExecute()) throw ProbeFailure("找不到可执行的 ARM64 程序，请检查安装包")
         listOf(home, workingDir, temp).forEach {
             if (!it.isDirectory && !it.mkdirs()) throw ProbeFailure("无法创建验证目录")
@@ -83,8 +85,16 @@ internal class NativeCli(
             "ANDROID_TZDATA_ROOT", "ANDROID_I18N_ROOT", "ANDROID_ART_ROOT", "ANDROID_CONSCRYPT_ROOT"))
         env["HOME"] = home.absolutePath
         env["TMPDIR"] = temp.absolutePath
-        env["PATH"] = "/system/bin"
-        env["SHELL"] = "/system/bin/sh"
+        if (interactive) {
+            // agy invokes bash by name even with SHELL set. Only link the installed
+            // executable, never copy executable code to writable app storage.
+            val bash = installShellLink(File(executable.parentFile, "libbash.so"), temp)
+            env["PATH"] = "/system/bin:${bash.parent}"
+            env["SHELL"] = bash.absolutePath
+        } else {
+            env["PATH"] = "/system/bin"
+            env["SHELL"] = "/system/bin/sh"
+        }
         env["LANG"] = "en_US.UTF-8"
         env["NO_COLOR"] = "1"
         require(relayPort in 1..65535 && relaySecret.matches(Regex("[a-f0-9]{48}")))
@@ -273,4 +283,21 @@ internal class NativeCli(
             val status = withTimeout(90_000) { exit.await() }
             if (status != 0) throw ProbeFailure("官方登录未完成，退出码 $status")
         }
+}
+
+internal fun installShellLink(binary: File, temp: File): File {
+    check(binary.isFile && binary.canExecute()) { "BASH_NOT_BUNDLED" }
+    val tools = File(temp, "acp-bin")
+    check(tools.isDirectory || tools.mkdir())
+    check(tools.canonicalFile == tools.absoluteFile)
+    val bash = File(tools, "bash")
+    val path = bash.toPath()
+    check(tools.list()?.all { it == "bash" } == true)
+    if (java.nio.file.Files.isSymbolicLink(path) && java.nio.file.Files.readSymbolicLink(path) != binary.toPath()) {
+        // APK updates can move nativeLibraryDir. Only replace our own stale symlink.
+        java.nio.file.Files.delete(path)
+    }
+    if (!java.nio.file.Files.isSymbolicLink(path)) java.nio.file.Files.createSymbolicLink(path, binary.toPath())
+    check(bash.canonicalFile == binary.canonicalFile && bash.canExecute())
+    return bash
 }

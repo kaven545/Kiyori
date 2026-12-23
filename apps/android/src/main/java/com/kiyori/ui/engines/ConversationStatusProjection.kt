@@ -171,6 +171,8 @@ internal object ConversationStatusProjection {
             run?.stoppingOutcome == "VERIFY_REQUIRED" -> "停止结果待核对"
             run?.phase == EngineRunPhase.UNCERTAIN && run.errorCode == "CODEX_IDLE_STALL_TIMEOUT" ->
                 errorTextResolver("CODEX_IDLE_STALL_TIMEOUT")
+            run?.phase == EngineRunPhase.UNCERTAIN && run.engineId == "antigravity" ->
+                if (run.errorCode == "ACP_CANCEL_UNVERIFIED") "停止未获确认，请核对已执行的操作" else "连接中断，请核对本轮结果"
             run?.phase == EngineRunPhase.UNCERTAIN -> "连接中断 · 写入结果待核对"
             !run?.approvalErrorCode.isNullOrBlank() && waitingOnApproval ->
                 "审批回传未确认（${run?.approvalErrorCode}），请重新确认或核对状态"
@@ -185,7 +187,7 @@ internal object ConversationStatusProjection {
                     EngineItemKind.IMAGE_VIEW -> "正在查看图片"
                     EngineItemKind.WEB_SEARCH -> "联网搜索 · ${latestActiveItem.summary}"
                     EngineItemKind.COMMAND_EXECUTION -> "代码执行 · ${latestActiveItem.summary}"
-                    EngineItemKind.DYNAMIC_TOOL -> when (latestActiveItem.toolName) {
+                    EngineItemKind.MCP_TOOL, EngineItemKind.DYNAMIC_TOOL -> when (latestActiveItem.toolName) {
                         "kiyori_fs_write", "kiyori_fs_edit", "kiyori_fs_write_commit" -> "正在保存文件"
                         "kiyori_fs_write_begin" -> "正在准备分段写入"
                         "kiyori_fs_write_chunk" -> "正在分段暂存文件"
@@ -221,6 +223,11 @@ internal object ConversationStatusProjection {
                 "剩余 ${run?.budgetOrdinaryRemaining ?: 0} 次常规宿主调用，正在准备收尾"
             shouldTickStallClock && elapsedSeconds >= 15 ->
                 "上次进展 $elapsedSeconds 秒前"
+            isLive && run.engineId == "antigravity" && !isQueued && !run.stopping -> buildList {
+                if (run.contextObservedThisTurn) run.usage?.contextUsedTokens?.let { add("上下文 $it") }
+                if (run.usageObservedThisTurn) run.usage?.lastTokens?.let { add("本轮 $it token") }
+                if (run.streamedCharacters > 0) add("输出 ${run.streamedCharacters} 字符")
+            }.joinToString(" · ").ifBlank { null }
             else -> null
         }
 
@@ -288,6 +295,11 @@ internal object ConversationStatusProjection {
         "CODEX_RUNTIME_BUSY" -> "另一场运行时任务正在执行，请稍候"
         "TOOL_DECLARATION_CHANGED" -> "当前对话的工具连接声明已变化，请新建对话后再使用新增工具。"
         "APPROVAL_REPLY_FAILED" -> "审批结果未能送达运行时，请检查状态。"
+        "ACP_AUTO_UNAVAILABLE" -> "运行时未提供自动审查，请切换到人工审查。"
+        "ACP_MODE_MISMATCH" -> "运行时未确认权限模式，未发送消息。"
+        "ACP_HTTP_MCP_UNSUPPORTED" -> "当前组件不支持工具连接，请更新组件或关闭工具连接。"
+        "ACP_DISCONNECTED" -> "Antigravity 连接中断，请检查组件。"
+        "ACP_RPC_ERROR" -> "Antigravity 返回错误，请检查账号、网络和额度。"
         "ACP_MODEL_UNAVAILABLE" -> "所选模型在当前 Antigravity 目录中不可用，未发送消息。"
         "ACP_MODEL_MISMATCH" -> "运行时未能确认所选模型，已在发送前中止。"
         "ACP_EFFORT_UNAVAILABLE", "ACP_EFFORT_MISMATCH" -> "所选思考强度在当前模型上不可用，未发送消息。"

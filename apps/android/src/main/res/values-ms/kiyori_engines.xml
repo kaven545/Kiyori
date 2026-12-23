@@ -73,7 +73,9 @@
     <string name="engine_setup">Pasang APK Kiyori Codex Runtime yang sepadan pada telefon ini dan semak sambungan.</string>
     <string name="engine_unavailable">Codex gagal dimulakan. Semak versi, tandatangan dan fail boleh laku komponen.</string>
     <string name="engine_ready_hint">Tetapkan carian, imej dan alat dalam pemilih model. Fail projek memerlukan kebenaran berasingan.</string>
-    <string name="engine_blocked">Penghantaran dijeda. Semak Codex, ruang kerja, model dan kebenaran. Hanya teks di latar depan.</string>
+    <string name="engine_blocked">Tidak dapat menghantar. Semak enjin, model dan kebenaran sembang ini.</string>
+    <string name="engine_attachment_unsupported">Enjin ini tidak menyokong lampiran ini. Alih keluar lampiran dan tampal teks terus ke dalam mesej.</string>
+    <string name="engine_reply_unsupported">Enjin ini tidak menyokong balasan berpetikan. Alih keluar petikan sebelum menghantar.</string>
     <string name="engine_select">Gunakan Codex</string>
     <string name="engine_failed">Codex belum selesai. Semak sambungan dan hasil sebelum menghantar semula.</string>
     <string name="engine_account">Sambungkan ChatGPT dan benarkan pelan dalam Akaun saya.</string>
@@ -103,7 +105,7 @@
     <string name="antigravity_connection_title">Sambungan enjin Antigravity</string>
     <string name="ex_locked">Mod atau watak ini menggunakan Kiyori.</string>
     <string name="ex_busy">Tunggu tugasan dan baris gilir selesai.</string>
-    <string name="ex_account">Benarkan pelan ChatGPT dalam Akaun saya.</string>
+    <string name="ex_account">Semak log masuk dan kebenaran enjin ini dalam Akaun saya.</string>
     <string name="ex_refresh">Muat semula model</string>
     <string name="ex_auto">Automatik</string>
     <string name="ex_plan">Gunakan pelan ChatGPT</string>

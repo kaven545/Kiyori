@@ -1184,10 +1184,11 @@ class MessageCoordinationDelegate(
             val routeOutcome = try {
                 val originAllowed = input.entryOrigin == com.kiyori.capability.engines.EntryOrigin.FOREGROUND_COMPOSER ||
                     input.entryOrigin == com.kiyori.capability.engines.EntryOrigin.QUEUED_USER_CONFIRMED
+                check(input.replyToMessage == null) { "ENGINE_REPLY_UNSUPPORTED" }
                 check(!isBackgroundSend && !isGroupChatSession(chatId) && !isGroupOrchestrationTurn &&
                     !isAutoContinuation && !isContinuation && turnOptions.persistTurn &&
                     originAllowed &&
-                    input.replyToMessage == null && (input.text.isNotBlank() || input.attachments.isNotEmpty()))
+                    (input.text.isNotBlank() || input.attachments.isNotEmpty()))
                 if (binding == null) {
                     check(input.selectionStamp == null && (input.resolvedExternalSelection != null || localIsBuiltInPlan) &&
                         chatHistoryDelegate.getRuntimeChatHistoryStrict(chatId).isEmpty())
@@ -1238,6 +1239,8 @@ class MessageCoordinationDelegate(
                     "USAGE_LIMIT" -> R.string.ex_limit
                     "WORKSPACE_EXPIRED" -> R.string.ex_expired
                     "TOOLS_UNSUPPORTED", "TOOL_DECLARATION_CHANGED" -> R.string.ex_tools_unsupported
+                    "CONTEXT_UNSUPPORTED" -> if (input.attachments.isNotEmpty()) R.string.engine_attachment_unsupported else R.string.engine_blocked
+                    "ENGINE_REPLY_UNSUPPORTED" -> R.string.engine_reply_unsupported
                     "IMAGE_UNSUPPORTED" -> R.string.ex_invalid_image
                     "IMAGE_LIMIT", "PROMPT_LIMIT" -> R.string.ex_size
                     "SEARCH_UNAVAILABLE" -> R.string.ex_no_search

@@ -49,6 +49,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /**
@@ -218,6 +221,13 @@ internal class AcpWire(
     )
     val client = AcpSessionClient(connection, clientVersion, AcpClientCapabilities())
 
+    fun disconnectIfStillCancelling(session: LiveAcpSession, graceMillis: Long) {
+        scope.launch {
+            delay(graceMillis)
+            if (owner === session && session.awaitingCancel()) connection.close()
+        }
+    }
+
     fun dispose() {
         connected = false
         owner = null
@@ -241,6 +251,7 @@ internal class LiveAcpSession(
     private val allowInteractivePermissions: Boolean = true,
     private val strictModelVerification: Boolean = true,
     private val wire: AcpWire = AcpWire(transport, clientVersion),
+    private val cancelGraceMillis: Long = 8_000L,
     private val onIdle: (suspend (String) -> Unit)? = null,
     private val onCloseTransport: (suspend (CloseReason) -> Unit)? = null,
 ) : EngineSession {
@@ -302,11 +313,12 @@ internal class LiveAcpSession(
         if (readImage == null) return emit(text)
         imageLinks.append(text, end, ::emit) { path ->
             val data = activeSessionId?.let { readImage.invoke(it, path) }
-            publishImage(run, sink, data)
+            if (data != null) publishImage(run, sink, data)
+            else emit("〔图片引用无法读取〕")
         }
     }
 
-    private suspend fun publishImage(run: RunId, sink: EngineEventSink, data: String?) {
+    private suspend fun publishImage(run: RunId, sink: EngineEventSink, data: String) {
         sink.onEvent(EngineEvent.ItemUpsert(
             runId = run, itemId = segmentId(run, "image_${segment + 1}"),
             kind = EngineItemKind.IMAGE_GENERATION, state = "COMPLETED",
@@ -370,8 +382,8 @@ internal class LiveAcpSession(
 
             // Transition to PROMPT_ACTIVE immediately before writing session/prompt so only current-turn
             // notifications enter the sink.
+            check(!cancelSent.get()) { "ACP_CANCELLED" }
             phase.set(AcpSessionPhase.PROMPT_ACTIVE)
-            promptDispatched = true
 
             // Never fabricate remoteTurnId from local runId; pass empty string so RunJournal uses
             // session-correlated tracking while keeping Codex's strict remoteTurnId invariant intact.
@@ -388,9 +400,11 @@ internal class LiveAcpSession(
             )
 
             check(!cancelSent.get()) { "ACP_CANCELLED" }
-            wire.host?.admit(run)
+            // Recheck image support on the actual connection before admitting host tools.
+            wire.host?.admit(if (caps.promptImage) run else run.copy(plan = plan.copy(modelSupportsVision = false)))
             val promptResult = try {
                 check(!cancelSent.get()) { "ACP_CANCELLED" }
+                promptDispatched = true
                 acpClient.prompt(sessionInfo.sessionId, run.promptText)
             } finally {
                 wire.host?.revoke()
@@ -438,22 +452,41 @@ internal class LiveAcpSession(
             throw cancel
         } catch (e: AcpDisconnectedException) {
             phase.set(AcpSessionPhase.SETTLED)
-            val status = if (promptDispatched) EngineTerminalStatus.UNCERTAIN else EngineTerminalStatus.FAILED
-            val safeMsg = if (promptDispatched) "ACP 连接中断，结果待核对" else "ACP 连接在发送前中断，原稿已保留"
+            val status = when {
+                promptDispatched -> EngineTerminalStatus.UNCERTAIN
+                cancelSent.get() -> EngineTerminalStatus.INTERRUPTED
+                else -> EngineTerminalStatus.FAILED
+            }
+            val safeMsg = when (status) {
+                EngineTerminalStatus.INTERRUPTED -> null
+                EngineTerminalStatus.UNCERTAIN -> "ACP 连接中断，结果待核对"
+                else -> "ACP 连接在发送前中断，原稿已保留"
+            }
             if (terminalEmitted.compareAndSet(false, true)) {
                 sink.onEvent(
                     EngineEvent.Terminal(
                         runId = run.runId,
                         status = status,
-                        errorCode = "ACP_DISCONNECTED",
+                        errorCode = when {
+                            status == EngineTerminalStatus.INTERRUPTED -> null
+                            cancelSent.get() -> "ACP_CANCEL_UNVERIFIED"
+                            else -> "ACP_DISCONNECTED"
+                        },
                         safeMessage = safeMsg,
                     ),
                 )
             }
         } catch (e: Throwable) {
             phase.set(AcpSessionPhase.SETTLED)
-            val code = e.message?.take(64)?.ifBlank { "ACP_ERROR" } ?: "ACP_ERROR"
+            // An RPC error may contain raw tool output. Persist only locally defined codes.
+            val code = when {
+                cancelSent.get() && !promptDispatched -> "ACP_CANCELLED"
+                e is com.kiyori.platform.engines.acp.AcpRpcErrorException -> "ACP_RPC_ERROR"
+                e is IllegalStateException && e.message?.matches(Regex("ACP_[A-Z_]{1,60}")) == true -> e.message!!
+                else -> "ACP_ERROR"
+            }
             val safeMsg = when (code) {
+                "ACP_CANCELLED" -> null
                 "ACP_HTTP_MCP_UNSUPPORTED" -> "当前组件不支持工具连接，请更新组件或关闭 Antigravity 工具连接"
                 "ACP_AUTO_UNAVAILABLE" -> "当前运行时未提供自动模式，请切换到请求人工审查"
                 "ACP_MODE_MISMATCH" -> "运行时未确认权限模式，未发送消息"
@@ -467,8 +500,8 @@ internal class LiveAcpSession(
                 sink.onEvent(
                     EngineEvent.Terminal(
                         runId = run.runId,
-                        status = EngineTerminalStatus.FAILED,
-                        errorCode = code,
+                        status = if (code == "ACP_CANCELLED") EngineTerminalStatus.INTERRUPTED else EngineTerminalStatus.FAILED,
+                        errorCode = code.takeUnless { it == "ACP_CANCELLED" },
                         safeMessage = safeMsg,
                     ),
                 )
@@ -567,6 +600,11 @@ internal class LiveAcpSession(
 
         // Empty acknowledgements cannot establish which model received a billable prompt.
         if (runtimeId == RuntimeId.ACP_ANTIGRAVITY) {
+            val automatic = plan.permissionPreset == com.kiyori.capability.engines.CodexPermissionPreset.AUTO_REVIEW
+            val finalMode = latestConfigOptions.singleOrNull { it.id == "mode" }
+            if (automatic || finalMode != null) {
+                check(finalMode?.currentValue == (if (automatic) "auto" else "default")) { "ACP_MODE_MISMATCH" }
+            }
             check(latestConfigOptions.singleOrNull { it.id == "model" }?.currentValue == requestedModel) {
                 "ACP_MODEL_MISMATCH"
             }
@@ -691,7 +729,7 @@ internal class LiveAcpSession(
         }
 
         val args = req.params.optJSONObject("toolCall")?.optJSONObject("rawInput")
-        val detail = listOf("command", "command_line", "path", "file_path", "url", "tool_name")
+        val detail = listOf("command", "command_line", "CommandLine", "path", "file_path", "TargetFile", "url", "tool_name", "ToolName")
             .firstNotNullOfOrNull { args?.opt(it) as? String }
         val digest = sha256Hex("acp|${parsed.sessionId}|$rpcKey|${parsed.title}")
         // S15 / P07: Only advertise "accept" when an explicit, unique `allow_once` option exists;
@@ -728,19 +766,27 @@ internal class LiveAcpSession(
         }
     }
 
+    internal fun awaitingCancel() = cancelSent.get() && !terminalEmitted.get() && !closed.get()
+
     override suspend fun interrupt(run: RunId): InterruptReceipt {
         if (terminalEmitted.get()) return InterruptReceipt(run, InterruptAckState.ALREADY_TERMINAL)
-        val sid = activeSessionId ?: return InterruptReceipt(run, InterruptAckState.NOT_FOUND)
-        return try {
-            phase.set(AcpSessionPhase.CANCELLING)
-            wire.host?.revoke()
-            failPendingPermissions()
-            if (cancelSent.compareAndSet(false, true)) {
-                client?.cancel(sid)
+        if (run != activeRunId) return InterruptReceipt(run, InterruptAckState.NOT_FOUND)
+        if (!cancelSent.compareAndSet(false, true)) return InterruptReceipt(run, InterruptAckState.ACCEPTED_WAITING_TERMINAL)
+        phase.set(AcpSessionPhase.CANCELLING)
+        wire.host?.revoke()
+        failPendingPermissions()
+        // session/cancel is a notification. A silent peer must not hold the engine
+        // slot until the long prompt timeout, nor imply the command was undone.
+        wire.disconnectIfStillCancelling(this, cancelGraceMillis)
+        return withContext(Dispatchers.IO) {
+            try {
+                val sid = activeSessionId
+                if (sid != null && promptDispatched) client?.cancel(sid) else wire.connection.close()
+                InterruptReceipt(run, InterruptAckState.ACCEPTED_WAITING_TERMINAL)
+            } catch (_: Exception) {
+                wire.connection.close()
+                InterruptReceipt(run, InterruptAckState.FAILED, "ACP_CANCEL_UNVERIFIED")
             }
-            InterruptReceipt(run, InterruptAckState.ACCEPTED_WAITING_TERMINAL)
-        } catch (e: Throwable) {
-            InterruptReceipt(run, InterruptAckState.FAILED, e.message)
         }
     }
 

@@ -73,7 +73,9 @@
     <string name="engine_setup">이 기기에 일치하는 Kiyori Codex Runtime APK를 설치한 후 연결을 확인하세요.</string>
     <string name="engine_unavailable">Codex를 시작할 수 없습니다. 구성 요소 버전, 서명 및 실행 파일을 확인하세요.</string>
     <string name="engine_ready_hint">모델 선택기에서 검색, 이미지 및 도구를 설정하세요. 프로젝트 파일에는 별도 권한이 필요합니다.</string>
-    <string name="engine_blocked">전송을 멈췄습니다. Codex, 작업 공간, 모델 및 권한을 확인하세요. 화면에서 텍스트만 보낼 수 있습니다.</string>
+    <string name="engine_blocked">전송할 수 없습니다. 이 대화의 엔진, 모델 및 권한을 확인하세요.</string>
+    <string name="engine_attachment_unsupported">현재 엔진에서 지원하지 않는 첨부 파일입니다. 파일을 삭제하고 텍스트를 입력란에 붙여넣으세요.</string>
+    <string name="engine_reply_unsupported">현재 엔진은 인용 답장을 지원하지 않습니다. 인용을 취소한 후 전송하세요.</string>
     <string name="engine_select">Codex 사용</string>
     <string name="engine_failed">Codex가 완료되지 않았습니다. 다시 보내기 전에 연결과 결과를 확인하세요.</string>
     <string name="engine_account">내 계정에서 ChatGPT에 연결하고 요금제 사용을 승인하세요.</string>
@@ -103,7 +105,7 @@
     <string name="antigravity_connection_title">Antigravity 엔진 연결</string>
     <string name="ex_locked">현재 캐릭터 또는 대화 모드는 Kiyori를 사용합니다.</string>
     <string name="ex_busy">작업과 대기열이 끝난 후 변경하세요.</string>
-    <string name="ex_account">내 계정에서 ChatGPT 요금제를 승인하세요.</string>
+    <string name="ex_account">내 계정에서 현재 엔진의 로그인 상태와 권한을 확인하세요.</string>
     <string name="ex_refresh">모델 새로고침</string>
     <string name="ex_auto">자동</string>
     <string name="ex_plan">ChatGPT 요금제 사용</string>

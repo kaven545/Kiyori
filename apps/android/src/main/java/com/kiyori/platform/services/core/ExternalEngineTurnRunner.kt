@@ -75,6 +75,10 @@ data class EngineActivitySnapshot(
     val lastMeaningfulProgressAtMillis: Long = lastEventAtMillis,
     val lastMeaningfulProgressElapsedMs: Long = 0L,
     val hasAgentTextDelta: Boolean = false,
+    val usageBindingId: String? = null,
+    val streamedCharacters: Long = 0,
+    val usageObservedThisTurn: Boolean = false,
+    val contextObservedThisTurn: Boolean = false,
     val activeStreamingMessageId: String? = null,
     val lastSavedFileName: String? = null,
     val lastSavedFileBytes: Long? = null,
@@ -559,7 +563,9 @@ class ExternalEngineTurnRunner(
         val startElapsed = elapsedClockMillis()
         // Carry forward the last known usage for this chat so Turn #2+ never flashes 0%/empty
         // in the header context ring while waiting for the next thread/tokenUsage/updated event.
-        val priorUsage = _activityByChat.value[plan.chatId]?.usage
+        val priorUsage = _activityByChat.value[plan.chatId]?.takeIf {
+            it.engineId == plan.engine.value && it.usageBindingId == plan.bindingId.value
+        }?.usage
         publishActivity(
             EngineActivitySnapshot(
                 chatId = plan.chatId,
@@ -570,6 +576,7 @@ class ExternalEngineTurnRunner(
                 lastEventAtMillis = now,
                 lastMeaningfulProgressAtMillis = now,
                 lastMeaningfulProgressElapsedMs = startElapsed,
+                usageBindingId = plan.bindingId.value,
                 usage = priorUsage,
             ),
         )
@@ -620,7 +627,9 @@ class ExternalEngineTurnRunner(
                 InputProcessingState.Processing("Running ${plan.engine.value}…"),
             )
 
-            val usageBeforeTurn = binding?.localLink?.usage ?: priorUsage
+            val usageBeforeTurn = if (plan.engine == com.kiyori.capability.engines.EngineId.ANTIGRAVITY) {
+                priorUsage ?: binding?.localLink?.usage
+            } else binding?.localLink?.usage ?: priorUsage
             val resumeRef = binding?.localLink?.remoteThreadId?.let { tid ->
                 ResumeRef(threadId = tid, workspaceGrantId = plan.workspaceGrantId)
             }
@@ -807,6 +816,7 @@ class ExternalEngineTurnRunner(
                         updateActivity(plan.chatId) {
                             it.copy(
                                 hasAgentTextDelta = true,
+                                streamedCharacters = it.streamedCharacters + event.delta.codePointCount(0, event.delta.length),
                                 activeStreamingMessageId = event.itemId,
                                 lastEventAtMillis = eventNow,
                                 lastMeaningfulProgressAtMillis = eventNow,
@@ -1118,13 +1128,25 @@ class ExternalEngineTurnRunner(
                             val incoming = event.usage
                             // Preserve previously observed modelContextWindow when a partial delta omits it.
                             val merged = if (incoming.isTurnUsage) {
-                                incoming.withTurnTotals(usageBeforeTurn)
+                                incoming.withTurnTotals(usageBeforeTurn).copy(
+                                    // A billing-only final is not a new measurement of the context.
+                                    contextUsedTokens = incoming.contextUsedTokens ?: prev?.contextUsedTokens,
+                                    modelContextWindow = incoming.modelContextWindow ?: prev?.modelContextWindow,
+                                )
                             } else incoming.copy(
                                 modelContextWindow = incoming.modelContextWindow?.takeIf { it > 0L }
                                     ?: prev?.modelContextWindow?.takeIf { it > 0L },
                                 isPreCompaction = false,
                             )
-                            current.copy(usage = merged, lastEventAtMillis = eventNow)
+                            current.copy(
+                                usage = merged,
+                                usageObservedThisTurn = current.usageObservedThisTurn || incoming.lastTokens != null ||
+                                    incoming.lastInputTokens != null || incoming.lastOutputTokens != null,
+                                contextObservedThisTurn = current.contextObservedThisTurn || incoming.contextUsedTokens != null,
+                                lastEventAtMillis = eventNow,
+                                lastMeaningfulProgressAtMillis = eventNow,
+                                lastMeaningfulProgressElapsedMs = eventElapsed,
+                            )
                         }
                     }
 

@@ -57,6 +57,33 @@ class AntigravityProtocolTest {
         assertTrue(decoded.levelsFor("c").isEmpty())
     }
 
+    @Test fun sparseReportsRecomputeInclusiveCountsOnce() {
+        val usage = AcpUsage()
+        val sample = JSONObject("""{"inputTokens":26496,"outputTokens":568,"thoughtTokens":487}""")
+        usage.observe(JSONObject("""{"used":24300,"size":1048576,"_meta":{"antigravity":{"turnUsage":$sample}}}"""))
+        val split = usage.observe(final = JSONObject("""{"cachedReadTokens":21458,"totalTokens":48522}"""))!!
+        assertEquals(47954L, split.lastInputTokens)
+        assertEquals(568L, split.lastOutputTokens)
+        assertEquals(24300L, split.effectiveLastContextTokens)
+        assertNull(usage.observe(final = sample))
+        assertEquals(48522L, split.withTurnTotals(null).totalTokens)
+        assertEquals(0L, usage.observe(JSONObject("""{"used":0}"""))!!.contextUsedTokens)
+    }
+
+    @Test fun mcpToolNamesAndRedactedArgumentsSurvivePatches() {
+        val tools = AcpTools()
+        val run = RunId("tool")
+        val start = JSONObject("""{"name":"call_mcp_tool","toolCallId":"id","kind":"execute",
+            "rawInput":{"ServerName":"kiyori","ToolName":"kiyori_fs_write","Arguments":{"path":"a","content":"private"}}}""")
+        val first = tools.observe(run, start)!!
+        assertEquals("kiyori_fs_write", first.toolName)
+        assertFalse(first.detailInput!!.contains("private"))
+        assertNull(tools.observe(run, start))
+        val done = tools.observe(run, JSONObject("""{"toolCallId":"id","status":"completed"}"""))!!
+        assertEquals(EngineItemKind.MCP_TOOL, done.kind)
+        assertEquals(first.toolName, done.toolName)
+    }
+
     @Test fun quotaRetainsZeroCountAndWindowAndDropsBadValues() {
         val fixture = """{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[
             {"name":"Gemini Models","buckets":[{"window":"weekly","remaining_fraction":0},
@@ -108,16 +135,20 @@ class AntigravityProtocolTest {
 
     @Test(timeout = 15000) fun mcpRestrictsAuthorizationDeclaredNamesAndLifetime() {
         var count = 0
-        val host = AcpHostTools(plan) { _, _, _, _ -> count++; CodexDynamicTools.result(true, "ready") }
+        val host = AcpHostTools(plan) { _, callId, _, _ ->
+            if (callId == "mcp:n:4") error("internal failure must stay private")
+            count++
+            CodexDynamicTools.result(true, "ready")
+        }
         try {
             val server = host.configuration().getJSONObject(0)
             val token = server.getJSONArray("headers").getJSONObject(0).getString("value")
-            fun post(name: String, auth: String = token): String {
+            fun post(name: String, auth: String = token, id: Int = 5): String {
                 val conn = URL(server.getString("url")).openConnection() as HttpURLConnection
                 conn.setRequestProperty("Authorization", auth)
                 conn.doOutput = true
                 conn.readTimeout = 4000
-                conn.outputStream.use { it.write("""{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"$name"}}""".toByteArray()) }
+                conn.outputStream.use { it.write("""{"jsonrpc":"2.0","id":$id,"method":"tools/call","params":{"name":"$name"}}""".toByteArray()) }
                 return try {
                     if (conn.responseCode == 200) conn.inputStream.bufferedReader().use { it.readText() }
                     else conn.responseCode.toString()
@@ -127,6 +158,9 @@ class AntigravityProtocolTest {
             host.admit(AdmittedRun(RunId("r"), "chat", 1L, "hi", plan))
             assertEquals("403", post("kiyori_plan_update", "wrong"))
             post("kiyori_terminal_exec").let { assertTrue(it, it.contains("KIYORI_TOOL_DENIED")) }
+            val failure = post("kiyori_plan_update", id = 4)
+            assertTrue(failure.contains("KIYORI_TOOL_RESULT_UNCERTAIN"))
+            assertFalse(failure.contains("internal failure"))
             assertTrue(post("kiyori_plan_update").contains("ready"))
             host.revoke()
             assertTrue(post("kiyori_plan_update").contains("KIYORI_TOOL_DENIED"))
@@ -155,6 +189,45 @@ class AntigravityProtocolTest {
             connection.request("session/prompt", timeoutMs = 300)
             job.await()
         } finally { connection.close(); server.close() }
+    }
+
+    @Test(timeout = 10000) fun unacknowledgedCancelEndsUncertainWithoutResending() = checkCancellation(false)
+
+    @Test(timeout = 10000) fun cancelBeforePromptDoesNotSendOrReportFailure() = checkCancellation(true)
+
+    private fun checkCancellation(beforePrompt: Boolean) = runBlocking {
+        val clientOut = PipedOutputStream()
+        val serverIn = PipedInputStream(clientOut, 65536)
+        val serverOut = PipedOutputStream()
+        val client = AcpStdioTransport(PipedInputStream(serverOut, 65536), clientOut)
+        val server = AcpStdioTransport(serverIn, serverOut)
+        val session = LiveAcpSession(client, plan, null, "test", RuntimeId.ACP_ANTIGRAVITY, cancelGraceMillis = 150)
+        val run = AdmittedRun(RunId("stop"), "chat", 1, "test", plan)
+        val events = mutableListOf<EngineEvent>()
+        val job = async(Dispatchers.IO) {
+            for (result in listOf("""{"protocolVersion":1}""",
+                """{"sessionId":"s","configOptions":[{"id":"model","currentValue":"model-1","options":[{"value":"model-1","name":"M"}]}]}""")) {
+                val request = server.readMessage()!!
+                server.writeMessage(JSONObject().put("jsonrpc", "2.0").put("id", request.get("id")).put("result", JSONObject(result)))
+            }
+            if (!beforePrompt) {
+                assertEquals("session/prompt", server.readMessage()!!.getString("method"))
+                assertEquals(InterruptAckState.NOT_FOUND, session.interrupt(RunId("other")).state)
+                assertEquals(InterruptAckState.ACCEPTED_WAITING_TERMINAL, session.interrupt(run.runId).state)
+                assertEquals("session/cancel", server.readMessage()!!.getString("method"))
+            }
+            assertNull(server.readMessage())
+        }
+        try {
+            session.start(run, EngineEventSink {
+                events.add(it)
+                if (beforePrompt && it is EngineEvent.Started) session.interrupt(run.runId)
+            })
+            job.await()
+            val end = events.filterIsInstance<EngineEvent.Terminal>().single()
+            assertEquals(if (beforePrompt) EngineTerminalStatus.INTERRUPTED else EngineTerminalStatus.UNCERTAIN, end.status)
+            assertEquals(if (beforePrompt) null else "ACP_CANCEL_UNVERIFIED", end.errorCode)
+        } finally { session.close(CloseReason.USER_STOP); server.close() }
     }
 
     @Test(timeout = 15000) fun twoTurnsOnOneWireDoNotRestartOrReplayApprovals() = runBlocking {

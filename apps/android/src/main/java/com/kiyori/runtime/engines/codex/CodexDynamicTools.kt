@@ -413,7 +413,7 @@ object CodexDynamicTools {
             isMutating = true,
             fields = listOf(
                 FieldSpec("command", maxLen = 8000),
-                FieldSpec("sessionName", maxLen = 128, allowEmpty = true),
+                FieldSpec("sessionName", maxLen = 128, allowEmpty = true, required = false, description = "Same name serializes commands in one session. Use distinct names for independent parallel shells."),
                 FieldSpec("timeoutMs", type = "integer", required = false, minInt = 1_000, maxInt = 600_000, description = "Optional command timeout in milliseconds (1000..600000, default 120000)."),
             ),
         ),

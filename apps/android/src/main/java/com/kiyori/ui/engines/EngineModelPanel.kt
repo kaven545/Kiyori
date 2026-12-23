@@ -282,7 +282,7 @@ private fun AntigravityUnifiedModelPanel(
                 "模型" to model.displayName,
                 "思考强度" to thoughtLabel,
                 "账号来源" to "Google 账号",
-                "权限" to if (candidate.permissionPreset == "auto_review") "自动" else "请求人工审查",
+                "权限" to antigravityPermissionTitle(CodexPermissionPreset.parse(candidate.permissionPreset)),
                 "宿主工具" to if (defaults.connectionEnabled) "按 Antigravity 工具连接设置开放" else "未连接，仅使用原生工具",
             ),
             bodyText = "发送后可能使用当前 Google 账号额度。本次操作不会发送消息。",
@@ -306,6 +306,7 @@ private fun AntigravityUnifiedModelPanel(
                 title = "在新分支使用 Antigravity",
                 details = listOf(
                     "目标模型" to model.displayName,
+                    "权限" to antigravityPermissionTitle(CodexPermissionPreset.parse(candidate.permissionPreset)),
                     "账号来源" to "Google 账号",
                     "原对话处理" to "原对话将完整保留，不带入原历史或工作区",
                 ),

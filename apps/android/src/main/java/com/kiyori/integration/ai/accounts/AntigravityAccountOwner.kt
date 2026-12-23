@@ -169,19 +169,26 @@ internal class AntigravityAccountOwner private constructor(private val app: Cont
         val rows: List<com.kiyori.engine.ipc.antigravity.AntigravityQuota>,
         val observedAt: java.time.Instant = java.time.Instant.now(),
     )
-    private var lastQuota: QuotaSnapshot? = null
+    // Usage must not close a parked ACP channel or block prompt dispatch on a network read.
+    private val quotaLock = kotlinx.coroutines.sync.Mutex()
+    private val quota = MutableStateFlow<QuotaSnapshot?>(null)
+    val lastQuota = quota.asStateFlow()
 
     suspend fun readQuota(registration: String, epoch: Long, force: Boolean) = withContext(Dispatchers.IO) {
-        runtimeLock.withLock {
-            val current = overview.value
-            lastQuota?.takeIf {
-                !force && current.connected && current.registrationId == registration && current.grantEpoch == epoch &&
-                    it.registration == registration && it.epoch == epoch &&
-                    System.currentTimeMillis() - it.observedAt.toEpochMilli() in 0L until 60_000L
+        val requestedAt = java.time.Instant.now()
+        fun matches() = overview.value.let {
+            it.hasValidSessionIdentity && !it.catalogLoading && it.registrationId == registration && it.grantEpoch == epoch
+        }
+        quotaLock.withLock {
+            check(matches()) { "IDENTITY_EPOCH_MISMATCH" }
+            quota.value?.takeIf {
+                it.registration == registration && it.epoch == epoch &&
+                    (it.observedAt >= requestedAt || (!force &&
+                        System.currentTimeMillis() - it.observedAt.toEpochMilli() in 0L until 60_000L))
             }?.let { return@withLock it }
-            lastQuota = null
-            releaseIdle()
-            QuotaSnapshot(registration, epoch, connector.readQuota(registration, epoch)).also { lastQuota = it }
+            val rows = connector.readQuota(registration, epoch)
+            check(matches()) { "IDENTITY_EPOCH_MISMATCH" }
+            QuotaSnapshot(registration, epoch, rows).also { quota.value = it }
         }
     }
     private val catalogGeneration = AtomicLong(0L)
@@ -254,6 +261,7 @@ internal class AntigravityAccountOwner private constructor(private val app: Cont
 
     fun start(op: Operation, localChecked: Boolean = false) {
         if (active != null) return
+        if (op == Operation.LOGOUT || op == Operation.LOGIN) quota.value = null
         catalogJob?.cancel()
         catalogGeneration.incrementAndGet()
         val prevRegId = state.value.registrationId
@@ -272,7 +280,7 @@ internal class AntigravityAccountOwner private constructor(private val app: Cont
             var installed = AntigravityInstallation()
             try {
                 installed = withContext(Dispatchers.IO) {
-                    runtimeLock.withLock { releaseIdle() }
+                    quotaLock.withLock { runtimeLock.withLock { releaseIdle() } }
                     link.binding.inspect()
                 }
                 installed.issue?.let {
@@ -386,9 +394,11 @@ internal class AntigravityAccountOwner private constructor(private val app: Cont
                 catalogError = null,
             )
             val outcome = withContext(Dispatchers.IO) {
-                runtimeLock.withLock {
-                    releaseIdle()
-                    connector.probeCatalog()
+                quotaLock.withLock {
+                    runtimeLock.withLock {
+                        releaseIdle()
+                        connector.probeCatalog()
+                    }
                 }
             }
             if (catalogGeneration.get() != gen) return@launch

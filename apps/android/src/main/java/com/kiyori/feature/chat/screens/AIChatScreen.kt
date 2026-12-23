@@ -2138,9 +2138,10 @@ private fun ChatInputBottomBar(
         )
     }
 
-    fun handleUserMessageChange(value: TextFieldValue) {
+    fun handleUserMessageChange(value: TextFieldValue, textOnly: Boolean) {
         val pastedText =
-            if (convertLongPastedTextToFile && !currentChatId.isNullOrBlank()) {
+            // A long paste must remain editable when this engine cannot send file attachments.
+            if (!textOnly && convertLongPastedTextToFile && !currentChatId.isNullOrBlank()) {
                 extractLongClipboardPaste(userMessage, value, longPastedTextFileThreshold) {
                     clipboardManager.primaryClip?.takeIf { it.itemCount > 0 }
                         ?.getItemAt(0)?.text?.toString()
@@ -2648,7 +2649,7 @@ private fun ChatInputBottomBar(
         AgentChatInputSection(
                 actualViewModel = actualViewModel,
                 userMessage = userMessage,
-                onUserMessageChange = { value -> handleUserMessageChange(value) },
+                onUserMessageChange = { value -> handleUserMessageChange(value, textOnly = execution?.isAntigravity == true) },
                 enableEnterToSend = enableEnterToSend,
                 onSendMessage = sendMessage,
                 onQueueMessage = { enqueueDraftToPendingQueue() },
@@ -2751,7 +2752,7 @@ private fun ChatInputBottomBar(
         ClassicChatInputSection(
                 actualViewModel = actualViewModel,
                 userMessage = userMessage,
-                onUserMessageChange = { value -> handleUserMessageChange(value) },
+                onUserMessageChange = { value -> handleUserMessageChange(value, textOnly = execution?.isAntigravity == true) },
                 enableEnterToSend = enableEnterToSend,
                 onSendMessage = sendMessage,
                 onQueueMessage = { enqueueDraftToPendingQueue() },

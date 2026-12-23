@@ -157,6 +157,24 @@ class ProbeTest {
         assertNotEquals(loggedOut.registrationId, freshLogin.registrationId)
     }
 
+    @Test fun quotaCanOverlapOnlyOneTurnAndNeverAnAccountChange() {
+        val owner = AntigravityCoordinator
+        val turn = owner.tryAcquire("turn", AntigravityCoordinator.LeaseKind.TURN_SESSION)!!
+        val quota = owner.tryAcquire("usage", AntigravityCoordinator.LeaseKind.QUOTA_READ)!!
+        try {
+            assertNull(owner.tryAcquire("another", AntigravityCoordinator.LeaseKind.QUOTA_READ))
+            assertNull(owner.tryAcquire("login", AntigravityCoordinator.LeaseKind.ACCOUNT_OPERATION))
+            assertFalse(owner.release(quota.copy()))
+            assertTrue(owner.release(turn))
+            assertNull(owner.tryAcquire("catalog", AntigravityCoordinator.LeaseKind.CATALOG_PROBE))
+            val next = owner.tryAcquire("next", AntigravityCoordinator.LeaseKind.TURN_SESSION)!!
+            assertTrue(owner.release(next))
+        } finally {
+            owner.release(turn)
+            assertTrue(owner.release(quota))
+        }
+    }
+
     @Test fun coordinatorEnforcesSingleExclusiveLeaseAcrossServices() {
         val lease1 = AntigravityCoordinator.tryAcquire("op1", AntigravityCoordinator.LeaseKind.ACCOUNT_OPERATION)
         assertNotNull(lease1)

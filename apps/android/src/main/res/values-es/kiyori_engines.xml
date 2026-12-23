@@ -73,7 +73,9 @@
     <string name="engine_setup">Instala el APK de Kiyori Codex Runtime correspondiente en este teléfono y comprueba la conexión.</string>
     <string name="engine_unavailable">No se pudo iniciar Codex. Revisa la versión, firma y ejecutable del componente.</string>
     <string name="engine_ready_hint">Configura la búsqueda, imágenes y herramientas en el selector de modelos. El acceso a archivos requiere permiso adicional.</string>
-    <string name="engine_blocked">Envío en pausa. Revisa Codex, espacio, modelo y autorización. Solo texto en primer plano.</string>
+    <string name="engine_blocked">No se puede enviar. Revisa el motor, el modelo y los permisos del chat.</string>
+    <string name="engine_attachment_unsupported">El motor no admite este archivo. Quítalo y pega el texto en el mensaje.</string>
+    <string name="engine_reply_unsupported">El motor no admite respuestas con cita. Quita la cita para enviar.</string>
     <string name="engine_select">Usar Codex</string>
     <string name="engine_failed">Codex no terminó. Comprueba la conexión y el resultado antes de reenviar.</string>
     <string name="engine_account">Conecta ChatGPT y autoriza el plan en Mis cuentas.</string>
@@ -103,7 +105,7 @@
     <string name="antigravity_connection_title">Conexión del motor Antigravity</string>
     <string name="ex_locked">Este modo o personaje requiere Kiyori.</string>
     <string name="ex_busy">Espera a que terminen la tarea y la cola.</string>
-    <string name="ex_account">Autoriza tu plan de ChatGPT en Mis cuentas.</string>
+    <string name="ex_account">Revisa el inicio de sesión y los permisos de este motor en Mis cuentas.</string>
     <string name="ex_refresh">Actualizar modelos</string>
     <string name="ex_auto">Automático</string>
     <string name="ex_plan">Usar el plan de ChatGPT</string>

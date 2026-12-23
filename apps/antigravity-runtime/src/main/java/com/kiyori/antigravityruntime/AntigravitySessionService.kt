@@ -92,7 +92,7 @@ class AntigravitySessionService : Service() {
                 statusCode = statusCode,
                 echoedNonce = client.requestNonce,
                 supportedCapabilities = if (binaryReady) {
-                    listOf("acp_v1", "catalog_probe", "text_turn", "cancel", "host_proxy_relay", "quota_json", "image_file")
+                    listOf("acp_v1", "catalog_probe", "text_turn", "cancel", "host_proxy_relay", "quota_json", "quota_live", "image_file")
                 } else {
                     emptyList()
                 },
@@ -221,14 +221,14 @@ class AntigravitySessionService : Service() {
             if (relayPort !in 1..65535 || !AntigravitySessionContract.RELAY_SECRET_REGEX.matches(relaySecret)) {
                 return "INVALID_RELAY_CONFIG"
             }
-            val lease = AntigravityCoordinator.tryAcquire("usage", AntigravityCoordinator.LeaseKind.CATALOG_PROBE)
+            val lease = AntigravityCoordinator.tryAcquire("usage", AntigravityCoordinator.LeaseKind.QUOTA_READ)
                 ?: return "RUNTIME_BUSY"
             return try {
                 val identity = identityStore().read()
                 if (!identity.signedInVerified || identity.registrationId != registrationId ||
                     identity.grantEpoch != grantEpoch || grantEpoch <= 0L
                 ) return "IDENTITY_EPOCH_MISMATCH"
-                val cli = NativeCli(executableFile(), File(noBackupFilesDir, "official"), File(cacheDir, "tmp"),
+                val cli = NativeCli(executableFile(), File(noBackupFilesDir, "official"), File(cacheDir, "usage-tmp"),
                     BuildConfig.AGY_VERSION, relayPort, relaySecret)
                 val output = runBlocking(Dispatchers.IO) { cli.readQuota() }
                 AntigravityQuota.encode(AntigravityQuota.fromCli(output))
@@ -256,9 +256,15 @@ class AntigravitySessionService : Service() {
                     if (!android.system.OsConstants.S_ISREG(stat.st_mode) || stat.st_size !in 1L..12_582_912L ||
                         stat.st_nlink != 1L
                     ) null else {
-                        val copy = ParcelFileDescriptor.dup(fd)
-                        if (runCatching { android.system.Os.readlink("/proc/self/fd/" + copy.fd) }.getOrNull() == image.path) copy
-                        else { copy.close(); null }
+                        // Android can expose the same private file through different mount
+                        // names. Match the open inode to the revalidated path, not /proc text.
+                        val verified = verifiedImageFile(File(noBackupFilesDir, "official"), turn.workspace, sessionId, path)
+                            ?: return@runCatching null
+                        val located = android.system.Os.lstat(verified.path)
+                        if (located.st_dev == stat.st_dev && located.st_ino == stat.st_ino &&
+                            located.st_nlink == 1L && android.system.OsConstants.S_ISREG(located.st_mode) &&
+                            synchronized(lock) { activeTurn === turn }
+                        ) ParcelFileDescriptor.dup(fd) else null
                     }
                 } finally {
                     android.system.Os.close(fd)

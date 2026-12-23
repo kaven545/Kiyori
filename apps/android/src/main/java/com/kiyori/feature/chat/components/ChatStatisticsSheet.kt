@@ -748,9 +748,15 @@ internal fun ChatStatisticsButton(
                     trackColor = MaterialTheme.colorScheme.surfaceVariant,
                 )
             }
-            val compactPercentage = ringState.percentageLabel
+            // On million-token windows one integer step hides about 10,000 tokens.
+            val compactPercentage = if (externalEngineId == com.kiyori.capability.engines.EngineId.ANTIGRAVITY.value &&
+                ringState.ratio != null && ringState.ratio > 0.0 && ringState.ratio < 0.1
+            ) {
+                if (ringState.ratio < 0.001) "<0.1%" else ChatStatisticsFormatter.formatContextUsage(currentTokens, maxTokens)
+            } else ringState.percentageLabel
             if (compactPercentage != null) {
                 val fittedFontSize = when {
+                    compactPercentage.length >= 5 -> 7.sp
                     compactPercentage.length >= 4 -> 8.sp
                     compactPercentage.length == 3 -> 9.sp
                     else -> 10.sp
@@ -852,6 +858,10 @@ private fun ExternalEngineStatisticsSheet(
     }
     val sheetScope = rememberCoroutineScope()
     val assembly = remember(context) { com.kiyori.integration.ai.engines.EngineAssembly.getInstance(context) }
+
+    val activities = if (isAntigravity) assembly.externalTurnRunner.activityByChat.collectAsState().value else emptyMap()
+    val activeTurn = activities[chatId]?.takeIf { it.engineId == engineId && !it.phase.isTerminal }
+    val showingPrevious = activeTurn != null && !activeTurn.usageObservedThisTurn
 
     // S01/S02: Bind observation strictly to this conversation's VerifiedQuotaTarget via `key(target)`.
     // Verify `state.key == target.key` on every emission so StateFlow replay NEVER shows a cross-account frame!
@@ -1020,12 +1030,14 @@ private fun ExternalEngineStatisticsSheet(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
+                                    modifier = Modifier.weight(1f),
                                     text = "当前上下文",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                                 Row(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.weight(1f),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     if (usage?.isPreCompaction == true) {
@@ -1059,6 +1071,20 @@ private fun ExternalEngineStatisticsSheet(
                                     }
                                 }
                             }
+                            if (activeTurn != null) {
+                                val stage = when {
+                                    activeTurn.stopping -> "正在停止"
+                                    activeTurn.pendingApproval != null -> "等待审批"
+                                    activeTurn.queued -> "排队中"
+                                    else -> "进行中"
+                                }
+                                Text("$stage · 已输出 ${fmt(activeTurn.streamedCharacters)} 字符 · ${activeTurn.items.size} 个步骤",
+                                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                                if (activeTurn.usageObservedThisTurn) {
+                                    Text("本轮已上报 ${fmt(usage?.lastTokens)} token · 缓存命中 ${lastHitRate ?: "待上报"}",
+                                        style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
                             if (hasContextValue && effectiveContextWindow != null && estimateRatio != null) {
                                 val barColor = contextUsageColor(estimateRatio.coerceIn(0.0, 1.0))
                                 val approxPrefix = if (usingEstimatedWindow) "约 " else ""
@@ -1089,13 +1115,16 @@ private fun ExternalEngineStatisticsSheet(
                                 )
                             } else {
                                 Text(
-                                    text = if (lastTotal != null) "最近占用 ${formatContextCountZh(lastTotal)}（窗口上限未提供）" else "尚未产生本会话上下文占用",
+                                    text = if (lastTotal != null) "最近占用 ${formatContextCountZh(lastTotal)}（窗口上限未提供）" else "等待运行时上报上下文占用",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                             Text(
                                 text = when {
+                                    activeTurn != null && !activeTurn.contextObservedThisTurn && lastTotal != null ->
+                                        "上次上报的占用，等待本轮上下文数据。"
+                                    isAntigravity -> "上下文按模型请求更新，和账号剩余额度分别统计。"
                                     !isCodex -> "由本机 $engineTitle 主机上报。"
                                     usage?.isPreCompaction == true -> "压缩前的记录，等待下一次引擎上报刷新实际占用。"
                                     usingEstimatedWindow -> "窗口上限来自同来源模型目录，精简上下文不会恢复账号额度。"
@@ -1132,7 +1161,6 @@ private fun ExternalEngineStatisticsSheet(
                     if (isAntigravity) {
                         item(key = "antigravity_quota_$chatId") {
                             val choice by remember(chatId) { assembly.bindingRepository.observeChoice(chatId) }.collectAsState()
-                            val activities by assembly.externalTurnRunner.activityByChat.collectAsState()
                             val binding by androidx.compose.runtime.produceState<com.kiyori.data.engines.ResolvedChatBinding?>(
                                 null, chatId, choice?.revision, activities[chatId]?.phase,
                             ) {
@@ -1161,7 +1189,13 @@ private fun ExternalEngineStatisticsSheet(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(if (isAntigravity) "最近一轮" else "最近一次请求", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                val title = when {
+                                    showingPrevious -> "上次上报"
+                                    activeTurn != null -> "本轮用量"
+                                    isAntigravity -> "最近一轮"
+                                    else -> "最近一次请求"
+                                }
+                                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                 Text(
                                     text = if (showRequestDetails) "收起" else "展开",
                                     style = MaterialTheme.typography.labelMedium,
@@ -1182,7 +1216,8 @@ private fun ExternalEngineStatisticsSheet(
                                 ExternalStatRow("推理（输出子集）", fmt(usage?.lastReasoningOutputTokens))
                             } else {
                                 Text(
-                                    text = "输入 ${fmt(usage?.lastInputTokens)} · 输出 ${fmt(usage?.lastOutputTokens)}",
+                                    text = "输入 ${fmt(usage?.lastInputTokens)} · 输出 ${fmt(usage?.lastOutputTokens)}" +
+                                        if (isAntigravity && lastHitRate != null) " · 缓存命中 $lastHitRate" else "",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

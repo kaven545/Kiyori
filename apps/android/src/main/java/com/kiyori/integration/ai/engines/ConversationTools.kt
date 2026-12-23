@@ -128,6 +128,7 @@ class ConversationTools internal constructor(
 
     private val appContext = context.applicationContext
     private val approvalMutex = Mutex()
+    private val terminalCommands = TerminalCommandGate()
     private val callDedupLock = Any()
     private val callEntries = LinkedHashMap<String, CallDedupEntry>()
     private val _artifactReceipts = MutableStateFlow<List<WorkspaceArtifactReceipt>>(emptyList())
@@ -325,7 +326,11 @@ class ConversationTools internal constructor(
                 }
             }
         } catch (error: Throwable) {
-            synchronized(callDedupLock) { callEntries.remove(dedupKey) }
+            // A failed MCP response can arrive after the write. Keep this run's idempotency
+            // entry so a duplicate request cannot repeat an uncertain action.
+            if (plan.engine != com.kiyori.capability.engines.EngineId.ANTIGRAVITY) {
+                synchronized(callDedupLock) { callEntries.remove(dedupKey) }
+            }
             activeDeferred.completeExceptionally(error)
             throw error
         }
@@ -1135,6 +1140,10 @@ class ConversationTools internal constructor(
                 bomPolicy = requestedBomPolicy,
                 existingHasBom = existingHasBom,
                 extraReceiptFields = mapOf(
+                    // The replacement already applied preserve. Expose the caller's
+                    // policy separately from the byte writer's internal commit mode.
+                    "lineEndingPolicy" to requestedEolPolicy.wireValue,
+                    "commitLineEndingPolicy" to finalPolicy.wireValue,
                     "eolNormalizedMatch" to matchResult.matchedNormalizedEol,
                     "matchStartLine" to matchResult.matchStartLine,
                     "matchEndLine" to matchResult.matchEndLine,
@@ -1877,7 +1886,6 @@ class ConversationTools internal constructor(
         val timeoutMs = args.optInt("timeoutMs", DEFAULT_TERMINAL_TIMEOUT_MS).coerceIn(1_000, MAX_TERMINAL_TIMEOUT_MS)
         val roots = resolveBoundRoots(run.plan)
         val primaryRoot = roots.firstOrNull()
-        val primaryTerminalDir = primaryRoot?.binding?.terminalPath
         val isSafeReadOnlyCmd = isBenignReadOnlyCommand(command)
         val approved = requireApprovalIfNeeded(
             run = run,
@@ -1890,6 +1898,20 @@ class ConversationTools internal constructor(
         )
         if (!approved) return denied()
 
+        val session = args.optString("sessionName").trim()
+        return terminalCommands.run(run.chatId, run.plan.bindingId.value, session) {
+            currentCoroutineContext().ensureActive()
+            if (!authorized(source.funding) || !accepts(run.plan, "kiyori_terminal_exec") ||
+                isExplicitlyForbidden("kiyori_terminal_exec") || isExplicitlyForbidden("execute_in_terminal_session")
+            ) return@run denied()
+            executeTerminalCommand(run, command, timeoutMs, primaryRoot, session)
+        }
+    }
+
+    private suspend fun executeTerminalCommand(
+        run: AdmittedRun, command: String, timeoutMs: Int, primaryRoot: ResolvedRoot?, session: String,
+    ): JSONObject {
+        val primaryTerminalDir = primaryRoot?.binding?.terminalPath
         return withContext(Dispatchers.IO) {
             ensureDefaultToolsRegistered()
             val broker = terminalSessionBroker
@@ -1904,6 +1926,7 @@ class ConversationTools internal constructor(
                     mountRevision = 1L,
                     subjectRef = "engine:${run.plan.engine.value}",
                     permissionEpoch = run.plan.revision,
+                    sessionName = session,
                 )
                 val outcome = broker.acquireSession(
                     key = partKey,
@@ -1936,7 +1959,7 @@ class ConversationTools internal constructor(
                         .joinToString("") { "%02x".format(it) }.take(12)
                 }.getOrDefault("main")
                 val chatScopedDefault = "kiyori_$digestSuffix"
-                val sessionName = args.optString("sessionName").trim().ifBlank { chatScopedDefault }
+                val sessionName = if (session.isBlank()) chatScopedDefault else chatScopedDefault + "_" + sha256Short(session)
                 val createParams = buildList {
                     add(ToolParameter("session_name", sessionName))
                     if (!primaryTerminalDir.isNullOrBlank()) {
@@ -2003,10 +2026,7 @@ class ConversationTools internal constructor(
             }
             // F07: Explicit guidance when `rg` is missing in Ubuntu environment (never auto-apt!)
             val invokedRg = Regex("""(^|[;&|\s])rg(\s|$)""").containsMatchIn(command)
-            if (invokedRg && (output.contains("command not found", ignoreCase = true) ||
-                    output.contains("rg: not found", ignoreCase = true) ||
-                    output.contains("No such file or directory", ignoreCase = true))
-            ) {
+            if (invokedRg && !execRes.success && reportsMissingRipgrep(output)) {
                 output = "$output\n[KIYORI_ENV_HINT] 当前终端环境未安装 ripgrep (rg)。请改用宿主受控工具 kiyori_fs_search 或标准 grep，如需 rg，请前往终端环境管理 → 常用工具 → ripgrep，禁止自动执行 apt 安装。"
             }
             CodexDynamicTools.result(execRes.success, output)

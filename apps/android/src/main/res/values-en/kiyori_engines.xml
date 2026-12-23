@@ -73,7 +73,9 @@
     <string name="engine_setup">Install the matching Kiyori Codex Runtime APK on this phone, then check the connection.</string>
     <string name="engine_unavailable">Cannot start Codex. Check the companion version, signature and executable.</string>
     <string name="engine_ready_hint">Open the model picker to configure search, images and tools. Project files need separate permission.</string>
-    <string name="engine_blocked">Send paused. Check the Codex runtime, workspace, model and grant. Use plain text in the foreground.</string>
+    <string name="engine_blocked">Cannot send yet. Check the engine, model and authorization for this chat.</string>
+    <string name="engine_attachment_unsupported">This engine cannot send this attachment. Remove it and paste any text directly into the message.</string>
+    <string name="engine_reply_unsupported">This engine does not support quoted replies. Remove the quote before sending.</string>
     <string name="engine_select">Use Codex</string>
     <string name="engine_failed">Codex could not finish. Check the connection and verify the outcome before sending again.</string>
     <string name="engine_account">Connect ChatGPT and authorize plan usage in My accounts first.</string>
@@ -103,7 +105,7 @@
     <string name="antigravity_connection_title">Antigravity tool connection</string>
     <string name="ex_locked">This character or chat mode requires Kiyori.</string>
     <string name="ex_busy">Wait for the current task and queue to finish</string>
-    <string name="ex_account">Authorize a ChatGPT plan under My accounts</string>
+    <string name="ex_account">Check sign-in and access for this engine under My accounts.</string>
     <string name="ex_refresh">Refresh models</string>
     <string name="ex_auto">Auto</string>
     <string name="ex_plan">Using ChatGPT plan</string>

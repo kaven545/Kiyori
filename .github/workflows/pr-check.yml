@@ -537,7 +537,7 @@ jobs:
             .venv/bin/python -B tools/android/prepare_codex_runtime.py
             tasks+=(":codex-runtime:testDebugUnitTest" ":codex-runtime:assembleDebug")
           fi
-          if ! git diff --quiet "$BASE_SHA" "$CANDIDATE_SHA" -- apps/antigravity-runtime/ libraries/agent-runtime-contract/ \
+          if ! git diff --quiet "$BASE_SHA" "$CANDIDATE_SHA" -- apps/antigravity-runtime/ libraries/agent-runtime-contract/ libraries/terminal/ \
               apps/android/src/main/java/com/kiyori/platform/engines/acp/ \
               config/agent-runtimes/antigravity.lock.json tools/android/prepare_antigravity_runtime.py; then
             # 只测宿主和协议，不下载、上传或分发 Google 程序。

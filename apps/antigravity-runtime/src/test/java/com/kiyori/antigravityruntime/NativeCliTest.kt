@@ -30,6 +30,15 @@ class NativeCliTest {
         }
     }
 
+    @Test fun shellPathRejectsUnrelatedExecutables() {
+        val java = File(System.getProperty("java.home"), if (File.separatorChar == '\\') "bin/java.exe" else "bin/java")
+        val temp = dir.newFolder("tmp").canonicalFile
+        val tools = File(temp, "acp-bin").apply { mkdir() }
+        File(tools, "unknown").createNewFile()
+        assertTrue(runCatching { installShellLink(java, temp) }.isFailure)
+        assertTrue(File(tools, "unknown").isFile)
+    }
+
     @Test fun imagesStayInsideCurrentSessionAndWorkspace() {
         val home = dir.newFolder("home").canonicalFile
         val space = dir.newFolder("workspace").canonicalFile

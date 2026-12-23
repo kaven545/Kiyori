@@ -117,7 +117,7 @@ internal class AntigravityEngineAdapter(
     private var expiry: Job? = null
 
     init {
-        // Catalog, quota and account operations share the companion's exclusive HOME.
+        // Catalog and account changes require exclusive access. Usage queries keep the wire warm.
         accountOwner.releaseIdle = {
             expiry?.cancel()
             idle?.dispose()

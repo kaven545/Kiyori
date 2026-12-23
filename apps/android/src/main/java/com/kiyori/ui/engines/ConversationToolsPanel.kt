@@ -153,7 +153,8 @@ internal fun ConversationActivity(
                 "CODEX_PIPE_DISCONNECTED", "TOOL_REPLY_FLUSH_FAILED" -> "连接中断 · 写入结果待核对"
                 "CODEX_RUNTIME_BUSY" -> "另一场运行时任务正在执行，请稍候"
                 "TOOL_DECLARATION_CHANGED" -> "当前对话的工具连接声明已变化，请新建对话后再使用新增工具。"
-                else -> "$errorFailedText ($code)"
+                else -> if (execution.isAntigravity) ConversationStatusProjection.defaultErrorText(code)
+                    else "$errorFailedText ($code)"
             }
         },
         pendingPatchTextResolver = { pendingPatchesText },
@@ -229,6 +230,7 @@ internal fun ConversationActivity(
                                         val res = engine.reconcileChatStatus(execution.chatId, expectedRunId = targetRunId)
                                         if (targetRunId != null && res != null && res.runId != targetRunId) return@launch
                                         val label = when (run?.engineId) {
+                                            "antigravity" -> "Antigravity"
                                             "deepseek-harness" -> "DeepSeek Harness"
                                             "codex", null, "" -> "Codex"
                                             else -> run.engineId

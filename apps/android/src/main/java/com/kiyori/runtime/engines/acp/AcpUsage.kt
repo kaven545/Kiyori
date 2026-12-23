@@ -7,28 +7,32 @@ import org.json.JSONObject
 internal class AcpUsage {
     private var snapshot = EngineUsageReport(isTurnUsage = true)
 
+    private var freshInput: Long? = null
+    private var rawOutput: Long? = null
+
     fun observe(update: JSONObject? = null, final: JSONObject? = null): EngineUsageReport? {
         val turn = final ?: update?.optJSONObject("_meta")?.optJSONObject("antigravity")?.optJSONObject("turnUsage")
-        // agy reports fresh input separately from cache reads and writes. The shared
-        // statistics UI expects inclusive input and reasoning-inclusive output.
-        val read = turn.count("cachedReadTokens")
-        val written = turn.count("cachedWriteTokens")
-        val input = turn.count("inputTokens")
-        val out = turn.count("outputTokens")
-        val thought = turn.count("thoughtTokens")
-        val total = turn.count("totalTokens")
-        val inclusive = input?.let { it + (read ?: 0) + (written ?: 0) }
+        // Merge raw counters before deriving inclusive input. Sparse final snapshots
+        // can omit cache fields and must not shrink the input or double-count reads.
+        freshInput = turn.count("inputTokens") ?: freshInput
+        rawOutput = turn.count("outputTokens") ?: rawOutput
+        val read = turn.count("cachedReadTokens") ?: snapshot.lastCachedInputTokens
+        val written = turn.count("cachedWriteTokens") ?: snapshot.lastCacheWriteTokens
+        val thought = turn.count("thoughtTokens") ?: snapshot.lastReasoningOutputTokens
+        val total = turn.count("totalTokens") ?: snapshot.lastTokens
+        val inclusive = freshInput?.let { it + (read ?: 0) + (written ?: 0) }
+        val out = rawOutput
         val next = snapshot.copy(
             contextUsedTokens = update.count("used") ?: snapshot.contextUsedTokens,
             modelContextWindow = update.count("size")?.takeIf { it > 0 } ?: snapshot.modelContextWindow,
-            lastInputTokens = inclusive?.takeIf { it >= 0 } ?: snapshot.lastInputTokens,
+            lastInputTokens = inclusive,
             lastOutputTokens = if (out != null && thought != null && inclusive != null &&
                 total == inclusive + out + thought
-            ) out + thought else out ?: snapshot.lastOutputTokens,
-            lastCachedInputTokens = read ?: snapshot.lastCachedInputTokens,
-            lastCacheWriteTokens = written ?: snapshot.lastCacheWriteTokens,
-            lastReasoningOutputTokens = thought ?: snapshot.lastReasoningOutputTokens,
-            lastTokens = total ?: snapshot.lastTokens,
+            ) out + thought else out,
+            lastCachedInputTokens = read,
+            lastCacheWriteTokens = written,
+            lastReasoningOutputTokens = thought,
+            lastTokens = total,
         )
         if (next == snapshot) return null
         snapshot = next

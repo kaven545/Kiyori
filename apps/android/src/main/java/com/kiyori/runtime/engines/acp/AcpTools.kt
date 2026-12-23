@@ -15,13 +15,20 @@ internal class AcpTools {
         val previous = items[id]
         if (previous?.state in setOf("COMPLETED", "FAILED")) return null
         val args = update.optJSONObject("rawInput") ?: update.optJSONObject("args")
-        val name = update.optString("name").ifBlank { previous?.toolName ?: update.optString("kind") }
+        val rawName = update.optString("name").ifBlank { previous?.toolName ?: update.optString("kind") }
             .takeIf { it.matches(Regex("[a-zA-Z0-9_.:-]{1,96}")) } ?: "acp_tool"
+        // agy names every MCP operation call_mcp_tool. Keep the actual declared
+        // Kiyori name in the timeline, never the unfiltered Arguments object.
+        val mcp = rawName == "call_mcp_tool" || previous?.kind == EngineItemKind.MCP_TOOL
+        val name = if (mcp) {
+            args?.takeIf { it.optString("ServerName") == "kiyori" }?.optString("ToolName")
+                ?.takeIf { CodexDynamicTools.groupOf(it) != null } ?: previous?.toolName ?: rawName
+        } else rawName
         val kind = when {
+            mcp -> EngineItemKind.MCP_TOOL
             name == "search_web" || update.optString("kind") == "search" -> EngineItemKind.WEB_SEARCH
             name == "generate_image" -> EngineItemKind.IMAGE_GENERATION
             name == "invoke_subagent" -> EngineItemKind.COLLAB_AGENT
-            name == "call_mcp_tool" -> EngineItemKind.MCP_TOOL
             update.optString("kind") == "execute" -> EngineItemKind.COMMAND_EXECUTION
             update.optString("kind") == "edit" -> EngineItemKind.FILE_CHANGE
             else -> previous?.kind ?: EngineItemKind.DYNAMIC_TOOL
@@ -32,7 +39,9 @@ internal class AcpTools {
             else -> "IN_PROGRESS"
         }
         val title = update.optString("title").ifBlank { previous?.safeSummary ?: name }
-        val input = listOf("query", "command", "command_line", "path", "file_path", "prompt")
+        val input = if (mcp && args?.optJSONObject("Arguments") != null && CodexDynamicTools.groupOf(name) != null) {
+            CodexDynamicTools.sanitizeInputPreview(name, args.optJSONObject("Arguments"))
+        } else listOf("query", "command", "command_line", "CommandLine", "path", "file_path", "TargetFile", "prompt")
             .firstNotNullOfOrNull { args?.opt(it) as? String } ?: previous?.detailInput ?: title
         val content = update.optJSONArray("content")
         val blocks = (0 until (content?.length() ?: 0)).mapNotNull {
@@ -49,6 +58,7 @@ internal class AcpTools {
             detailOutput = text.takeIf { it.isNotBlank() }?.let(::preview) ?: previous?.detailOutput,
             imageBase64 = image,
         )
+        if (previous == item) return null
         items[id] = if (state == "IN_PROGRESS") item else item.copy(imageBase64 = null)
         return item
     }
