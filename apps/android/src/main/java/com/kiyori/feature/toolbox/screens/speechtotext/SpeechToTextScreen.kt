@@ -102,11 +102,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.runtime.api.speech.SherpaSttModels
 import com.kiyori.runtime.api.speech.SpeechPcmAudio
 import com.kiyori.runtime.api.speech.SpeechServiceFactory.SpeechServiceType
+import com.kiyori.ui.components.KiyoriCapsuleChip
 import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriSegmentedOption
 import com.kiyori.ui.components.KiyoriSegmentedPill
@@ -385,11 +388,12 @@ internal fun SpeechToTextScreen(
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     supportedLanguages.forEach { code ->
-                                        FilterChip(
+                                        KiyoriCapsuleChip(
+                                            label = stringResource(languageLabelRes(code)),
                                             selected = language == code,
                                             onClick = { language = code },
                                             enabled = !state.busy,
-                                            label = { Text(stringResource(languageLabelRes(code))) }
+                                            compact = true,
                                         )
                                     }
                                 }

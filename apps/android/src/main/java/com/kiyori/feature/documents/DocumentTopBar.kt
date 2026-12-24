@@ -19,6 +19,8 @@ import androidx.compose.ui.unit.sp
 import com.kiyori.app.ai.shell.KiyoriFileSearchTopBar
 import com.kiyori.design.theme.KiyoriBrowserTheme
 import com.kiyori.design.theme.KiyoriSearchGeometry
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.browser.chrome.WebSessionBrowserWindowCountIcon
 
 /** 与 FileManagerTopBar 使用同一主题、字号、默认高度和返回按钮；安全区由工作台外层消费一次。 */
@@ -27,15 +29,23 @@ import com.kiyori.feature.browser.chrome.WebSessionBrowserWindowCountIcon
 internal fun DocumentTopBar(title: String, onBack: () -> Unit, backEnabled: Boolean = true,
     subtitle: String? = null, inheritTheme: Boolean = false, actions: @Composable RowScope.() -> Unit = {}) {
     val bar: @Composable () -> Unit = {
-        TopAppBar(windowInsets = WindowInsets(0, 0, 0, 0),
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
-            title = { Column {
-                Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                subtitle?.let { Text(it, style = MaterialTheme.typography.labelSmall, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            } },
-            navigationIcon = { IconButton(onClick = onBack, enabled = backEnabled) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", Modifier.size(KiyoriSearchGeometry.icon.dp)) } },
-            actions = { com.kiyori.ui.components.KiyoriTopBarActions(content = actions) })
+        val mist = kiyoriMistBackdropColors()
+        Column {
+            TopAppBar(windowInsets = WindowInsets(0, 0, 0, 0),
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = if (inheritTheme) MaterialTheme.colorScheme.surface else mist.chromeFill,
+                ),
+                title = { Column {
+                    Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    subtitle?.let { Text(it, style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                } },
+                navigationIcon = { IconButton(onClick = onBack, enabled = backEnabled) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", Modifier.size(KiyoriSearchGeometry.icon.dp)) } },
+                actions = { com.kiyori.ui.components.KiyoriTopBarActions(content = actions) })
+            if (!inheritTheme) {
+                HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
+            }
+        }
     }
     if (inheritTheme) bar() else KiyoriBrowserTheme(content = bar)
 }

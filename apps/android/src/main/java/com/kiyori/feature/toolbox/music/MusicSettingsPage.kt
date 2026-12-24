@@ -41,6 +41,7 @@ import com.kiyori.app.ai.shell.KiyoriSettingsSelectionOption
 import com.kiyori.app.ai.shell.KiyoriSettingsSelectionSheet
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSettingsTheme
+import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.runtime.player.*
@@ -50,6 +51,7 @@ import com.kiyori.runtime.player.MusicWorkspace
 import com.kiyori.runtime.player.PlayerPresentation
 import com.kiyori.runtime.player.PlayerSession
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriSlider
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import kotlinx.coroutines.*
 
@@ -258,13 +260,21 @@ internal fun MusicSettingsSlider(
             ) {
                 Text(
                     text = label(shown),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelMedium),
                     fontWeight = FontWeight.SemiBold,
                     color = colors.accent,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                 )
             }
         }
-        MusicThinSlider(shown, { draft = it }, range, enabled) { draft?.let(onValue); draft = null }
+        KiyoriSlider(
+            value = shown,
+            onValueChange = { draft = it },
+            valueRange = range,
+            enabled = enabled,
+            accentColor = colors.accent,
+            onValueChangeFinished = { draft?.let(onValue); draft = null },
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }

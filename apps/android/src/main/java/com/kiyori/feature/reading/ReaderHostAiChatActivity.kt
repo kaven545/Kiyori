@@ -254,7 +254,8 @@ private fun ReaderHostAiChatContent(
 
     var topBarActions by remember { mutableStateOf<@Composable RowScope.() -> Unit>({}) }
     val reducedMotion = rememberKiyoriReducedMotion()
-    val barBg = MaterialTheme.colorScheme.surface
+    val mist = com.kiyori.design.theme.kiyoriMistBackdropColors()
+    val barBg = mist.chromeFill
     val barFg = MaterialTheme.colorScheme.onSurface
 
     CompositionLocalProvider(
@@ -312,7 +313,7 @@ private fun ReaderHostAiChatContent(
                             actionIconContentColor = barFg,
                         ),
                     )
-                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                    HorizontalDivider(thickness = com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
                 }
 
                 AnimatedVisibility(
@@ -326,8 +327,8 @@ private fun ReaderHostAiChatContent(
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         shape = KiyoriUiShapes.card,
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                        color = mist.cardFill,
+                        border = BorderStroke(com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
                     ) {
                         Column(
                             modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 10.dp),

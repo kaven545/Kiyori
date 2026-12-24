@@ -23,13 +23,19 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriGlassCardEdge
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.files.components.FileManagerCategorySelectionTopBar
 import com.kiyori.feature.files.viewmodel.FileManagerViewModel
 import com.kiyori.ui.components.KiyoriActionRole
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriFolderIcon
+import com.kiyori.ui.components.KiyoriSegmentedPill
 import com.kiyori.ui.components.KiyoriToolbarAction
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -95,31 +101,30 @@ internal fun DocumentHomeScreen(workspace: DocumentWorkspace, onOpen: () -> Unit
         leave { onFileLocation(parent, row.environment) }
     }
     val filtered = query.isNotEmpty() || filter != DocumentListFilter.ALL || source != DocumentListSource.ALL
-    Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+    val mist = kiyoriMistBackdropColors()
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+    Box(modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
         Column(Modifier.fillMaxSize()) {
             if (selecting) FileManagerCategorySelectionTopBar(selected.size,
                 { select(records.map { it.recordKey() }) }, ::finishSelection, canSelectAll = records.isNotEmpty() && !operating,
-                containerColor = Color.White, contentColor = Color.Black)
+                containerColor = mist.chromeFill, contentColor = MaterialTheme.colorScheme.onSurface)
             else DocumentLibraryTopBar(workspace.openedDocuments.size + if (workspace.document == null && workspace.recoveryAvailable) 1 else 0,
                 onBack, onSearch, onWindows, !operating)
-            Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                // 页签只通过文字和下划线表示选择，背景与按压层均不覆盖页面底色。
-                CompositionLocalProvider(LocalRippleConfiguration provides null) {
-                    PrimaryScrollableTabRow(if (favorites) 1 else 0, modifier = Modifier.weight(1f), edgePadding = 8.dp, minTabWidth = 52.dp,
-                        containerColor = Color.Transparent, divider = {}) {
-                        listOf(false, true).forEach { favoriteTab ->
-                            Tab(favorites == favoriteTab, { favorites = favoriteTab }, text = {
-                                Text(if (favoriteTab) "收藏 ${workspace.recent.count { it.favorite }}" else "最近 ${workspace.recent.count { !it.historyRemoved }}",
-                                    maxLines = 1, style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = if (favorites == favoriteTab) FontWeight.SemiBold else FontWeight.Normal)
-                            })
-                        }
-                    }
-                }
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                KiyoriSegmentedPill(
+                    segments = listOf(
+                        false to "最近 ${workspace.recent.count { !it.historyRemoved }}",
+                        true to "收藏 ${workspace.recent.count { it.favorite }}",
+                    ),
+                    selected = favorites,
+                    enabled = true,
+                    onSelect = { favorites = it },
+                    modifier = Modifier.weight(1f),
+                )
                 KiyoriToolbarAction(Icons.Outlined.FolderOpen, "打开文件", KiyoriActionRole.ORGANIZE, enabled = canOpen, onClick = onOpen)
             }
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${records.size} 项 · ${filter.label}", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium,
+                Text("${records.size} 项 · ${filter.label}", Modifier.weight(1f), style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelMedium),
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 KiyoriToolbarAction(Icons.Outlined.Checklist, "选择文档", KiyoriActionRole.SELECT,
                     selected = selecting, enabled = !operating && (selecting || records.isNotEmpty()), showSelectionBackground = false) {
@@ -134,9 +139,7 @@ internal fun DocumentHomeScreen(workspace: DocumentWorkspace, onOpen: () -> Unit
                     "文档视图", KiyoriActionRole.VIEW, selected = workspace.gridView, enabled = workspace.settingsReady,
                     showSelectionBackground = false) { workspace.updateGridView(!workspace.gridView) }
             }
-            Box(Modifier.fillMaxWidth().height(2.dp)) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-            }
+            HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.rowDivider)
             workspace.error?.let { DocumentFeedback(it, true, workspace::dismissError) }
             workspace.message?.let { DocumentFeedback(it, false, workspace::dismissMessage) }
             LazyVerticalGrid(GridCells.Fixed(if (workspace.gridView) 2 else 1), Modifier.fillMaxWidth().weight(1f), state = listState,
@@ -179,11 +182,12 @@ internal fun DocumentHomeScreen(workspace: DocumentWorkspace, onOpen: () -> Unit
                 onOpenAiDialogue = { leave(onOpenAiDialogue) }, onOpenBrowser = { leave(onOpenBrowser) })
         }
         if (!selecting) Surface(onClick = onCreate, enabled = canOpen,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp).size(56.dp), shape = FloatingActionButtonDefaults.shape,
-            shadowElevation = 6.dp, color = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = if (canOpen) 1f else .38f)) {
-            Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Add, "新建文档", Modifier.size(28.dp)) }
+            modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp).size(56.dp), shape = KiyoriUiShapes.groupCard,
+            shadowElevation = 2.dp, color = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = if (canOpen) 1f else .38f)) {
+            Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Add, "新建文档", Modifier.size(26.dp)) }
         }
+    }
     }
     when (panel) {
         DocumentLibraryPanel.FILTER -> DocumentFilterDrawer(query, filter, source, workspace.recent, favorites, { panel = null }) { name, kind, location ->
@@ -214,12 +218,26 @@ internal fun DocumentFormatIcon(kind: DocumentKind?, modifier: Modifier = Modifi
 @Composable
 internal fun DocumentRecordRow(row: RecentDocument, selecting: Boolean, checked: Boolean, canOpen: Boolean,
     onClick: () -> Unit, onLongClick: () -> Unit, onFavorite: () -> Unit, onLocation: () -> Unit) {
-    Column {
-        Row(Modifier.fillMaxWidth().background(if (checked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)
-            .semantics { selected = checked }.combinedClickable(role = Role.Button, enabled = canOpen, onClick = onClick, onLongClick = onLongClick)
-            .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    val mist = kiyoriMistBackdropColors()
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 4.dp)
+            .kiyoriGlassCardEdge(16.dp, mist)
+            .semantics { selected = checked },
+        shape = KiyoriUiShapes.card,
+        color = if (checked) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.78f) else mist.cardFill,
+        border = if (checked) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .combinedClickable(role = Role.Button, enabled = canOpen, onClick = onClick, onLongClick = onLongClick)
+                .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             if (selecting) Checkbox(checked, null) else DocumentFormatIcon(DocumentKind.detect(row.name))
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(row.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text("${DocumentKind.detect(row.name)?.label ?: "文档"} · ${row.sourceLabel()}", style = MaterialTheme.typography.labelSmall,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -231,7 +249,6 @@ internal fun DocumentRecordRow(row: RecentDocument, selecting: Boolean, checked:
                 DocumentLocationButton(row, canOpen, onLocation)
             }
         }
-        HorizontalDivider(Modifier.padding(start = 72.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
     }
 }
 
@@ -239,13 +256,16 @@ internal fun DocumentRecordRow(row: RecentDocument, selecting: Boolean, checked:
 @Composable
 private fun DocumentRecordCard(workspace: DocumentWorkspace, row: RecentDocument, selecting: Boolean, checked: Boolean,
     canOpen: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, onFavorite: () -> Unit, onLocation: () -> Unit) {
-    val mistColors = com.kiyori.design.theme.kiyoriMistBackdropColors()
-    Surface(Modifier.padding(horizontal = 6.dp, vertical = 6.dp).semantics { selected = checked }, shape = KiyoriUiShapes.groupCard,
+    val mistColors = kiyoriMistBackdropColors()
+    Surface(
+        Modifier
+            .padding(horizontal = 6.dp, vertical = 6.dp)
+            .kiyoriGlassCardEdge(20.dp, mistColors)
+            .semantics { selected = checked },
+        shape = KiyoriUiShapes.groupCard,
         color = if (checked) MaterialTheme.colorScheme.secondaryContainer else mistColors.cardFill,
-        border = BorderStroke(
-            if (checked) 1.dp else com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth,
-            if (checked) MaterialTheme.colorScheme.primary else mistColors.cardHairline,
-        )) {
+        border = if (checked) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
+    ) {
         Column(Modifier.combinedClickable(role = Role.Button, enabled = canOpen, onClick = onClick, onLongClick = onLongClick)) {
             Box {
                 DocumentFirstPage(workspace, row)

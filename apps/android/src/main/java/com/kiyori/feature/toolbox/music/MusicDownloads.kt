@@ -33,6 +33,9 @@ import com.kiyori.runtime.player.musicDownloadTrack
 import com.kiyori.runtime.player.musicLocalFile
 import com.kiyori.runtime.player.musicLocalReadable
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriEmptyState
+import com.kiyori.ui.components.KiyoriInlineNotice
+import com.kiyori.ui.components.KiyoriSegmentedPill
 import java.util.Locale
 import kotlinx.coroutines.*
 import org.json.JSONObject
@@ -116,14 +119,37 @@ internal fun MusicDownloads(workspace: MusicWorkspace, tasks: List<BrowserDownlo
     }
     LaunchedEffect(selectedTab) { listState.scrollToItem(0) }
     Column(modifier.fillMaxWidth()) {
-        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selectedTab == 0, { selectedTab = 0 }, label = { Text("已下载 ${tasks.count { it.status == BrowserDownloadStatus.COMPLETED }}") })
-            FilterChip(selectedTab == 1, { selectedTab = 1 }, label = { Text("下载任务 ${tasks.count { it.status != BrowserDownloadStatus.COMPLETED }}") })
+        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+            KiyoriSegmentedPill(
+                segments = listOf(
+                    0 to "已下载 ${tasks.count { it.status == BrowserDownloadStatus.COMPLETED }}",
+                    1 to "下载任务 ${tasks.count { it.status != BrowserDownloadStatus.COMPLETED }}",
+                ),
+                selected = selectedTab,
+                enabled = true,
+                onSelect = { selectedTab = it },
+            )
         }
-        error?.let { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.error) }
+        error?.let {
+            KiyoriInlineNotice(
+                title = "下载操作提示",
+                message = it,
+                icon = Icons.Outlined.ErrorOutline,
+                tone = KiyoriSemanticTone.RED,
+                onDismiss = { error = null },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            )
+        }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 16.dp)) {
-                if (visible.isEmpty()) item { Text(if (selectedTab == 0) "暂无已下载歌曲或歌词" else "暂无进行中或失败的下载任务", Modifier.padding(24.dp)) }
+                if (visible.isEmpty()) item {
+                    KiyoriEmptyState(
+                        title = if (selectedTab == 0) "暂无已下载歌曲或歌词" else "暂无进行中或失败的下载任务",
+                        icon = if (selectedTab == 0) Icons.Outlined.LibraryMusic else Icons.Outlined.CloudDownload,
+                        tone = KiyoriSemanticTone.BLUE,
+                        message = if (selectedTab == 0) "在歌曲菜单中选择下载，完成后会归档到这里。" else "开始新的歌曲或歌词下载后，可在此暂停、重试或管理记录。",
+                    )
+                }
                 items(visible, key = { it.id }) { task ->
                     val track = trackFor(task)
                     MusicTrackRow(track, workspace, selected = currentUri?.isNotBlank() == true && currentUri == track.localUri,

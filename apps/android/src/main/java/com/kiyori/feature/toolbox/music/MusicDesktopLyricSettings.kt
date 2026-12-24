@@ -19,9 +19,14 @@ import com.kiyori.app.ai.shell.KiyoriSettingsRowKind
 import com.kiyori.app.ai.shell.KiyoriSettingsSelection
 import com.kiyori.app.ai.shell.KiyoriSettingsSelectionOption
 import com.kiyori.app.ai.shell.KiyoriSettingsSelectionSheet
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ErrorOutline
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSettingsTheme
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.runtime.player.MusicDesktopLyricStyle
 import com.kiyori.runtime.player.MusicWorkspace
+import com.kiyori.ui.components.KiyoriInlineNotice
 import kotlin.math.roundToInt
 
 @Composable
@@ -42,25 +47,14 @@ internal fun MusicDesktopLyricSettings(workspace: MusicWorkspace) = KiyoriSettin
     val aligns = listOf("left" to "居左", "center" to "居中", "right" to "居右")
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         feedbackNotice?.let { notice ->
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = com.kiyori.design.theme.KiyoriUiShapes.control,
-                color = MaterialTheme.colorScheme.errorContainer,
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        notice,
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                    )
-                    TextButton(onClick = { feedbackNotice = null }) { Text("知道了") }
-                }
-            }
+            KiyoriInlineNotice(
+                title = "桌面歌词提示",
+                message = notice,
+                icon = Icons.Outlined.ErrorOutline,
+                tone = KiyoriSemanticTone.RED,
+                onDismiss = { feedbackNotice = null },
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
         }
         KiyoriSettingsGroupSection("显示与锁定", "修改即时应用，位置与样式保存在本机") {
             KiyoriSettingsRow("开启桌面歌词", "需要系统悬浮窗权限；播放音乐时显示", KiyoriSettingsRowKind.TOGGLE,

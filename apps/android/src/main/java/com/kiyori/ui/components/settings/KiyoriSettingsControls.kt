@@ -71,6 +71,8 @@ import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
+import com.kiyori.ui.components.KiyoriSlider
+import com.kiyori.ui.components.KiyoriSwitch
 import kotlin.math.abs
 
 internal const val KIYORI_SETTINGS_ROW_MIN_HEIGHT_DP = 52
@@ -586,11 +588,11 @@ internal fun KiyoriSettingsSwitchRow(
                 )
             }
         }
-        Switch(
+        KiyoriSwitch(
             checked = checked,
             onCheckedChange = null,
             enabled = enabled,
-            colors = kiyoriSettingsSwitchColors(),
+            accentColor = colors.accent,
         )
     }
 }
@@ -683,7 +685,7 @@ internal fun KiyoriSettingsSliderRow(
             }
         }
         Spacer(modifier = Modifier.height(4.dp))
-        Slider(
+        KiyoriSlider(
             value = value.coerceIn(valueRange.start, valueRange.endInclusive),
             onValueChange = onValueChange,
             onValueChangeFinished = {
@@ -693,12 +695,8 @@ internal fun KiyoriSettingsSliderRow(
             valueRange = valueRange,
             steps = steps,
             enabled = enabled,
-            colors =
-                SliderDefaults.colors(
-                    thumbColor = colors.accent,
-                    activeTrackColor = colors.accent,
-                    inactiveTrackColor = colors.disabledTrack,
-                ),
+            accentColor = colors.accent,
+            inactiveTrackColor = colors.disabledTrack,
             modifier = Modifier.fillMaxWidth(),
         )
     }

@@ -35,8 +35,14 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriCapsuleChip
+import com.kiyori.ui.components.KiyoriSegmentedPill
+import com.kiyori.ui.components.KiyoriSwitch
 import kotlin.math.roundToInt
 
 /** ReadStyleDialog 的功能分组；偏好预览与提交均由 Workspace 持有。 */
@@ -71,25 +77,22 @@ internal fun DocumentNovelStyleDrawer(workspace: DocumentWorkspace, onExit: () -
         DocumentNovelStyleSlider(workspace, "段距", style.paragraphSpacing, 0..20, "${style.paragraphSpacing / 10f}×") { s, v -> s.copy(paragraphSpacing = v) }
         Row(Modifier.fillMaxWidth().toggleable(workspace.editorPreferences.justify, role = Role.Switch) {
             workspace.updateEditorPreferences(workspace.editorPreferences.copy(justify = it))
-        }, verticalAlignment = Alignment.CenterVertically) {
+        }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("两端对齐", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            Switch(workspace.editorPreferences.justify, onCheckedChange = null)
+            KiyoriSwitch(workspace.editorPreferences.justify, onCheckedChange = null)
         }
         }
-        HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), thickness = .8.dp)
-        Text("翻页动画", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            listOf("覆盖", "滑动", "仿真", "滚动", "无动画").forEachIndexed { index, label ->
-                val selected = style.pageAnimation == index
-                Surface(Modifier.weight(1f).selectable(selected, role = Role.RadioButton) { change(style.copy(pageAnimation = index)) },
-                    shape = KiyoriUiShapes.extraSmall,
-                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                    border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)) {
-                    Text(label, Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
-                }
-            }
-        }
-        HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), thickness = .8.dp)
+        val mist = kiyoriMistBackdropColors()
+        HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.rowDivider)
+        Text("翻页动画", Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        KiyoriSegmentedPill(
+            segments = listOf("覆盖", "滑动", "仿真", "滚动", "无动画").mapIndexed { idx, label -> idx to label },
+            selected = style.pageAnimation,
+            enabled = true,
+            onSelect = { change(style.copy(pageAnimation = it)) },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+        HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.rowDivider)
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("背景与文字", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.toggleable(value = style.shareLayout, role = Role.Checkbox, onValueChange = { change(style.setShareLayout(it)) }),
@@ -204,11 +207,12 @@ internal fun DocumentNovelStyleDrawer(workspace: DocumentWorkspace, onExit: () -
 
 @Composable
 private fun DocumentNovelStyleButton(label: String, highlighted: Int? = null, state: String? = null, onClick: () -> Unit) {
+    val mist = kiyoriMistBackdropColors()
     Surface(onClick = onClick, modifier = Modifier.semantics { if (state != null) stateDescription = state },
-        shape = KiyoriUiShapes.extraSmall, color = Color.Transparent,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        shape = KiyoriUiShapes.pill, color = mist.pillFill,
+        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.pillHairline)) {
         Text(documentNovelChoiceLabel(label, highlighted, MaterialTheme.colorScheme.primary),
-            Modifier.padding(horizontal = 6.dp, vertical = 4.dp), style = MaterialTheme.typography.bodyMedium)
+            Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge)
     }
 }
 

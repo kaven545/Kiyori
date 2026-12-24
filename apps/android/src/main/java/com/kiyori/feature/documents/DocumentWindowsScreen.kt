@@ -22,10 +22,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriGlassCardEdge
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriBottomBarItem
 import com.kiyori.ui.components.KiyoriBottomBarRow
+import com.kiyori.ui.components.KiyoriEmptyState
+import com.kiyori.ui.components.KiyoriInlineNotice
+import com.kiyori.ui.components.KiyoriSegmentedPill
+import com.kiyori.ui.components.KiyoriStatusChip
 
 @Composable
 internal fun DocumentWindowsScreen(workspace: DocumentWorkspace, onBack: () -> Unit, onContinue: () -> Unit,
@@ -45,31 +55,45 @@ internal fun DocumentWindowsScreen(workspace: DocumentWorkspace, onBack: () -> U
     // 两个范围分别保存滚动位置，关闭卡片不会把另一个页签的列表顶走。
     val openedScroll = rememberLazyGridState()
     val closedScroll = rememberLazyGridState()
+    val mist = kiyoriMistBackdropColors()
     BackHandler(onBack = onBack)
-    Column(modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            DocumentScopeTab("已打开", opened.size + if (recovery) 1 else 0, !closed, { closed = false }, Modifier.weight(1f))
-            DocumentScopeTab("最近关闭", history.size, closed, { closed = true }, Modifier.weight(1f))
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+    Column(modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+            KiyoriSegmentedPill(
+                segments = listOf(
+                    false to "已打开 ${opened.size + if (recovery) 1 else 0}",
+                    true to "最近关闭 ${history.size}",
+                ),
+                selected = closed,
+                enabled = true,
+                onSelect = { closed = it },
+            )
         }
         workspace.error?.let { DocumentFeedback(it, true, workspace::dismissError) }
         workspace.message?.let { DocumentFeedback(it, false, workspace::dismissMessage) }
-        if (needsRecovery) Text("带未保存或待确认状态的文档仍保留在已打开中。切换前请先处理修改。",
-            Modifier.padding(horizontal = 18.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (needsRecovery) {
+            KiyoriInlineNotice(
+                title = "存在未保存或待确认修改",
+                message = "带未保存或待确认状态的文档仍保留在已打开中。切换前请先处理修改。",
+                icon = Icons.Outlined.Info,
+                tone = KiyoriSemanticTone.ORANGE,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            )
+        }
         LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.weight(1f).fillMaxWidth(), state = if (closed) closedScroll else openedScroll,
-            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (!closed && recovery) item(span = { GridItemSpan(maxLineSpan) }) {
-                Surface(shape = KiyoriUiShapes.card, color = MaterialTheme.colorScheme.secondaryContainer) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("待恢复的未保存文档", style = MaterialTheme.typography.titleSmall)
-                        Text("上次会话留下了私有草稿，请先恢复或明确丢弃。", style = MaterialTheme.typography.bodySmall)
-                        Row {
-                            TextButton(onClick = workspace::restoreDraft, enabled = !operating) { Text("恢复草稿") }
-                            TextButton(onClick = { discardDraft = true }, enabled = !operating) { Text("丢弃草稿") }
-                        }
-                    }
-                }
+                KiyoriInlineNotice(
+                    title = "待恢复的未保存文档",
+                    message = "上次会话留下了私有草稿，请先恢复或明确丢弃。",
+                    icon = Icons.Outlined.RestorePage,
+                    tone = KiyoriSemanticTone.ORANGE,
+                    actionLabel = "恢复草稿",
+                    onAction = if (!operating) workspace::restoreDraft else null,
+                    onDismiss = if (!operating) { { discardDraft = true } } else null,
+                )
             }
             if ((!closed && opened.isEmpty() && !recovery) || (closed && history.isEmpty())) item(span = { GridItemSpan(maxLineSpan) }) {
                 DocumentEmptyState(if (closed) Icons.Outlined.History else Icons.Outlined.Description,
@@ -98,13 +122,19 @@ internal fun DocumentWindowsScreen(workspace: DocumentWorkspace, onBack: () -> U
                     })
             }
         }
-        KiyoriBottomBarRow(windowInsets = WindowInsets(0, 0, 0, 0)) {
-            WindowBottomAction("返回工作台", Icons.AutoMirrored.Outlined.ArrowBack, true, onBack)
-            WindowBottomAction("新建文档", Icons.Outlined.Add, !operating && !needsRecovery && !recovery && workspace.settingsReady, onCreate, prominent = true)
-            WindowBottomAction(if (closed) "清空最近关闭" else "关闭全部窗口", Icons.Outlined.DeleteSweep,
-                (if (closed) history.isNotEmpty() else opened.isNotEmpty()) && !operating && workspace.settingsReady,
-                { if (closed) clearHistory = true else closeAll = true }, destructive = true)
+        Surface(color = mist.chromeFill, tonalElevation = 0.dp) {
+            Column(Modifier.fillMaxWidth()) {
+                HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
+                KiyoriBottomBarRow(windowInsets = WindowInsets(0, 0, 0, 0)) {
+                    WindowBottomAction("返回工作台", Icons.AutoMirrored.Outlined.ArrowBack, true, onBack)
+                    WindowBottomAction("新建文档", Icons.Outlined.Add, !operating && !needsRecovery && !recovery && workspace.settingsReady, onCreate, prominent = true)
+                    WindowBottomAction(if (closed) "清空最近关闭" else "关闭全部窗口", Icons.Outlined.DeleteSweep,
+                        (if (closed) history.isNotEmpty() else opened.isNotEmpty()) && !operating && workspace.settingsReady,
+                        { if (closed) clearHistory = true else closeAll = true }, destructive = true)
+                }
+            }
         }
+    }
     }
     if (closeAll) KiyoriAlertDialog(onDismissRequest = { closeAll = false }, title = { Text("关闭全部 ${opened.size} 个窗口？") },
         text = { Text(if (needsRecovery) "当前文档有未保存修改或待确认操作。放弃并关闭会丢弃这些修改；最近关闭只能重新读取原文件。" else
@@ -155,29 +185,38 @@ internal fun DocumentScopeTab(title: String, count: Int, selected: Boolean, onCl
 @Composable
 private fun WindowCard(workspace: DocumentWorkspace, row: RecentDocument, document: WorkspaceDocument?, number: Int, active: Boolean,
     label: String, enabled: Boolean, onClick: () -> Unit, onClose: () -> Unit, closeLabel: String = "关闭 ${row.name}") {
-    val mistColors = com.kiyori.design.theme.kiyoriMistBackdropColors()
-    Surface(modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+    val mistColors = kiyoriMistBackdropColors()
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .kiyoriGlassCardEdge(20.dp, mistColors)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         shape = KiyoriUiShapes.groupCard,
         color = if (active) MaterialTheme.colorScheme.primaryContainer.copy(alpha = .42f) else mistColors.cardFill,
-        border = BorderStroke(
-            if (active) 1.dp else com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth,
-            if (active) MaterialTheme.colorScheme.primary else mistColors.cardHairline,
-        )) {
+        border = if (active) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
+    ) {
         Column {
             Box {
                 DocumentFirstPage(workspace, row, opened = document)
                 Surface(Modifier.align(Alignment.TopStart).padding(8.dp).size(28.dp), shape = CircleShape,
                     color = MaterialTheme.colorScheme.inverseSurface, contentColor = MaterialTheme.colorScheme.inverseOnSurface) {
-                    Box(contentAlignment = Alignment.Center) { Text(number.toString(), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold) }
+                    Box(contentAlignment = Alignment.Center) { Text(number.toString(), style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelMedium), fontWeight = FontWeight.Bold) }
                 }
                 Surface(Modifier.align(Alignment.TopEnd).padding(4.dp).size(48.dp), shape = CircleShape,
                     color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = .9f), contentColor = MaterialTheme.colorScheme.inverseOnSurface) {
                     IconButton(onClose, enabled = enabled) { Icon(Icons.Outlined.Close, closeLabel, Modifier.size(20.dp)) }
                 }
             }
-            Column(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(row.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                Text(label, style = MaterialTheme.typography.labelSmall, color = if (document?.needsRecovery == true) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                KiyoriStatusChip(
+                    text = label,
+                    tone = when {
+                        document?.needsRecovery == true -> KiyoriSemanticTone.RED
+                        active -> KiyoriSemanticTone.BLUE
+                        else -> null
+                    },
+                )
                 Text(row.sourceLabel(), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -187,11 +226,12 @@ private fun WindowCard(workspace: DocumentWorkspace, row: RecentDocument, docume
 
 @Composable
 internal fun DocumentEmptyState(icon: ImageVector, title: String, description: String) {
-    com.kiyori.ui.components.KiyoriStateMessage(title, description, badge = {
-        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
-            Icon(icon, null, Modifier.padding(12.dp).size(24.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
-        }
-    })
+    KiyoriEmptyState(
+        title = title,
+        icon = icon,
+        tone = KiyoriSemanticTone.BLUE,
+        message = description,
+    )
 }
 
 @Composable

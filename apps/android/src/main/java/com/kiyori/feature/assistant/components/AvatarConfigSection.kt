@@ -152,7 +152,7 @@ fun AvatarConfigSection(
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
-                Switch(
+                com.kiyori.ui.components.KiyoriSwitch(
                     checked = uiState.isVoiceCallAvatarEnabled,
                     onCheckedChange = viewModel::updateVoiceCallAvatarEnabled
                 )
@@ -219,37 +219,23 @@ fun AvatarConfigSection(
             if (currentAvatarConfig != null && currentSettings != null) {
                 Spacer(modifier = Modifier.height(6.dp))
 
-                Text(
-                    text = stringResource(R.string.scale, String.format(currentLocale, "%.2f", currentSettings.scale)),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Slider(
+                AvatarParamSlider(
+                    label = stringResource(R.string.scale, String.format(currentLocale, "%.2f", currentSettings.scale)),
                     value = currentSettings.scale,
-                    onValueChange = { viewModel.updateScale(it) },
-                    valueRange = 0.1f..2.0f
+                    valueRange = 0.1f..2.0f,
+                    onValueChange = viewModel::updateScale,
                 )
-
-                Text(
-                    text = stringResource(R.string.x_translation, String.format(currentLocale, "%.1f", currentSettings.translateX)),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Slider(
+                AvatarParamSlider(
+                    label = stringResource(R.string.x_translation, String.format(currentLocale, "%.1f", currentSettings.translateX)),
                     value = currentSettings.translateX,
-                    onValueChange = { viewModel.updateTranslateX(it) },
-                    valueRange = -500f..500f
+                    valueRange = -500f..500f,
+                    onValueChange = viewModel::updateTranslateX,
                 )
-
-                Text(
-                    text = stringResource(R.string.y_translation, String.format(currentLocale, "%.1f", currentSettings.translateY)),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Slider(
+                AvatarParamSlider(
+                    label = stringResource(R.string.y_translation, String.format(currentLocale, "%.1f", currentSettings.translateY)),
                     value = currentSettings.translateY,
-                    onValueChange = { viewModel.updateTranslateY(it) },
-                    valueRange = -500f..500f
+                    valueRange = -500f..500f,
+                    onValueChange = viewModel::updateTranslateY,
                 )
 
                 if (currentAvatarConfig.type == AvatarType.MMD) {
@@ -262,85 +248,26 @@ fun AvatarConfigSection(
                     val cameraTargetHeight =
                         currentSettings.customSettings[AvatarSettingKeys.MMD_CAMERA_TARGET_HEIGHT] ?: 0f
 
-                    Text(
-                        text =
-                            stringResource(
-                                R.string.avatar_mmd_camera_pitch,
-                                String.format(currentLocale, "%.1f deg", cameraPitch)
-                            ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Slider(
+                    AvatarParamSlider(
+                        label = stringResource(R.string.avatar_mmd_camera_pitch, String.format(currentLocale, "%.1f deg", cameraPitch)),
                         value = cameraPitch,
-                        onValueChange = {
-                            viewModel.updateCustomSetting(
-                                AvatarSettingKeys.MMD_INITIAL_ROTATION_X,
-                                it
-                            )
-                        },
-                        valueRange = -90f..90f
-                    )
-
-                    Text(
-                        text =
-                            stringResource(
-                                R.string.avatar_mmd_camera_yaw,
-                                String.format(currentLocale, "%.1f deg", initialRotationY)
-                            ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Slider(
+                        valueRange = -90f..90f,
+                    ) { viewModel.updateCustomSetting(AvatarSettingKeys.MMD_INITIAL_ROTATION_X, it) }
+                    AvatarParamSlider(
+                        label = stringResource(R.string.avatar_mmd_camera_yaw, String.format(currentLocale, "%.1f deg", initialRotationY)),
                         value = initialRotationY,
-                        onValueChange = {
-                            viewModel.updateCustomSetting(
-                                AvatarSettingKeys.MMD_INITIAL_ROTATION_Y,
-                                it
-                            )
-                        },
-                        valueRange = -180f..180f
-                    )
-
-                    Text(
-                        text =
-                            stringResource(
-                                R.string.avatar_mmd_camera_distance,
-                                String.format(currentLocale, "%.2fx", cameraDistanceScale)
-                            ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Slider(
+                        valueRange = -180f..180f,
+                    ) { viewModel.updateCustomSetting(AvatarSettingKeys.MMD_INITIAL_ROTATION_Y, it) }
+                    AvatarParamSlider(
+                        label = stringResource(R.string.avatar_mmd_camera_distance, String.format(currentLocale, "%.2fx", cameraDistanceScale)),
                         value = cameraDistanceScale,
-                        onValueChange = {
-                            viewModel.updateCustomSetting(
-                                AvatarSettingKeys.MMD_CAMERA_DISTANCE_SCALE,
-                                it
-                            )
-                        },
-                        valueRange = 0.02f..12.0f
-                    )
-
-                    Text(
-                        text =
-                            stringResource(
-                                R.string.avatar_mmd_orbit_pivot_height,
-                                String.format(currentLocale, "%.2f", cameraTargetHeight)
-                            ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Slider(
+                        valueRange = 0.02f..12.0f,
+                    ) { viewModel.updateCustomSetting(AvatarSettingKeys.MMD_CAMERA_DISTANCE_SCALE, it) }
+                    AvatarParamSlider(
+                        label = stringResource(R.string.avatar_mmd_orbit_pivot_height, String.format(currentLocale, "%.2f", cameraTargetHeight)),
                         value = cameraTargetHeight.coerceIn(-2.0f, 2.0f),
-                        onValueChange = {
-                            viewModel.updateCustomSetting(
-                                AvatarSettingKeys.MMD_CAMERA_TARGET_HEIGHT,
-                                it
-                            )
-                        },
-                        valueRange = -2.0f..2.0f
-                    )
+                        valueRange = -2.0f..2.0f,
+                    ) { viewModel.updateCustomSetting(AvatarSettingKeys.MMD_CAMERA_TARGET_HEIGHT, it) }
                 }
 
                 if (currentAvatarConfig.type == AvatarType.GLTF) {
@@ -353,85 +280,26 @@ fun AvatarConfigSection(
                     val cameraTargetHeight =
                         currentSettings.customSettings[AvatarSettingKeys.GLTF_CAMERA_TARGET_HEIGHT] ?: 0f
 
-                    Text(
-                        text =
-                            stringResource(
-                                R.string.avatar_gltf_camera_pitch,
-                                String.format(currentLocale, "%.1f deg", cameraPitch)
-                            ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Slider(
+                    AvatarParamSlider(
+                        label = stringResource(R.string.avatar_gltf_camera_pitch, String.format(currentLocale, "%.1f deg", cameraPitch)),
                         value = cameraPitch,
-                        onValueChange = {
-                            viewModel.updateCustomSetting(
-                                AvatarSettingKeys.GLTF_CAMERA_PITCH,
-                                it
-                            )
-                        },
-                        valueRange = -89f..89f
-                    )
-
-                    Text(
-                        text =
-                            stringResource(
-                                R.string.avatar_gltf_camera_yaw,
-                                String.format(currentLocale, "%.1f deg", cameraYaw)
-                            ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Slider(
+                        valueRange = -89f..89f,
+                    ) { viewModel.updateCustomSetting(AvatarSettingKeys.GLTF_CAMERA_PITCH, it) }
+                    AvatarParamSlider(
+                        label = stringResource(R.string.avatar_gltf_camera_yaw, String.format(currentLocale, "%.1f deg", cameraYaw)),
                         value = cameraYaw,
-                        onValueChange = {
-                            viewModel.updateCustomSetting(
-                                AvatarSettingKeys.GLTF_CAMERA_YAW,
-                                it
-                            )
-                        },
-                        valueRange = -180f..180f
-                    )
-
-                    Text(
-                        text =
-                            stringResource(
-                                R.string.avatar_gltf_camera_distance,
-                                String.format(currentLocale, "%.3fx", cameraDistanceScale)
-                            ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Slider(
+                        valueRange = -180f..180f,
+                    ) { viewModel.updateCustomSetting(AvatarSettingKeys.GLTF_CAMERA_YAW, it) }
+                    AvatarParamSlider(
+                        label = stringResource(R.string.avatar_gltf_camera_distance, String.format(currentLocale, "%.3fx", cameraDistanceScale)),
                         value = cameraDistanceScale.coerceIn(0.0f, 10.0f),
-                        onValueChange = {
-                            viewModel.updateCustomSetting(
-                                AvatarSettingKeys.GLTF_CAMERA_DISTANCE_SCALE,
-                                it
-                            )
-                        },
-                        valueRange = 0.0f..10.0f
-                    )
-
-                    Text(
-                        text =
-                            stringResource(
-                                R.string.avatar_gltf_orbit_pivot_height,
-                                String.format(currentLocale, "%.2f", cameraTargetHeight)
-                            ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Slider(
+                        valueRange = 0.0f..10.0f,
+                    ) { viewModel.updateCustomSetting(AvatarSettingKeys.GLTF_CAMERA_DISTANCE_SCALE, it) }
+                    AvatarParamSlider(
+                        label = stringResource(R.string.avatar_gltf_orbit_pivot_height, String.format(currentLocale, "%.2f", cameraTargetHeight)),
                         value = cameraTargetHeight.coerceIn(-2.0f, 2.0f),
-                        onValueChange = {
-                            viewModel.updateCustomSetting(
-                                AvatarSettingKeys.GLTF_CAMERA_TARGET_HEIGHT,
-                                it
-                            )
-                        },
-                        valueRange = -2.0f..2.0f
-                    )
+                        valueRange = -2.0f..2.0f,
+                    ) { viewModel.updateCustomSetting(AvatarSettingKeys.GLTF_CAMERA_TARGET_HEIGHT, it) }
                 }
 
                 if (currentAvatarConfig.type == AvatarType.FBX) {
@@ -444,88 +312,52 @@ fun AvatarConfigSection(
                     val cameraTargetHeight =
                         currentSettings.customSettings[AvatarSettingKeys.FBX_CAMERA_TARGET_HEIGHT] ?: 0f
 
-                    Text(
-                        text =
-                            stringResource(
-                                R.string.avatar_fbx_camera_pitch,
-                                String.format(currentLocale, "%.1f deg", cameraPitch)
-                            ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Slider(
+                    AvatarParamSlider(
+                        label = stringResource(R.string.avatar_fbx_camera_pitch, String.format(currentLocale, "%.1f deg", cameraPitch)),
                         value = cameraPitch,
-                        onValueChange = {
-                            viewModel.updateCustomSetting(
-                                AvatarSettingKeys.FBX_CAMERA_PITCH,
-                                it
-                            )
-                        },
-                        valueRange = -89f..89f
-                    )
-
-                    Text(
-                        text =
-                            stringResource(
-                                R.string.avatar_fbx_camera_yaw,
-                                String.format(currentLocale, "%.1f deg", cameraYaw)
-                            ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Slider(
+                        valueRange = -89f..89f,
+                    ) { viewModel.updateCustomSetting(AvatarSettingKeys.FBX_CAMERA_PITCH, it) }
+                    AvatarParamSlider(
+                        label = stringResource(R.string.avatar_fbx_camera_yaw, String.format(currentLocale, "%.1f deg", cameraYaw)),
                         value = cameraYaw,
-                        onValueChange = {
-                            viewModel.updateCustomSetting(
-                                AvatarSettingKeys.FBX_CAMERA_YAW,
-                                it
-                            )
-                        },
-                        valueRange = -180f..180f
-                    )
-
-                    Text(
-                        text =
-                            stringResource(
-                                R.string.avatar_fbx_camera_distance,
-                                String.format(currentLocale, "%.3fx", cameraDistanceScale)
-                            ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Slider(
+                        valueRange = -180f..180f,
+                    ) { viewModel.updateCustomSetting(AvatarSettingKeys.FBX_CAMERA_YAW, it) }
+                    AvatarParamSlider(
+                        label = stringResource(R.string.avatar_fbx_camera_distance, String.format(currentLocale, "%.3fx", cameraDistanceScale)),
                         value = cameraDistanceScale.coerceIn(0.02f, 12.0f),
-                        onValueChange = {
-                            viewModel.updateCustomSetting(
-                                AvatarSettingKeys.FBX_CAMERA_DISTANCE_SCALE,
-                                it
-                            )
-                        },
-                        valueRange = 0.02f..12.0f
-                    )
-
-                    Text(
-                        text =
-                            stringResource(
-                                R.string.avatar_fbx_orbit_pivot_height,
-                                String.format(currentLocale, "%.2f", cameraTargetHeight)
-                            ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Slider(
+                        valueRange = 0.02f..12.0f,
+                    ) { viewModel.updateCustomSetting(AvatarSettingKeys.FBX_CAMERA_DISTANCE_SCALE, it) }
+                    AvatarParamSlider(
+                        label = stringResource(R.string.avatar_fbx_orbit_pivot_height, String.format(currentLocale, "%.2f", cameraTargetHeight)),
                         value = cameraTargetHeight.coerceIn(-2.0f, 2.0f),
-                        onValueChange = {
-                            viewModel.updateCustomSetting(
-                                AvatarSettingKeys.FBX_CAMERA_TARGET_HEIGHT,
-                                it
-                            )
-                        },
-                        valueRange = -2.0f..2.0f
-                    )
+                        valueRange = -2.0f..2.0f,
+                    ) { viewModel.updateCustomSetting(AvatarSettingKeys.FBX_CAMERA_TARGET_HEIGHT, it) }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AvatarParamSlider(
+    label: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+        Text(
+            text = label,
+            style = com.kiyori.design.theme.KiyoriTextStyles.tabular(MaterialTheme.typography.bodySmall),
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        com.kiyori.ui.components.KiyoriSlider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            compact = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

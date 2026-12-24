@@ -44,6 +44,7 @@ import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSegmentedOption
 import com.kiyori.ui.components.KiyoriSegmentedPill
+import com.kiyori.ui.components.KiyoriSwitch
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
@@ -279,10 +280,12 @@ internal fun TtsWorkbenchScreen(onSettings: () -> Unit, onBack: () -> Unit) {
                                 }
                             }
                             SpeechConfigCard {
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    FilterChip(selected = !fileMode, onClick = { fileMode = false }, label = { Text("输入文字") }, enabled = !busy)
-                                    FilterChip(selected = fileMode, onClick = { fileMode = true }, label = { Text("文件转语音") }, enabled = !busy)
-                                }
+                                KiyoriSegmentedPill(
+                                    segments = listOf(false to "输入文字", true to "文件转语音"),
+                                    selected = fileMode,
+                                    enabled = !busy,
+                                    onSelect = { fileMode = it },
+                                )
                                 if (fileMode) {
                                     Text(
                                         "支持 TXT、Markdown、DOCX、含文字的 PDF；25 MiB / 50,000 字符。扫描 PDF 请先识别为文字。",
@@ -578,7 +581,7 @@ private fun TtsRelayHubContent(
                     )
                 }
             }
-            Switch(
+            KiyoriSwitch(
                 checked = config.systemTtsEnabled,
                 onCheckedChange = onToggleSystemTts,
             )
@@ -630,7 +633,7 @@ private fun TtsRelayHubContent(
                     )
                 }
             }
-            Switch(
+            KiyoriSwitch(
                 checked = telemetry.httpServerRunning,
                 onCheckedChange = onToggleHttpServer,
             )

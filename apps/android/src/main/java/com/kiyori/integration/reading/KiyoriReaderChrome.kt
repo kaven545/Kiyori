@@ -22,6 +22,17 @@ internal object KiyoriReaderChrome : ReaderChrome {
         val sheet = dialog.findViewById<android.widget.FrameLayout>(com.google.android.material.R.id.design_bottom_sheet) ?: return
         if (sheet.findViewWithTag<android.view.View>("kiyori-sheet-handle") != null) return
         val density = sheet.resources.displayMetrics.density
+        val cornerPx = 28f * density
+        val sheetBg = com.google.android.material.color.MaterialColors.getColor(
+            sheet,
+            com.google.android.material.R.attr.colorSurfaceContainerLow,
+            android.graphics.Color.WHITE,
+        )
+        sheet.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadii = floatArrayOf(cornerPx, cornerPx, cornerPx, cornerPx, 0f, 0f, 0f, 0f)
+            setColor(sheetBg)
+        }
         val height = (28 * density).toInt()
         sheet.setPadding(sheet.paddingLeft, sheet.paddingTop + height, sheet.paddingRight, sheet.paddingBottom)
         // 兼容原生书源窗口的 behavior 与脚本 API；仅增加与 Compose 相同的可访问拉柄。
@@ -33,7 +44,7 @@ internal object KiyoriReaderChrome : ReaderChrome {
             val drawable = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.RECTANGLE
                 cornerRadius = 2 * density
-                setSize((38 * density).toInt(), (4 * density).toInt())
+                setSize((36 * density).toInt(), (4 * density).toInt())
                 setColor(com.google.android.material.color.MaterialColors.getColor(sheet, com.google.android.material.R.attr.colorOutlineVariant))
             }
             setImageDrawable(drawable)

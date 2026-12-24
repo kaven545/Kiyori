@@ -1069,10 +1069,13 @@ class AnimeScreenTest {
         }
         var exits = 0
         var settingsOpens = 0
+        // 复用同一帧离屏位图并仅在首末帧触发绘制，避免每次 settle 重复分配与软件绘制 12 张全屏 Bitmap。
+        private val frameBitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
+        private val frameCanvas = android.graphics.Canvas(frameBitmap)
         fun settle() = repeat(12) {
             Snapshot.sendApplyNotifications()
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
-            // 控制动画时间与PAUSED looper一致，避免真实机器速度令抽屉截图停在进入动画半途。
+            // 控制动画时间与 PAUSED looper 一致，避免抽屉截图停在进入动画半途。
             frameTimeNanos += 100_000_000L
             clock.sendFrame(frameTimeNanos)
             shadowOf(Looper.getMainLooper()).idle()
@@ -1084,10 +1087,8 @@ class AnimeScreenTest {
                 popup.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.AT_MOST),View.MeasureSpec.makeMeasureSpec(height,View.MeasureSpec.AT_MOST))
                 popup.layout(0,0,popup.measuredWidth,popup.measuredHeight)
             }
-            // Lazy 容器的可见项与文本语义在绘制阶段完成；只测量会留下空语义树。
-            val frame = android.graphics.Bitmap.createBitmap(width,height,android.graphics.Bitmap.Config.ARGB_8888)
-            view.draw(android.graphics.Canvas(frame))
-            frame.recycle()
+            // Lazy 容器的可见项与文本语义在绘制阶段完成；复用单张离屏位图避免反复分配 GC。
+            view.draw(frameCanvas)
         }
         fun nodes(): List<SemanticsNode> {
             val result = mutableListOf<SemanticsNode>()
@@ -1170,6 +1171,6 @@ class AnimeScreenTest {
             file.outputStream().use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
             bitmap.recycle()
         }
-        override fun close() { view.disposeComposition(); recomposer.cancel(); scope.cancel(); dispose() }
+        override fun close() { view.disposeComposition(); recomposer.cancel(); scope.cancel(); frameBitmap.recycle(); dispose() }
     }
 }

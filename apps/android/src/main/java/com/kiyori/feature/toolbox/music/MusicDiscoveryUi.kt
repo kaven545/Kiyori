@@ -35,6 +35,7 @@ import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.runtime.player.*
+import com.kiyori.ui.components.KiyoriCapsuleChip
 import com.kiyori.ui.components.KiyoriStateMessage
 
 internal fun musicSourceTone(source: String): KiyoriSemanticTone = when (source) {
@@ -411,10 +412,11 @@ internal fun MusicDiscoverView(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             MUSIC_DISCOVERY_PLATFORMS.forEach { (id, name) ->
-                FilterChip(
+                KiyoriCapsuleChip(
+                    label = name,
                     selected = workspace.discoverPlatform == id,
                     onClick = { workspace.selectDiscoverPlatform(id) },
-                    label = { Text(name, style = MaterialTheme.typography.labelMedium) },
+                    compact = true,
                 )
             }
             Spacer(Modifier.width(4.dp))
@@ -651,10 +653,11 @@ internal fun MusicChartsSelectorHeader(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             MUSIC_DISCOVERY_PLATFORMS.forEach { (id, name) ->
-                FilterChip(
+                KiyoriCapsuleChip(
+                    label = name,
                     selected = workspace.chartPlatform == id,
                     onClick = { workspace.selectChartPlatform(id) },
-                    label = { Text(name, style = MaterialTheme.typography.labelMedium) },
+                    compact = true,
                 )
             }
             Spacer(Modifier.width(4.dp))

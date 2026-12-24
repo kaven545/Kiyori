@@ -109,31 +109,53 @@ internal fun documentNovelJustifiedText(
         if (spacing.isFinite() && spacing > base) spaces += Spacing(start, end, lastCluster, spacing)
     }
     val baseText = adjusted.toAnnotatedString()
-    fun build() = AnnotatedString.Builder(baseText).apply {
+    fun buildFull() = AnnotatedString.Builder(baseText).apply {
         spaces.forEach {
             addStyle(SpanStyle(letterSpacing = it.value.em), it.start, it.end)
             addStyle(SpanStyle(letterSpacing = style.letterSpacing), it.lastCluster, it.end)
         }
     }.toAnnotatedString()
-    var result = build()
-    var measured = measurer.measure(result, style, constraints = Constraints(maxWidth = width))
-    for (spacing in spaces) {
-        val line = measured.getLineForOffset(spacing.start)
-        if (measured.getLineForOffset(spacing.end - 1) == line && kotlin.math.abs(measured.getLineRight(line) - width) < 1f) continue
-        // 组合字形/字体回退的上下文塑形可能不同于单行样本。只校正这些行，并固定最初
-        // 的断行区间；反复按新断行重新分配会在两个结果间振荡、把末字推入下一行。
-        var low = style.letterSpacing.value
-        var high = spacing.value + .1f
-        repeat(14) {
-            spacing.value = (low + high) / 2f
-            val candidate = measurer.measure(build(), style, constraints = Constraints(maxWidth = width))
-            val row = candidate.getLineForOffset(spacing.start)
-            if (candidate.getLineForOffset(spacing.end - 1) == row && candidate.getLineRight(row) <= width - .02f)
-                low = spacing.value else high = spacing.value
-        }
-        spacing.value = low
-        result = build()
-        measured = measurer.measure(result, style, constraints = Constraints(maxWidth = width))
+    var result = buildFull()
+    val measured = measurer.measure(result, style, constraints = Constraints(maxWidth = width))
+    // 按自然段局部校正溢出行：Android StaticLayout 逐段独立塑形与断行，仅重测当前段落
+    // 即可得到与整块等价的断行结果，避免多段长文在 API 35 上触发 O(N^2) 整块重复排版卡顿。
+    val spacesByParagraph = spaces.groupBy { sp ->
+        block.paragraphs.indexOfFirst { sp.start >= it.start && sp.start < it.end }
     }
+    var adjustedAny = false
+    for ((paraIndex, paraSpaces) in spacesByParagraph) {
+        val mismatched = paraSpaces.filter { sp ->
+            val line = measured.getLineForOffset(sp.start)
+            measured.getLineForOffset(sp.end - 1) != line || kotlin.math.abs(measured.getLineRight(line) - width) >= 1f
+        }
+        if (mismatched.isEmpty()) continue
+        val paragraph = block.paragraphs.getOrNull(paraIndex)
+        if (paragraph == null) continue
+        val pStart = paragraph.start
+        val pEnd = paragraph.end
+        val paraBase = baseText.subSequence(pStart, pEnd)
+        fun buildParagraph() = AnnotatedString.Builder(paraBase).apply {
+            paraSpaces.forEach { sp ->
+                addStyle(SpanStyle(letterSpacing = sp.value.em), sp.start - pStart, sp.end - pStart)
+                addStyle(SpanStyle(letterSpacing = style.letterSpacing), sp.lastCluster - pStart, sp.end - pStart)
+            }
+        }.toAnnotatedString()
+        for (spacing in mismatched) {
+            val localStart = spacing.start - pStart
+            val localEnd = spacing.end - pStart
+            var low = style.letterSpacing.value
+            var high = spacing.value + .1f
+            repeat(12) {
+                spacing.value = (low + high) / 2f
+                val candidate = measurer.measure(buildParagraph(), style, constraints = Constraints(maxWidth = width))
+                val row = candidate.getLineForOffset(localStart)
+                if (candidate.getLineForOffset(localEnd - 1) == row && candidate.getLineRight(row) <= width - .02f)
+                    low = spacing.value else high = spacing.value
+            }
+            spacing.value = low
+            adjustedAny = true
+        }
+    }
+    if (adjustedAny) result = buildFull()
     return result
 }

@@ -17,8 +17,10 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
-import com.kiyori.ui.components.LocalIsCurrentScreen
+import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.ui.components.KiyoriSlider
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import kotlinx.coroutines.delay
 
 /** 仅试听已完成的本地文件；离页、进入后台和文件替换立即释放播放归属。 */
@@ -66,11 +68,17 @@ internal fun TtsAudioPreview(artifact: TtsArtifact, enabled: Boolean, onExport: 
     Text(stringResource(R.string.ki_voice_info, artifact.profileName, artifact.characters, artifact.file.extension.uppercase(), size),
         style = MaterialTheme.typography.bodySmall)
     if (error) Text(stringResource(R.string.ki_voice_preview_failed), color = MaterialTheme.colorScheme.error)
-    Slider(value = position.toFloat().coerceIn(0f, duration.coerceAtLeast(1).toFloat()),
-        onValueChange = { val target = it.toLong(); position = target; player.seekTo(target) }, valueRange = 0f..duration.coerceAtLeast(1).toFloat(), enabled = enabled && duration > 0)
+    KiyoriSlider(
+        value = position.toFloat().coerceIn(0f, duration.coerceAtLeast(1).toFloat()),
+        onValueChange = { val target = it.toLong(); position = target; player.seekTo(target) },
+        valueRange = 0f..duration.coerceAtLeast(1).toFloat(),
+        enabled = enabled && duration > 0,
+        modifier = Modifier.fillMaxWidth(),
+    )
     Text(
         "${position / 1000 / 60}:${(position / 1000 % 60).toString().padStart(2, '0')} / ${duration / 1000 / 60}:${(duration / 1000 % 60).toString().padStart(2, '0')}",
-        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+        style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelSmall).copy(fontFamily = FontFamily.Monospace),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     @OptIn(ExperimentalLayoutApi::class)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

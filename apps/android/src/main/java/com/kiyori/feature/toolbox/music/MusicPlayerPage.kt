@@ -5,8 +5,11 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.ui.platform.ClipEntry
 import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriCapsuleChip
 import com.kiyori.ui.components.KiyoriCompactTextField
 import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriStateMessage
@@ -253,8 +256,9 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
             window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
             onDispose { if (previous != null) window.setSoftInputMode(previous) }
         }
+        val mist = kiyoriMistBackdropColors()
         CompositionLocalProvider(LocalMusicOverlaySheetHost provides sheetController) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Surface(Modifier.fillMaxSize().kiyoriMistBackdrop(mist), color = androidx.compose.ui.graphics.Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
             BackHandler(onBack = ::back)
             KiyoriModalNavigationDrawer(isOpen = drawerOpen,
@@ -367,9 +371,11 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                                 val libraryDuplicates = remember(sourceTracks) { findMusicPlaylistDuplicates(sourceTracks) }
                                 val removableDupCount = remember(libraryDuplicates) { musicDuplicateRemovableKeys(libraryDuplicates).size }
                                 val libraryDuration = remember(sourceTracks) { musicTotalDurationSummary(sourceTracks) }
-                                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    FilterChip(selectedList == null, { workspace.selectedList = "" }, label = { Text("我的收藏") })
-                                    workspace.playlists.forEach { list -> FilterChip(selectedList?.id == list.id, { workspace.selectedList = list.id }, label = { Text(list.name) }) }
+                                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    KiyoriCapsuleChip("我的收藏", selected = selectedList == null, onClick = { workspace.selectedList = "" }, compact = true)
+                                    workspace.playlists.forEach { list ->
+                                        KiyoriCapsuleChip(list.name, selected = selectedList?.id == list.id, onClick = { workspace.selectedList = list.id }, compact = true)
+                                    }
                                     TextButton(onClick = { renamingList = false; listName = "" }) { Text("+ 新建列表") }
                                 }
                                 MusicMyLibraryHeaderCard(
@@ -407,7 +413,7 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     MUSIC_DISCOVERY_PLATFORMS.forEach { (id, name) ->
-                                        FilterChip(importSource == id, { importSource = id }, label = { Text(name, style = MaterialTheme.typography.labelMedium) })
+                                        KiyoriCapsuleChip(name, selected = importSource == id, onClick = { importSource = id }, compact = true)
                                     }
                                 }
                                 KiyoriCompactTextField(

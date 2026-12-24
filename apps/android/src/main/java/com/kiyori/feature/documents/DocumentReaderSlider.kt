@@ -1,5 +1,6 @@
 package com.kiyori.feature.documents
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -11,13 +12,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SliderState
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.resolveKiyoriIsDarkSurface
 
 /** 按下即建立事务；松手由 Slider 提交，竖向接管、取消或离场统一回滚。 */
 @Composable
@@ -68,10 +75,30 @@ internal fun DocumentReaderSlider(value: Float, onPreview: (Float) -> Unit, onCo
         }
     }, enabled = enabled, interactionSource = interaction,
         thumb = {
-            if (compact) Box(Modifier.size(12.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
-            else SliderDefaults.Thumb(interactionSource = interaction, enabled = enabled)
+            val mist = kiyoriMistBackdropColors()
+            val accent = MaterialTheme.colorScheme.primary
+            val thumbSize = if (compact) 14.dp else 18.dp
+            Surface(
+                modifier = Modifier
+                    .size(thumbSize)
+                    .shadow(if (enabled) 2.dp else 0.dp, CircleShape, ambientColor = mist.chromeShadow, spotColor = mist.chromeShadow),
+                shape = CircleShape,
+                color = if (enabled) Color.White else MaterialTheme.colorScheme.surfaceContainerHighest,
+                border = BorderStroke(if (compact) 1.dp else 1.5.dp, if (enabled) accent.copy(alpha = 0.35f) else mist.chromeHairline),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(if (compact) 5.dp else 6.dp).background(if (enabled) accent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.32f), CircleShape))
+                }
+            }
         },
-        track = { state -> SliderDefaults.Track(state, modifier = if (compact) Modifier.height(3.dp) else Modifier,
-            thumbTrackGapSize = if (compact) 0.dp else 6.dp, drawStopIndicator = null) },
+        track = { state ->
+            val isDark = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
+            val colors = SliderDefaults.colors(
+                activeTrackColor = MaterialTheme.colorScheme.primary,
+                inactiveTrackColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color(0xFF1E232E).copy(alpha = 0.11f),
+            )
+            SliderDefaults.Track(state, modifier = Modifier.height(if (compact) 3.dp else 4.dp),
+                colors = colors, thumbTrackGapSize = if (compact) 0.dp else 4.dp, drawStopIndicator = null)
+        },
         onValueChangeFinished = { finish() })
 }

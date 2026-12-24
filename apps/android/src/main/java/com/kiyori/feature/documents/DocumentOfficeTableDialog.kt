@@ -22,8 +22,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriCapsuleChip
 import com.kiyori.ui.components.KiyoriDialogConfirmButton
 import com.kiyori.ui.components.KiyoriDialogDismissButton
 import com.kiyori.ui.components.KiyoriOutlinedTextField
@@ -110,11 +112,12 @@ internal fun DocumentOfficeTableDialog(workspace: DocumentWorkspace, onDismiss: 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(2 to 2, 3 to 3, 4 to 4, 5 to 3).forEach { (r, c) ->
                     val selected = rowCount == r && columnCount == c
-                    FilterChip(
+                    KiyoriCapsuleChip(
+                        label = "${r}×${c}",
                         selected = selected,
                         onClick = { rows = r.toString(); columns = c.toString() },
-                        label = { Text("${r}×${c}", maxLines = 1) },
                         enabled = enabled,
+                        compact = true,
                         modifier = Modifier.weight(1f),
                     )
                 }

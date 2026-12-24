@@ -16,8 +16,15 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.unit.dp
+import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriTextStyles
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriGlassCard
+import com.kiyori.ui.components.KiyoriInlineNotice
 import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.KiyoriSegmentedPill
+import com.kiyori.ui.components.KiyoriSlider
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -81,21 +88,29 @@ internal fun DocumentNovelPresetEditor(workspace: DocumentWorkspace, index: Int,
         DocumentReaderDialogStyle(workspace)
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             KiyoriOutlinedTextField(name, { name = it.take(24) }, label = { Text("预设名称") }, singleLine = true, isError = name.isBlank())
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(!night, { night = false }, label = { Text("日间") })
-                FilterChip(night, { night = true }, label = { Text("夜间") })
-            }
-            Surface(color = Color(paper.background), shape = MaterialTheme.shapes.medium) {
-                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            KiyoriSegmentedPill(
+                segments = listOf(false to "日间", true to "夜间"),
+                selected = night,
+                enabled = true,
+                onSelect = { night = it },
+            )
+            Surface(color = Color(paper.background), shape = KiyoriUiShapes.card) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("第一章 · 旅途", color = Color(accent), style = MaterialTheme.typography.titleMedium)
                     Text("　　风吹过林间，书页在手中轻轻翻动。阅读，让文字安静地流动。", color = Color(paper.text))
-                    Text("本章 36% · 1 / 12", color = Color(paper.secondary), style = MaterialTheme.typography.labelSmall)
+                    Text("本章 36% · 1 / 12", color = Color(paper.secondary), style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelSmall))
                 }
             }
-            listOf("背景" to paper.background, "正文" to paper.text, "次要文字" to paper.secondary, "强调色" to accent).forEach { (label, color) ->
-                ListItem(headlineContent = { Text(label) }, supportingContent = { Text(documentNovelColorHex(color)) },
-                    trailingContent = { Box(Modifier.size(28.dp).background(Color(color), MaterialTheme.shapes.small)) },
-                    modifier = Modifier.clickable { colorField = label })
+            KiyoriGlassCard(cornerRadius = 16.dp) {
+                listOf("背景" to paper.background, "正文" to paper.text, "次要文字" to paper.secondary, "强调色" to accent).forEach { (label, color) ->
+                    ListItem(
+                        headlineContent = { Text(label) },
+                        supportingContent = { Text(documentNovelColorHex(color), style = KiyoriTextStyles.tabular(MaterialTheme.typography.bodySmall)) },
+                        trailingContent = { Box(Modifier.size(28.dp).background(Color(color), KiyoriUiShapes.small)) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.clickable { colorField = label },
+                    )
+                }
             }
             Text("状态栏图标", style = MaterialTheme.typography.labelLarge)
             listOf(null to "自动", true to "深色", false to "浅色").forEach { (value, label) ->
@@ -164,13 +179,26 @@ internal fun DocumentNovelColorPicker(workspace: DocumentWorkspace, label: Strin
     KiyoriAlertDialog(onDismissRequest = onDismiss, title = { Text(label) }, text = {
         DocumentReaderDialogStyle(workspace)
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.fillMaxWidth().height(48.dp).background(Color(color), MaterialTheme.shapes.medium))
+            Box(Modifier.fillMaxWidth().height(48.dp).background(Color(color), KiyoriUiShapes.card))
             KiyoriOutlinedTextField(hex, { hex = it.take(9) }, label = { Text("HEX · RGB / ARGB") }, singleLine = true, isError = parsed == null)
-            listOf("红" to 16, "绿" to 8, "蓝" to 0).forEach { (channel, shift) ->
-                Text("$channel ${(color shr shift) and 255}")
-                Slider(((color shr shift) and 255).toFloat(), { value ->
-                    hex = documentNovelColorHex((color and (255L shl shift).inv()) or (value.roundToInt().toLong() shl shift))
-                }, valueRange = 0f..255f)
+            listOf(
+                Triple("红", 16, Color(0xFFE53935)),
+                Triple("绿", 8, Color(0xFF43A047)),
+                Triple("蓝", 0, Color(0xFF1E88E5)),
+            ).forEach { (channel, shift, channelTint) ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(channel, style = MaterialTheme.typography.labelLarge)
+                    Text("${(color shr shift) and 255}", style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelLarge), color = channelTint)
+                }
+                KiyoriSlider(
+                    value = ((color shr shift) and 255).toFloat(),
+                    onValueChange = { value ->
+                        hex = documentNovelColorHex((color and (255L shl shift).inv()) or (value.roundToInt().toLong() shl shift))
+                    },
+                    valueRange = 0f..255f,
+                    accentColor = channelTint,
+                    compact = true,
+                )
             }
         }
     }, confirmButton = { TextButton(enabled = parsed != null, onClick = { parsed?.let(onSave) }) { Text("使用颜色") } },

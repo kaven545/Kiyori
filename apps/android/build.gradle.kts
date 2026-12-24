@@ -1288,8 +1288,10 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
     systemProperty("kiyori.test.output", layout.buildDirectory.dir("outputs").get().asFile.absolutePath.replace('\\', '/'))
     // Robolectric 与真实 host JNI 需要 native access；授权仅限测试 JVM，不影响 APK 运行权限。
     jvmArgs("-Djava.library.path=${hostRuntimeDirectory.get().asFile.resolve("debug").absolutePath}", "--enable-native-access=ALL-UNNAMED")
-    // 完整套件共用 Robolectric 沙箱，并含大型订阅编译回归；默认 512 MB 会耗尽，
-    // 让后续无关布局测试也失败。显式提供堆预算，CI 与本地执行相同的全部断言。
+    // 完整套件含 165+ Robolectric 沙箱与大量纯 JVM 回归；按主机逻辑核数启用常驻热并行进程
+    // （上限 4 进程，避免过多 Robolectric JVM 争用 P 核或频繁冷启动），支持通过属性覆盖。
+    val requestedForks = providers.gradleProperty("kiyori.test.maxParallelForks").orNull?.toIntOrNull()
+    maxParallelForks = (requestedForks ?: (Runtime.getRuntime().availableProcessors() / 4).coerceIn(1, 4)).coerceAtLeast(1)
     maxHeapSize = "3g"
     // 大模型不进入 CI/源码夹具；显式指定本地已审计包时才执行真实安装/lease 回归。
     providers.gradleProperty("kiyori.anima.testArchive").orNull?.let { path ->

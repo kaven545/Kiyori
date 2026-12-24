@@ -1,33 +1,20 @@
 package com.kiyori.feature.chat.webview.workspace.editor
 
-import android.text.SpannableStringBuilder
+import android.app.Application
 import kotlin.random.Random
 import org.junit.Assert.*
 import org.junit.Test
-import org.mockito.Mockito
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+/**
+ * 使用 Robolectric 真实 Android [android.text.SpannableStringBuilder] 验证增量索引、排版与撤销/重做，
+ * 避免 Mockito mockConstruction 对百万级 charAt 反射拦截导致单测长达 90 秒以上，同时测试行为更贴近真机。
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], manifest = Config.NONE, application = Application::class)
 class EditorIncrementalLayoutTest {
-    /** Android 容器由等价的字符操作替身提供；实际索引、增量排版与历史代码均直接执行。 */
-    private fun withBuffer(block: () -> Unit) {
-        Mockito.mockConstruction(SpannableStringBuilder::class.java, { context ->
-            val text = StringBuilder(context.arguments().firstOrNull()?.toString().orEmpty())
-            // 逐字符读写会产生几十万次调用；stubOnly 只保留答案，不记录调用，避免测试 JVM 堆耗尽。
-            Mockito.withSettings().stubOnly().defaultAnswer { invocation ->
-                when (invocation.method.name) {
-                    "length" -> text.length
-                    "charAt" -> text[invocation.getArgument<Int>(0)]
-                    "subSequence" -> text.substring(invocation.getArgument(0), invocation.getArgument(1))
-                    "toString" -> text.toString()
-                    "replace" -> {
-                        text.replace(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument<CharSequence>(2).toString())
-                        invocation.mock
-                    }
-                    else -> Mockito.RETURNS_DEFAULTS.answer(invocation)
-                }
-            }
-        }).use { block() }
-    }
-
     private fun assertMetadata(text: String, document: EditorDocument) {
         val reference = EditorDocument(text)
         assertEquals(text, document.textString())
@@ -49,7 +36,7 @@ class EditorIncrementalLayoutTest {
         }
     }
 
-    @Test fun `random edits undo and redo preserve indexes and match full layout`() = withBuffer {
+    @Test fun `random edits undo and redo preserve indexes and match full layout`() {
         for (wrap in listOf(true, false)) {
             val random = Random(473)
             var text = "第一行😀\r\nsecond\n\n尾行\n"

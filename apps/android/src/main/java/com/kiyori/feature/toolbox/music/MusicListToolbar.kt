@@ -10,8 +10,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.runtime.player.MusicListOrder
+import com.kiyori.ui.components.KiyoriCapsuleChip
 import com.kiyori.ui.components.KiyoriSearchField
+import com.kiyori.ui.components.KiyoriStatusChip
 
 @Composable
 internal fun MusicListToolbar(
@@ -21,9 +24,10 @@ internal fun MusicListToolbar(
 ) {
     var searching by remember { mutableStateOf(false) }
     var sorting by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         if (selecting) {
-            Text("已选 $selectedCount 首", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            KiyoriStatusChip("已选 $selectedCount 首", tone = KiyoriSemanticTone.BLUE)
+            Spacer(Modifier.weight(1f))
             TextButton(onClick = onSelectAll, enabled = visibleCount > 0) { Text(if (selectedCount == visibleCount) "取消全选" else "全选") }
             TextButton(onClick = onCancel) { Text("完成") }
         } else {
@@ -45,13 +49,22 @@ internal fun MusicListToolbar(
     if (searching || query.isNotEmpty()) KiyoriSearchField(query, onQuery, Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         singleLine = true, placeholder = "筛选当前列表的歌曲、歌手或专辑",
         trailingIcon = { IconButton(onClick = { onQuery(""); searching = false }) { Icon(Icons.Filled.Close, "清除列表筛选") } })
-    if (selecting) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
+    if (selecting) Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         listOf("播放", "下一首播放", "加入队列", "收藏", "添加到列表").forEach { action ->
-            TextButton(onClick = { onAction(action) }, enabled = selectedCount > 0 && (action !in setOf("收藏", "添加到列表") || editable)) { Text(action) }
+            KiyoriCapsuleChip(
+                label = action,
+                selected = false,
+                onClick = { onAction(action) },
+                enabled = selectedCount > 0 && (action !in setOf("收藏", "添加到列表") || editable),
+                compact = true,
+            )
         }
         if (canRemove) TextButton(onClick = { onAction("移除") }, enabled = selectedCount > 0 && editable) { Text("移除", color = MaterialTheme.colorScheme.error) }
         if (canPosition) listOf("移至顶部", "移至末尾").forEach { action ->
-            TextButton(onClick = { onAction(action) }, enabled = selectedCount > 0 && editable) { Text(action) }
+            KiyoriCapsuleChip(label = action, selected = false, onClick = { onAction(action) }, enabled = selectedCount > 0 && editable, compact = true)
         }
     }
 }

@@ -26,10 +26,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.rounded.Close
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.runtime.player.*
+import com.kiyori.ui.components.KiyoriCapsuleChip
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import com.kiyori.ui.components.KiyoriSheetIconButton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -73,7 +78,7 @@ internal fun MusicDrawerEx(
         val token = remember { Any() }
         val drawerContent: @Composable ColumnScope.(close: () -> Unit, closeThen: (() -> Unit) -> Unit) -> Unit = { close, closeThen ->
             MusicDrawerHeader(title = title, subtitle = subtitle, leadingAction = leadingAction, onClose = close)
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = kiyoriMistBackdropColors().rowDivider)
             content(close, closeThen)
         }
         SideEffect {
@@ -106,7 +111,7 @@ internal fun MusicDrawerEx(
             close()
         }
         MusicDrawerHeader(title = title, subtitle = subtitle, leadingAction = leadingAction, onClose = close)
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+        HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = kiyoriMistBackdropColors().rowDivider)
         content(close, closeThen)
     }
 }
@@ -122,14 +127,14 @@ private fun MusicDrawerHeader(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 46.dp)
-            .padding(start = if (leadingAction != null) 6.dp else 18.dp, end = 4.dp, bottom = 2.dp),
+            .padding(start = if (leadingAction != null) 8.dp else 20.dp, end = 12.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         leadingAction?.invoke()
-        Column(Modifier.weight(1f).padding(end = 4.dp)) {
+        Column(Modifier.weight(1f).padding(end = 6.dp)) {
             Text(
                 title,
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -144,9 +149,11 @@ private fun MusicDrawerHeader(
                 )
             }
         }
-        IconButton(onClick = onClose) {
-            Icon(Icons.Outlined.Close, "关闭抽屉", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        KiyoriSheetIconButton(
+            icon = Icons.Rounded.Close,
+            contentDescription = "关闭抽屉",
+            onClick = onClose,
+        )
     }
 }
 
@@ -328,10 +335,11 @@ internal fun MusicCommentsDrawer(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             listOf(true to "热门评论", false to "最新评论").forEach { (value, label) ->
-                FilterChip(
+                KiyoriCapsuleChip(
+                    label = label,
                     selected = hot == value,
                     onClick = { if (hot != value) { hot = value; page = 1; rows = emptyList() } },
-                    label = { Text(label, style = MaterialTheme.typography.bodySmall) },
+                    compact = true,
                 )
             }
             Spacer(Modifier.weight(1f))

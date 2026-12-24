@@ -30,8 +30,11 @@ import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.runtime.player.*
+import com.kiyori.ui.components.KiyoriGlassIconButton
 import com.kiyori.ui.components.SearchHistoryClearConfirmationDialog
 import com.kiyori.ui.components.SearchHistoryTag
 import com.kiyori.ui.components.KiyoriSearchHistoryHeader
@@ -39,56 +42,62 @@ import com.kiyori.ui.components.KiyoriSearchHistoryHeader
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MusicBrowseTopBar(workspace: MusicWorkspace, onMenu: () -> Unit) {
-    TopAppBar(
-        // 父容器已消费状态栏，只留一个与 AI 对话相同的标准工具栏。
-        windowInsets = WindowInsets(0),
-        title = {
-            Column {
-                Text(
-                    if (workspace.tab == "搜索") "在线音乐" else workspace.tab,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+    val mist = kiyoriMistBackdropColors()
+    Column {
+        TopAppBar(
+            // 父容器已消费状态栏，只留一个与 AI 对话相同的标准工具栏。
+            windowInsets = WindowInsets(0),
+            title = {
+                Column {
+                    Text(
+                        if (workspace.tab == "搜索") "在线音乐" else workspace.tab,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            },
+            navigationIcon = {
+                KiyoriGlassIconButton(
+                    icon = Icons.Filled.Menu,
+                    contentDescription = "打开音乐导航",
+                    onClick = onMenu,
                 )
-            }
-        },
-        navigationIcon = {
-            IconButton(onClick = onMenu) {
-                Icon(Icons.Filled.Menu, "打开音乐导航", Modifier.size(KiyoriSearchGeometry.icon.dp))
-            }
-        },
-        actions = {
-            if (workspace.tab == "搜索") Row(Modifier.widthIn(max = 208.dp).horizontalScroll(rememberScrollState())) {
-                MusicSearchType.entries.forEach { type ->
-                    val selected = workspace.searchType == type
-                    Column(
-                        Modifier.widthIn(min = 48.dp).heightIn(min = 48.dp)
-                            .semantics { this.selected = selected }
-                            .clickable(role = Role.Tab) { workspace.selectSearchType(type) }
-                            .padding(horizontal = 6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Text(
-                            type.label,
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        HorizontalDivider(
-                            Modifier.width(18.dp),
-                            thickness = 2.dp,
-                            color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                        )
+            },
+            actions = {
+                if (workspace.tab == "搜索") Row(Modifier.widthIn(max = 208.dp).horizontalScroll(rememberScrollState())) {
+                    MusicSearchType.entries.forEach { type ->
+                        val selected = workspace.searchType == type
+                        Column(
+                            Modifier.widthIn(min = 48.dp).heightIn(min = 48.dp)
+                                .semantics { this.selected = selected }
+                                .clickable(role = Role.Tab) { workspace.selectSearchType(type) }
+                                .padding(horizontal = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Text(
+                                type.label,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            HorizontalDivider(
+                                Modifier.width(18.dp),
+                                thickness = 2.dp,
+                                color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                            )
+                        }
                     }
                 }
-            }
-        },
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-    )
+            },
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+        )
+        HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.rowDivider)
+    }
 }
 
 @Composable

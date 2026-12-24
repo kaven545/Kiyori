@@ -35,9 +35,11 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.kiyori.ui.components.LocalKiyoriCompactTopBar
 import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.design.theme.KiyoriBrowserTheme
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.browser.chrome.WebSessionBrowserWindowCountIcon
 import com.kiyori.ui.components.KiyoriBottomBarItem
@@ -170,8 +172,8 @@ internal fun DocumentViewerBottomChrome(items: List<DocumentViewerBarItem>, onAc
                     Modifier.weight(1f),
                     color = palette.card,
                     shape = KiyoriUiShapes.pill,
-                    shadowElevation = 6.dp,
-                    border = BorderStroke(0.5.dp, palette.border),
+                    shadowElevation = 2.dp,
+                    border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, palette.border),
                 ) {
                     Row(Modifier.height(60.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         documentViewerFloatingCapsuleItems(items).forEach { item ->
@@ -201,8 +203,8 @@ internal fun DocumentViewerBottomChrome(items: List<DocumentViewerBarItem>, onAc
                     modifier = Modifier.size(60.dp),
                     shape = CircleShape,
                     color = palette.card,
-                    shadowElevation = 6.dp,
-                    border = BorderStroke(0.5.dp, palette.border),
+                    shadowElevation = 2.dp,
+                    border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, palette.border),
                     onClick = { ai.blockedReason?.let(onBlocked) ?: onAction(ai.action) },
                 ) {
                     Box(contentAlignment = Alignment.Center) {

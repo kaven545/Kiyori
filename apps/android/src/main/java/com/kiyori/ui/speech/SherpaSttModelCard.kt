@@ -107,10 +107,11 @@ internal fun SherpaSttModelCard(
         else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
     }
 
+    val mist = com.kiyori.design.theme.kiyoriMistBackdropColors()
     Surface(
-        shape = KiyoriUiShapes.control,
-        color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
+        shape = KiyoriUiShapes.card,
+        color = if (state.phase == SherpaSttModelPhase.NOT_INSTALLED || state.isBusy) mist.cardFill else containerColor,
+        border = BorderStroke(com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth, borderColor),
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
@@ -224,11 +225,12 @@ internal fun SherpaSttModelCard(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     SherpaSttModelSource.entries.forEach { source ->
-                        FilterChip(
+                        com.kiyori.ui.components.KiyoriCapsuleChip(
+                            label = stringResource(if (source == SherpaSttModelSource.HF_MIRROR) R.string.ki_sherpa_mirror else R.string.ki_sherpa_official),
                             selected = state.selectedSource == source,
                             onClick = { SherpaSttModels.selectSource(source) },
                             enabled = enabled && !picking,
-                            label = { Text(stringResource(if (source == SherpaSttModelSource.HF_MIRROR) R.string.ki_sherpa_mirror else R.string.ki_sherpa_official), style = MaterialTheme.typography.labelMedium) },
+                            compact = true,
                         )
                     }
                 }

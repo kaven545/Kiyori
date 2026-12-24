@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveKiyoriIsDarkSurface
 import kotlin.math.abs
@@ -67,34 +68,36 @@ internal data class DocumentOfficePalette(
 
 @Composable
 internal fun rememberDocumentOfficePalette(): DocumentOfficePalette {
-    val dark = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
-    return remember(dark) {
+    val scheme = MaterialTheme.colorScheme
+    val dark = resolveKiyoriIsDarkSurface(scheme)
+    val mist = kiyoriMistBackdropColors()
+    return remember(dark, scheme.primary, mist) {
         if (dark) DocumentOfficePalette(
-            panel = Color(0xFF14161B),
-            card = Color(0xFF1F222A),
-            ink = Color(0xFFECEFF4),
-            secondaryInk = Color(0xFF9AA0AE),
-            disabled = Color(0xFF565B68),
-            divider = Color(0xFF2D313D),
-            border = Color(0xFF333846),
-            accent = Color(0xFF5C8AFF),
-            accentSoft = Color(0xFF1D2C4D),
-            selectedPill = Color(0xFF2A2E3A),
-            aiAccent = Color(0xFF8AA4FF),
-            badgeBg = Color(0xD91F222A),
+            panel = mist.backdropBottom,
+            card = mist.chromeFallbackFill,
+            ink = scheme.onSurface,
+            secondaryInk = scheme.onSurfaceVariant,
+            disabled = scheme.onSurface.copy(alpha = 0.36f),
+            divider = mist.rowDivider,
+            border = mist.chromeHairline,
+            accent = scheme.primary,
+            accentSoft = scheme.primaryContainer.copy(alpha = 0.55f),
+            selectedPill = mist.sunkenFill,
+            aiAccent = scheme.primary,
+            badgeBg = mist.chromeFill,
         ) else DocumentOfficePalette(
-            panel = Color(0xFFF4F5F7),
-            card = Color.White,
-            ink = Color(0xFF20232A),
-            secondaryInk = Color(0xFF6B707A),
-            disabled = Color(0xFFB5B8C0),
-            divider = Color(0xFFECEEF2),
-            border = Color(0xFFE3E6EC),
-            accent = Color(0xFF2962FF),
-            accentSoft = Color(0xFFEAF0FF),
-            selectedPill = Color(0xFFF0F2F6),
-            aiAccent = Color(0xFF5A73EE),
-            badgeBg = Color(0xE8F6F7F9),
+            panel = mist.backdropBottom,
+            card = mist.chromeFallbackFill,
+            ink = scheme.onSurface,
+            secondaryInk = scheme.onSurfaceVariant,
+            disabled = scheme.onSurface.copy(alpha = 0.36f),
+            divider = mist.rowDivider,
+            border = mist.chromeHairline,
+            accent = scheme.primary,
+            accentSoft = scheme.primaryContainer.copy(alpha = 0.65f),
+            selectedPill = mist.sunkenFill,
+            aiAccent = scheme.primary,
+            badgeBg = mist.chromeFill,
         )
     }
 }

@@ -20,9 +20,20 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriTextStyles
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.chat.webview.workspace.editor.EditorInteractionState
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriCapsuleChip
+import com.kiyori.ui.components.KiyoriGlassCard
+import com.kiyori.ui.components.KiyoriInlineNotice
 import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.KiyoriPrimaryButton
+import com.kiyori.ui.components.KiyoriSheetHeader
+import com.kiyori.ui.components.KiyoriStatusChip
 import com.kiyori.ui.components.kiyoriIconColor
 import kotlinx.coroutines.launch
 
@@ -81,21 +92,17 @@ internal fun DocumentAiPanel(workspace: DocumentWorkspace, sectionText: String, 
     }.let { if (isOffice && officeIndex?.truncated == true) "$it（已提取部分）" else it }
     val previewRanges = remember(text) { documentReadingTextRanges(text) }
     LaunchedEffect(text, actualScope) { previewPage = 0 }
+    val mist = kiyoriMistBackdropColors()
     Column(modifier.fillMaxWidth().imePadding()) {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.AutoAwesome, null, tint = kiyoriIconColor(Icons.Outlined.AutoAwesome))
-            Text(
-                when {
-                    isOffice -> "${document.kind.label} AI 助手"
-                    novelReading -> "阅读 AI 助手"
-                    else -> "文档 AI"
-                },
-                Modifier.weight(1f).padding(start = 8.dp),
-                style = MaterialTheme.typography.titleMedium,
-            )
-            DocumentIconButton("关闭 AI 面板", Icons.Outlined.Close, onClick = onClose)
-        }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(if (novelReading) 6.dp else 12.dp)) {
+        KiyoriSheetHeader(
+            title = when {
+                isOffice -> "${document.kind.label} AI 助手"
+                novelReading -> "阅读 AI 助手"
+                else -> "文档 AI"
+            },
+            onClose = onClose,
+        )
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(if (novelReading) 8.dp else 12.dp)) {
             Text(
                 when {
                     document.kind == DocumentKind.XLSX -> "分析表格数据、公式含义与关键指标；点击发送前可核对引用范围。"
@@ -104,12 +111,12 @@ internal fun DocumentAiPanel(workspace: DocumentWorkspace, sectionText: String, 
                     novelReading -> "理解当前选段、梳理人物和情节；发送前可以核对引用的原文。"
                     else -> "围绕当前内容提问，或生成可审阅的修改建议。"
                 },
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (document.editable && !novelReading) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(!revise, { revise = false }, label = { Text("问答") }, enabled = !workspace.aiBusy)
-                FilterChip(revise, { revise = true }, label = { Text("修改建议") }, enabled = !workspace.aiBusy)
+                KiyoriCapsuleChip("问答", selected = !revise, onClick = { revise = false }, enabled = !workspace.aiBusy, compact = true)
+                KiyoriCapsuleChip("修改建议", selected = revise, onClick = { revise = true }, enabled = !workspace.aiBusy, compact = true)
             }
             if (isOffice) {
                 val officeScopes = when (document.kind) {
@@ -120,7 +127,7 @@ internal fun DocumentAiPanel(workspace: DocumentWorkspace, sectionText: String, 
                 if (officeScopes.size > 1) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(officeScopes) { value ->
-                            FilterChip(rangeKind == value, { rangeKind = value }, label = { Text(value) }, enabled = !workspace.aiBusy)
+                            KiyoriCapsuleChip(value, selected = rangeKind == value, onClick = { rangeKind = value }, enabled = !workspace.aiBusy, compact = true)
                         }
                     }
                 }
@@ -131,16 +138,22 @@ internal fun DocumentAiPanel(workspace: DocumentWorkspace, sectionText: String, 
                     }
                 }
                 workspace.officeIndexError?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    KiyoriInlineNotice(title = "提取办公文档文本失败", message = it, icon = Icons.Outlined.ErrorOutline, tone = KiyoriSemanticTone.RED)
                 }
-                if (officeIndex?.truncated == true) Text(DOCUMENT_OFFICE_TRUNCATION_NOTICE,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                if (officeIndex?.truncated == true) {
+                    KiyoriInlineNotice(title = "内容已按上限截断", message = DOCUMENT_OFFICE_TRUNCATION_NOTICE, icon = Icons.Outlined.Info, tone = KiyoriSemanticTone.ORANGE)
+                }
             } else if (novelReading) {
                 Text(readingChapter?.title ?: "正在读取当前章节…", style = MaterialTheme.typography.titleSmall)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(listOf("本章", "当前选段", "选区")) { value ->
-                        FilterChip(rangeKind == value, { rangeKind = value }, label = { Text(value) },
-                            enabled = !workspace.aiBusy && (value != "选区" || novelSelection != null))
+                        KiyoriCapsuleChip(
+                            label = value,
+                            selected = rangeKind == value,
+                            onClick = { rangeKind = value },
+                            enabled = !workspace.aiBusy && (value != "选区" || novelSelection != null),
+                            compact = true,
+                        )
                     }
                 }
                 if (rangeKind == "本章" && readingChapter?.text == null && readingChapter != null)
@@ -150,24 +163,34 @@ internal fun DocumentAiPanel(workspace: DocumentWorkspace, sectionText: String, 
                 TextButton(enabled = !workspace.aiBusy && sectionText.isNotBlank(), onClick = { selectingExcerpt = true }) { Text("选择附近原文") }
             } else if (document.hasTextBuffer) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(if (revise) listOf("选区", "全文") else listOf("章节", "选区", "全文")) { value ->
-                    FilterChip(actualScope == value, { rangeKind = value }, label = { Text(value) }, enabled = !workspace.aiBusy && (value != "选区" || selection.selectionCharacters > 0))
+                    KiyoriCapsuleChip(
+                        label = value,
+                        selected = actualScope == value,
+                        onClick = { rangeKind = value },
+                        enabled = !workspace.aiBusy && (value != "选区" || selection.selectionCharacters > 0),
+                        compact = true,
+                    )
                 }
             }
-            Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.medium) {
-                Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                    Text("将发送：$actualScope · ${text.length} 字符", style = MaterialTheme.typography.labelLarge)
-                    Text("使用当前对话模型，点击发送才会提供内容。", style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = { scopePreview = !scopePreview }) { Text(if (scopePreview) "收起范围" else "查看发送内容") }
-                    if (scopePreview) {
-                        val pages = previewRanges.size
-                        val page = previewPage.coerceIn(0, pages - 1)
-                        val preview = previewRanges[page]
-                        SelectionContainer { Text(text.substring(preview.start, preview.end), style = MaterialTheme.typography.bodySmall) }
-                        if (pages > 1) Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(enabled = page > 0, onClick = { previewPage = page - 1 }) { Text("上一段") }
-                            Text("${page + 1}/$pages", Modifier.weight(1f))
-                            TextButton(enabled = page < pages - 1, onClick = { previewPage = page + 1 }) { Text("下一段") }
-                        }
+            KiyoriGlassCard(cornerRadius = 16.dp, contentPadding = PaddingValues(14.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("将发送：$actualScope", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    KiyoriStatusChip("${text.length} 字符", tone = if (text.length > DOCUMENT_AI_LIMIT) KiyoriSemanticTone.RED else KiyoriSemanticTone.BLUE)
+                }
+                Spacer(Modifier.height(4.dp))
+                Text("使用当前对话模型，点击发送才会提供内容。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = { scopePreview = !scopePreview }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
+                    Text(if (scopePreview) "收起范围" else "查看发送内容")
+                }
+                if (scopePreview) {
+                    val pages = previewRanges.size
+                    val page = previewPage.coerceIn(0, pages - 1)
+                    val preview = previewRanges[page]
+                    SelectionContainer { Text(text.substring(preview.start, preview.end), style = MaterialTheme.typography.bodySmall) }
+                    if (pages > 1) Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(enabled = page > 0, onClick = { previewPage = page - 1 }) { Text("上一段") }
+                        Text("${page + 1}/$pages", Modifier.weight(1f), style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelMedium))
+                        TextButton(enabled = page < pages - 1, onClick = { previewPage = page + 1 }) { Text("下一段") }
                     }
                 }
             }
@@ -184,25 +207,25 @@ internal fun DocumentAiPanel(workspace: DocumentWorkspace, sectionText: String, 
                 else -> listOf("总结要点", "解释内容", "检查问题")
             }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(suggestions) { value ->
-                SuggestionChip(onClick = { instruction = value }, label = { Text(value) }, enabled = !workspace.aiBusy)
+                KiyoriCapsuleChip(value, selected = instruction == value, onClick = { instruction = value }, enabled = !workspace.aiBusy, compact = true)
             } }
             if (workspace.busy || workspace.aiBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            workspace.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            workspace.error?.let {
+                KiyoriInlineNotice(title = "请求未完成", message = it, icon = Icons.Outlined.ErrorOutline, tone = KiyoriSemanticTone.RED)
+            }
             workspace.answer?.let { answer ->
-                Text("上次回答", style = MaterialTheme.typography.titleSmall)
+                Text("上次回答", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 workspace.aiSource?.let { source ->
-                    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.small) {
-                        Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                            Text("${source.book} · ${source.chapter}", style = MaterialTheme.typography.labelLarge)
-                            Text("${source.scope} · ${source.characters} 字符", style = MaterialTheme.typography.bodySmall)
-                            Text("问题：${source.instruction}", style = MaterialTheme.typography.bodySmall)
-                            if (source.revision != document.revision || readingAnchor?.first?.let { it != source.section } == true)
-                                Text("来源与当前阅读位置或修订不同。", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
-                        }
+                    KiyoriGlassCard(cornerRadius = 14.dp, contentPadding = PaddingValues(12.dp)) {
+                        Text("${source.book} · ${source.chapter}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        Text("${source.scope} · ${source.characters} 字符", style = KiyoriTextStyles.tabular(MaterialTheme.typography.bodySmall), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("问题：${source.instruction}", style = MaterialTheme.typography.bodySmall)
+                        if (source.revision != document.revision || readingAnchor?.first?.let { it != source.section } == true)
+                            Text("来源与当前阅读位置或修订不同。", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 SelectionContainer { Text(answer, style = MaterialTheme.typography.bodyMedium) }
-                Row {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton({ coroutineScope.launch {
                         clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("AI 回答", answer))); copied = true
                     } }) { Text(if (copied) "已复制" else "复制回答") }
@@ -210,15 +233,15 @@ internal fun DocumentAiPanel(workspace: DocumentWorkspace, sectionText: String, 
                 }
             }
             workspace.proposal?.let { proposal ->
-                Text("审阅修改", style = MaterialTheme.typography.titleMedium)
-                Text("原文 ${proposal.original.length} 字符 → 建议 ${proposal.replacement.length} 字符", style = MaterialTheme.typography.bodySmall)
-                OutlinedCard { Column(Modifier.padding(12.dp)) {
-                    Text("原文", fontWeight = FontWeight.SemiBold)
+                Text("审阅修改", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("原文 ${proposal.original.length} 字符 → 建议 ${proposal.replacement.length} 字符", style = KiyoriTextStyles.tabular(MaterialTheme.typography.bodySmall), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                KiyoriGlassCard(cornerRadius = 16.dp, contentPadding = PaddingValues(14.dp)) {
+                    Text("原文", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
                     SelectionContainer { Text(proposal.original, style = MaterialTheme.typography.bodySmall) }
-                    HorizontalDivider(Modifier.padding(vertical = 12.dp))
-                    Text("建议", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                    HorizontalDivider(Modifier.padding(vertical = 10.dp), thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.rowDivider)
+                    Text("建议", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     SelectionContainer { Text(proposal.replacement, style = MaterialTheme.typography.bodySmall) }
-                } }
+                }
                 val stale = proposal.identity != document.id || proposal.revision != document.revision
                 val unchanged = proposal.original == proposal.replacement
                 Text(
@@ -230,25 +253,30 @@ internal fun DocumentAiPanel(workspace: DocumentWorkspace, sectionText: String, 
                     style = MaterialTheme.typography.bodySmall,
                     color = if (stale) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = workspace::applyProposal, enabled = !workspace.busy && !stale && !unchanged) { Text("接受修改") }
-                    OutlinedButton(onClick = workspace::rejectProposal) { Text("放弃") }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    KiyoriPrimaryButton("接受修改", onClick = workspace::applyProposal, enabled = !workspace.busy && !stale && !unchanged)
+                    OutlinedButton(onClick = workspace::rejectProposal, shape = KiyoriUiShapes.control, modifier = Modifier.heightIn(min = 48.dp)) { Text("放弃") }
                 }
             }
             Spacer(Modifier.height(12.dp))
         }
-        Surface(shadowElevation = 2.dp) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.End) {
-                if (workspace.aiBusy) OutlinedButton(onClick = workspace::cancelAi) { Text("取消请求") }
-                else Button(onClick = { workspace.askAi(instruction, revise, text, if (rangeKind == "选区" && !novelReading) range else null,
-                    DocumentAiSource(document.id, document.revision, document.name,
-                        if (isOffice) actualScope else readingChapter?.title ?: document.content.sections.getOrNull(document.section)?.title.orEmpty(),
-                        actualScope,
-                        if (isOffice) officeActivePart else readingAnchor?.first ?: document.section,
-                        range?.start ?: excerpt?.start?.takeIf { novelReading && rangeKind == "当前选段" }
-                            ?: readingAnchor?.second ?: 0, text.length, instruction)) },
-                    enabled = !workspace.busy && instruction.isNotBlank() && text.isNotBlank() && text.length <= DOCUMENT_AI_LIMIT) {
-                    Icon(Icons.AutoMirrored.Outlined.Send, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("发送")
+        Surface(color = mist.chromeFill, tonalElevation = 0.dp) {
+            Column(Modifier.fillMaxWidth()) {
+                HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.End) {
+                    if (workspace.aiBusy) OutlinedButton(onClick = workspace::cancelAi, shape = KiyoriUiShapes.control, modifier = Modifier.heightIn(min = 48.dp)) { Text("取消请求") }
+                    else KiyoriPrimaryButton(
+                        text = "发送",
+                        icon = Icons.AutoMirrored.Outlined.Send,
+                        onClick = { workspace.askAi(instruction, revise, text, if (rangeKind == "选区" && !novelReading) range else null,
+                            DocumentAiSource(document.id, document.revision, document.name,
+                                if (isOffice) actualScope else readingChapter?.title ?: document.content.sections.getOrNull(document.section)?.title.orEmpty(),
+                                actualScope,
+                                if (isOffice) officeActivePart else readingAnchor?.first ?: document.section,
+                                range?.start ?: excerpt?.start?.takeIf { novelReading && rangeKind == "当前选段" }
+                                    ?: readingAnchor?.second ?: 0, text.length, instruction)) },
+                        enabled = !workspace.busy && instruction.isNotBlank() && text.isNotBlank() && text.length <= DOCUMENT_AI_LIMIT,
+                    )
                 }
             }
         }

@@ -1,5 +1,35 @@
 # 全软件 UI 风格统一优化
 
+## 2026-12-25 自动化迭代第 1 轮（Wave 1）：构建单测提速、统一 dsh-Go 控件库与文档/音乐/阅读/语音重构
+
+- **起点基线**：`2b67f614c`（`main` 分支；固定 `versionName = "0.1.0"` / `versionCode = 1`，不修改子模块 `libraries/terminal` 与根 `README.md` / `README.en.md`）。
+- **自动化接力总台账（Wave 1–Wave 6，供后续每小时自动迭代按波次推进）**：
+  - `[done]` **Wave 1（本轮）**：测试与构建硬件提速 + 临时垃圾清理 + `KiyoriDshControls` 统一控件库 + 文档工作台（`feature/documents`）+ 音乐播放器（`feature/toolbox/music`）+ 内置阅读桥接（`KiyoriReaderChrome` / `ReaderHostAiChatActivity`）+ 语音工作台（`speechtotext` / `texttospeech` / `ui/speech`）+ 虚拟形象参数控件（`feature/assistant`）。
+  - `[pending]` **Wave 2**：图片编辑（`imageprocessing`）、剪辑（`ffmpegtoolbox`）、题库（`questionbank`）、天气（`weather`）与性能监控（`performance`）深度重构（消除剩余原生 `Slider` / `Switch` / `Card` / `FilterChip` 并统一顶栏与抽屉）。
+  - `[pending]` **Wave 3**：记忆与知识库（`knowledge`）、工作流（`workflows`）、扩展与市场（`extensions`）、番剧/哔哩哔哩/播放器（`anime` / `bilibili` / `player`）深度重构与缺陷排查。
+  - `[pending]` **Wave 4**：AI 对话主域（`chat` 130 处 UI 组件/气泡/工具卡/输入框/历史抽屉/五页签详情）、悬浮窗与语音球（`floating`）及浏览器（`browser`）深度重构。
+  - `[pending]` **Wave 5**：设置剩余深层子页（`settings` 剩余 20 处原生 `Card`/`Slider`）、文件管理细节、全应用文案/名称规范化与暗色/大字号/窄屏视觉回归审计。
+  - `[pending]` **Wave 6**：全仓性能热点（重组/启动/大列表）、死代码与冗余资源清理、APK 体积压降专项与全量契约测试补强。
+- **核心改动**：
+  - **测试/构建提速与真实性能 Bug 修复**：
+    - `apps/android/build.gradle.kts` & `gradle.properties`：启用硬件感知 4 进程常驻热并行单测（`maxParallelForks`，支持 `-Pkiyori.test.maxParallelForks` 覆盖，去除高频冷启动的 `forkEvery` 轮换），并将 Gradle/Kotlin 守护进程内存调优至 12 GB / 6 GB + G1GC；
+    - `DocumentNovelTypesetting.kt`：修复 Android 15（API 35）中文两端对齐在长文本下触发 $O(N^2)$ 整块重复测量的真实性能缺陷，改为按自然段局部二分校正后统一构建，`DocumentNovelTypesettingTest` 从 **41.84s 降至 18.24s（提速 2.3×）**；
+    - `EditorIncrementalLayoutTest.kt`：将 Mockito `mockConstruction(SpannableStringBuilder)` 百万级 `charAt` 反射拦截切换为 Robolectric 真实 Android `SpannableStringBuilder`，单测耗时从 **90.90s 降至 3.63s（提速 25×）**；
+    - `AnimeScreenTest.kt`：在 `Host` 内复用单张离屏 `Bitmap` + `Canvas` 并于 `close()` 释放，消除每次 `settle()` 12 次全屏位图分配 GC 抖动；
+    - 清理仓库 `build/` 根下 18 项陈旧临时日志/JSON/TXT 与 `build/work/` 缓存（释放约 **1.8 GB** 磁盘空间，未触碰根 `work/` 恢复证据）。
+  - **统一 dsh-Go 晨雾玻璃控件库（`KiyoriDshControls.kt` + `KiyoriDshControlsTest.kt`）**：
+    - 新增 `KiyoriGlassCard`、`KiyoriSwitch`（对齐 dsh-Go 等大圆钮 + WCAG 对比度守卫）、`KiyoriSlider` / `KiyoriSliderRow`（圆角细轨道 + 悬浮发丝圆钮 + 等宽数字胶囊）、`KiyoriFloatingTopBar`、`KiyoriSectionHeader`、`KiyoriEmptyState`、`KiyoriStatusChip`、`KiyoriCapsuleChip`、`KiyoriInlineNotice`、`KiyoriSheetHeader` / `KiyoriSheetIconButton` / `KiyoriSheetActionRow`、`KiyoriPrimaryButton`；
+    - `KiyoriSettingsControls.kt` 的 `KiyoriSettingsSwitchRow` 与 `KiyoriSettingsSliderRow` 切换为统一 `KiyoriSwitch` / `KiyoriSlider`，全应用设置页同步受益。
+  - **文档、音乐、阅读、语音与助手模块重构**：
+    - 文档工作台：升级 `DocumentLibraryScreen`（修复多选顶栏硬编码 `Color.White` / `Color.Black` 暗色缺陷，接入全屏晨雾底景与 `KiyoriSegmentedPill`）、`DocumentTopBar`、`DocumentLibraryDrawers`、`DocumentWindowsScreen`、`DocumentReaderSlider`、`DocumentNovelStyleDrawer`、`DocumentNovelPresetEditor`、`DocumentAiPanel`、`DocumentOfficeChrome`（`rememberDocumentOfficePalette` 改由晨雾色阶推导）、`DocumentOfficeTableDialog`、`DocumentPageOutputsDialog`、`DocumentViewerShell`；
+    - 音乐播放器：升级 `MusicPlayerPage`（全屏晨雾底景 + `KiyoriCapsuleChip`）、`MusicSearchUi`（透明悬浮顶栏 + `KiyoriGlassIconButton`）、`MusicDiscoveryUi`、`MusicDownloads`（`KiyoriSegmentedPill` + `KiyoriEmptyState` + `KiyoriInlineNotice`）、`MusicDrawers`（`32dp` 圆形关闭键 + `0.5dp` 发丝线）、`MusicPlayerSettingsDrawer`、`MusicSettingsPage`、`MusicDesktopLyricSettings`、`MusicListToolbar`；
+    - 内置阅读与语音/助手：`KiyoriReaderChrome` 为传统 `BottomSheetDialog` 补充 `28dp` 顶圆角与 `36×4dp` 拉柄、`ReaderHostAiChatActivity`（登记 `package-ownership.toml` 后接入晨雾顶栏与上下文卡片）、`SpeechToTextScreen`、`TtsWorkbenchScreen`、`TtsAudioPreview`、`SherpaSttModelCard`、`AvatarConfigSection`（15 处滑块与开关收口至 `AvatarParamSlider` + `KiyoriSlider` / `KiyoriSwitch`）、`VoiceAutoAttachComponents`。
+- **验证证据（2026-12-25）**：
+  - `./gradlew.bat :app:testDebugUnitTest --no-daemon --console=plain` 通过（耗时 **5 分 57 秒**，较上一轮 **9 分 03 秒** 节省 **3 分 06 秒 / 提速 34%**）：1,156 个测试套件共 7,379 项，**7,365 通过、14 跳过、0 失败、0 错误**。
+  - `./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 通过（耗时 **2 分 28 秒**），通过 `:app:verifySingleDebugLauncher`、`:app:verifyDebugScriptProxyRuntimePackaging`、`:app:verifyDebugPlayerRuntimePackaging`；产物 `build/android/app/outputs/apk/debug/app-debug.apk` 大小 `583,863,025` 字节，SHA-256 为 `FA66138305FA24DB7E0B0DCB4FC331F78765A1805EB91B3FFFC3D2CCDA3AD70C`。
+  - `python -B ci/script/check_formal_readiness.py --repository . --require-main` 为 `PASS`，`git diff --check` 通过。
+- **尚未验证（`verification_pending`）**：真机渲染与交互对比、IME 联动、TalkBack、跨进程实时主题切换、APK 资源/依赖瘦身实测及远端 GitHub CI 状态。
+
 ## 2026-12-25 深度二次重构：全局抽屉、首页体验修正、终端桥接与全工具链补齐
 
 - **起点基线**：`b65dc1b33`（`main` 分支，较远端 `origin/main` `26275c092` 领先 1 个提交；不改 `versionName = "0.1.0"` / `versionCode = 1`、包名、持久化格式、子模块 `libraries/terminal` 及根 `README.md` / `README.en.md`）。

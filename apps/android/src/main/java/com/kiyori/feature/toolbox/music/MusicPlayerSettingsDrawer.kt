@@ -21,8 +21,16 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriTextStyles
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.runtime.player.*
+import com.kiyori.ui.components.KiyoriCapsuleChip
+import com.kiyori.ui.components.KiyoriSegmentedPill
+import com.kiyori.ui.components.KiyoriSlider
+import com.kiyori.ui.components.KiyoriSwitch
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -94,18 +102,21 @@ internal fun MusicPlayerSettingsDrawer(session: PlayerSession, workspace: MusicW
                     FlowRow(
                         Modifier.fillMaxWidth().padding(bottom = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         listOf(0.75, 1.0, 1.25, 1.5, 2.0).forEach { preset ->
-                            FilterChip(
+                            KiyoriCapsuleChip(
+                                label = "${preset}x",
                                 selected = owns && abs(state.speed - preset) < 0.02,
                                 onClick = { session.setSpeed(preset) },
                                 enabled = owns && !music.resolving,
-                                label = { Text("${preset}x", style = MaterialTheme.typography.labelSmall) },
+                                compact = true,
                             )
                         }
                     }
 
-                    HorizontalDivider(Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                    val mist = kiyoriMistBackdropColors()
+                    HorizontalDivider(Modifier.padding(vertical = 6.dp), thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.rowDivider)
 
                     MusicCompactToggle("沉浸动态流光背景", workspace.flag("detail.ambient", true), editable) { workspace.setting("detail.ambient", it) }
                     MusicCompactToggle("黑胶唱片模式（旋转与唱臂）", workspace.flag("detail.spin"), editable) { workspace.setting("detail.spin", it) }
@@ -117,13 +128,14 @@ internal fun MusicPlayerSettingsDrawer(session: PlayerSession, workspace: MusicW
                     MusicCompactSlider("歌词字体大小", workspace.number("lyric.size", 18.0).toFloat(), 10f..36f, { "${it.roundToInt()} sp" }, editable) {
                         workspace.setting("lyric.size", it.roundToInt())
                     }
-                    Text("歌词对齐方式", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
-                    FlowRow(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val align = workspace.text("lyric.align", if (workspace.flag("lyric.center")) "center" else "left")
-                        listOf("left" to "居左", "center" to "居中", "right" to "居右").forEach { (key, title) ->
-                            FilterChip(align == key, { workspace.setting("lyric.align", key) }, enabled = editable, label = { Text(title, style = MaterialTheme.typography.bodySmall) })
-                        }
-                    }
+                    Text("歌词对齐方式", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp, bottom = 6.dp))
+                    val align = workspace.text("lyric.align", if (workspace.flag("lyric.center")) "center" else "left")
+                    KiyoriSegmentedPill(
+                        segments = listOf("left" to "居左", "center" to "居中", "right" to "居右"),
+                        selected = align,
+                        enabled = editable,
+                        onSelect = { workspace.setting("lyric.align", it) },
+                    )
                     val currentOffset = workspace.number("lyric.offset", 0.0)
                     MusicCompactSlider("歌词时间偏移", currentOffset.toFloat(), -10f..10f, { String.format(Locale.ROOT, "%+.1f 秒", it) }, editable) {
                         workspace.setting("lyric.offset", (it * 10).roundToInt() / 10.0)
@@ -132,23 +144,26 @@ internal fun MusicPlayerSettingsDrawer(session: PlayerSession, workspace: MusicW
                         OutlinedButton(
                             onClick = { workspace.setting("lyric.offset", (currentOffset - 0.5).coerceIn(-10.0, 10.0)) },
                             enabled = editable,
+                            shape = KiyoriUiShapes.control,
                             modifier = Modifier.weight(1f),
                             contentPadding = PaddingValues(vertical = 4.dp),
-                        ) { Text("-0.5s", style = MaterialTheme.typography.labelMedium) }
+                        ) { Text("-0.5s", style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelMedium)) }
                         OutlinedButton(
                             onClick = { workspace.setting("lyric.offset", 0.0) },
                             enabled = editable && abs(currentOffset) > 0.01,
+                            shape = KiyoriUiShapes.control,
                             modifier = Modifier.weight(1f),
                             contentPadding = PaddingValues(vertical = 4.dp),
                         ) { Text("归零", style = MaterialTheme.typography.labelMedium) }
                         OutlinedButton(
                             onClick = { workspace.setting("lyric.offset", (currentOffset + 0.5).coerceIn(-10.0, 10.0)) },
                             enabled = editable,
+                            shape = KiyoriUiShapes.control,
                             modifier = Modifier.weight(1f),
                             contentPadding = PaddingValues(vertical = 4.dp),
-                        ) { Text("+0.5s", style = MaterialTheme.typography.labelMedium) }
+                        ) { Text("+0.5s", style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelMedium)) }
                     }
-                    HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                    HorizontalDivider(Modifier.padding(vertical = 4.dp), thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.rowDivider)
                     MusicActionRow(
                         title = "桌面歌词样式与位置",
                         icon = Icons.Outlined.PictureInPictureAlt,
@@ -173,7 +188,7 @@ private fun MusicCompactToggle(title: String, checked: Boolean, enabled: Boolean
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.bodyMedium)
-        Switch(checked, onCheckedChange = null, enabled = enabled)
+        KiyoriSwitch(checked, onCheckedChange = null, enabled = enabled)
     }
 }
 
@@ -190,9 +205,27 @@ private fun MusicCompactSlider(
     LaunchedEffect(enabled) { if (!enabled) draft = null }
     Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        Text(label(draft ?: value), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Surface(
+            shape = KiyoriUiShapes.small,
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+        ) {
+            Text(
+                label(draft ?: value),
+                style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelMedium),
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            )
+        }
     }
-    MusicThinSlider(draft ?: value.coerceIn(range), { draft = it }, range, enabled) { draft?.let(change); draft = null }
+    KiyoriSlider(
+        value = draft ?: value.coerceIn(range),
+        onValueChange = { draft = it },
+        valueRange = range,
+        enabled = enabled,
+        compact = true,
+        onValueChangeFinished = { draft?.let(change); draft = null },
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 /** 标准 Slider 持有手势与语义，轨道和圆点只在一个 Canvas 中绘制，避免两个槽位的布局偏移。 */
