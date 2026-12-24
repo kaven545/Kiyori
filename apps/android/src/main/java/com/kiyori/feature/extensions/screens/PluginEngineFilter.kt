@@ -1,33 +1,25 @@
 package com.kiyori.feature.extensions.screens
 
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
-import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.capability.engines.RuntimeProfiles
+import com.kiyori.integration.ai.engines.AntigravityConnectionPlugin
 import com.kiyori.integration.ai.engines.CodexConnectionPlugin
+import com.kiyori.ui.components.KiyoriRuntimePillItem
+import com.kiyori.ui.components.KiyoriRuntimePillStrip
 
-/** Ownership is explicit. CodexConnectionPlugin is a Kiyori built-in host bridge ("提供给 Codex"). */
+/**
+ * Ownership is explicit:
+ * - Both [CodexConnectionPlugin] and [AntigravityConnectionPlugin] are Kiyori-owned host tool
+ *   bridges, so they belong strictly under [PluginEngineFilter.KIYORI].
+ * - [CODEX], [ANTIGRAVITY], and [DSH] groups remain strictly pure for each runtime's native plugins.
+ */
 internal enum class PluginEngineFilter { ALL, KIYORI, CODEX, ANTIGRAVITY, DSH }
 
 internal fun pluginOwner(id: String): PluginEngineFilter = when {
-    id == CodexConnectionPlugin.id -> PluginEngineFilter.KIYORI
+    id == CodexConnectionPlugin.id || id == AntigravityConnectionPlugin.id -> PluginEngineFilter.KIYORI
     id.startsWith("codex_plugin:") -> PluginEngineFilter.CODEX
     id.startsWith("antigravity_plugin:") -> PluginEngineFilter.ANTIGRAVITY
     id.startsWith("dsh_plugin:") -> PluginEngineFilter.DSH
@@ -35,8 +27,7 @@ internal fun pluginOwner(id: String): PluginEngineFilter = when {
 }
 
 internal fun PluginEngineFilter.includes(id: String) =
-    this == PluginEngineFilter.ALL || this == pluginOwner(id) ||
-        (this == PluginEngineFilter.ANTIGRAVITY && id == com.kiyori.integration.ai.engines.AntigravityConnectionPlugin.id)
+    this == PluginEngineFilter.ALL || this == pluginOwner(id)
 
 /** Reorder only visible slots, preserving positions of other engines and hidden categories. */
 internal fun mergePluginOrder(previous: List<String>, installed: Set<String>, visible: List<String>): List<String> {
@@ -51,38 +42,38 @@ internal fun mergePluginOrder(previous: List<String>, installed: Set<String>, vi
 internal fun PluginEngineFilterRow(
     selected: PluginEngineFilter,
     onSelected: (PluginEngineFilter) -> Unit,
+    counts: Map<PluginEngineFilter, Int> = emptyMap(),
 ) {
-    val colors = MaterialTheme.colorScheme
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup()
-            .padding(horizontal = 14.dp, vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        PluginEngineFilter.entries.forEach { engine ->
-            val current = engine == selected
+    val allLabel = stringResource(R.string.pkg_env_category_all)
+    val items = remember(allLabel, counts) {
+        PluginEngineFilter.entries.map { engine ->
             val label = when (engine) {
-                PluginEngineFilter.ALL -> stringResource(R.string.pkg_env_category_all)
-                PluginEngineFilter.KIYORI -> "Kiyori"
-                PluginEngineFilter.CODEX -> "Codex"
-                PluginEngineFilter.ANTIGRAVITY -> "Antigravity"
-                PluginEngineFilter.DSH -> "DSH"
+                PluginEngineFilter.ALL -> allLabel
+                PluginEngineFilter.KIYORI -> RuntimeProfiles.KIYORI.shortBadgeLabel
+                PluginEngineFilter.CODEX -> RuntimeProfiles.CODEX.shortBadgeLabel
+                PluginEngineFilter.ANTIGRAVITY -> RuntimeProfiles.ANTIGRAVITY.shortBadgeLabel
+                PluginEngineFilter.DSH -> RuntimeProfiles.DEEPSEEK_HARNESS.shortBadgeLabel
             }
-            Row(
-                modifier = Modifier.heightIn(min = 48.dp).selectable(
-                    selected = current, role = Role.Tab, onClick = { onSelected(engine) },
-                ),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Surface(
-                    shape = KiyoriUiShapes.control,
-                    color = if (current) colors.secondaryContainer else colors.surface,
-                    contentColor = if (current) colors.onSecondaryContainer else colors.onSurfaceVariant,
-                ) {
-                    Text(label, Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (current) FontWeight.Bold else FontWeight.Normal)
-                }
+            val accent = when (engine) {
+                PluginEngineFilter.ALL -> null
+                PluginEngineFilter.KIYORI -> RuntimeProfiles.KIYORI.badgeAccent
+                PluginEngineFilter.CODEX -> RuntimeProfiles.CODEX.badgeAccent
+                PluginEngineFilter.ANTIGRAVITY -> RuntimeProfiles.ANTIGRAVITY.badgeAccent
+                PluginEngineFilter.DSH -> RuntimeProfiles.DEEPSEEK_HARNESS.badgeAccent
             }
+            KiyoriRuntimePillItem(
+                id = engine.name,
+                label = label,
+                accent = accent,
+                count = counts[engine],
+            )
         }
     }
+    KiyoriRuntimePillStrip(
+        items = items,
+        selectedId = selected.name,
+        onSelect = { id ->
+            PluginEngineFilter.entries.firstOrNull { it.name == id }?.let(onSelected)
+        },
+    )
 }

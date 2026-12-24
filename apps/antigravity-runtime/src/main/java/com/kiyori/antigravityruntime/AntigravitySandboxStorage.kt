@@ -6,6 +6,10 @@ import android.system.OsConstants
 import com.kiyori.engine.ipc.SandboxBucketRoot
 import com.kiyori.engine.ipc.SandboxBucketSpec
 import com.kiyori.engine.ipc.SandboxCleanupResult
+import com.kiyori.engine.ipc.SandboxDirListing
+import com.kiyori.engine.ipc.SandboxFilesystemEngine
+import com.kiyori.engine.ipc.SandboxFsOpResult
+import com.kiyori.engine.ipc.SandboxPathStat
 import com.kiyori.engine.ipc.SandboxStorageContract
 import com.kiyori.engine.ipc.SandboxStorageEngine
 import com.kiyori.engine.ipc.SandboxStorageSnapshot
@@ -182,6 +186,24 @@ internal class AntigravitySandboxStorage(
             specs = bucketSpecs(activeWorkspace, hasActiveTurn),
             clockMillis = clockMillis,
         )
+
+    fun listDir(activeWorkspace: File?, hasActiveTurn: Boolean, virtualPath: String): SandboxDirListing =
+        SandboxFilesystemEngine.listDir(bucketSpecs(activeWorkspace, hasActiveTurn), virtualPath)
+
+    fun statPath(activeWorkspace: File?, hasActiveTurn: Boolean, virtualPath: String): SandboxPathStat =
+        SandboxFilesystemEngine.statPath(bucketSpecs(activeWorkspace, hasActiveTurn), virtualPath)
+
+    fun openPath(activeWorkspace: File?, hasActiveTurn: Boolean, virtualPath: String, mode: String): ParcelFileDescriptor? =
+        SandboxFilesystemEngine.openFile(bucketSpecs(activeWorkspace, hasActiveTurn), virtualPath, mode)
+
+    fun mkdir(activeWorkspace: File?, hasActiveTurn: Boolean, virtualPath: String): SandboxFsOpResult =
+        SandboxFilesystemEngine.mkdir(bucketSpecs(activeWorkspace, hasActiveTurn), virtualPath)
+
+    fun rename(activeWorkspace: File?, hasActiveTurn: Boolean, fromPath: String, toPath: String): SandboxFsOpResult =
+        SandboxFilesystemEngine.rename(bucketSpecs(activeWorkspace, hasActiveTurn), fromPath, toPath)
+
+    fun deletePath(activeWorkspace: File?, hasActiveTurn: Boolean, virtualPath: String, recursive: Boolean): SandboxFsOpResult =
+        SandboxFilesystemEngine.delete(bucketSpecs(activeWorkspace, hasActiveTurn), virtualPath, recursive)
 
     private fun isSymlink(file: File): Boolean =
         runCatching { Files.isSymbolicLink(file.toPath()) }.getOrDefault(true)

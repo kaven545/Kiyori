@@ -449,17 +449,50 @@ internal class ConversationExecution(
             )
         }
 
+    /**
+     * Selects a Kiyori native API/local model:
+     * - Blank/new conversation or current Kiyori standard conversation: applies in-place.
+     * - Already-bound or existing-history external runtime conversation (or legacy ChatGPT plan):
+     *   automatically creates a fresh Kiyori conversation while preserving the original conversation.
+     */
     fun native(id: String, index: Int, name: String, close: () -> Unit) {
-        applyChoice(
-            DefaultEnginePreference(
-                engineId = EngineId.KIYORI.value,
-                fundingKind = "existing_config",
-                configId = id,
-                modelIndex = index,
-                modelId = name,
-            ),
-            close,
+        val next = DefaultEnginePreference(
+            engineId = EngineId.KIYORI.value,
+            fundingKind = "existing_config",
+            configId = id,
+            modelIndex = index,
+            modelId = name,
         )
+        val crossRuntimeWithHistory = (!isKiyori || isBuiltInPlan) && (bound || history)
+        if (crossRuntimeWithHistory && branch != null) {
+            branch.invoke(next, "")
+            close()
+        } else {
+            applyChoice(next, close)
+        }
+    }
+
+    /**
+     * Unified one-tap commit rule for selecting a model on any runtime:
+     * - Blank conversation: directly binds/applies the chosen runtime & model in-place.
+     * - Existing conversation on the SAME runtime & account identity: switches model in-place.
+     * - Existing conversation on a DIFFERENT runtime or account identity: automatically opens a new
+     *   conversation on that runtime/model while preserving the original conversation (even if the
+     *   original conversation is currently busy running).
+     */
+    fun commitModelSelection(
+        candidate: DefaultEnginePreference,
+        sameRuntimeIdentity: Boolean,
+        close: () -> Unit,
+    ) {
+        val normalized = candidate.copy(firstChatGptPlanConfirmed = true)
+        val requiresNewConversation = !sameRuntimeIdentity && (bound || history)
+        if (requiresNewConversation && branch != null) {
+            branch.invoke(normalized, "")
+            close()
+        } else {
+            applyChoice(normalized, close)
+        }
     }
 
     companion object {
@@ -608,7 +641,7 @@ internal fun rememberConversationExecution(
                                             next.managedLoginId == value.managedLoginId &&
                                                 next.grantEpoch == value.grantEpoch
                                         "existing_config" ->
-                                            next.configId == value.configId
+                                            true
                                         else ->
                                             next.registrationId == value.registrationId &&
                                                 next.grantEpoch == value.grantEpoch

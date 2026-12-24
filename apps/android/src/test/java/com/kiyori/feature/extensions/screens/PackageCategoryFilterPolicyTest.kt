@@ -11,10 +11,15 @@ import org.junit.Test
 class PackageCategoryFilterPolicyTest {
     @Test fun engineOwnershipAndFilteredReorderPreserveHiddenSlots() {
         val codexBridge = com.kiyori.integration.ai.engines.CodexConnectionPlugin.id
+        val agyBridge = com.kiyori.integration.ai.engines.AntigravityConnectionPlugin.id
         assertTrue(PluginEngineFilter.ALL.includes(codexBridge))
         assertTrue(PluginEngineFilter.KIYORI.includes(codexBridge))
         assertTrue(!PluginEngineFilter.CODEX.includes(codexBridge))
+        assertTrue(PluginEngineFilter.ALL.includes(agyBridge))
+        assertTrue(PluginEngineFilter.KIYORI.includes(agyBridge))
+        assertTrue(!PluginEngineFilter.ANTIGRAVITY.includes(agyBridge))
         assertTrue(PluginEngineFilter.CODEX.includes("codex_plugin:local:sample"))
+        assertTrue(PluginEngineFilter.ANTIGRAVITY.includes("antigravity_plugin:official:sample"))
         assertTrue(PluginEngineFilter.DSH.includes("dsh_plugin:host:sample"))
         assertTrue(PluginEngineFilter.KIYORI.includes("user.codex"))
         assertTrue(!PluginEngineFilter.DSH.includes("dsh_search"))

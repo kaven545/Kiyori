@@ -11,6 +11,10 @@ import com.ai.assistance.operit.BuildConfig
 import com.kiyori.engine.ipc.AgentRuntimeContractVersion
 import com.kiyori.engine.ipc.IAntigravitySession
 import com.kiyori.engine.ipc.SandboxCleanupResult
+import com.kiyori.engine.ipc.SandboxDirListing
+import com.kiyori.engine.ipc.SandboxFilesystemContract
+import com.kiyori.engine.ipc.SandboxFsOpResult
+import com.kiyori.engine.ipc.SandboxPathStat
 import com.kiyori.engine.ipc.SandboxStorageContract
 import com.kiyori.engine.ipc.SandboxStorageSnapshot
 import com.kiyori.engine.ipc.antigravity.*
@@ -251,7 +255,77 @@ internal class AntigravityRuntimeConnector(
         }
     }
 
+    suspend fun listSandboxDir(virtualPath: String): kotlin.Result<SandboxDirListing> = withContext(Dispatchers.IO) {
+        withSandboxFsV2Session { service, hostEpoch ->
+            val raw = service.listSandboxDir(hostEpoch, virtualPath)
+            SandboxFilesystemContract.decodeDirListing(raw)
+                ?: throw IllegalStateException("SANDBOX_FS_INVALID_RESPONSE")
+        }
+    }
+
+    suspend fun statSandboxPath(virtualPath: String): kotlin.Result<SandboxPathStat> = withContext(Dispatchers.IO) {
+        withSandboxFsV2Session { service, hostEpoch ->
+            val raw = service.statSandboxPath(hostEpoch, virtualPath)
+            SandboxFilesystemContract.decodeStat(raw)
+                ?: throw IllegalStateException("SANDBOX_FS_INVALID_RESPONSE")
+        }
+    }
+
+    suspend fun <T> withSandboxPathReadStream(
+        virtualPath: String,
+        block: (java.io.InputStream) -> T,
+    ): kotlin.Result<T> = withContext(Dispatchers.IO) {
+        withSandboxFsV2Session { service, hostEpoch ->
+            val pfd = service.openSandboxPath(hostEpoch, virtualPath, "r")
+                ?: throw IllegalStateException("SANDBOX_FILE_UNAVAILABLE")
+            ParcelFileDescriptor.AutoCloseInputStream(pfd).use(block)
+        }
+    }
+
+    suspend fun <T> withSandboxPathWriteStream(
+        virtualPath: String,
+        append: Boolean = false,
+        block: (java.io.OutputStream) -> T,
+    ): kotlin.Result<T> = withContext(Dispatchers.IO) {
+        withSandboxFsV2Session { service, hostEpoch ->
+            val pfd = service.openSandboxPath(hostEpoch, virtualPath, if (append) "wa" else "w")
+                ?: throw IllegalStateException("SANDBOX_WRITE_REJECTED")
+            ParcelFileDescriptor.AutoCloseOutputStream(pfd).use(block)
+        }
+    }
+
+    suspend fun mkdirSandboxDir(virtualPath: String): kotlin.Result<SandboxFsOpResult> = withContext(Dispatchers.IO) {
+        withSandboxFsV2Session { service, hostEpoch ->
+            val raw = service.mkdirSandboxDir(hostEpoch, virtualPath)
+            SandboxFilesystemContract.decodeOpResult(raw)
+                ?: throw IllegalStateException("SANDBOX_FS_INVALID_RESPONSE")
+        }
+    }
+
+    suspend fun renameSandboxPath(fromPath: String, toPath: String): kotlin.Result<SandboxFsOpResult> =
+        withContext(Dispatchers.IO) {
+            withSandboxFsV2Session { service, hostEpoch ->
+                val raw = service.renameSandboxPath(hostEpoch, fromPath, toPath)
+                SandboxFilesystemContract.decodeOpResult(raw)
+                    ?: throw IllegalStateException("SANDBOX_FS_INVALID_RESPONSE")
+            }
+        }
+
+    suspend fun deleteSandboxPath(virtualPath: String, recursive: Boolean): kotlin.Result<SandboxFsOpResult> =
+        withContext(Dispatchers.IO) {
+            withSandboxFsV2Session { service, hostEpoch ->
+                val raw = service.deleteSandboxPath(hostEpoch, virtualPath, recursive)
+                SandboxFilesystemContract.decodeOpResult(raw)
+                    ?: throw IllegalStateException("SANDBOX_FS_INVALID_RESPONSE")
+            }
+        }
+
+    private suspend fun <T> withSandboxFsV2Session(
+        block: (IAntigravitySession, Long) -> T,
+    ): kotlin.Result<T> = withSandboxSession(requiredCapability = SandboxFilesystemContract.CAPABILITY_SANDBOX_FS_V2, block = block)
+
     private suspend fun <T> withSandboxSession(
+        requiredCapability: String = SandboxStorageContract.CAPABILITY_SANDBOX_STORAGE,
         block: (IAntigravitySession, Long) -> T,
     ): kotlin.Result<T> {
         val binding = AntigravityBinding(appContext)
@@ -278,7 +352,7 @@ internal class AntigravityRuntimeConnector(
             if (hello.echoedNonce != nonce || hello.contractMajor != AntigravitySessionContract.MAJOR) {
                 return kotlin.Result.failure(IllegalStateException("ANTIGRAVITY_HANDSHAKE_INVALID"))
             }
-            if (SandboxStorageContract.CAPABILITY_SANDBOX_STORAGE !in hello.supportedCapabilities) {
+            if (requiredCapability !in hello.supportedCapabilities) {
                 return kotlin.Result.failure(IllegalStateException("COMPONENT_UPGRADE_REQUIRED"))
             }
             kotlin.Result.success(block(service, hello.hostEpoch))

@@ -6,6 +6,7 @@ import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ToolResult
 import com.kiyori.runtime.tools.builtin.ToolGetter
 import com.kiyori.runtime.tools.builtin.standard.NetworkFileSystemTools
+import com.kiyori.runtime.tools.builtin.standard.SandboxFileSystemTools
 import com.kiyori.runtime.tools.builtin.standard.artifactDigest
 import com.kiyori.runtime.tools.builtin.standard.requireDigestRequest
 import kotlinx.coroutines.ensureActive
@@ -82,7 +83,9 @@ internal fun ToolRegistrationContext.registerFileSystemTools() {
                 s(R.string.toolreg_list_files_desc, path, envInfo)
             },
             executor = { tool ->
-                NetworkFileSystemTools.executeIfNetwork(context, tool) ?: fileSystemTools().listFiles(tool)
+                NetworkFileSystemTools.executeIfNetwork(context, tool)
+                    ?: SandboxFileSystemTools.executeIfSandbox(context, tool)
+                    ?: fileSystemTools().listFiles(tool)
             }
     )
 
@@ -101,7 +104,9 @@ internal fun ToolRegistrationContext.registerFileSystemTools() {
                 if (tool.parameters.any { it.name == "digest_only" }) {
                     val chat = ArtifactStorageAccess.currentChatId()
                     readArtifactDigest(tool) { ArtifactStorageAccess.root(context, "android", chat) }
-                } else NetworkFileSystemTools.executeIfNetwork(context, tool) ?: fileSystemTools().readFile(tool)
+                } else NetworkFileSystemTools.executeIfNetwork(context, tool)
+                    ?: SandboxFileSystemTools.executeIfSandbox(context, tool)
+                    ?: fileSystemTools().readFile(tool)
             }
     )
 
@@ -123,7 +128,9 @@ internal fun ToolRegistrationContext.registerFileSystemTools() {
                 s(R.string.toolreg_read_file_part_desc, rangeInfo, path, envInfo)
             },
             executor = { tool ->
-                NetworkFileSystemTools.executeIfNetwork(context, tool) ?: fileSystemTools().readFilePart(tool)
+                NetworkFileSystemTools.executeIfNetwork(context, tool)
+                    ?: SandboxFileSystemTools.executeIfSandbox(context, tool)
+                    ?: fileSystemTools().readFilePart(tool)
             }
     )
 
@@ -136,7 +143,11 @@ internal fun ToolRegistrationContext.registerFileSystemTools() {
                 val envInfo = formatEnvInfo(environment)
                 s(R.string.toolreg_read_file_full_desc, path, envInfo)
             },
-            executor = { tool -> NetworkFileSystemTools.executeIfNetwork(context, tool) ?: fileSystemTools().readFileFull(tool) }
+            executor = { tool ->
+                NetworkFileSystemTools.executeIfNetwork(context, tool)
+                    ?: SandboxFileSystemTools.executeIfSandbox(context, tool)
+                    ?: fileSystemTools().readFileFull(tool)
+            }
     )
 
     // 读取二进制文件内容（Base64编码）
@@ -148,7 +159,11 @@ internal fun ToolRegistrationContext.registerFileSystemTools() {
                 val envInfo = formatEnvInfo(environment)
                 s(R.string.toolreg_read_file_binary_desc, path, envInfo)
             },
-            executor = { tool -> NetworkFileSystemTools.executeIfNetwork(context, tool) ?: fileSystemTools().readFileBinary(tool) }
+            executor = { tool ->
+                NetworkFileSystemTools.executeIfNetwork(context, tool)
+                    ?: SandboxFileSystemTools.executeIfSandbox(context, tool)
+                    ?: fileSystemTools().readFileBinary(tool)
+            }
     )
 
     // 写入文件
@@ -168,7 +183,9 @@ internal fun ToolRegistrationContext.registerFileSystemTools() {
                 s(R.string.toolreg_write_file_desc, operation, path, envInfo)
             },
             executor = { tool ->
-                NetworkFileSystemTools.executeIfNetwork(context, tool) ?: fileSystemTools().writeFile(tool)
+                NetworkFileSystemTools.executeIfNetwork(context, tool)
+                    ?: SandboxFileSystemTools.executeIfSandbox(context, tool)
+                    ?: fileSystemTools().writeFile(tool)
             }
     )
 
@@ -182,7 +199,9 @@ internal fun ToolRegistrationContext.registerFileSystemTools() {
             s(R.string.toolreg_write_file_binary_desc, path, envInfo)
         },
         executor = { tool ->
-            NetworkFileSystemTools.executeIfNetwork(context, tool) ?: fileSystemTools().writeFileBinary(tool)
+            NetworkFileSystemTools.executeIfNetwork(context, tool)
+                ?: SandboxFileSystemTools.executeIfSandbox(context, tool)
+                ?: fileSystemTools().writeFileBinary(tool)
         }
     )
 
@@ -202,7 +221,11 @@ internal fun ToolRegistrationContext.registerFileSystemTools() {
                         }
                 s(R.string.toolreg_delete_file_desc, operation, path, envInfo)
             },
-            executor = { tool -> NetworkFileSystemTools.executeIfNetwork(context, tool) ?: fileSystemTools().deleteFile(tool) }
+            executor = { tool ->
+                NetworkFileSystemTools.executeIfNetwork(context, tool)
+                    ?: SandboxFileSystemTools.executeIfSandbox(context, tool)
+                    ?: fileSystemTools().deleteFile(tool)
+            }
     )
 
     // 检查文件是否存在
@@ -215,7 +238,9 @@ internal fun ToolRegistrationContext.registerFileSystemTools() {
                 s(R.string.toolreg_file_exists_desc, path, envInfo)
             },
             executor = { tool ->
-                NetworkFileSystemTools.executeIfNetwork(context, tool) ?: fileSystemTools().fileExists(tool)
+                NetworkFileSystemTools.executeIfNetwork(context, tool)
+                    ?: SandboxFileSystemTools.executeIfSandbox(context, tool)
+                    ?: fileSystemTools().fileExists(tool)
             }
     )
 
@@ -229,7 +254,11 @@ internal fun ToolRegistrationContext.registerFileSystemTools() {
                 val envInfo = formatEnvInfo(environment)
                 s(R.string.toolreg_move_file_desc, source, destination, envInfo)
             },
-            executor = { tool -> NetworkFileSystemTools.executeIfNetwork(context, tool) ?: fileSystemTools().moveFile(tool) }
+            executor = { tool ->
+                NetworkFileSystemTools.executeIfNetwork(context, tool)
+                    ?: SandboxFileSystemTools.executeIfSandbox(context, tool)
+                    ?: fileSystemTools().moveFile(tool)
+            }
     )
 
     // 复制文件或目录
@@ -249,7 +278,11 @@ internal fun ToolRegistrationContext.registerFileSystemTools() {
                 val envInfo = formatEnvArrowInfo(srcEnv, dstEnv)
                 s(R.string.toolreg_copy_file_desc, source, destination, envInfo)
             },
-            executor = { tool -> NetworkFileSystemTools.executeIfNetwork(context, tool) ?: fileSystemTools().copyFile(tool) }
+            executor = { tool ->
+                NetworkFileSystemTools.executeIfNetwork(context, tool)
+                    ?: SandboxFileSystemTools.executeIfSandbox(context, tool)
+                    ?: fileSystemTools().copyFile(tool)
+            }
     )
 
     // 创建目录
@@ -262,7 +295,9 @@ internal fun ToolRegistrationContext.registerFileSystemTools() {
                 s(R.string.toolreg_make_directory_desc, path, envInfo)
             },
             executor = { tool ->
-                NetworkFileSystemTools.executeIfNetwork(context, tool) ?: fileSystemTools().makeDirectory(tool)
+                NetworkFileSystemTools.executeIfNetwork(context, tool)
+                    ?: SandboxFileSystemTools.executeIfSandbox(context, tool)
+                    ?: fileSystemTools().makeDirectory(tool)
             }
     )
 
@@ -277,7 +312,9 @@ internal fun ToolRegistrationContext.registerFileSystemTools() {
                 s(R.string.toolreg_find_files_desc, path, pattern, envInfo)
             },
             executor = { tool ->
-                NetworkFileSystemTools.executeIfNetwork(context, tool) ?: fileSystemTools().findFiles(tool)
+                NetworkFileSystemTools.executeIfNetwork(context, tool)
+                    ?: SandboxFileSystemTools.executeIfSandbox(context, tool)
+                    ?: fileSystemTools().findFiles(tool)
             }
     )
 
@@ -290,7 +327,11 @@ internal fun ToolRegistrationContext.registerFileSystemTools() {
                 val envInfo = formatEnvInfo(environment)
                 s(R.string.toolreg_file_info_desc, path, envInfo)
             },
-            executor = { tool -> NetworkFileSystemTools.executeIfNetwork(context, tool) ?: fileSystemTools().fileInfo(tool) }
+            executor = { tool ->
+                NetworkFileSystemTools.executeIfNetwork(context, tool)
+                    ?: SandboxFileSystemTools.executeIfSandbox(context, tool)
+                    ?: fileSystemTools().fileInfo(tool)
+            }
     )
 
     // 智能应用文件绑定
@@ -303,14 +344,19 @@ internal fun ToolRegistrationContext.registerFileSystemTools() {
                 s(R.string.toolreg_apply_file_desc, path, envInfo)
             },
             executor =
-                    object : ToolExecutor by SuspendToolExecutor(action = { tool -> NetworkFileSystemTools.executeIfNetwork(context, tool) ?: fileSystemTools().applyFile(tool).last() }) {
+                    object : ToolExecutor by SuspendToolExecutor(action = { tool ->
+                        NetworkFileSystemTools.executeIfNetwork(context, tool)
+                            ?: SandboxFileSystemTools.executeIfSandbox(context, tool)
+                            ?: fileSystemTools().applyFile(tool).last()
+                    }) {
 
                         override fun invokeAndStream(
                                 tool: AITool
                         ): kotlinx.coroutines.flow.Flow<ToolResult> {
                             return kotlinx.coroutines.flow.flow {
-                                val networkResult = NetworkFileSystemTools.executeIfNetwork(context, tool)
-                                if (networkResult != null) emit(networkResult) else fileSystemTools().applyFile(tool).collect { emit(it) }
+                                val routed = NetworkFileSystemTools.executeIfNetwork(context, tool)
+                                    ?: SandboxFileSystemTools.executeIfSandbox(context, tool)
+                                if (routed != null) emit(routed) else fileSystemTools().applyFile(tool).collect { emit(it) }
                             }
                         }
                     }
@@ -324,7 +370,11 @@ internal fun ToolRegistrationContext.registerFileSystemTools() {
                 val envInfo = formatEnvInfo(environment)
                 "Create file $path$envInfo"
             },
-            executor = { tool -> NetworkFileSystemTools.executeIfNetwork(context, tool) ?: fileSystemTools().createFile(tool) }
+            executor = { tool ->
+                NetworkFileSystemTools.executeIfNetwork(context, tool)
+                    ?: SandboxFileSystemTools.executeIfSandbox(context, tool)
+                    ?: fileSystemTools().createFile(tool)
+            }
     )
 
     handler.registerSuspendTool(
@@ -335,7 +385,11 @@ internal fun ToolRegistrationContext.registerFileSystemTools() {
                 val envInfo = formatEnvInfo(environment)
                 "Edit file $path$envInfo"
             },
-            executor = { tool -> NetworkFileSystemTools.executeIfNetwork(context, tool) ?: fileSystemTools().editFile(tool) }
+            executor = { tool ->
+                NetworkFileSystemTools.executeIfNetwork(context, tool)
+                    ?: SandboxFileSystemTools.executeIfSandbox(context, tool)
+                    ?: fileSystemTools().editFile(tool)
+            }
     )
 
     // 压缩文件/目录
@@ -348,7 +402,11 @@ internal fun ToolRegistrationContext.registerFileSystemTools() {
                 val envInfo = formatEnvInfo(environment)
                 s(R.string.toolreg_zip_files_desc, source, destination, envInfo)
             },
-            executor = { tool -> NetworkFileSystemTools.executeIfNetwork(context, tool) ?: fileSystemTools().zipFiles(tool) }
+            executor = { tool ->
+                NetworkFileSystemTools.executeIfNetwork(context, tool)
+                    ?: SandboxFileSystemTools.executeIfSandbox(context, tool)
+                    ?: fileSystemTools().zipFiles(tool)
+            }
     )
 
     // 解压缩文件
@@ -362,7 +420,9 @@ internal fun ToolRegistrationContext.registerFileSystemTools() {
                 s(R.string.toolreg_unzip_files_desc, source, destination, envInfo)
             },
             executor = { tool ->
-                NetworkFileSystemTools.executeIfNetwork(context, tool) ?: fileSystemTools().unzipFiles(tool)
+                NetworkFileSystemTools.executeIfNetwork(context, tool)
+                    ?: SandboxFileSystemTools.executeIfSandbox(context, tool)
+                    ?: fileSystemTools().unzipFiles(tool)
             }
     )
 
@@ -375,7 +435,11 @@ internal fun ToolRegistrationContext.registerFileSystemTools() {
                 val envInfo = formatEnvInfo(environment)
                 s(R.string.toolreg_open_file_desc, path, envInfo)
             },
-            executor = { tool -> NetworkFileSystemTools.executeIfNetwork(context, tool) ?: fileSystemTools().openFile(tool) }
+            executor = { tool ->
+                NetworkFileSystemTools.executeIfNetwork(context, tool)
+                    ?: SandboxFileSystemTools.executeIfSandbox(context, tool)
+                    ?: fileSystemTools().openFile(tool)
+            }
     )
 
     // 分享文件
@@ -388,7 +452,9 @@ internal fun ToolRegistrationContext.registerFileSystemTools() {
                 s(R.string.toolreg_share_file_desc, path, envInfo)
             },
             executor = { tool ->
-                NetworkFileSystemTools.executeIfNetwork(context, tool) ?: fileSystemTools().shareFile(tool)
+                NetworkFileSystemTools.executeIfNetwork(context, tool)
+                    ?: SandboxFileSystemTools.executeIfSandbox(context, tool)
+                    ?: fileSystemTools().shareFile(tool)
             }
     )
 

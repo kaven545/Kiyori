@@ -832,13 +832,38 @@ class ChatViewModel(
         viewModelScope.launch {
             if (currentChatId.value != sourceId || draft.length > 12000) return@launch
             try {
+                val previousEngineLabel = withContext(Dispatchers.IO) {
+                    val existing = com.kiyori.integration.ai.engines.EngineAssembly.getInstance(context)
+                        .bindingRepository.getResolvedBinding(sourceId)?.entity?.engineId
+                        ?: com.kiyori.integration.ai.engines.EngineAssembly.getInstance(context)
+                            .localLinkStore.choice(sourceId)?.engineId
+                    com.kiyori.capability.engines.RuntimeProfiles.forEngineId(existing).shortBadgeLabel
+                }
                 val id = chatHistoryDelegate.createNewChatAndReturnId(
                     branchChoice = choice.copy(parentChatId = sourceId, revision = 0,
                         hostGrantId = null, imageConfigId = null, tools = emptySet()),
                 )
+                if (choice.engineId == com.kiyori.capability.engines.EngineId.KIYORI.value &&
+                    choice.fundingKind == "existing_config" &&
+                    !choice.configId.isNullOrBlank()
+                ) {
+                    withContext(Dispatchers.IO) {
+                        com.ai.assistance.operit.data.preferences.FunctionalConfigManager(context).setConfigForFunction(
+                            com.ai.assistance.operit.data.model.FunctionType.CHAT,
+                            choice.configId,
+                            choice.modelIndex,
+                        )
+                    }
+                    EnhancedAIService.refreshServiceForFunction(
+                        context,
+                        com.ai.assistance.operit.data.model.FunctionType.CHAT,
+                    )
+                }
                 if (draft.isNotBlank()) {
                     messageProcessingDelegate.setDraftForChat(id, TextFieldValue(draft, TextRange(draft.length)))
                 }
+                val targetLabel = com.kiyori.capability.engines.RuntimeProfiles.forEngineId(choice.engineId).shortBadgeLabel
+                uiStateDelegate.showToast("已新建 $targetLabel 对话，原 $previousEngineLabel 对话已保留")
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {

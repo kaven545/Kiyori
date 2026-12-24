@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInRoot
@@ -2903,6 +2904,12 @@ private fun MentionSuggestionOverlay(
                 title = stringResource(R.string.ex_title),
                 onClose = dismissDrawer,
                 compact = true,
+                showScrollHandle = true,
+                headerAction = {
+                    com.kiyori.ui.components.KiyoriActiveRuntimeChip(
+                        engineId = slashExecution.engineId,
+                    )
+                },
             ) {
                 com.kiyori.ui.engines.EngineTabs(
                     execution = slashExecution,
@@ -2910,40 +2917,51 @@ private fun MentionSuggestionOverlay(
                     onSelectEngine = { tabEngine = it },
                     close = dismissDrawer,
                 )
-                val boundToHosted = slashExecution.bound && slashExecution.usesHostedRunner
-                if (tabEngine == com.kiyori.capability.engines.EngineId.KIYORI && !boundToHosted &&
+                if (tabEngine == com.kiyori.capability.engines.EngineId.KIYORI &&
                     !slashExecution.isQuarantined && !slashExecution.unknownEngine
                 ) {
                     val effectiveMap = slashExecution.mapping ?: slashMapping
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        slashConfigSummaries.forEach { cfg ->
-                            val models = com.ai.assistance.operit.data.model.getModelList(cfg.modelName)
-                            val validIdx = com.ai.assistance.operit.data.model.getValidModelIndex(cfg.modelName, effectiveMap.modelIndex)
-                            models.forEachIndexed { idx, modelName ->
-                                val isSel = slashExecution.isKiyori &&
-                                    slashExecution.choice.fundingKind != "chatgpt_plan" &&
-                                    cfg.id == effectiveMap.configId &&
-                                    idx == validIdx
-                                com.kiyori.ui.engines.UnifiedModelRowItem(
-                                    title = modelName,
-                                    subtitle = cfg.name,
-                                    iconKind = if (cfg.apiProviderType == com.ai.assistance.operit.data.model.ApiProviderType.MNN ||
-                                        cfg.apiProviderType == com.ai.assistance.operit.data.model.ApiProviderType.LLAMA_CPP
-                                    ) {
-                                        com.kiyori.capability.engines.ModelRowIconKind.DEVICE
-                                    } else {
-                                        com.kiyori.capability.engines.ModelRowIconKind.CLOUD
-                                    },
-                                    selected = isSel,
-                                    enabled = slashExecution.editable,
-                                    onClick = {
-                                        if (isSel) {
-                                            dismissDrawer()
+                    val isActiveKiyoriStandard = slashExecution.isKiyori && slashExecution.choice.fundingKind != "chatgpt_plan"
+                    val canSwitchToKiyori = slashExecution.editable || (!isActiveKiyoriStandard && slashExecution.branch != null)
+                    val totalSlashModels = slashConfigSummaries.sumOf {
+                        com.ai.assistance.operit.data.model.getModelList(it.modelName).size
+                    }
+                    com.kiyori.ui.engines.RuntimeSectionCard(
+                        title = stringResource(R.string.model),
+                        icon = Icons.Outlined.AutoAwesome,
+                        accentColor = com.kiyori.design.theme.KiyoriSemanticTone.BLUE.resolveColors().icon,
+                        badgeText = if (totalSlashModels > 0) "$totalSlashModels" else null,
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            slashConfigSummaries.forEach { cfg ->
+                                val models = com.ai.assistance.operit.data.model.getModelList(cfg.modelName)
+                                val validIdx = com.ai.assistance.operit.data.model.getValidModelIndex(cfg.modelName, effectiveMap.modelIndex)
+                                models.forEachIndexed { idx, modelName ->
+                                    val isSel = isActiveKiyoriStandard &&
+                                        cfg.id == effectiveMap.configId &&
+                                        idx == validIdx
+                                    com.kiyori.ui.engines.UnifiedModelRowItem(
+                                        title = modelName,
+                                        subtitle = cfg.name,
+                                        iconKind = if (cfg.apiProviderType == com.ai.assistance.operit.data.model.ApiProviderType.MNN ||
+                                            cfg.apiProviderType == com.ai.assistance.operit.data.model.ApiProviderType.LLAMA_CPP
+                                        ) {
+                                            com.kiyori.capability.engines.ModelRowIconKind.DEVICE
                                         } else {
-                                            slashExecution.native(cfg.id, idx, modelName) { dismissDrawer() }
-                                        }
-                                    },
-                                )
+                                            com.kiyori.capability.engines.ModelRowIconKind.CLOUD
+                                        },
+                                        selected = isSel,
+                                        enabled = canSwitchToKiyori,
+                                        engineId = com.kiyori.capability.engines.EngineId.KIYORI,
+                                        onClick = {
+                                            if (isSel) {
+                                                dismissDrawer()
+                                            } else {
+                                                slashExecution.native(cfg.id, idx, modelName) { dismissDrawer() }
+                                            }
+                                        },
+                                    )
+                                }
                             }
                         }
                     }

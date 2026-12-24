@@ -210,6 +210,11 @@ fun PackageManagerScreen(
     val pluginDirectory = remember(allPlugins, pluginEngine) {
         if (pluginEngine == PluginEngineFilter.ALL) allPlugins else allPlugins.filterKeys(pluginEngine::includes)
     }
+    val pluginEngineCounts = remember(allPlugins) {
+        PluginEngineFilter.entries.associateWith { filter ->
+            if (filter == PluginEngineFilter.ALL) allPlugins.size else allPlugins.keys.count(filter::includes)
+        }
+    }
     val enabledPlugins = remember(visibleImportedPackages.value, codexPreset.connectionEnabled, agyPreset.connectionEnabled) {
         val scripts = visibleImportedPackages.value - CodexConnectionPlugin.id - AntigravityConnectionPlugin.id
         scripts + listOfNotNull(CodexConnectionPlugin.id.takeIf { codexPreset.connectionEnabled },
@@ -869,21 +874,53 @@ fun PackageManagerScreen(
                     when (pageTab) {
                         PackageTab.PLUGINS -> {
                             Column(modifier = Modifier.fillMaxSize()) {
-                                PluginEngineFilterRow(pluginEngine) { engine ->
-                                    if (pluginEngine != engine) {
-                                        selectedPluginCategoryKey = null
-                                        pluginEngine = engine
-                                    }
-                                }
+                                PluginEngineFilterRow(
+                                    selected = pluginEngine,
+                                    counts = pluginEngineCounts,
+                                    onSelected = { engine ->
+                                        if (pluginEngine != engine) {
+                                            selectedPluginCategoryKey = null
+                                            pluginEngine = engine
+                                        }
+                                    },
+                                )
                                 if (pluginEngine == PluginEngineFilter.CODEX && pluginDirectory.isEmpty()) {
                                     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                                        EmptyState(message = "暂无已安装的 Codex 原生插件。Kiyori 提供的「Codex引擎连接」位于 Kiyori 分类中；浏览 Codex 插件请前往扩展市场。")
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            EmptyState(message = "暂无已安装的 Codex 原生插件。Kiyori 提供的「Codex 工具连接」已归类至 Kiyori 分组；浏览 Codex 原生插件请前往扩展市场。")
+                                            FilledTonalButton(
+                                                onClick = onOpenEngineToolConnections,
+                                                shape = KiyoriUiShapes.control,
+                                            ) {
+                                                Text("配置 Codex 工具连接")
+                                            }
+                                        }
+                                    }
+                                    return@Column
+                                }
+                                if (pluginEngine == PluginEngineFilter.ANTIGRAVITY && pluginDirectory.isEmpty()) {
+                                    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            EmptyState(message = "暂无已安装的 Antigravity 原生插件。Kiyori 提供的「Antigravity 工具连接」已归类至 Kiyori 分组；Antigravity 原生插件适配将在此分组呈现。")
+                                            FilledTonalButton(
+                                                onClick = onOpenAntigravityTools,
+                                                shape = KiyoriUiShapes.control,
+                                            ) {
+                                                Text("配置 Antigravity 工具连接")
+                                            }
+                                        }
                                     }
                                     return@Column
                                 }
                                 if (pluginEngine == PluginEngineFilter.DSH && pluginDirectory.isEmpty()) {
                                     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                                        EmptyState(message = "DSH 的插件由本机 Host 管理。未配对时可在扩展市场浏览公开目录，配对 Host 后可管理本机已安装插件。")
+                                        EmptyState(message = "DSH 原生插件由本机 Host 管理。未配对时可在扩展市场浏览公开目录，配对 Host 后可在此管理已安装插件。")
                                     }
                                     return@Column
                                 }

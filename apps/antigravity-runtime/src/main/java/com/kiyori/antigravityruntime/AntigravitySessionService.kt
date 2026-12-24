@@ -117,9 +117,13 @@ class AntigravitySessionService : Service() {
                         "quota_live",
                         "image_file",
                         SandboxStorageContract.CAPABILITY_SANDBOX_STORAGE,
+                        com.kiyori.engine.ipc.SandboxFilesystemContract.CAPABILITY_SANDBOX_FS_V2,
                     )
                 } else {
-                    listOf(SandboxStorageContract.CAPABILITY_SANDBOX_STORAGE)
+                    listOf(
+                        SandboxStorageContract.CAPABILITY_SANDBOX_STORAGE,
+                        com.kiyori.engine.ipc.SandboxFilesystemContract.CAPABILITY_SANDBOX_FS_V2,
+                    )
                 },
             )
         }
@@ -458,6 +462,78 @@ class AntigravitySessionService : Service() {
             val buckets = SandboxStorageContract.decodeBucketIds(bucketIdsJson)
             return SandboxStorageContract.encodeCleanupResult(
                 sandboxStorage().cleanup(active?.workspace, active != null, buckets, olderThanMs),
+            )
+        }
+
+        override fun listSandboxDir(hostEpoch: Long, virtualPath: String): String {
+            verifyHost()
+            if (hostEpoch != this@AntigravitySessionService.hostEpoch) {
+                return com.kiyori.engine.ipc.SandboxFilesystemContract.encodeDirListing(
+                    com.kiyori.engine.ipc.SandboxDirListing(false, virtualPath, errorCode = "HOST_EPOCH_MISMATCH"),
+                )
+            }
+            val active = synchronized(lock) { activeTurn }
+            return com.kiyori.engine.ipc.SandboxFilesystemContract.encodeDirListing(
+                sandboxStorage().listDir(active?.workspace, active != null, virtualPath),
+            )
+        }
+
+        override fun statSandboxPath(hostEpoch: Long, virtualPath: String): String {
+            verifyHost()
+            if (hostEpoch != this@AntigravitySessionService.hostEpoch) {
+                return com.kiyori.engine.ipc.SandboxFilesystemContract.encodeStat(
+                    com.kiyori.engine.ipc.SandboxPathStat(false, false, virtualPath, errorCode = "HOST_EPOCH_MISMATCH"),
+                )
+            }
+            val active = synchronized(lock) { activeTurn }
+            return com.kiyori.engine.ipc.SandboxFilesystemContract.encodeStat(
+                sandboxStorage().statPath(active?.workspace, active != null, virtualPath),
+            )
+        }
+
+        override fun openSandboxPath(hostEpoch: Long, virtualPath: String, mode: String): ParcelFileDescriptor? {
+            verifyHost()
+            if (hostEpoch != this@AntigravitySessionService.hostEpoch) return null
+            val active = synchronized(lock) { activeTurn }
+            return sandboxStorage().openPath(active?.workspace, active != null, virtualPath, mode)
+        }
+
+        override fun mkdirSandboxDir(hostEpoch: Long, virtualPath: String): String {
+            verifyHost()
+            if (hostEpoch != this@AntigravitySessionService.hostEpoch) {
+                return com.kiyori.engine.ipc.SandboxFilesystemContract.encodeOpResult(
+                    com.kiyori.engine.ipc.SandboxFsOpResult(false, "HOST_EPOCH_MISMATCH"),
+                )
+            }
+            val active = synchronized(lock) { activeTurn }
+            return com.kiyori.engine.ipc.SandboxFilesystemContract.encodeOpResult(
+                sandboxStorage().mkdir(active?.workspace, active != null, virtualPath),
+            )
+        }
+
+        override fun renameSandboxPath(hostEpoch: Long, fromPath: String, toPath: String): String {
+            verifyHost()
+            if (hostEpoch != this@AntigravitySessionService.hostEpoch) {
+                return com.kiyori.engine.ipc.SandboxFilesystemContract.encodeOpResult(
+                    com.kiyori.engine.ipc.SandboxFsOpResult(false, "HOST_EPOCH_MISMATCH"),
+                )
+            }
+            val active = synchronized(lock) { activeTurn }
+            return com.kiyori.engine.ipc.SandboxFilesystemContract.encodeOpResult(
+                sandboxStorage().rename(active?.workspace, active != null, fromPath, toPath),
+            )
+        }
+
+        override fun deleteSandboxPath(hostEpoch: Long, virtualPath: String, recursive: Boolean): String {
+            verifyHost()
+            if (hostEpoch != this@AntigravitySessionService.hostEpoch) {
+                return com.kiyori.engine.ipc.SandboxFilesystemContract.encodeOpResult(
+                    com.kiyori.engine.ipc.SandboxFsOpResult(false, "HOST_EPOCH_MISMATCH"),
+                )
+            }
+            val active = synchronized(lock) { activeTurn }
+            return com.kiyori.engine.ipc.SandboxFilesystemContract.encodeOpResult(
+                sandboxStorage().deletePath(active?.workspace, active != null, virtualPath, recursive),
             )
         }
     }

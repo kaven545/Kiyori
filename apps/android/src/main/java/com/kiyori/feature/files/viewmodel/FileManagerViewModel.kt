@@ -632,7 +632,11 @@ class FileManagerViewModel(
         actionState = state.copy(running = true, error = null)
         viewModelScope.launch {
             withContext(NonCancellable) {
-                val permanentDelete = state.kind == FileManagerActionKind.DELETE && (state.permanentDelete || state.location.environment == "linux")
+                val permanentDelete = state.kind == FileManagerActionKind.DELETE && (
+                    state.permanentDelete ||
+                        state.location.environment == "linux" ||
+                        fileManagerIsSandbox(state.location.environment)
+                    )
                 val taskRecord = beginTaskRecord(when (state.kind) {
                     FileManagerActionKind.DELETE -> if (permanentDelete) "永久删除" else "删除"
                     FileManagerActionKind.RESTORE -> "恢复"
@@ -1489,7 +1493,8 @@ class FileManagerViewModel(
         if (closed || isWriting || showBottomActionMenu) return
         FileManagerPane.entries.forEach { pane ->
             if (paneState(pane).archive != null) return@forEach
-            if (paneState(pane).environment?.startsWith("network:") == true) {
+            val paneEnv = paneState(pane).environment
+            if (paneEnv?.startsWith("network:") == true || fileManagerIsSandbox(paneEnv)) {
                 val now = System.nanoTime()
                 if (now - (networkRefreshTimes[pane] ?: 0L) < 30_000_000_000L) return@forEach
                 networkRefreshTimes[pane] = now

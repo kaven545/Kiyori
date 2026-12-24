@@ -21,4 +21,11 @@ interface IAntigravitySession {
     @nullable ParcelFileDescriptor openSandboxFile(long hostEpoch, String bucketId, String relativePath);
     String deleteSandboxFile(long hostEpoch, String bucketId, String relativePath);
     String cleanupSandboxStorage(long hostEpoch, String bucketIdsJson, long olderThanMs);
+    // 1.3 append-only directory-level sandbox filesystem. Clients must check hello capability "sandbox_fs_v2".
+    String listSandboxDir(long hostEpoch, String virtualPath);
+    String statSandboxPath(long hostEpoch, String virtualPath);
+    @nullable ParcelFileDescriptor openSandboxPath(long hostEpoch, String virtualPath, String mode);
+    String mkdirSandboxDir(long hostEpoch, String virtualPath);
+    String renameSandboxPath(long hostEpoch, String fromPath, String toPath);
+    String deleteSandboxPath(long hostEpoch, String virtualPath, boolean recursive);
 }

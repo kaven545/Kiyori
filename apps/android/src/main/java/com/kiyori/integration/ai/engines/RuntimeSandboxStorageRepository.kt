@@ -5,8 +5,13 @@ import android.os.ParcelFileDescriptor
 import com.kiyori.capability.engines.EngineId
 import com.kiyori.capability.engines.RuntimeProfiles
 import com.kiyori.engine.ipc.SandboxCleanupResult
+import com.kiyori.engine.ipc.SandboxDirListing
+import com.kiyori.engine.ipc.SandboxFilesystemContract
+import com.kiyori.engine.ipc.SandboxFsOpResult
+import com.kiyori.engine.ipc.SandboxPathStat
 import com.kiyori.engine.ipc.SandboxStorageContract
 import com.kiyori.engine.ipc.SandboxStorageSnapshot
+import java.io.OutputStream
 import com.kiyori.platform.engines.RuntimeConnector
 import com.kiyori.platform.engines.antigravity.AntigravityRuntimeConnector
 import com.kiyori.platform.storage.KiyoriArtifactStoragePolicy
@@ -142,6 +147,145 @@ class RuntimeSandboxStorageRepository(
         }
     }
 
+    suspend fun listDir(engineId: EngineId, virtualPath: String): Result<SandboxDirListing> = withContext(Dispatchers.IO) {
+        when (engineId) {
+            EngineId.CODEX -> withCodexSandboxBinder(SandboxFilesystemContract.CAPABILITY_SANDBOX_FS_V2) { handle ->
+                val raw = handle.binder.listSandboxDir(handle.hello.hostEpoch, virtualPath)
+                SandboxFilesystemContract.decodeDirListing(raw)
+                    ?: throw IllegalStateException("SANDBOX_FS_INVALID_RESPONSE")
+            }
+            EngineId.ANTIGRAVITY -> antigravityConnector.listSandboxDir(virtualPath)
+            else -> Result.failure(IllegalArgumentException("UNSUPPORTED_SANDBOX_ENGINE"))
+        }
+    }
+
+    suspend fun statPath(engineId: EngineId, virtualPath: String): Result<SandboxPathStat> = withContext(Dispatchers.IO) {
+        when (engineId) {
+            EngineId.CODEX -> withCodexSandboxBinder(SandboxFilesystemContract.CAPABILITY_SANDBOX_FS_V2) { handle ->
+                val raw = handle.binder.statSandboxPath(handle.hello.hostEpoch, virtualPath)
+                SandboxFilesystemContract.decodeStat(raw)
+                    ?: throw IllegalStateException("SANDBOX_FS_INVALID_RESPONSE")
+            }
+            EngineId.ANTIGRAVITY -> antigravityConnector.statSandboxPath(virtualPath)
+            else -> Result.failure(IllegalArgumentException("UNSUPPORTED_SANDBOX_ENGINE"))
+        }
+    }
+
+    suspend fun <T> withReadStream(
+        engineId: EngineId,
+        virtualPath: String,
+        block: (InputStream) -> T,
+    ): Result<T> = withContext(Dispatchers.IO) {
+        when (engineId) {
+            EngineId.CODEX -> withCodexSandboxBinder(SandboxFilesystemContract.CAPABILITY_SANDBOX_FS_V2) { handle ->
+                val pfd = handle.binder.openSandboxPath(handle.hello.hostEpoch, virtualPath, "r")
+                    ?: throw IllegalStateException("SANDBOX_FILE_UNAVAILABLE")
+                ParcelFileDescriptor.AutoCloseInputStream(pfd).use(block)
+            }
+            EngineId.ANTIGRAVITY -> antigravityConnector.withSandboxPathReadStream(virtualPath, block)
+            else -> Result.failure(IllegalArgumentException("UNSUPPORTED_SANDBOX_ENGINE"))
+        }
+    }
+
+    suspend fun <T> withWriteStream(
+        engineId: EngineId,
+        virtualPath: String,
+        append: Boolean = false,
+        block: (OutputStream) -> T,
+    ): Result<T> = withContext(Dispatchers.IO) {
+        when (engineId) {
+            EngineId.CODEX -> withCodexSandboxBinder(SandboxFilesystemContract.CAPABILITY_SANDBOX_FS_V2) { handle ->
+                val pfd = handle.binder.openSandboxPath(handle.hello.hostEpoch, virtualPath, if (append) "wa" else "w")
+                    ?: throw IllegalStateException("SANDBOX_WRITE_REJECTED")
+                ParcelFileDescriptor.AutoCloseOutputStream(pfd).use(block)
+            }
+            EngineId.ANTIGRAVITY -> antigravityConnector.withSandboxPathWriteStream(virtualPath, append, block)
+            else -> Result.failure(IllegalArgumentException("UNSUPPORTED_SANDBOX_ENGINE"))
+        }
+    }
+
+    suspend fun mkdir(engineId: EngineId, virtualPath: String): Result<SandboxFsOpResult> = withContext(Dispatchers.IO) {
+        when (engineId) {
+            EngineId.CODEX -> withCodexSandboxBinder(SandboxFilesystemContract.CAPABILITY_SANDBOX_FS_V2) { handle ->
+                val raw = handle.binder.mkdirSandboxDir(handle.hello.hostEpoch, virtualPath)
+                SandboxFilesystemContract.decodeOpResult(raw)
+                    ?: throw IllegalStateException("SANDBOX_FS_INVALID_RESPONSE")
+            }
+            EngineId.ANTIGRAVITY -> antigravityConnector.mkdirSandboxDir(virtualPath)
+            else -> Result.failure(IllegalArgumentException("UNSUPPORTED_SANDBOX_ENGINE"))
+        }
+    }
+
+    suspend fun rename(engineId: EngineId, fromPath: String, toPath: String): Result<SandboxFsOpResult> =
+        withContext(Dispatchers.IO) {
+            when (engineId) {
+                EngineId.CODEX -> withCodexSandboxBinder(SandboxFilesystemContract.CAPABILITY_SANDBOX_FS_V2) { handle ->
+                    val raw = handle.binder.renameSandboxPath(handle.hello.hostEpoch, fromPath, toPath)
+                    SandboxFilesystemContract.decodeOpResult(raw)
+                        ?: throw IllegalStateException("SANDBOX_FS_INVALID_RESPONSE")
+                }
+                EngineId.ANTIGRAVITY -> antigravityConnector.renameSandboxPath(fromPath, toPath)
+                else -> Result.failure(IllegalArgumentException("UNSUPPORTED_SANDBOX_ENGINE"))
+            }
+        }
+
+    suspend fun deletePath(engineId: EngineId, virtualPath: String, recursive: Boolean): Result<SandboxFsOpResult> =
+        withContext(Dispatchers.IO) {
+            when (engineId) {
+                EngineId.CODEX -> withCodexSandboxBinder(SandboxFilesystemContract.CAPABILITY_SANDBOX_FS_V2) { handle ->
+                    val raw = handle.binder.deleteSandboxPath(handle.hello.hostEpoch, virtualPath, recursive)
+                    SandboxFilesystemContract.decodeOpResult(raw)
+                        ?: throw IllegalStateException("SANDBOX_FS_INVALID_RESPONSE")
+                }
+                EngineId.ANTIGRAVITY -> antigravityConnector.deleteSandboxPath(virtualPath, recursive)
+                else -> Result.failure(IllegalArgumentException("UNSUPPORTED_SANDBOX_ENGINE"))
+            }
+        }
+
+    /**
+     * Copies a companion sandbox file into a private host preview staging file so image viewers,
+     * media players, browsers, and FileProvider shares can read it without breaking UID isolation.
+     */
+    suspend fun stageReadableFile(engineId: EngineId, virtualPath: String): Result<File> = withContext(Dispatchers.IO) {
+        val normalized = SandboxFilesystemContract.normalizeVirtualPath(virtualPath)
+            ?: return@withContext Result.failure(IllegalArgumentException("INVALID_PATH"))
+        val fileName = sanitizeExportFileName(normalized.substringAfterLast('/'))
+        val digestHex = MessageDigest.getInstance("SHA-256")
+            .digest("${engineId.value}:$normalized".toByteArray())
+            .take(8)
+            .joinToString("") { "%02x".format(it) }
+        val stageDir = File(appContext.cacheDir, "sandbox_preview/${engineId.value}/$digestHex")
+        if (!stageDir.exists()) stageDir.mkdirs()
+        val dst = File(stageDir, fileName)
+        val tmp = File(stageDir, ".stage-${System.nanoTime()}.tmp")
+        withReadStream(engineId, normalized) { input ->
+            var total = 0L
+            try {
+                FileOutputStream(tmp).use { out ->
+                    val buf = ByteArray(COPY_BUFFER_BYTES)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        total += n
+                        if (total > SandboxFilesystemContract.MAX_FILE_OPEN_BYTES) {
+                            throw IllegalStateException("SANDBOX_FILE_TOO_LARGE")
+                        }
+                        out.write(buf, 0, n)
+                    }
+                    out.flush()
+                }
+                if (dst.exists()) dst.delete()
+                if (!tmp.renameTo(dst)) {
+                    throw IllegalStateException("SANDBOX_STAGE_COMMIT_FAILED")
+                }
+                dst
+            } catch (t: Throwable) {
+                runCatching { tmp.delete() }
+                throw t
+            }
+        }
+    }
+
     private suspend fun inspectCodex(displayName: String): RuntimeSandboxOverview {
         val staticProbe = codexConnector.inspectInstalledStatic()
         if (staticProbe.diagnosticCode == "COMPANION_NOT_INSTALLED") {
@@ -203,12 +347,13 @@ class RuntimeSandboxStorageRepository(
     }
 
     private suspend fun <T> withCodexSandboxBinder(
+        requiredCapability: String = SandboxStorageContract.CAPABILITY_SANDBOX_STORAGE,
         block: (RuntimeConnector.BoundRuntimeHandle) -> T,
     ): Result<T> {
         val bound = codexConnector.bindAndHello()
             .getOrElse { return Result.failure(it) }
         return try {
-            if (SandboxStorageContract.CAPABILITY_SANDBOX_STORAGE !in bound.hello.supportedCapabilities) {
+            if (requiredCapability !in bound.hello.supportedCapabilities) {
                 Result.failure(IllegalStateException("COMPONENT_UPGRADE_REQUIRED"))
             } else {
                 Result.success(block(bound))

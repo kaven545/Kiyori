@@ -345,7 +345,6 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
     val codexPreset by remember(context) {
         com.kiyori.integration.ai.engines.EngineAssembly.getInstance(context).bindingRepository.codexPreset
     }.collectAsState()
-    var showSandboxStorageSheet by remember { mutableStateOf(false) }
     val aiProjectDrawerEntries = remember(aiProjects, pinnedProjectIds) {
         aiProjects.map { item ->
             FileManagerAiProjectEntry(
@@ -446,10 +445,6 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
                         storageDrawerOpen = false
                         viewModel.archiveVaultOnUsePassword = null
                         viewModel.archiveVaultVisible = true
-                    },
-                    onOpenSandboxStorage = {
-                        storageDrawerOpen = false
-                        showSandboxStorageSheet = true
                     },
                     onSelect = { entry ->
                         scope.launch { storageDrawerOpen = false }
@@ -1484,21 +1479,6 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
             },
         )
     }
-
-    if (showSandboxStorageSheet) {
-        com.kiyori.feature.files.components.RuntimeSandboxStorageSheet(
-            onDismiss = { showSandboxStorageSheet = false },
-            onLocateExportedFile = { savedPath ->
-                showSandboxStorageSheet = false
-                val parentDir = savedPath.substringBeforeLast('/').ifBlank { workspacePath }
-                val fileName = savedPath.substringAfterLast('/')
-                viewModel.navigateToPath(parentDir, "android")
-                if (fileName.isNotBlank()) {
-                    viewModel.setDirectoryFilter(fileName)
-                }
-            },
-        )
-    }
 }
 
 private fun storageBookmarkDisplayPath(rawUri: String): String {
@@ -1561,9 +1541,13 @@ private fun rememberStorageLabel(viewModel: FileManagerViewModel): String {
     val label by produceState("", viewModel, lifecycleOwner, path, environment) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                value = if (environment.isNullOrBlank() || environment == "android") {
-                    withContext(Dispatchers.IO) { readStorageLabel(path) }
-                } else "储存: 未提供"
+                value = when {
+                    environment.isNullOrBlank() || environment == "android" ->
+                        withContext(Dispatchers.IO) { readStorageLabel(path) }
+                    environment.equals("sandbox:codex", ignoreCase = true) -> "位置: Codex 沙箱"
+                    environment.equals("sandbox:antigravity", ignoreCase = true) -> "位置: Antigravity 沙箱"
+                    else -> "储存: 未提供"
+                }
                 kotlinx.coroutines.delay(3_000)
             }
         }

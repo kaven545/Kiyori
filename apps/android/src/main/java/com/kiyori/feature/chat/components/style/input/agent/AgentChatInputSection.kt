@@ -3,6 +3,7 @@ package com.kiyori.feature.chat.components.style.input.agent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import com.kiyori.design.theme.resolveColors
 import com.kiyori.ui.engines.EngineTabs
 import com.kiyori.ui.engines.LocalConversationExecution
 import androidx.compose.animation.AnimatedContent
@@ -1687,6 +1688,11 @@ internal fun AgentModelSelectorDrawer(
 
     val controls = LocalConversationExecution.current
     var tabEngine by remember(controls?.chatId) { mutableStateOf(controls?.engineId ?: com.kiyori.capability.engines.EngineId.KIYORI) }
+    val isActiveKiyoriStandard = controls == null || (controls.isKiyori && !controls.isBuiltInPlan)
+    val kiyoriContextSummary = if (maxContextLengthInK > 0f) {
+        "${formatContextK(baseContextLengthInK)}K / ${formatContextK(maxContextLengthInK)}K"
+    } else null
+
     KiyoriModalBottomDrawer(
         onDismissRequest = onDismiss,
     ) { dismissDrawer ->
@@ -1695,188 +1701,33 @@ internal fun AgentModelSelectorDrawer(
             onClose = dismissDrawer,
             compact = true,
             showScrollHandle = true,
-            footer = {
-                val showKiyoriModelFooter = tabEngine == com.kiyori.capability.engines.EngineId.KIYORI &&
-                    !(controls?.bound == true && controls.usesHostedRunner)
-                if (showKiyoriModelFooter) FilledTonalButton(
-                    onClick = {
-                        dismissDrawer()
-                        onManageModels()
-                    },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 42.dp),
-                    shape = KiyoriUiShapes.control,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                ) {
-                    Icon(Icons.Outlined.Settings, null, modifier = Modifier.size(17.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.manage_config),
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                }
+            headerAction = {
+                com.kiyori.ui.components.KiyoriActiveRuntimeChip(
+                    engineId = controls?.engineId ?: com.kiyori.capability.engines.EngineId.KIYORI,
+                )
             },
         ) {
             if (controls != null) {
-                EngineTabs(controls, tabEngine, { tabEngine = it }, dismissDrawer)
-                val boundToHostedRunner = controls.bound && controls.usesHostedRunner
-                if (tabEngine != com.kiyori.capability.engines.EngineId.KIYORI || boundToHostedRunner || controls.isQuarantined || controls.unknownEngine) {
+                EngineTabs(
+                    execution = controls,
+                    selectedEngine = tabEngine,
+                    onSelectEngine = { tabEngine = it },
+                    close = dismissDrawer,
+                    kiyoriModelSummary = currentModelName.takeIf { it.isNotBlank() },
+                    kiyoriContextSummary = kiyoriContextSummary,
+                    onManageKiyoriModels = onManageModels,
+                )
+                if (tabEngine != com.kiyori.capability.engines.EngineId.KIYORI || controls.isQuarantined || controls.unknownEngine) {
                     return@KiyoriDrawerScaffold
                 }
             }
-            // 当前模型与上下文概览条（单行紧凑排版：模型名 + 上下文窗口徽标）
-            if (currentModelName.isNotBlank() || maxContextLengthInK > 0f) {
-                Surface(
-                    shape = KiyoriUiShapes.control,
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.32f),
-                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.DataObject,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(17.dp),
-                        )
-                        Text(
-                            text = currentModelName.ifBlank { stringResource(R.string.common_not_selected) },
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (maxContextLengthInK > 0f) {
-                            Surface(
-                                shape = KiyoriUiShapes.pill,
-                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                            ) {
-                                Text(
-                                    text = "${formatContextK(baseContextLengthInK)}K / ${formatContextK(maxContextLengthInK)}K",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
 
-            // 分区 1：深度思考与推理强度（完全扁平，按当前模型真实能力自适应档位与必开约束）
-            DrawerSectionCard(
-                title = stringResource(R.string.input_drawer_reasoning_section),
-                icon = Icons.Outlined.Psychology,
-            ) {
-                if (nonReasoningModel) {
-                    Text(
-                        text = stringResource(R.string.thinking_mode_not_supported),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 4.dp),
-                    )
-                } else {
-                    val effectiveThinkingEnabled = thinkingRequiredByModel || enableThinkingMode
-                    DrawerSwitchRow(
-                        title = stringResource(R.string.thinking_mode),
-                        subtitle = if (thinkingRequiredByModel) {
-                            stringResource(R.string.settings_gpt_required_reasoning)
-                        } else {
-                            stringResource(R.string.input_drawer_reasoning_subtitle)
-                        },
-                        checked = effectiveThinkingEnabled,
-                        enabled = !thinkingRequiredByModel,
-                        scopeBadge = if (thinkingRequiredByModel) {
-                            stringResource(R.string.thinking_mode_required_badge)
-                        } else {
-                            null
-                        },
-                        onCheckedChange = {
-                            if (!thinkingRequiredByModel) {
-                                onToggleThinkingMode()
-                            }
-                        },
-                    )
-                    if (effectiveThinkingEnabled && thinkingTierOptions.isNotEmpty()) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.thinking_quality),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            val selectedLevel = thinkingQualityLevel.coerceIn(minThinkingQualityLevel, maxThinkingQualityLevel)
-                            val activeEffort = currentCapabilityProfile
-                                ?.takeIf { it.supportsReasoning }
-                                ?.reasoningEffortForQualityLevel(selectedLevel)
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                thinkingTierOptions.forEach { option ->
-                                    val selected = if (activeEffort != null) {
-                                        option.effort == activeEffort
-                                    } else {
-                                        option.canonicalLevel == selectedLevel
-                                    }
-                                    Surface(
-                                        onClick = { onThinkingQualityLevelChange(option.canonicalLevel) },
-                                        shape = KiyoriUiShapes.small,
-                                        color = if (selected) {
-                                            MaterialTheme.colorScheme.primaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.surface
-                                        },
-                                        border = BorderStroke(
-                                            width = if (selected) 1.dp else 0.75.dp,
-                                            color = if (selected) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
-                                            },
-                                        ),
-                                        modifier = Modifier.weight(1f).heightIn(min = 34.dp),
-                                    ) {
-                                        Box(
-                                            contentAlignment = Alignment.Center,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
-                                        ) {
-                                            Text(
-                                                text = stringResource(option.labelRes),
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                                color = if (selected) {
-                                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                                } else {
-                                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                                },
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                reasoningToggles.forEach { toggle ->
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                    DrawerPluginToggleRow(toggle = toggle)
-                }
-            }
-
-            // 分区 2：可用模型列表（加大单条模型触控高度与视觉呼吸感）
-            DrawerSectionCard(
+            // 卡片 2：可用模型列表（跨运行时常驻可见；同运行时原地换模，异运行时自动新建对话保留原对话）
+            com.kiyori.ui.engines.RuntimeSectionCard(
                 title = stringResource(R.string.model),
                 icon = Icons.Outlined.AutoAwesome,
+                accentColor = com.kiyori.design.theme.KiyoriSemanticTone.BLUE.resolveColors().icon,
+                badgeText = if (totalModelCount > 0) "$totalModelCount" else null,
             ) {
                 if (totalModelCount >= 5) {
                     KiyoriSearchField(
@@ -1921,7 +1772,7 @@ internal fun AgentModelSelectorDrawer(
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         filteredConfigs.forEach { config ->
-                            val isSelectedConfig = config.id == currentConfigMapping.configId
+                            val isSelectedConfig = isActiveKiyoriStandard && config.id == currentConfigMapping.configId
                             val allModels = getModelList(config.modelName)
                             val matchingIndices = remember(allModels, trimmedQuery, config.name) {
                                 if (trimmedQuery.isEmpty() || config.name.contains(trimmedQuery, ignoreCase = true)) {
@@ -2095,6 +1946,112 @@ internal fun AgentModelSelectorDrawer(
                             }
                         }
                     }
+                }
+            }
+
+            // 卡片 3：深度思考与推理强度（与 Codex / Antigravity 的推理参数卡统一规范）
+            com.kiyori.ui.engines.RuntimeSectionCard(
+                title = stringResource(R.string.input_drawer_reasoning_section),
+                icon = Icons.Outlined.Psychology,
+                accentColor = com.kiyori.design.theme.KiyoriSemanticTone.BLUE.resolveColors().icon,
+            ) {
+                if (nonReasoningModel) {
+                    Text(
+                        text = stringResource(R.string.thinking_mode_not_supported),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 4.dp),
+                    )
+                } else {
+                    val effectiveThinkingEnabled = thinkingRequiredByModel || enableThinkingMode
+                    DrawerSwitchRow(
+                        title = stringResource(R.string.thinking_mode),
+                        subtitle = if (thinkingRequiredByModel) {
+                            stringResource(R.string.settings_gpt_required_reasoning)
+                        } else {
+                            stringResource(R.string.input_drawer_reasoning_subtitle)
+                        },
+                        checked = effectiveThinkingEnabled,
+                        enabled = !thinkingRequiredByModel,
+                        scopeBadge = if (thinkingRequiredByModel) {
+                            stringResource(R.string.thinking_mode_required_badge)
+                        } else {
+                            null
+                        },
+                        onCheckedChange = {
+                            if (!thinkingRequiredByModel) {
+                                onToggleThinkingMode()
+                            }
+                        },
+                    )
+                    if (effectiveThinkingEnabled && thinkingTierOptions.isNotEmpty()) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.thinking_quality),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            val selectedLevel = thinkingQualityLevel.coerceIn(minThinkingQualityLevel, maxThinkingQualityLevel)
+                            val activeEffort = currentCapabilityProfile
+                                ?.takeIf { it.supportsReasoning }
+                                ?.reasoningEffortForQualityLevel(selectedLevel)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                thinkingTierOptions.forEach { option ->
+                                    val selected = if (activeEffort != null) {
+                                        option.effort == activeEffort
+                                    } else {
+                                        option.canonicalLevel == selectedLevel
+                                    }
+                                    Surface(
+                                        onClick = { onThinkingQualityLevelChange(option.canonicalLevel) },
+                                        shape = KiyoriUiShapes.small,
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.primaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surface
+                                        },
+                                        border = BorderStroke(
+                                            width = if (selected) 1.dp else 0.75.dp,
+                                            color = if (selected) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+                                            },
+                                        ),
+                                        modifier = Modifier.weight(1f).heightIn(min = 34.dp),
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+                                        ) {
+                                            Text(
+                                                text = stringResource(option.labelRes),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                                color = if (selected) {
+                                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                reasoningToggles.forEach { toggle ->
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    DrawerPluginToggleRow(toggle = toggle)
                 }
             }
         }

@@ -77,9 +77,13 @@ class CodexRuntimeService : Service() {
                         "dynamic_policy",
                         "codex_managed",
                         SandboxStorageContract.CAPABILITY_SANDBOX_STORAGE,
+                        com.kiyori.engine.ipc.SandboxFilesystemContract.CAPABILITY_SANDBOX_FS_V2,
                     )
                 } else {
-                    listOf(SandboxStorageContract.CAPABILITY_SANDBOX_STORAGE)
+                    listOf(
+                        SandboxStorageContract.CAPABILITY_SANDBOX_STORAGE,
+                        com.kiyori.engine.ipc.SandboxFilesystemContract.CAPABILITY_SANDBOX_FS_V2,
+                    )
                 },
             )
         }
@@ -154,6 +158,72 @@ class CodexRuntimeService : Service() {
             val buckets = SandboxStorageContract.decodeBucketIds(bucketIdsJson)
             return SandboxStorageContract.encodeCleanupResult(
                 sandboxStorage.cleanup(supervisor.activePartitionRoot(), buckets, olderThanMs),
+            )
+        }
+
+        override fun listSandboxDir(hostEpoch: Long, virtualPath: String): String {
+            verifyTrustedCaller(expectedPackage = null)
+            if (hostEpoch != this@CodexRuntimeService.hostEpoch) {
+                return com.kiyori.engine.ipc.SandboxFilesystemContract.encodeDirListing(
+                    com.kiyori.engine.ipc.SandboxDirListing(false, virtualPath, errorCode = "HOST_EPOCH_MISMATCH"),
+                )
+            }
+            return com.kiyori.engine.ipc.SandboxFilesystemContract.encodeDirListing(
+                sandboxStorage.listDir(supervisor.activePartitionRoot(), virtualPath),
+            )
+        }
+
+        override fun statSandboxPath(hostEpoch: Long, virtualPath: String): String {
+            verifyTrustedCaller(expectedPackage = null)
+            if (hostEpoch != this@CodexRuntimeService.hostEpoch) {
+                return com.kiyori.engine.ipc.SandboxFilesystemContract.encodeStat(
+                    com.kiyori.engine.ipc.SandboxPathStat(false, false, virtualPath, errorCode = "HOST_EPOCH_MISMATCH"),
+                )
+            }
+            return com.kiyori.engine.ipc.SandboxFilesystemContract.encodeStat(
+                sandboxStorage.statPath(supervisor.activePartitionRoot(), virtualPath),
+            )
+        }
+
+        override fun openSandboxPath(hostEpoch: Long, virtualPath: String, mode: String): ParcelFileDescriptor? {
+            verifyTrustedCaller(expectedPackage = null)
+            if (hostEpoch != this@CodexRuntimeService.hostEpoch) return null
+            return sandboxStorage.openPath(supervisor.activePartitionRoot(), virtualPath, mode)
+        }
+
+        override fun mkdirSandboxDir(hostEpoch: Long, virtualPath: String): String {
+            verifyTrustedCaller(expectedPackage = null)
+            if (hostEpoch != this@CodexRuntimeService.hostEpoch) {
+                return com.kiyori.engine.ipc.SandboxFilesystemContract.encodeOpResult(
+                    com.kiyori.engine.ipc.SandboxFsOpResult(false, "HOST_EPOCH_MISMATCH"),
+                )
+            }
+            return com.kiyori.engine.ipc.SandboxFilesystemContract.encodeOpResult(
+                sandboxStorage.mkdir(supervisor.activePartitionRoot(), virtualPath),
+            )
+        }
+
+        override fun renameSandboxPath(hostEpoch: Long, fromPath: String, toPath: String): String {
+            verifyTrustedCaller(expectedPackage = null)
+            if (hostEpoch != this@CodexRuntimeService.hostEpoch) {
+                return com.kiyori.engine.ipc.SandboxFilesystemContract.encodeOpResult(
+                    com.kiyori.engine.ipc.SandboxFsOpResult(false, "HOST_EPOCH_MISMATCH"),
+                )
+            }
+            return com.kiyori.engine.ipc.SandboxFilesystemContract.encodeOpResult(
+                sandboxStorage.rename(supervisor.activePartitionRoot(), fromPath, toPath),
+            )
+        }
+
+        override fun deleteSandboxPath(hostEpoch: Long, virtualPath: String, recursive: Boolean): String {
+            verifyTrustedCaller(expectedPackage = null)
+            if (hostEpoch != this@CodexRuntimeService.hostEpoch) {
+                return com.kiyori.engine.ipc.SandboxFilesystemContract.encodeOpResult(
+                    com.kiyori.engine.ipc.SandboxFsOpResult(false, "HOST_EPOCH_MISMATCH"),
+                )
+            }
+            return com.kiyori.engine.ipc.SandboxFilesystemContract.encodeOpResult(
+                sandboxStorage.deletePath(supervisor.activePartitionRoot(), virtualPath, recursive),
             )
         }
     }

@@ -47,8 +47,13 @@ internal fun FileManagerContentHost(viewModel: FileManagerViewModel, onOpenBrows
             val paths = listOf(target.path) + target.additionalPaths
             val uris = withContext(Dispatchers.IO) {
                 val tools = com.kiyori.runtime.tools.builtin.standard.StandardFileSystemTools(context)
+                val env = target.environment ?: "android"
                 paths.map { path ->
-                    val file = File(tools.resolveManagedContentPath(path, target.environment ?: "android"))
+                    val file = if (fileManagerIsSandbox(env)) {
+                        com.kiyori.runtime.tools.builtin.standard.SandboxFileSystemTools.stageReadableFileForOpen(context, env, path)
+                    } else {
+                        File(tools.resolveManagedContentPath(path, env))
+                    }
                     check(file.isFile && file.canRead()) { "文件不存在或没有读取权限：${file.name}" }
                     com.kiyori.platform.storage.FileProviderShareGuard.getGuardedUriForFile(context, file)
                 }
@@ -123,8 +128,13 @@ internal fun FileContentHost(request: FileManagerOpenRequest?, onOpenBrowserUrl:
             val uri = withContext(Dispatchers.IO) {
                 val existing = Uri.parse(target.path)
                 if (existing.scheme in setOf("content", "file", "http", "https")) return@withContext existing
-                val file = File(com.kiyori.runtime.tools.builtin.standard.StandardFileSystemTools(context)
-                    .resolveManagedContentPath(target.path, target.environment ?: "android"))
+                val env = target.environment ?: "android"
+                val file = if (fileManagerIsSandbox(env)) {
+                    com.kiyori.runtime.tools.builtin.standard.SandboxFileSystemTools.stageReadableFileForOpen(context, env, target.path)
+                } else {
+                    File(com.kiyori.runtime.tools.builtin.standard.StandardFileSystemTools(context)
+                        .resolveManagedContentPath(target.path, env))
+                }
                 check(file.isFile && file.canRead()) { "文件不存在或没有读取权限" }
                 // 应用内直接交给共享浏览器，保留 file 基址以加载同目录 CSS/图片；不经外部 Intent。
                 if (target.kind in setOf(FileManagerOpenKind.BROWSER, FileManagerOpenKind.MUSIC, FileManagerOpenKind.IMAGE)) Uri.fromFile(file)

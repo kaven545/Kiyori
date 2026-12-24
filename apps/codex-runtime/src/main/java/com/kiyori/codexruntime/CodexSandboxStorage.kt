@@ -6,6 +6,10 @@ import android.system.OsConstants
 import com.kiyori.engine.ipc.SandboxBucketRoot
 import com.kiyori.engine.ipc.SandboxBucketSpec
 import com.kiyori.engine.ipc.SandboxCleanupResult
+import com.kiyori.engine.ipc.SandboxDirListing
+import com.kiyori.engine.ipc.SandboxFilesystemEngine
+import com.kiyori.engine.ipc.SandboxFsOpResult
+import com.kiyori.engine.ipc.SandboxPathStat
 import com.kiyori.engine.ipc.SandboxStorageContract
 import com.kiyori.engine.ipc.SandboxStorageEngine
 import com.kiyori.engine.ipc.SandboxStorageSnapshot
@@ -174,6 +178,24 @@ internal class CodexSandboxStorage(
             specs = bucketSpecs(activePartitionRoot),
             clockMillis = clockMillis,
         )
+
+    fun listDir(activePartitionRoot: File?, virtualPath: String): SandboxDirListing =
+        SandboxFilesystemEngine.listDir(bucketSpecs(activePartitionRoot), virtualPath)
+
+    fun statPath(activePartitionRoot: File?, virtualPath: String): SandboxPathStat =
+        SandboxFilesystemEngine.statPath(bucketSpecs(activePartitionRoot), virtualPath)
+
+    fun openPath(activePartitionRoot: File?, virtualPath: String, mode: String): ParcelFileDescriptor? =
+        SandboxFilesystemEngine.openFile(bucketSpecs(activePartitionRoot), virtualPath, mode)
+
+    fun mkdir(activePartitionRoot: File?, virtualPath: String): SandboxFsOpResult =
+        SandboxFilesystemEngine.mkdir(bucketSpecs(activePartitionRoot), virtualPath)
+
+    fun rename(activePartitionRoot: File?, fromPath: String, toPath: String): SandboxFsOpResult =
+        SandboxFilesystemEngine.rename(bucketSpecs(activePartitionRoot), fromPath, toPath)
+
+    fun deletePath(activePartitionRoot: File?, virtualPath: String, recursive: Boolean): SandboxFsOpResult =
+        SandboxFilesystemEngine.delete(bucketSpecs(activePartitionRoot), virtualPath, recursive)
 
     private fun isSymlink(file: File): Boolean =
         runCatching { Files.isSymbolicLink(file.toPath()) }.getOrDefault(true)

@@ -277,6 +277,13 @@ fun PluginTabContent(
                                                 containerColor = pluginColors.container,
                                                 contentColor = pluginColors.icon,
                                             )
+                                            val isCodexBridge = packageName == com.kiyori.integration.ai.engines.CodexConnectionPlugin.id
+                                            val bridgeTone = (if (isCodexBridge) KiyoriSemanticTone.GREEN else KiyoriSemanticTone.PURPLE).resolveColors()
+                                            PluginMetaChip(
+                                                text = if (isCodexBridge) "桥接 · Codex" else "桥接 · Antigravity",
+                                                containerColor = bridgeTone.container,
+                                                contentColor = bridgeTone.icon,
+                                            )
                                         }
                                         if (details.subpackages.isNotEmpty()) {
                                             PluginMetaChip(

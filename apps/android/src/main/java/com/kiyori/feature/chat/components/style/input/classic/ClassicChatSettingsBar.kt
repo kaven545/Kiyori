@@ -570,9 +570,8 @@ fun ClassicChatSettingsBar(
                                 }
                             ) {
                             var tabEngine by remember(execution?.chatId) { mutableStateOf(execution?.engineId ?: com.kiyori.capability.engines.EngineId.KIYORI) }
-                            if (execution != null) EngineTabs(execution, tabEngine, { tabEngine = it }) { showMenu = false }
-                            val boundToHostedRunner = execution?.bound == true && execution.usesHostedRunner
-                            if (tabEngine == com.kiyori.capability.engines.EngineId.KIYORI && !boundToHostedRunner && execution?.isQuarantined != true && execution?.unknownEngine != true) {
+                            if (execution != null) EngineTabs(execution, tabEngine, { tabEngine = it }, close = { showMenu = false })
+                            if (tabEngine == com.kiyori.capability.engines.EngineId.KIYORI && execution?.isQuarantined != true && execution?.unknownEngine != true) {
                             ModelSelectorItem(
                                 configSummaries = configSummaries,
                                 currentConfigMapping = effectiveCurrentConfigMapping,

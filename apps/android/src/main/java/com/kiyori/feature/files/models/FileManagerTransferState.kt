@@ -37,7 +37,12 @@ data class FileManagerCopyRequest(
 
 fun fileManagerIsLocal(environment: String?): Boolean = environment.isNullOrBlank() || environment == "android"
 
-fun fileManagerSupportsManagedFiles(environment: String?): Boolean = fileManagerIsLocal(environment) || environment == "linux"
+fun fileManagerIsSandbox(environment: String?): Boolean =
+    environment.equals("sandbox:codex", ignoreCase = true) ||
+        environment.equals("sandbox:antigravity", ignoreCase = true)
+
+fun fileManagerSupportsManagedFiles(environment: String?): Boolean =
+    fileManagerIsLocal(environment) || environment == "linux" || fileManagerIsSandbox(environment)
 
 fun fileManagerLocationLabel(location: FileManagerLocation): String =
     "${when {
@@ -45,6 +50,8 @@ fun fileManagerLocationLabel(location: FileManagerLocation): String =
         location.environment == "recycle" -> "回收站"
         location.environment == "archive" -> "压缩包"
         location.environment == "linux" -> "Linux"
+        location.environment.equals("sandbox:codex", ignoreCase = true) -> "Codex"
+        location.environment.equals("sandbox:antigravity", ignoreCase = true) -> "Antigravity"
         location.environment?.startsWith("network:") == true -> "网络存储"
         else -> "授权存储"
     }} · ${location.path}"

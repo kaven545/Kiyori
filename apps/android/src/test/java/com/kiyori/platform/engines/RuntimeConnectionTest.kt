@@ -73,6 +73,12 @@ class RuntimeConnectionTest {
         override fun openSandboxFile(epoch: Long, bucketId: String, relativePath: String): ParcelFileDescriptor? = null
         override fun deleteSandboxFile(epoch: Long, bucketId: String, relativePath: String): String = ""
         override fun cleanupSandboxStorage(epoch: Long, bucketIdsJson: String, olderThanMs: Long): String = ""
+        override fun listSandboxDir(epoch: Long, virtualPath: String): String = ""
+        override fun statSandboxPath(epoch: Long, virtualPath: String): String = ""
+        override fun openSandboxPath(epoch: Long, virtualPath: String, mode: String): ParcelFileDescriptor? = null
+        override fun mkdirSandboxDir(epoch: Long, virtualPath: String): String = ""
+        override fun renameSandboxPath(epoch: Long, fromPath: String, toPath: String): String = ""
+        override fun deleteSandboxPath(epoch: Long, virtualPath: String, recursive: Boolean): String = ""
     }
 
     private fun install(pkg: String, signature: String = "0102") {

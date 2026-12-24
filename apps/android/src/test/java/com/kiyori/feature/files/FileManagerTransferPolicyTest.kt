@@ -34,6 +34,10 @@ class FileManagerTransferPolicyTest {
             assertNotNull(fileManagerTransferError(request("/storage", it)))
         }
         assertNull(fileManagerTransferError(request("/storage", "android")))
+        assertNull(fileManagerTransferError(request("/sandbox_work/managed/p1", "sandbox:codex")))
+        assertNull(fileManagerTransferError(request("/session_workspaces/s1", "sandbox:antigravity")))
+        assertEquals("Codex · /sandbox_work", fileManagerLocationLabel(FileManagerLocation("/sandbox_work", "sandbox:codex")))
+        assertEquals("Antigravity · /brain_artifacts", fileManagerLocationLabel(FileManagerLocation("/brain_artifacts", "sandbox:antigravity")))
         assertEquals("回收站 · /回收站", fileManagerLocationLabel(FileManagerLocation("/回收站", "recycle")))
     }
 }

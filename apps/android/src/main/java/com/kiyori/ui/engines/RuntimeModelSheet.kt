@@ -1,20 +1,20 @@
 package com.kiyori.ui.engines
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -25,7 +25,6 @@ import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.RocketLaunch
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
@@ -37,9 +36,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -50,16 +51,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kiyori.capability.engines.EngineId
 import com.kiyori.capability.engines.ModelRowIconKind
+import com.kiyori.capability.engines.RuntimeProfiles
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.ui.components.KiyoriRuntimePillItem
+import com.kiyori.ui.components.KiyoriRuntimePillStrip
+import com.kiyori.ui.components.toSemanticTone
+import com.kiyori.design.theme.resolveColors
 
 /**
- * Shared Material 3 building blocks for the single-layer Model & Runtime Bottom Sheet
- * following Chapter 04.1 / 04.6 and `Kiyori-Preview.html`:
- * - Horizontally scrollable runtime tabs with clean bottom underline indicator (never cramped on 320dp)
- * - Browse vs active runtime distinction ("当前使用 Kiyori" when browsing Codex/DSH)
- * - Flat 64dp model rows with icon badge, title, clear billing/source subtitle, and trailing checkmark
- * - Inline single-layer subpage chrome (Consent / Branch / Diagnostics) with Back navigation
- * - Full TalkBack semantics & >= 48dp touch targets
+ * Shared Material 3 building blocks for the unified Model & Runtime Bottom Sheet:
+ * - Horizontally scrollable semantic pill strip ("Kiyori / Codex / Antigravity / DSH")
+ *   consistent with the left history drawer and extensions filter bar
+ * - Unified section card container ([RuntimeSectionCard]) ensuring all four runtimes share
+ *   identical modern card geometry, spacing, header rhythm, and visual polish
+ * - Clean 60dp+ model rows with semantic accent tinting, icon badge, subtitle, and checkmark
+ * - Inline subpage chrome retained for explicit high-cost / carry-summary confirmations
  */
 
 @Composable
@@ -70,76 +76,97 @@ internal fun RuntimeBrowseTabRow(
     onSelectBrowseTab: (EngineId) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scrollState = rememberScrollState()
-    Column(modifier = modifier.fillMaxWidth()) {
-        Row(
+    val items = remember(tabs, activeEngine) {
+        tabs.map { (engineId, label) ->
+            val profile = RuntimeProfiles.forEngine(engineId)
+            val isActive = engineId == activeEngine
+            KiyoriRuntimePillItem(
+                id = engineId.value,
+                label = label,
+                accent = profile.badgeAccent,
+                isActiveIndicator = isActive,
+                contentDescription = buildString {
+                    append(label)
+                    if (isActive) append("，当前对话使用中")
+                },
+            )
+        }
+    }
+    KiyoriRuntimePillStrip(
+        items = items,
+        selectedId = browseEngine.value,
+        onSelect = { id ->
+            tabs.firstOrNull { it.first.value == id }?.first?.let(onSelectBrowseTab)
+        },
+        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp),
+        modifier = modifier,
+    )
+}
+
+/**
+ * Unified modern Material 3 section card shared across Kiyori, Codex, Antigravity, and DSH
+ * inside the Model & Runtime bottom drawer.
+ */
+@Composable
+internal fun RuntimeSectionCard(
+    title: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    badgeText: String? = null,
+    trailingAction: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = KiyoriUiShapes.card,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.52f)),
+    ) {
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(scrollState),
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            tabs.forEach { (engineId, label) ->
-                val isBrowsing = browseEngine == engineId
-                val isActive = activeEngine == engineId
-                val a11yDesc = buildString {
-                    append(label)
-                    if (isBrowsing) append("，正在浏览")
-                    if (isActive) append("，当前对话使用中")
-                }
-                Column(
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
-                        .clickable(role = Role.Tab) { onSelectBrowseTab(engineId) }
-                        .semantics {
-                            selected = isBrowsing
-                            contentDescription = a11yDesc
-                        }
-                        .padding(horizontal = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Spacer(Modifier.height(10.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (!badgeText.isNullOrBlank()) {
+                    Surface(
+                        shape = KiyoriUiShapes.pill,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
                         Text(
-                            text = label,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = if (isBrowsing) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (isBrowsing) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
+                            text = badgeText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                             maxLines = 1,
                         )
-                        if (isActive && !isBrowsing) {
-                            Box(
-                                modifier = Modifier
-                                    .size(6.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)),
-                            )
-                        }
                     }
-                    Spacer(Modifier.height(9.dp))
-                    Box(
-                        modifier = Modifier
-                            .width(28.dp)
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
-                            .background(
-                                if (isBrowsing) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.surface.copy(alpha = 0f),
-                            ),
-                    )
                 }
+                trailingAction?.invoke()
             }
+            content()
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
     }
 }
 
@@ -151,42 +178,50 @@ internal fun RuntimeContextSummaryBar(
     onTrailingAction: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = KiyoriUiShapes.control,
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(0.65.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
     ) {
-        Text(
-            text = summaryText,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (!activeEngineBadge.isNullOrBlank()) {
-            Spacer(Modifier.width(8.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
             Text(
-                text = activeEngineBadge,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
+                text = summaryText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
-        }
-        if (!trailingActionLabel.isNullOrBlank() && onTrailingAction != null) {
-            Spacer(Modifier.width(4.dp))
-            Text(
-                text = trailingActionLabel,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onTrailingAction)
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-            )
+            if (!activeEngineBadge.isNullOrBlank()) {
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = activeEngineBadge,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                )
+            }
+            if (!trailingActionLabel.isNullOrBlank() && onTrailingAction != null) {
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = trailingActionLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .clip(KiyoriUiShapes.small)
+                        .clickable(onClick = onTrailingAction)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+            }
         }
     }
 }
@@ -240,22 +275,29 @@ internal fun UnifiedModelRowItem(
     selected: Boolean,
     enabled: Boolean,
     unavailableReason: String? = null,
+    engineId: EngineId? = null,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val containerColor = if (selected) {
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
-    } else {
-        MaterialTheme.colorScheme.surface
+    val accentColors = engineId?.let { RuntimeProfiles.forEngine(it).badgeAccent.toSemanticTone().resolveColors() }
+    val primaryTint = accentColors?.icon ?: MaterialTheme.colorScheme.primary
+    val containerColor = when {
+        selected && accentColors != null -> accentColors.container.copy(alpha = 0.72f)
+        selected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
+        else -> MaterialTheme.colorScheme.surface
+    }
+    val borderColor = when {
+        selected -> primaryTint.copy(alpha = 0.48f)
+        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)
     }
     val badgeBg = if (selected) {
-        MaterialTheme.colorScheme.surface
+        MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
     } else {
         MaterialTheme.colorScheme.surfaceContainerLow
     }
     val iconTint = when {
         iconKind == ModelRowIconKind.WARNING || unavailableReason != null -> MaterialTheme.colorScheme.error
-        selected -> MaterialTheme.colorScheme.primary
+        selected -> primaryTint
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     val a11yText = buildString {
@@ -265,12 +307,13 @@ internal fun UnifiedModelRowItem(
     }
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = KiyoriUiShapes.control,
         color = containerColor,
+        border = BorderStroke(if (selected) 1.dp else 0.65.dp, borderColor),
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 64.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .heightIn(min = 58.dp)
+            .clip(KiyoriUiShapes.control)
             .clickable(enabled = enabled, role = Role.RadioButton, onClick = onClick)
             .semantics {
                 this.selected = selected
@@ -280,14 +323,14 @@ internal fun UnifiedModelRowItem(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(11.dp))
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
                     .background(badgeBg),
                 contentAlignment = Alignment.Center,
             ) {
@@ -295,7 +338,7 @@ internal fun UnifiedModelRowItem(
                     imageVector = iconForKind(iconKind),
                     contentDescription = null,
                     tint = iconTint,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(19.dp),
                 )
             }
             Column(
@@ -304,9 +347,13 @@ internal fun UnifiedModelRowItem(
             ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.bodyLarge,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                    color = if (enabled) {
+                        if (selected) primaryTint else MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -325,16 +372,15 @@ internal fun UnifiedModelRowItem(
                     else -> Icons.AutoMirrored.Outlined.KeyboardArrowRight
                 },
                 contentDescription = null,
-                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                modifier = Modifier.size(if (!enabled && !selected) 16.dp else 20.dp),
+                tint = if (selected) primaryTint else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.58f),
+                modifier = Modifier.size(if (!enabled && !selected) 16.dp else 19.dp),
             )
         }
     }
 }
 
 /**
- * Single-layer inline confirmation / branch review panel replacing stacked AlertDialogs
- * inside the Model & Runtime bottom sheet (`Kiyori-Preview.html` consent/branch subpage).
+ * Single-layer inline confirmation / carry-summary review panel inside the Model & Runtime sheet.
  */
 @Composable
 internal fun InlinePickerReviewSubpage(
@@ -346,79 +392,93 @@ internal fun InlinePickerReviewSubpage(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
+    Surface(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        shape = KiyoriUiShapes.card,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier.size(48.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                    contentDescription = "返回",
-                )
-            }
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
-            )
-        }
-
-        Column(modifier = Modifier.fillMaxWidth()) {
-            details.forEach { (k, v) ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 10.dp, horizontal = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier.size(40.dp),
                 ) {
-                    Text(
-                        text = k,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        text = v,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                        contentDescription = "返回",
                     )
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
             }
-        }
 
-        Text(
-            text = bodyText,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-        )
+            Column(modifier = Modifier.fillMaxWidth()) {
+                details.forEach { (k, v) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = k,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            text = v,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                }
+            }
 
-        Button(
-            onClick = onConfirm,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            shape = RoundedCornerShape(14.dp),
-        ) {
-            Text(primaryLabel)
-        }
-        OutlinedButton(
-            onClick = onBack,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            shape = RoundedCornerShape(14.dp),
-        ) {
-            Text("取消")
+            Text(
+                text = bodyText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onBack,
+                    modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                    shape = KiyoriUiShapes.control,
+                ) {
+                    Text("取消")
+                }
+                Button(
+                    onClick = onConfirm,
+                    modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                    shape = KiyoriUiShapes.control,
+                ) {
+                    Text(primaryLabel)
+                }
+            }
         }
     }
 }
