@@ -1,5 +1,6 @@
 package com.kiyori.design.theme
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 
@@ -40,15 +41,24 @@ internal enum class KiyoriIconRole(
     FAVORITE(Color(0xFFD64F73), Color(0xFFFDEBF0), Color(0xFFFF9EB8), Color(0xFF452833)),
     STORAGE(Color(0xFF7D7DAE), Color(0xFFF3F3F8), Color(0xFFC1BBED), Color(0xFF33323A)),
     READING(Color(0xFF40937D), Color(0xFFEEF5F3), Color(0xFF87D8BA), Color(0xFF293731)),
-    AUTOMATION(Color(0xFF17768B), Color(0xFFE4F5F8), Color(0xFF65D3E8), Color(0xFF173942)),
+    AUTOMATION(
+        resolveKiyoriSemanticColors(KiyoriSemanticTone.CYAN, isDark = false),
+        resolveKiyoriSemanticColors(KiyoriSemanticTone.CYAN, isDark = true),
+    ),
     BOOKMARK(Color(0xFF566EF0), Color(0xFFF0F2FE), Color(0xFF9EAEFF), Color(0xFF2D2F3D)),
     MEDIA_DISCOVERY(Color(0xFF2675C6), Color(0xFFEDF3FC), Color(0xFF91B9F3), Color(0xFF293649)),
     DIAGNOSTICS(Color(0xFFDA5F4B), Color(0xFFFCF1EF), Color(0xFFFFA38E), Color(0xFF3D2E2A)),
     SITE_SETTINGS(Color(0xFFAA7952), Color(0xFFF7F3EF), Color(0xFFE8BC94), Color(0xFF39322B)),
     EXIT(Color(0xFFC95181), Color(0xFFFAEFF4), Color(0xFFF799B8), Color(0xFF3C2C31)),
     SETTINGS(Color(0xFF6B7585), Color(0xFFF0F2F5), Color(0xFFB9C1CD), Color(0xFF333840)),
-    SCANNER(Color(0xFF52935F), Color(0xFFEDF7EF), Color(0xFFA4DCA8), Color(0xFF29382C)),
+    SCANNER(Color(0xFF52935F), Color(0xFFEDF7EF), Color(0xFFA4DCA8), Color(0xFF29382C));
+
+    private constructor(light: KiyoriSemanticColors, dark: KiyoriSemanticColors) :
+        this(light.icon, light.container, dark.icon, dark.container)
 }
+
+internal fun resolveKiyoriIconColors(role: KiyoriIconRole, scheme: ColorScheme): KiyoriSemanticColors =
+    resolveKiyoriIconColors(role, resolveKiyoriIsDarkSurface(scheme))
 
 internal fun resolveKiyoriIconColors(role: KiyoriIconRole, isDark: Boolean): KiyoriSemanticColors =
     if (isDark) KiyoriSemanticColors(role.darkIcon, role.darkContainer)

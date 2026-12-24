@@ -1,5 +1,7 @@
 package com.kiyori.feature.browser
 
+import com.ai.assistance.operit.R
+import com.kiyori.app.ai.shell.KiyoriSettingsHomeAction
 import com.kiyori.app.ai.shell.kiyoriMinusOneDataItems
 import com.kiyori.app.ai.shell.kiyoriSettingsHomeGroups
 import com.kiyori.design.theme.kiyoriIconRole
@@ -63,8 +65,9 @@ class WebSessionEntryIdentityTest {
             assertEquals(4, colors.map { it.icon }.toSet().size)
             assertEquals(4, colors.map { it.container }.toSet().size)
         }
-        assertEquals(KiyoriActionIcons.aiAssistant,
-            kiyoriSettingsHomeGroups.flatten().single { it.title == "AI 助手" }.icon)
+        val assistant = kiyoriSettingsHomeGroups.flatten().single { it.action == KiyoriSettingsHomeAction.OPEN_AI_ASSISTANT }
+        assertEquals(R.string.agent_settings_title, assistant.titleRes)
+        assertEquals(KiyoriActionIcons.aiAssistant, assistant.icon)
     }
 
     @Test

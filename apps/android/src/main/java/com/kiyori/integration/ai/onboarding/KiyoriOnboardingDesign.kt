@@ -4,11 +4,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import com.kiyori.design.theme.KiyoriIconRole
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.resolveKiyoriColorScheme
 import com.kiyori.design.theme.resolveKiyoriIconColors
+import com.kiyori.design.theme.resolveKiyoriIsDarkSurface
 import com.kiyori.design.theme.resolveKiyoriSettingsColors
 
 @Immutable
@@ -31,15 +31,15 @@ internal object KiyoriOnboardingMetrics {
     const val ProgressHeight = 4
     const val ProgressGap = 6
     const val MapHeight = 104
-    const val MapRadius = 18
-    const val CardRadius = 16
+    const val MapRadius = 20
+    const val CardRadius = 14
     const val CardMinHeight = 122
     const val CardPadding = 12
     const val GridGap = 10
     const val IconBox = 36
     const val IconSize = 20
     const val PrimaryButtonHeight = 50
-    const val PrimaryButtonRadius = 15
+    const val PrimaryButtonRadius = 14
     const val SecondaryButtonHeight = 48
     const val BottomScrimHeight = 18
 }
@@ -47,7 +47,7 @@ internal object KiyoriOnboardingMetrics {
 // 重看引导必须遵循应用手动主题，不能重新读取系统明暗覆盖宿主选择。
 @Composable
 internal fun currentKiyoriOnboardingColors(): KiyoriOnboardingColors =
-    resolveKiyoriOnboardingColors(MaterialTheme.colorScheme.background.luminance() < 0.5f)
+    resolveKiyoriOnboardingColors(resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme))
 
 internal fun resolveKiyoriOnboardingColors(isDark: Boolean): KiyoriOnboardingColors {
     val scheme = resolveKiyoriColorScheme(isDark)
@@ -68,7 +68,7 @@ internal fun resolveKiyoriOnboardingColors(isDark: Boolean): KiyoriOnboardingCol
 
 @Composable
 internal fun onboardingIconColors(role: KiyoriIconRole) =
-    resolveKiyoriIconColors(role, MaterialTheme.colorScheme.background.luminance() < 0.5f)
+    resolveKiyoriIconColors(role, MaterialTheme.colorScheme)
 
 @Composable
 internal fun KiyoriOnboardingTheme(content: @Composable () -> Unit) {

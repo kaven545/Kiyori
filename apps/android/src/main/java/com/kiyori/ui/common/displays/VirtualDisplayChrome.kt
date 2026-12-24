@@ -264,8 +264,8 @@ fun VirtualDisplayFloatingWindowChrome(
         else -> if (isDark) Color(0xFF2D313B) else Color(0xFFE3E7EE)
     }
 
-    val windowShape = RoundedCornerShape(22.dp)
-    val contentBottomShape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)
+    val windowShape = RoundedCornerShape(20.dp)
+    val contentBottomShape = RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)
     val showStaticAura = showAuraGlow && isAiAutonomous && !showAppPicker
 
     Surface(
@@ -274,7 +274,7 @@ fun VirtualDisplayFloatingWindowChrome(
             .clip(windowShape)
             .drawStaticSmallWindowEdgeGlow(
                 enabled = showStaticAura,
-                cornerRadiusDp = 22f,
+                cornerRadiusDp = 20f,
             ),
         shape = windowShape,
         color = shellColor,
@@ -879,7 +879,7 @@ private fun FloatingAiGlassHud(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = com.kiyori.design.theme.KiyoriUiShapes.groupCard,
         color = Color(0xE8161A22),
         border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.14f)),
         shadowElevation = 10.dp,

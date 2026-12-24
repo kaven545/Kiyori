@@ -2,7 +2,6 @@ package com.kiyori.design.theme
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.luminance
 
 /**
  * 功能弹层恢复应用彩色 Material 色板，避免继承浏览器 chrome 的中性 primary。
@@ -12,7 +11,7 @@ import androidx.compose.ui.graphics.luminance
 @Composable
 fun KiyoriAccentTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = resolveKiyoriColorScheme(MaterialTheme.colorScheme.background.luminance() < 0.5f),
+        colorScheme = resolveKiyoriColorScheme(resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)),
         typography = MaterialTheme.typography,
         shapes = KiyoriMaterialShapes,
         content = content,

@@ -2,7 +2,7 @@ package com.kiyori.app.shell
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CloudOff
@@ -64,7 +63,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
@@ -86,9 +84,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.ai.assistance.operit.R
 import com.kiyori.app.ai.AiHomeQuickAction
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.resolveColors
+import com.kiyori.design.theme.resolveKiyoriIsDarkSurface
 import com.kiyori.feature.browser.chrome.WebSessionBrowserWindowCountIcon
 import com.kiyori.feature.toolbox.weather.data.WeatherRepository
 import com.kiyori.feature.toolbox.weather.domain.WeatherHomeSummary
@@ -413,7 +413,7 @@ private fun KiyoriHomeSearchFrame(
             ) {
                 Crossfade(
                     targetState = mode,
-                    animationSpec = tween(durationMillis = 150),
+                    animationSpec = KiyoriMotion.fastEffectsSpec(rememberKiyoriReducedMotion()),
                 ) { currentMode ->
                     Text(
                         text =
@@ -520,7 +520,7 @@ private fun KiyoriSearchAiSegmentOption(
     modifier: Modifier = Modifier,
 ) {
     val selectedColor =
-        if (MaterialTheme.colorScheme.background.luminance() < 0.5f) {
+        if (resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)) {
             KIYORI_HOME_SELECTED_DARK_COLOR
         } else {
             KIYORI_HOME_SELECTED_LIGHT_COLOR
@@ -529,13 +529,13 @@ private fun KiyoriSearchAiSegmentOption(
         animateColorAsState(
             targetValue =
                 if (selected) selectedColor else MaterialTheme.colorScheme.onSurfaceVariant,
-            animationSpec = tween(durationMillis = 150),
+            animationSpec = KiyoriMotion.fastEffectsSpec(rememberKiyoriReducedMotion()),
             label = "homeModeContent",
         )
     val backgroundColor by
         animateColorAsState(
             targetValue = if (selected) selectedColor.copy(alpha = 0.1f) else Color.Transparent,
-            animationSpec = tween(durationMillis = 150),
+            animationSpec = KiyoriMotion.fastEffectsSpec(rememberKiyoriReducedMotion()),
             label = "homeModeBackground",
         )
 
@@ -583,10 +583,11 @@ private fun KiyoriHomeToolButton(
     iconSizeDp: Int = KIYORI_HOME_TOOL_ICON_SIZE_DP,
     tintAlpha: Float = 1f,
 ) {
+    // 保持轻量图标视觉尺寸，同时满足 Android 48dp 最小触控热区标准。
     Box(
         modifier =
             Modifier
-                .size(40.dp)
+                .size(48.dp)
                 .clip(CircleShape)
                 .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -662,7 +663,7 @@ private fun KiyoriWeatherButton(
                             modifier = Modifier.size(23.dp),
                         )
                         state.highestAlertSeverity?.let { severity ->
-                            val isDarkCanvas = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                            val isDarkCanvas = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)

@@ -12,7 +12,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.graphics.drawable.toBitmap
 import coil.imageLoader
@@ -190,7 +189,7 @@ internal fun MusicAuroraMeshBackdrop(
 ) {
     if (!enabled) return
     val reducedMotion = rememberKiyoriReducedMotion()
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val isDark = com.kiyori.design.theme.resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
     val baseAlpha = if (isDark) 0.24f else 0.16f
     val hash = remember(seed) { abs(seed.hashCode()) }
     val phaseOffset = remember(hash) { (hash % 360) * (PI / 180.0).toFloat() }

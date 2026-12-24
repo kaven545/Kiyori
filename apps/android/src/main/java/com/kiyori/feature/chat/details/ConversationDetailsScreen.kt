@@ -232,6 +232,8 @@ fun ConversationDetailsScreen(
     onSelectSubagentChat: ((String) -> Unit)? = null,
     codeEditorSlot: (@Composable (code: String, fileName: String, onCodeChange: (String) -> Unit, modifier: Modifier) -> Unit)? = null,
     diffEditorSlot: (@Composable (fileName: String, diffCode: String, diffRowsEncoded: List<String>, modifier: Modifier) -> Unit)? = null,
+    // 引擎卡片读取设备绑定与密钥。将其与工作台排版分开，允许独立预览不含引擎的会话。
+    runtimeCard: @Composable (String) -> Unit = { id -> CodexWorkbenchRuntimeCard(chatId = id) },
 ) = key(chatId ?: audit?.chatId) {
     // 备注、消息草稿、搜索、导出弹窗和未完成的读操作必须随所属对话一并离开组合。
     val tabs = ConversationDetailsTab.entries
@@ -554,6 +556,7 @@ fun ConversationDetailsScreen(
                                     Box(modifier = Modifier.fillMaxSize()) {
                                         ConversationWorkbench(
                                             chatId = resolvedChatId,
+                                            runtimeCard = runtimeCard,
                                             repository = workspaceRepository,
                                             messages = messages,
                                             model = providerModel,
@@ -932,55 +935,63 @@ internal fun AuditSectionToolbar(
         if (filters != null) {
             filters()
         }
-        Row(
+        // 大字号和原始记录模式下，固定按钮会把匹配数挤到零宽。保留完整摘要，操作组整体换行。
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            if (leadingBadge != null) {
-                leadingBadge()
-            }
-            if (matchingCount == null) {
-                LinearProgressIndicator(Modifier.width(72.dp))
-                Spacer(Modifier.weight(1f))
-            } else {
-                Text(
-                    text =
-                        stringResource(
-                            if (loadedOnly) R.string.conversation_audit_loaded_match_count
-                            else R.string.conversation_audit_match_count,
-                            matchingCount,
-                            totalCount,
-                        ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            if (sortDescending != null && onToggleSortOrder != null) {
-                WorkspaceSortOrderPill(
-                    descending = sortDescending,
-                    onClick = onToggleSortOrder,
-                )
-            }
-            IconButton(
-                onClick = if (expanded) onCollapseAll else onExpandAll,
-                enabled = matchingCount != null && matchingCount > 0,
-                modifier = Modifier.size(34.dp),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(
-                    imageVector = if (expanded) Icons.Outlined.UnfoldLess else Icons.Outlined.UnfoldMore,
-                    contentDescription =
-                        stringResource(
-                            if (expanded) R.string.conversation_audit_collapse_all
-                            else R.string.conversation_audit_expand_all,
-                        ),
-                    modifier = Modifier.size(18.dp),
-                )
+                if (leadingBadge != null) {
+                    leadingBadge()
+                }
+                if (matchingCount == null) {
+                    LinearProgressIndicator(Modifier.width(72.dp))
+                } else {
+                    Text(
+                        text =
+                            stringResource(
+                                if (loadedOnly) R.string.conversation_audit_loaded_match_count
+                                else R.string.conversation_audit_match_count,
+                                matchingCount,
+                                totalCount,
+                            ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
-            trailingActions?.invoke(this)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (sortDescending != null && onToggleSortOrder != null) {
+                    WorkspaceSortOrderPill(
+                        descending = sortDescending,
+                        onClick = onToggleSortOrder,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
+                IconButton(
+                    onClick = if (expanded) onCollapseAll else onExpandAll,
+                    enabled = matchingCount != null && matchingCount > 0,
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Icon(
+                        imageVector = if (expanded) Icons.Outlined.UnfoldLess else Icons.Outlined.UnfoldMore,
+                        contentDescription =
+                            stringResource(
+                                if (expanded) R.string.conversation_audit_collapse_all
+                                else R.string.conversation_audit_expand_all,
+                            ),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                trailingActions?.invoke(this)
+            }
         }
     }
 }

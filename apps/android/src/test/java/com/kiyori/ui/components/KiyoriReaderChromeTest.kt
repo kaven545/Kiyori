@@ -46,7 +46,7 @@ class KiyoriReaderChromeTest {
         val home = compose.onNodeWithTag("icon").captureToImage().toPixelMap()
         // 使用同一像素位置，避免相邻控件的亚像素光栅化差异被误判成配色差异。
         compose.runOnIdle { showReader = true }
-        compose.onNodeWithTag("icon").assertWidthIsEqualTo(34.dp).assertHeightIsEqualTo(34.dp)
+        compose.onNodeWithTag("icon").assertWidthIsEqualTo(32.dp).assertHeightIsEqualTo(32.dp)
         val reader = compose.onNodeWithTag("icon").captureToImage().toPixelMap()
         for (y in 0 until home.height) for (x in 0 until home.width) {
             assertEquals(home[x, y], reader[x, y])

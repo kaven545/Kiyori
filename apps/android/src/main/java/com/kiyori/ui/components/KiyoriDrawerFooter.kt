@@ -7,7 +7,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -47,7 +46,7 @@ private fun RowScope.DrawerFooterAction(
     onClick: () -> Unit,
     rotation: Float = 0f,
 ) {
-    val colors = resolveKiyoriIconColors(role, MaterialTheme.colorScheme.background.luminance() < 0.5f)
+    val colors = resolveKiyoriIconColors(role, MaterialTheme.colorScheme)
     // 46×36dp胶囊保留；实际触摸为整格50dp，关闭动画期间不再触发动作。
     KiyoriBottomBarItem(label, onClick, enabled = enabled, iconSize = 46.dp) { modifier ->
         Box(modifier, contentAlignment = Alignment.Center) {

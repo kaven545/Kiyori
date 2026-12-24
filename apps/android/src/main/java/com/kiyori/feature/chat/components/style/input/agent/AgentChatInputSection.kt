@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -835,9 +834,9 @@ fun AgentChatInputSection(
 
             val inputCardShape =
                 if (chatInputFloating) {
-                    RoundedCornerShape(28.dp)
+                    KiyoriUiShapes.dialog
                 } else {
-                    RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+                    KiyoriUiShapes.sheet
                 }
             val inputLiquidGlassEnabled =
                 chatInputTransparent && chatInputLiquidGlass && !chatInputWaterGlass && isLiquidGlassSupported()
@@ -928,7 +927,7 @@ fun AgentChatInputSection(
                         trailingIcon = {
                             IconButton(
                                 onClick = { showFullscreenInput.value = true },
-                                modifier = Modifier.size(36.dp).clip(CircleShape),
+                                modifier = Modifier.size(44.dp).clip(CircleShape),
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Fullscreen,

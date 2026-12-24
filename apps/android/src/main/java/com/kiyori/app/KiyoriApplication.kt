@@ -158,7 +158,11 @@ class KiyoriApplication :
             io.legado.app.embedded.LegadoReaderRuntime.initialize(
                 this, processName,
                 io.legado.app.embedded.ReaderDesign(
-                    colorScheme = { darkTheme -> com.kiyori.design.theme.resolveKiyoriColorScheme(darkTheme) },
+                    // 阅读进程的 Compose 和传统 View 共用中性色板，正文纸色仍由阅读器持有。
+                    colorScheme = { darkTheme ->
+                        if (darkTheme) com.kiyori.design.theme.KiyoriNeutralDarkColorScheme
+                        else com.kiyori.design.theme.KiyoriNeutralLightColorScheme
+                    },
                     typography = com.kiyori.design.theme.KiyoriTypography,
                     shapes = com.kiyori.design.theme.KiyoriMaterialShapes,
                     legacyTheme = R.style.KiyoriReaderTheme,

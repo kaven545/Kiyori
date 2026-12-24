@@ -40,6 +40,14 @@ class ApplicationNetworkProxyContractTest(unittest.TestCase):
     def read_kiyori(self, relative_path: str) -> str:
         return (KIYORI_ROOT / relative_path).read_text(encoding="utf-8")
 
+    def proxy_page_sources(self) -> str:
+        screen = self.read_kiyori("app/ai/shell/KiyoriNetworkProxySettingsPage.kt")
+        components = self.read_kiyori("app/ai/shell/KiyoriNetworkProxyComponents.kt")
+        for name in ("NetworkProxyNodeCard", "NetworkProxySubscriptionRow", "NetworkProxySegmentedMode"):
+            self.assertIn(f"{name}(", screen)
+            self.assertIn(f"internal fun {name}(", components)
+        return screen + "\n" + components
+
     def test_single_application_owner_and_all_modules_are_declared(self) -> None:
         models = self.read_kiyori("platform/network/KiyoriNetworkProxyModels.kt")
         manager = self.read_kiyori("platform/network/KiyoriNetworkProxyManager.kt")
@@ -158,7 +166,7 @@ class ApplicationNetworkProxyContractTest(unittest.TestCase):
     def test_settings_route_and_environment_drawer_are_the_public_entry(self) -> None:
         route = self.read_kiyori("capability/settings/navigation/KiyoriSettingsRoute.kt")
         more = self.read_operit("apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriMoreFeaturesSettingsPage.kt")
-        page = self.read_operit("apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPage.kt")
+        page = self.proxy_page_sources()
         drawer = self.read_operit("apps/android/src/main/java/com/kiyori/feature/extensions/screens/PackageEnvironmentVariablesSheet.kt")
 
         self.assertIn("NETWORK_PROXY", route)
@@ -185,13 +193,13 @@ class ApplicationNetworkProxyContractTest(unittest.TestCase):
         self.assertIn("保存时重新校验规则类型、匹配内容、目标和依赖", page)
 
     def test_old_external_mixed_port_form_is_not_in_the_new_page(self) -> None:
-        page = self.read_operit("apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPage.kt")
+        page = self.proxy_page_sources()
         self.assertNotIn("External HTTP / Clash mixed-port", page)
         self.assertNotIn("用户名（可选）", page)
         self.assertNotIn("密码（可选）", page)
 
     def test_network_proxy_page_uses_compact_child_page_contract(self) -> None:
-        page = self.read_operit("apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPage.kt")
+        page = self.proxy_page_sources()
         for label in (
             "代理模式",
             "节点选择",
@@ -217,7 +225,7 @@ class ApplicationNetworkProxyContractTest(unittest.TestCase):
         self.assertIn("copyPlainTextToClipboard", page)
         self.assertIn("清空代理日志？", page)
         self.assertIn("stringResource(R.string.kiyori_network_proxy_enable)", page)
-        self.assertIn("private fun NetworkProxyNodeCard", page)
+        self.assertIn("KiyoriSegmentedPill(", page)
         self.assertRegex(page, r"itemsIndexed\(\s*items = displayedNodes,\s*key = \{[^\n]+")
         self.assertIn("KiyoriCollapsingSettingsPage(", page)
         self.assertIn("colors.accent.copy(alpha = 0.14f)", page)

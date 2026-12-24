@@ -203,7 +203,7 @@ internal fun UpstreamModelPickerSheet(
                     Modifier
                         .fillMaxWidth()
                         .padding(start = 20.dp, top = 12.dp, end = 20.dp)
-                        .heightIn(min = 44.dp),
+                        .heightIn(min = 48.dp),
                 placeholder = stringResource(R.string.search_models),
                 leadingIcon = {
                     Icon(

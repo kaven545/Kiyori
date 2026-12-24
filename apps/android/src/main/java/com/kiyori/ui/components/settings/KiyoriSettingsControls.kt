@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -47,17 +46,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -81,8 +80,8 @@ internal const val KIYORI_SETTINGS_ICON_GLYPH_DP = 18
 internal const val KIYORI_SETTINGS_LINE_ICON_GLYPH_DP = 20
 
 /**
- * 全软件唯一的设置分组容器（Mist & Slate 外置标题规范）：
- * 组标题外置在卡片上方，卡片 16dp 圆角、0dp 阴影 + 0.5dp 发丝描边，底部可选说明脚注。
+ * 全软件唯一的设置分组容器（对齐 dsh-Go SettingsSection 外置标题规范）：
+ * 组标题外置在卡片上方，独立组距 24dp，卡片 20dp 圆角、0dp 阴影 + 0.5dp 发丝描边 + 顶边高光，底部可选说明脚注。
  */
 @Composable
 internal fun KiyoriSettingsSection(
@@ -95,7 +94,7 @@ internal fun KiyoriSettingsSection(
     val colors = LocalKiyoriSettingsColors.current
     val textHorizontalPadding = horizontalPadding + 8.dp
     Column(
-        modifier = modifier.fillMaxWidth().padding(bottom = 16.dp),
+        modifier = modifier.fillMaxWidth().padding(bottom = 24.dp),
     ) {
         if (!title.isNullOrBlank()) {
             Text(
@@ -199,19 +198,17 @@ internal fun KiyoriSettingsNavRow(
         animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
         label = "settings_nav_row_highlight",
     )
-    val fontScale = LocalDensity.current.fontScale
-    val wrapValueBelow = !value.isNullOrBlank() && (fontScale >= 1.3f || value.length > 14)
     val valueColor = when {
         valueTone == KiyoriSemanticTone.RED || danger -> MaterialTheme.colorScheme.error
         valueTone != null -> valueTone.resolveColors().icon
         else -> colors.secondaryText
     }
-    val hasTwoLines = !subtitle.isNullOrBlank() || wrapValueBelow
     val clickableMod = if (onClick != null) {
         Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
     } else {
         Modifier
     }
+    val titleStyle = MaterialTheme.typography.bodyLarge
     val valueStyle =
         if (tabularValue) {
             KiyoriTextStyles.tabular(MaterialTheme.typography.bodyMedium)
@@ -226,7 +223,7 @@ internal fun KiyoriSettingsNavRow(
                 .background(highlightColor)
                 .heightIn(
                     min =
-                        if (hasTwoLines) {
+                        if (!subtitle.isNullOrBlank()) {
                             KIYORI_SETTINGS_ROW_TWO_LINE_MIN_HEIGHT_DP.dp
                         } else {
                             KIYORI_SETTINGS_ROW_MIN_HEIGHT_DP.dp
@@ -255,14 +252,17 @@ internal fun KiyoriSettingsNavRow(
             Spacer(Modifier.width(12.dp))
         }
 
-        Column(modifier = Modifier.weight(1f)) {
+        SettingsLabelValue(
+            value = value,
+            valueStyle = valueStyle,
+            valueColor = valueColor,
+            modifier = Modifier.weight(1f),
+        ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyLarge,
+                style = titleStyle,
                 fontWeight = FontWeight.Normal,
                 color = if (danger) MaterialTheme.colorScheme.error else colors.primaryText,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
             )
             if (!subtitle.isNullOrBlank()) {
                 Text(
@@ -272,26 +272,6 @@ internal fun KiyoriSettingsNavRow(
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
-            if (wrapValueBelow && !value.isNullOrBlank()) {
-                Text(
-                    text = value,
-                    style = if (tabularValue) KiyoriTextStyles.tabular(MaterialTheme.typography.bodySmall) else MaterialTheme.typography.bodySmall,
-                    color = valueColor,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-        }
-
-        if (!wrapValueBelow && !value.isNullOrBlank()) {
-            Text(
-                text = value,
-                style = valueStyle,
-                color = valueColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.End,
-                modifier = Modifier.padding(start = 12.dp).widthIn(max = 156.dp),
-            )
         }
         if (trailing != null) {
             Spacer(Modifier.width(8.dp))
@@ -308,7 +288,7 @@ internal fun KiyoriSettingsNavRow(
     }
 }
 
-/** 统一只读键值行：用于引擎/诊断/版本/路径等只读信息展示，大字体或长值自动折行。 */
+/** 统一只读键值行：用于引擎/诊断/版本/路径等只读信息展示，按真实文本测量宽度自动折行。 */
 @Composable
 internal fun KiyoriSettingsInfoRow(
     label: String,
@@ -319,8 +299,7 @@ internal fun KiyoriSettingsInfoRow(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalKiyoriSettingsColors.current
-    val fontScale = LocalDensity.current.fontScale
-    val stackBelow = fontScale >= 1.3f || value.length > 22
+    val labelStyle = MaterialTheme.typography.bodyMedium
     val baseValueStyle = MaterialTheme.typography.bodyMedium
     val valueStyle = when {
         mono -> KiyoriTextStyles.mono(baseValueStyle)
@@ -333,51 +312,66 @@ internal fun KiyoriSettingsInfoRow(
         else -> valueTone.resolveColors().icon
     }
 
-    if (stackBelow) {
-        Column(
-            modifier =
-                modifier
-                    .fillMaxWidth()
-                    .heightIn(min = KIYORI_SETTINGS_ROW_MIN_HEIGHT_DP.dp)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.secondaryText,
-            )
-            Text(
-                text = value,
-                style = valueStyle,
-                fontWeight = FontWeight.Medium,
-                color = valueColor,
-            )
-        }
-    } else {
-        Row(
-            modifier =
-                modifier
-                    .fillMaxWidth()
-                    .heightIn(min = KIYORI_SETTINGS_ROW_MIN_HEIGHT_DP.dp)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.secondaryText,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            Text(
-                text = value,
-                style = valueStyle,
-                fontWeight = FontWeight.Medium,
-                color = valueColor,
-                textAlign = TextAlign.End,
-                modifier = Modifier.weight(1f),
-            )
+    SettingsLabelValue(
+        value = value,
+        valueStyle = valueStyle.copy(fontWeight = FontWeight.Medium),
+        valueColor = valueColor,
+        modifier = modifier.fillMaxWidth()
+            .heightIn(min = KIYORI_SETTINGS_ROW_MIN_HEIGHT_DP.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        valueFraction = 0.55f,
+    ) {
+        Text(label, style = labelStyle, color = colors.secondaryText)
+    }
+}
+
+// Row 先测量真实的图标与尾部控件。只在剩余宽度中决定值的位置，避免预估开关宽度或截断路径。
+@Composable
+private fun SettingsLabelValue(
+    value: String?,
+    valueStyle: androidx.compose.ui.text.TextStyle,
+    valueColor: Color,
+    modifier: Modifier,
+    valueFraction: Float = 0.45f,
+    label: @Composable () -> Unit,
+) {
+    if (value.isNullOrBlank()) {
+        Column(modifier) { label() }
+        return
+    }
+    Layout(
+        modifier = modifier,
+        content = {
+            Column { label() }
+            Text(value, style = valueStyle, color = valueColor)
+        },
+    ) { (key, detail), constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val gap = 12.dp.roundToPx()
+        val detailWidth = detail.maxIntrinsicWidth(Constraints.Infinity)
+        val stacked = '\n' in value ||
+            detailWidth > loose.maxWidth * valueFraction ||
+            key.maxIntrinsicWidth(Constraints.Infinity) + gap >
+                loose.maxWidth - detailWidth
+        val end = detail.measure(loose)
+        val start = key.measure(
+            if (stacked) loose else loose.copy(maxWidth = (loose.maxWidth - end.width - gap).coerceAtLeast(0)),
+        )
+        val separation = 2.dp.roundToPx()
+        val contentHeight = if (stacked) start.height + separation + end.height else maxOf(start.height, end.height)
+        val minHeight = if (stacked) (KIYORI_SETTINGS_ROW_TWO_LINE_MIN_HEIGHT_DP - 20).dp.roundToPx() else 0
+        val height = maxOf(contentHeight, minHeight).coerceIn(constraints.minHeight, constraints.maxHeight)
+        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else
+            maxOf(constraints.minWidth, if (stacked) maxOf(start.width, end.width) else start.width + gap + end.width)
+        layout(width, height) {
+            if (stacked) {
+                val top = (height - contentHeight) / 2
+                start.placeRelative(0, top)
+                end.placeRelative(0, top + start.height + separation)
+            } else {
+                start.placeRelative(0, (height - start.height) / 2)
+                end.placeRelative(width - end.width, (height - end.height) / 2)
+            }
         }
     }
 }
@@ -512,10 +506,13 @@ internal fun KiyoriSettingsExpandableRow(
                 modifier = Modifier.size(20.dp),
             )
         }
+        val reducedMotion = rememberKiyoriReducedMotion()
         AnimatedVisibility(
             visible = expanded,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
+            enter = fadeIn(KiyoriMotion.collapseEffectsSpec(reducedMotion)) +
+                expandVertically(KiyoriMotion.collapseEffectsSpec(reducedMotion)),
+            exit = fadeOut(KiyoriMotion.fastEffectsSpec(reducedMotion)) +
+                shrinkVertically(KiyoriMotion.collapseEffectsSpec(reducedMotion)),
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
@@ -707,7 +704,11 @@ internal fun KiyoriSettingsSliderRow(
     }
 }
 
-/** 静止下沉半透明胶囊搜索入口（对标 dsh-Go SearchCapsuleButton），无描边，点击激活搜索。 */
+/**
+ * 静止下沉半透明胶囊搜索入口（严格对齐 dsh-Go SearchCapsuleButton）：
+ * 无描边、48dp 最小触控高度、44dp 前导图标槽 + 4dp 间距 + 44dp 尾部预留清除槽，
+ * 激活真实搜索输入框时图标与提示文本完全同轴不跳位。
+ */
 @Composable
 internal fun KiyoriSearchCapsuleButton(
     placeholder: String,
@@ -719,7 +720,7 @@ internal fun KiyoriSearchCapsuleButton(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 46.dp)
+            .heightIn(min = 48.dp)
             .clip(CircleShape)
             .clickable(role = Role.Button, onClick = onClick),
         shape = CircleShape,
@@ -728,23 +729,30 @@ internal fun KiyoriSearchCapsuleButton(
         shadowElevation = 0.dp,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = Icons.Outlined.Search,
-                contentDescription = null,
-                tint = colors.secondaryText,
-                modifier = Modifier.size(19.dp),
-            )
-            Spacer(Modifier.width(10.dp))
+            Box(
+                modifier = Modifier.width(44.dp).heightIn(min = 48.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Search,
+                    contentDescription = null,
+                    tint = colors.secondaryText,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Spacer(Modifier.width(4.dp))
             Text(
                 text = placeholder,
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.secondaryText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
+            Spacer(Modifier.width(44.dp))
         }
     }
 }

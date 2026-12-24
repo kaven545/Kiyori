@@ -153,12 +153,12 @@ class KiyoriSettingsPagesTest {
         assertEquals(64.dp, calculateKiyoriSettingsHeaderTitleEndPadding(48.dp))
         assertEquals(112.dp, calculateKiyoriSettingsHeaderTitleEndPadding(96.dp))
         assertEquals(10, KIYORI_SETTINGS_ROW_VERTICAL_PADDING_DP)
-        assertEquals(26, KIYORI_SETTINGS_SELECTION_CORNER_RADIUS_DP)
+        assertEquals(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), KiyoriUiShapes.sheet)
         assertEquals(48, KIYORI_SETTINGS_SELECTION_OPTION_MIN_HEIGHT_DP)
         assertEquals(10, KIYORI_SETTINGS_SELECTION_OPTION_VERTICAL_PADDING_DP)
         assertEquals(21, KIYORI_SETTINGS_SELECTION_CHECK_ICON_SIZE_DP)
         assertEquals(12, KIYORI_SETTINGS_SELECTION_CANCEL_VERTICAL_PADDING_DP)
-        assertEquals(RoundedCornerShape(12.dp), KiyoriUiShapes.field)
+        assertEquals(RoundedCornerShape(14.dp), KiyoriUiShapes.field)
         assertEquals(18, KIYORI_SETTINGS_FIELD_HORIZONTAL_PADDING_DP)
         assertEquals(56, KIYORI_SETTINGS_WORKSPACE_TOP_BAR_HEIGHT_DP)
         assertEquals(16, KIYORI_SETTINGS_WORKSPACE_HORIZONTAL_PADDING_DP)
@@ -377,7 +377,7 @@ class KiyoriSettingsPagesTest {
             repositoryFile(
                 "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsHomePage.kt",
             ).readText()
-        assertEquals(54, KIYORI_SETTINGS_HOME_ROW_HEIGHT_DP)
+        assertEquals(52, KIYORI_SETTINGS_HOME_ROW_HEIGHT_DP)
         assertTrue(settingsHomeSource.contains(".heightIn(min = KIYORI_SETTINGS_HOME_ROW_HEIGHT_DP.dp)"))
         assertTrue(settingsHomeSource.contains("top = 10.dp, bottom = 10.dp"))
         assertTrue(settingsHomeSource.contains("KiyoriSettingsIconBadge(entry.icon, groupTone)"))
@@ -385,8 +385,8 @@ class KiyoriSettingsPagesTest {
             "apps/android/src/main/java/com/kiyori/ui/components/KiyoriSettingsIconBadge.kt",
         ).readText()
         // 外框和内部图标由共享徽标持有；主页只负责调用，两个尺寸断言都应跟随实际 owner。
-        assertTrue(settingsBadgeSource.contains(".size(34.dp)"))
-        assertTrue(settingsBadgeSource.contains("modifier = Modifier.size(17.dp)"))
+        assertTrue(settingsBadgeSource.contains(".size(32.dp)"))
+        assertTrue(settingsBadgeSource.contains("modifier = Modifier.size(18.dp)"))
 
         val chatHeaderSource =
             repositoryFile(

@@ -1,5 +1,6 @@
 package com.kiyori.runtime.extensions.plugins.planmode
 
+import com.kiyori.design.theme.KiyoriUiShapes
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -1034,7 +1035,7 @@ internal fun NativePlanAskCard(
         }
     }
 
-    val cardShape = RoundedCornerShape(16.dp)
+    val cardShape = KiyoriUiShapes.groupCard
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -1140,7 +1141,7 @@ internal fun NativePlanAskCard(
                                 }
                             },
                             enabled = !isLocked,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = KiyoriUiShapes.control,
                             color = if (selected) {
                                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
                             } else {
@@ -1425,7 +1426,7 @@ internal fun NativePlanTodoCard(
     val existingTasksCount = existingPlanSnapshot?.totalTasks ?: 0
     val existingDoneCount = existingPlanSnapshot?.doneTasks ?: 0
 
-    val cardShape = RoundedCornerShape(16.dp)
+    val cardShape = KiyoriUiShapes.groupCard
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -1508,7 +1509,7 @@ internal fun NativePlanTodoCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(KiyoriUiShapes.card)
                     .background(MaterialTheme.colorScheme.surfaceContainerLow)
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -1627,7 +1628,7 @@ internal fun NativePlanTodoCard(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(KiyoriUiShapes.card)
                         .background(MaterialTheme.colorScheme.surfaceContainerLowest)
                         .padding(12.dp),
                 ) {

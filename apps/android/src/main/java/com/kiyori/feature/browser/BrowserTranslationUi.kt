@@ -15,7 +15,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
@@ -231,7 +230,7 @@ private fun BrowserTranslationBar(
     val windowSize = LocalWindowInfo.current.containerSize
     val windowWidth = with(density) { windowSize.width.toDp() }
     val windowHeight = with(density) { windowSize.height.toDp() }
-    val accent = resolveKiyoriIconColors(KiyoriIconRole.AI, MaterialTheme.colorScheme.background.luminance() < 0.5f)
+    val accent = resolveKiyoriIconColors(KiyoriIconRole.AI, MaterialTheme.colorScheme)
     val bottom = with(density) { maxOf(76.dp.roundToPx(), WindowInsets.ime.getBottom(this) + 12.dp.roundToPx()) }
     val gap = with(density) { 8.dp.roundToPx() }
     val actionWidth = (82.dp * density.fontScale.coerceAtLeast(1f)).coerceAtMost(112.dp)

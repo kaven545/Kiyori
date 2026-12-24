@@ -565,34 +565,34 @@ M05A2_DECLARATION_OWNERS = {
     "kiyoriWeatherSunColor": M05A2_SEMANTIC_THEME_PATH,
 }
 M05A2_SEMANTIC_COLOR_LITERALS = (
-    "FF90CAF9",
-    "FF163044",
-    "FF67D7A5",
-    "FF17382D",
-    "FF8CB5FF",
-    "FF26364F",
-    "FFFFB76A",
-    "FF432B16",
-    "FFFF8A8A",
-    "FF472323",
-    "FF65D3E8",
-    "FF173942",
-    "FFF49AC0",
-    "FF452336",
-    "FF256DB0",
-    "FFE8F3FE",
-    "FF16734F",
-    "FFE6F5EE",
-    "FF2B5FAF",
-    "FFEAF1FF",
-    "FFA85A12",
-    "FFFFF0DF",
-    "FFBA3A42",
-    "FFFDEAEA",
-    "FF17768B",
-    "FFE4F5F8",
-    "FFAE3B6D",
-    "FFFCEAF2",
+    "FFC5DEF8",
+    "FF243A50",
+    "FFCEE2C4",
+    "FF2D3E24",
+    "FFDBD6F7",
+    "FF38334F",
+    "FFEED7BB",
+    "FF47341A",
+    "FFF7D0CD",
+    "FF4E2E2D",
+    "FFBAE3ED",
+    "FF153E47",
+    "FFEFD0E7",
+    "FF472E42",
+    "FF173F65",
+    "FFDAECFF",
+    "FF2A4618",
+    "FFE0EFD8",
+    "FF3E3463",
+    "FFE9E6FF",
+    "FF563500",
+    "FFF8E6D1",
+    "FF602A2A",
+    "FFFFE2E0",
+    "FF004552",
+    "FFD1F0F8",
+    "FF562B4E",
+    "FFF9E1F3",
     "FFFFC153",
     "FFFFD166",
     "FFB87300",
@@ -1456,10 +1456,10 @@ def check_design_theme_contracts(root: Path, errors: list[str]) -> None:
     if any(part not in browser for part in (
         "valparentColorScheme=MaterialTheme.colorScheme",
         "valparentTypography=MaterialTheme.typography",
-        "parentColorScheme.background.luminance()<0.5f",
+        "resolveKiyoriIsDarkSurface(parentColorScheme)",
     )):
-        errors.append("ARCH050 browser must inherit typography and select colors from parent luminance")
-    if "if(parentColorScheme.background.luminance()<0.5f){KiyoriBrowserDarkColorScheme}else{KiyoriBrowserLightColorScheme}" not in browser:
+        errors.append("ARCH050 browser must inherit typography and select colors from parent surface polarity")
+    if "if(resolveKiyoriIsDarkSurface(parentColorScheme)){KiyoriBrowserDarkColorScheme}else{KiyoriBrowserLightColorScheme}" not in browser:
         errors.append("ARCH050 browser must select its neutral dark and light palettes")
     settings_code = source_code_mask((root / M05A1_SETTINGS_THEME_PATH).read_text(encoding="utf-8"))
     settings_source = re.sub(r"\s+", "", settings_code)
@@ -7742,7 +7742,6 @@ def check_m05a2_semantic_design(
             "androidx.compose.material3.MaterialTheme",
             "androidx.compose.runtime.Composable",
             "androidx.compose.ui.graphics.Color",
-            "androidx.compose.ui.graphics.luminance",
         )
     )
     actual_theme_imports = Counter(
@@ -7780,8 +7779,9 @@ def check_m05a2_semantic_design(
                 f"dependency or state: {forbidden_token}"
             )
     required_theme_counts = {
-        "@Composable": 2,
-        "MaterialTheme.colorScheme.background.luminance() < 0.5f": 2,
+        "@Composable": 3,
+        "kiyoriSemanticAccentColor(tone: KiyoriSemanticTone): Color = tone.resolveColors().icon": 1,
+        "resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)": 2,
         "resolveKiyoriSemanticColors(this, isDark)": 1,
         "resolveKiyoriWeatherSunColor(isDark)": 1,
     }

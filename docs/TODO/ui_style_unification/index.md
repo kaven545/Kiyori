@@ -1,5 +1,31 @@
 # 全软件 UI 风格统一优化
 
+## 2026-12-25 设计基线补丁验收
+
+从 `57a277a25` 接收 87 项修改，按 `dsh-Go` 本地参考版本 `da15c4d81` 核对。工作范围包括共享控件、现有页面消费端、相应测试与现行规范。
+
+- 编译验收发现失效动效 API、拆分后的缺失导入和旧常量名。补齐源文件引用，更新标签编辑器、代理页和语义色适配器的契约测试。
+- 账号目录与详情使用真实晨雾背景生成预览。阅读进程的原生与 Compose 页面共用中性预设。图标的自动化角色直接取青色语义前景和底色。
+- 320dp、1.5 倍字号的审计截图暴露工具栏把匹配数挤到零宽。摘要和操作按实际宽度分行，消息与审计的操作命中区至少 48dp。测试覆盖可见计数和命中区。对话工作台允许注入外部引擎卡片，未绑定的主机测试会话不读设备密钥。
+- 应用全测首轮记录 21 项失败。同步 Android 路径断言和归档的 Windows 测试目录映射、五个已注册环境工具的清单、记忆取消测试的合法参数与分块查询校验。没有放宽生产权限、取消传播或归档校验。
+- `check_architecture_boundaries.py --repository . --require-main --base 57a277a25` 仍失败。基线独立检出 642 条，本轮为 611 条。按 Kotlin 源行号归一化，原有 ARCH018、ARCH027、ARCH040、ARCH041 四条诊断的内容有变化，涉及宿主阅读主题、首页依赖及拆分后的组件消费者。保留未解决的历史边界，未批量刷新所有权快照。
+
+### 2026-12-25 验证记录
+
+- `./gradlew.bat :app:testDebugUnitTest --no-daemon --console=plain` 通过。1,155 个测试套件共 7,378 项，通过 7,364 项，失败和错误均为 0，跳过 14 项。真实模型、部分在线服务和 Office 运行包等可选测试保持未验证。
+- 复核 Robolectric 账号目录、服务详情、消息搜索与审计记录预览。320dp、1.5 倍字号下审计匹配数和操作分行可见。另测 280dp 双倍字号、尾部宽控件和代理旧模式的禁用及选择行为。截图输出到模块构建目录的 outputs/account-center-preview 与 outputs/agent-task-qa。
+- `ci.test.test_design_theme_contracts`、`ci.test.test_design_inventory_paths`、`ci.test.test_application_network_proxy_contract` 及 `ArchitectureBoundaryTest` 的两项 M05A2 语义色正反例共 42 项通过。架构全量检查结果见上。
+- 串行执行 `./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 成功。标准 Debug APK 为 583,863,042 字节，SHA-256 为 `C5FED308580022EEAAA7465DF61DE50313AA507A73BA5886996431D606145DAF`。Build Tools 37.0.0 的 apksigner 验证 v2 签名通过，aapt2 确认 `com.kiyori`、`0.1.0 / 1` 和 arm64-v8a。
+
+### 2026-12-24 接收范围与本次校正
+
+[ADR 0010](../../doc-src/decisions/0010_dsh_go_visual_and_interaction_standard.md) 确立 dsh-Go 为后续视觉与交互标准。现阶段主要调整了共享设计令牌和部分消费端，页面覆盖仍需逐项验证。
+
+- 修正动效规格、导入和单测引用。区分卡片描边与顶缘高光，按 surface 亮度选择明暗材质。具体值见[设计系统](../../doc-src/architecture/material_design_system.md)和[动效规范](../../doc-src/architecture/kiyori_motion_system.md)。
+- 对话历史、统计账本、代理设置、提示词标签拆出独立组件。账号概览、服务详情、代理模式接入共享组件，保留既有状态所有者和代理旧值映射。
+- 调整首页工具及歌词触控、文件首页列数、天气分组、工具箱按压反馈和数据库操作说明。设置入口统一图标度量，键值布局依据实际可用宽度换行。
+- 后续逐条走查 AI 主链路及子页、软件壳与设置、全部工具及兼容入口、内容工作区、独立窗口与扩展。静态替换颜色和圆角不能证明页面已完成。真机视觉、返回手势、IME、TalkBack 与帧率保持 verification_pending。
+
 ## 2026-12-24 全软件 Mist Glass UI 规范与全设置体系极致重构
 
 用户对照 `dsh-Go` 真机截图指出初版存在白色实底顶栏割裂、平涂灰底缺光晕、16dp 实心白卡偏硬、首页多色方形图标杂乱等问题，并明确授权一次性完成全部设计优化与全设置/壳层对齐：

@@ -32,11 +32,18 @@ class DesignThemeContractsTest(unittest.TestCase):
     def test_reader_view_theme_matches_the_host_compose_palette(self) -> None:
         """原生子页与 Compose 两种资源入口不能演变成两套颜色。"""
         source = (REPO_ROOT / "apps/android/src/main/java/com/kiyori/design/theme/KiyoriColorSchemes.kt").read_text(encoding="utf-8")
+        host = (REPO_ROOT / "apps/android/src/main/java/com/kiyori/app/KiyoriApplication.kt").read_text(encoding="utf-8")
+        reader = host.split("io.legado.app.embedded.ReaderDesign(", 1)[1].split("typography =", 1)[0]
+        self.assertIn(
+            "if(darkTheme)com.kiyori.design.theme.KiyoriNeutralDarkColorScheme"
+            "elsecom.kiyori.design.theme.KiyoriNeutralLightColorScheme",
+            re.sub(r"\s+", "", reader),
+        )
         for mode, qualifier in (("Light", "values"), ("Dark", "values-night")):
             def colors(declaration: str) -> dict[str, str]:
                 section = source.split(f"val {declaration} =", 1)[1].split("\nval ", 1)[0].split("\nfun ", 1)[0]
                 return dict(re.findall(r"(\w+) = Color\(0x([0-9A-Fa-f]{8})\)", section))
-            expected = colors(f"KiyoriBrowser{mode}ColorScheme") | colors(f"Kiyori{mode}ColorScheme")
+            expected = colors(f"KiyoriBrowser{mode}ColorScheme") | colors(f"KiyoriNeutral{mode}ColorScheme")
             folder = REPO_ROOT / "apps/android/src/main/res" / qualifier
             resources = {item.attrib["name"]: item.text.lstrip("#").upper()
                          for item in ET.parse(folder / "colors.xml").getroot()}
@@ -119,11 +126,11 @@ class DesignThemeContractsTest(unittest.TestCase):
                 errors = self.mutated(path, "val parentTypography = MaterialTheme.typography", "val parentTypography = KiyoriTypography")
                 self.assertTrue(any("inherit typography" in error for error in errors))
 
-    def test_child_theme_luminance_boundary_cannot_change(self) -> None:
+    def test_child_theme_must_use_shared_parent_surface_polarity(self) -> None:
         for path in (M05A1_BROWSER_THEME_PATH,):
             with self.subTest(path=path):
-                errors = self.mutated(path, "background.luminance() < 0.5f", "background.luminance() > 0.5f")
-                self.assertTrue(any("parent luminance" in error for error in errors))
+                errors = self.mutated(path, "resolveKiyoriIsDarkSurface(parentColorScheme)", "parentColorScheme.background.luminance() < 0.5f")
+                self.assertTrue(any("parent surface polarity" in error for error in errors))
 
     def test_browser_dark_palette_cannot_be_replaced_with_light(self) -> None:
         errors = self.mutated(M05A1_BROWSER_THEME_PATH, "KiyoriBrowserDarkColorScheme", "KiyoriBrowserLightColorScheme")

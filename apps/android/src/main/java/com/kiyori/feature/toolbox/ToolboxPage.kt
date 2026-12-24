@@ -1,5 +1,6 @@
 package com.kiyori.feature.toolbox
 
+import androidx.compose.ui.draw.clip
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -478,17 +479,26 @@ private fun ToolboxSectionTitle(title: String, collapsed: Boolean, count: Int, e
     val reducedMotion = rememberKiyoriReducedMotion()
     val chevronRotation by animateFloatAsState(
         targetValue = if (collapsed) 0f else 180f,
-        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+        animationSpec = KiyoriMotion.collapseEffectsSpec(reducedMotion),
         label = "toolboxGroupChevron",
     )
     val state = if (collapsed) stringResource(R.string.ktm_collapsed, count)
         else stringResource(R.string.ktm_expanded)
+    val interactionSource = remember { MutableInteractionSource() }
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        .clip(KiyoriUiShapes.control)
         .semantics { heading(); stateDescription = state }
-        .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
-            enabled = enabled, role = Role.Button,
-            onClickLabel = stringResource(if (collapsed) R.string.ktm_expand_group else R.string.ktm_collapse_group, title), onClick = onToggle,
-            onLongClickLabel = stringResource(R.string.ktm_choose, title), onLongClick = onManage),
+        .combinedClickable(
+            interactionSource = interactionSource,
+            indication = androidx.compose.material3.ripple(),
+            enabled = enabled,
+            role = Role.Button,
+            onClickLabel = stringResource(if (collapsed) R.string.ktm_expand_group else R.string.ktm_collapse_group, title),
+            onClick = onToggle,
+            onLongClickLabel = stringResource(R.string.ktm_choose, title),
+            onLongClick = onManage,
+        )
+        .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f, fill = false),

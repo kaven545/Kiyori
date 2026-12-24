@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,12 +51,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.resolveKiyoriIsDarkSurface
 import com.kiyori.feature.toolbox.weather.domain.AirQualityInfo
 import com.kiyori.feature.toolbox.weather.domain.DailyForecastItem
 import com.kiyori.feature.toolbox.weather.domain.LifeIndex
@@ -82,7 +81,7 @@ internal fun WeatherAlertsBannerCard(
     modifier: Modifier = Modifier,
 ) {
     if (alerts.isEmpty()) return
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val isDark = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
     var inspectingAlert by remember(alerts) { mutableStateOf<WeatherAlert?>(null) }
 
     Column(

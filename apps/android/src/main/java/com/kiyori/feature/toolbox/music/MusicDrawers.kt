@@ -1,5 +1,6 @@
 package com.kiyori.feature.toolbox.music
 
+import com.kiyori.design.theme.KiyoriUiShapes
 import android.content.ClipData
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -163,7 +164,7 @@ internal fun MusicActionRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 50.dp)
+            .heightIn(min = 52.dp)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -172,7 +173,7 @@ internal fun MusicActionRow(
         Box(
             Modifier
                 .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(KiyoriUiShapes.small)
                 .background(if (enabled) colors.container.copy(alpha = 0.72f) else MaterialTheme.colorScheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center,
         ) {
@@ -192,7 +193,7 @@ internal fun MusicActionRow(
                 )
                 badge?.let {
                     Surface(
-                        shape = RoundedCornerShape(4.dp),
+                        shape = KiyoriUiShapes.extraSmall,
                         color = MaterialTheme.colorScheme.primaryContainer,
                     ) {
                         Text(
@@ -553,7 +554,7 @@ internal fun MusicDuplicateCleanerDrawer(
         ) {
             items(groups, key = { it.normalizedKey }) { group ->
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = KiyoriUiShapes.card,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                 ) {

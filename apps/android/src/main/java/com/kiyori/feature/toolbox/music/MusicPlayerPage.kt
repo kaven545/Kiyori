@@ -28,7 +28,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -864,7 +863,7 @@ internal fun MusicTrackRow(track: MusicTrack, workspace: MusicWorkspace, selecte
                 Spacer(Modifier.width(6.dp))
             }
             if (checked == null && workspace.flag("list.cover")) {
-                MusicCover(track.cover, Modifier.size(42.dp).clip(RoundedCornerShape(8.dp)), track.localUri)
+                MusicCover(track.cover, Modifier.size(42.dp).clip(com.kiyori.design.theme.KiyoriUiShapes.small), track.localUri)
                 Spacer(Modifier.width(10.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

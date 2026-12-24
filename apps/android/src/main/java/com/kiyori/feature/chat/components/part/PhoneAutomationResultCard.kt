@@ -18,7 +18,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -362,7 +361,7 @@ fun PhoneAutomationResultCard(
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val tokens = rememberKiyoriUiTokens()
-    val isDark = colors.surface.luminance() < 0.5f
+    val isDark = com.kiyori.design.theme.resolveKiyoriIsDarkSurface(colors)
 
     var openDrawerTab by remember(data.runId) { mutableStateOf<ResultDetailTab?>(null) }
     var copiedFeedback by remember(data.runId) { mutableStateOf(false) }
@@ -730,7 +729,7 @@ private fun PhoneAutomationResultDetailDrawer(
                     Box(
                         modifier = Modifier
                             .size(28.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(com.kiyori.design.theme.KiyoriUiShapes.small)
                             .background(colors.primaryContainer.copy(alpha = 0.48f)),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -857,7 +856,7 @@ private fun PhoneAutomationResultDetailDrawer(
                         ) {
                             itemsIndexed(traceSegments) { idx, seg ->
                                 Surface(
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = com.kiyori.design.theme.KiyoriUiShapes.card,
                                     color = colors.surfaceContainerLow,
                                     border = BorderStroke(0.7.dp, colors.outlineVariant.copy(alpha = 0.55f)),
                                     modifier = Modifier.fillMaxWidth(),
@@ -1074,7 +1073,7 @@ private fun HistoryStepTimelineRow(
         }
 
         Surface(
-            shape = RoundedCornerShape(12.dp),
+            shape = com.kiyori.design.theme.KiyoriUiShapes.card,
             color = colors.surfaceContainerLow,
             border = BorderStroke(0.7.dp, colors.outlineVariant.copy(alpha = 0.55f)),
             modifier = Modifier

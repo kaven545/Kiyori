@@ -54,7 +54,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -548,7 +547,7 @@ internal val kiyoriMinusOneColorLabels = mapOf(
 internal fun resolveMinusOneQuickToolColors(tool: KiyoriMinusOneQuickTool, customColorName: String?): KiyoriSemanticColors =
     KiyoriSettingsHomeIconPalette.entries.firstOrNull { it.name == customColorName }?.resolveSettingsHomeIconColors()
         ?: if (tool.useGlyphRoleWhenDefault) kiyoriIconColors(tool.icon)
-        else resolveKiyoriIconColors(tool.role, MaterialTheme.colorScheme.background.luminance() < 0.5f)
+        else resolveKiyoriIconColors(tool.role, MaterialTheme.colorScheme)
 
 @Composable
 internal fun KiyoriMinusOneQuickToolIconBadge(tool: KiyoriMinusOneQuickTool, customColorName: String?, containerSize: Dp = 38.dp, iconSize: Dp = 20.dp) {

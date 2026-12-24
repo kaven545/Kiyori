@@ -1,5 +1,6 @@
 package com.kiyori.feature.toolbox.music
 
+import com.kiyori.design.theme.KiyoriUiShapes
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -62,7 +63,7 @@ internal fun MusicSourceBadge(source: String, modifier: Modifier = Modifier) {
     val colors = musicSourceTone(source).resolveColors()
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(4.dp),
+        shape = KiyoriUiShapes.extraSmall,
         color = colors.container.copy(alpha = 0.72f),
     ) {
         Text(
@@ -87,7 +88,7 @@ internal fun MusicQualityBadge(badge: String, modifier: Modifier = Modifier) {
     val colors = tone.resolveColors()
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(4.dp),
+        shape = KiyoriUiShapes.extraSmall,
         color = Color.Transparent,
         border = BorderStroke(0.75.dp, colors.icon.copy(alpha = 0.72f)),
     ) {
@@ -129,13 +130,14 @@ internal fun MusicQuickTabStrip(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val mistColors = com.kiyori.design.theme.kiyoriMistBackdropColors()
         destinations.forEach { (tabId, label) ->
             val selected = currentTab == tabId
             Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
-                border = if (selected) null else BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-                modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { onSelectTab(tabId) },
+                shape = KiyoriUiShapes.pill,
+                color = if (selected) MaterialTheme.colorScheme.primary else mistColors.pillFill,
+                border = if (selected) null else BorderStroke(com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth, mistColors.cardHairline),
+                modifier = Modifier.clip(KiyoriUiShapes.pill).clickable { onSelectTab(tabId) },
             ) {
                 Text(
                     text = label,
@@ -247,7 +249,7 @@ internal fun MusicCatalogHeaderCard(
                     FilledTonalButton(
                         onClick = onPlayAll,
                         enabled = trackCount > 0,
-                        shape = com.kiyori.design.theme.KiyoriUiShapes.control,
+                        shape = KiyoriUiShapes.control,
                         contentPadding = PaddingValues(horizontal = 13.dp, vertical = 8.dp),
                         modifier = Modifier.heightIn(min = 38.dp),
                     ) {
@@ -258,7 +260,7 @@ internal fun MusicCatalogHeaderCard(
                     OutlinedButton(
                         onClick = onShufflePlay,
                         enabled = trackCount > 1,
-                        shape = com.kiyori.design.theme.KiyoriUiShapes.control,
+                        shape = KiyoriUiShapes.control,
                         contentPadding = PaddingValues(horizontal = 11.dp, vertical = 8.dp),
                         modifier = Modifier.heightIn(min = 38.dp),
                     ) {
@@ -269,7 +271,7 @@ internal fun MusicCatalogHeaderCard(
                     OutlinedButton(
                         onClick = onFavoriteAll,
                         enabled = trackCount > 0 && canEdit,
-                        shape = com.kiyori.design.theme.KiyoriUiShapes.control,
+                        shape = KiyoriUiShapes.control,
                         contentPadding = PaddingValues(horizontal = 11.dp, vertical = 8.dp),
                         modifier = Modifier.heightIn(min = 38.dp),
                     ) {
@@ -280,7 +282,7 @@ internal fun MusicCatalogHeaderCard(
                     OutlinedButton(
                         onClick = onAddToPlaylist,
                         enabled = trackCount > 0 && canEdit,
-                        shape = com.kiyori.design.theme.KiyoriUiShapes.control,
+                        shape = KiyoriUiShapes.control,
                         contentPadding = PaddingValues(horizontal = 11.dp, vertical = 8.dp),
                         modifier = Modifier.heightIn(min = 38.dp),
                     ) {
@@ -314,7 +316,7 @@ internal fun MusicMyLibraryHeaderCard(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-        shape = com.kiyori.design.theme.KiyoriUiShapes.card,
+        shape = KiyoriUiShapes.card,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
     ) {
@@ -348,7 +350,7 @@ internal fun MusicMyLibraryHeaderCard(
                 FilledTonalButton(
                     onClick = onPlayAll,
                     enabled = trackCount > 0,
-                    shape = com.kiyori.design.theme.KiyoriUiShapes.control,
+                    shape = KiyoriUiShapes.control,
                     contentPadding = PaddingValues(horizontal = 13.dp, vertical = 8.dp),
                     modifier = Modifier.heightIn(min = 38.dp),
                 ) {
@@ -359,7 +361,7 @@ internal fun MusicMyLibraryHeaderCard(
                 OutlinedButton(
                     onClick = onShufflePlay,
                     enabled = trackCount > 1,
-                    shape = com.kiyori.design.theme.KiyoriUiShapes.control,
+                    shape = KiyoriUiShapes.control,
                     contentPadding = PaddingValues(horizontal = 11.dp, vertical = 8.dp),
                     modifier = Modifier.heightIn(min = 38.dp),
                 ) {
@@ -529,8 +531,8 @@ private fun MusicDiscoverSkeletonCard(modifier: Modifier = Modifier) {
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = alpha)),
             )
             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(Modifier.fillMaxWidth(0.85f).height(12.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = alpha)))
-                Box(Modifier.fillMaxWidth(0.55f).height(10.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = alpha)))
+                Box(Modifier.fillMaxWidth(0.85f).height(12.dp).clip(KiyoriUiShapes.extraSmall).background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = alpha)))
+                Box(Modifier.fillMaxWidth(0.55f).height(10.dp).clip(KiyoriUiShapes.extraSmall).background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = alpha)))
             }
         }
     }
@@ -546,7 +548,7 @@ private fun SegmentedOrderToggle(order: String, onOrder: (String) -> Unit) {
             listOf("hot" to "最热", "new" to "最新").forEach { (id, label) ->
                 val active = order == id
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = KiyoriUiShapes.small,
                     color = if (active) MaterialTheme.colorScheme.primary else Color.Transparent,
                     modifier = Modifier.clickable { onOrder(id) },
                 ) {
@@ -671,13 +673,13 @@ internal fun MusicChartsSelectorHeader(
                 workspace.chartCatalog.forEach { chart ->
                     val active = workspace.selectedChart?.key == chart.key
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = KiyoriUiShapes.card,
                         color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
                         border = BorderStroke(
                             if (active) 1.dp else 0.5.dp,
                             if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                         ),
-                        modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { workspace.openChart(chart) },
+                        modifier = Modifier.clip(KiyoriUiShapes.card).clickable { workspace.openChart(chart) },
                     ) {
                         Row(
                             Modifier.padding(horizontal = 10.dp, vertical = 7.dp),

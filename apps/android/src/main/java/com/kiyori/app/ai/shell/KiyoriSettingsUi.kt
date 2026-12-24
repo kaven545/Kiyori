@@ -78,7 +78,6 @@ import com.kiyori.ui.components.settings.KiyoriSettingsRowDivider
 import com.kiyori.ui.components.settings.KiyoriSettingsSection
 
 internal const val KIYORI_SETTINGS_ROW_VERTICAL_PADDING_DP = 10
-internal const val KIYORI_SETTINGS_SELECTION_CORNER_RADIUS_DP = 26
 internal const val KIYORI_SETTINGS_SELECTION_OPTION_MIN_HEIGHT_DP = 48
 internal const val KIYORI_SETTINGS_SELECTION_OPTION_VERTICAL_PADDING_DP = 10
 internal const val KIYORI_SETTINGS_SELECTION_CHECK_ICON_SIZE_DP = 21

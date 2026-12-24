@@ -490,7 +490,7 @@ private fun VirtualDisplayManagerDrawer(
                 ) {
                     statusNotice?.let { msg ->
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = com.kiyori.design.theme.KiyoriUiShapes.card,
                             color = colors.primaryContainer.copy(alpha = 0.72f),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
@@ -774,7 +774,7 @@ private fun SegmentedDrawerTabBar(
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = com.kiyori.design.theme.KiyoriUiShapes.card,
         color = colors.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -980,7 +980,7 @@ private fun WindowsAndLauncherTabContent(
                     val warnFg = if (isDark) Color(0xFFFFCA7A) else Color(0xFFB45309)
                     Surface(
                         onClick = onGoToPermissions,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = com.kiyori.design.theme.KiyoriUiShapes.card,
                         color = warnBg,
                         border = BorderStroke(0.8.dp, warnFg.copy(alpha = 0.35f)),
                         modifier = Modifier.fillMaxWidth(),
@@ -1025,7 +1025,7 @@ private fun WindowsAndLauncherTabContent(
             item(key = "launcher_search_and_filter") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = com.kiyori.design.theme.KiyoriUiShapes.card,
                         color = colors.surfaceContainerHigh,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -1228,7 +1228,7 @@ private fun ActivePrimaryTakeoverBannerCard(
     } else 0f
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = com.kiyori.design.theme.KiyoriUiShapes.groupCard,
         color = amberBg,
         border = BorderStroke(1.dp, amberAccent.copy(alpha = 0.45f)),
         modifier = Modifier.fillMaxWidth(),
@@ -1376,7 +1376,7 @@ internal fun ManagedVirtualDisplayCard(
     }
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = com.kiyori.design.theme.KiyoriUiShapes.groupCard,
         color = colors.surfaceContainerLowest,
         border = BorderStroke(
             width = if (isSwitchTarget || isVisibleNow) 1.dp else 0.75.dp,
@@ -1405,7 +1405,7 @@ internal fun ManagedVirtualDisplayCard(
                 Box(
                     modifier = Modifier
                         .size(42.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(com.kiyori.design.theme.KiyoriUiShapes.card)
                         .background(colors.surfaceContainerHigh),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1694,7 +1694,7 @@ private fun SettingsAndHistoryTabContent(
             // 1. 原生 AI 控屏插件总控卡片
             item(key = "plugin_master_card") {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = com.kiyori.design.theme.KiyoriUiShapes.groupCard,
                     color = if (pluginEnabled) colors.primaryContainer.copy(alpha = 0.42f) else colors.surfaceContainerLow,
                     border = BorderStroke(
                         width = 0.85.dp,
@@ -1752,7 +1752,7 @@ private fun SettingsAndHistoryTabContent(
             // 2. 环境与通道诊断（每项可点授权）
             item(key = "env_diagnostics") {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = com.kiyori.design.theme.KiyoriUiShapes.groupCard,
                     color = colors.surfaceContainerLow,
                     border = BorderStroke(0.75.dp, colors.outlineVariant.copy(alpha = 0.75f)),
                     modifier = Modifier.fillMaxWidth(),
@@ -1859,7 +1859,7 @@ private fun SettingsAndHistoryTabContent(
             // 3. 小窗交互偏好分组卡
             item(key = "behavior_prefs") {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = com.kiyori.design.theme.KiyoriUiShapes.groupCard,
                     color = colors.surfaceContainerLow,
                     border = BorderStroke(0.75.dp, colors.outlineVariant.copy(alpha = 0.75f)),
                     modifier = Modifier.fillMaxWidth(),
@@ -2015,7 +2015,7 @@ private fun DiagnosticTile(
     val okColor = Color(0xFF10B981)
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
+        shape = com.kiyori.design.theme.KiyoriUiShapes.card,
         color = if (ready) okColor.copy(alpha = 0.08f) else colors.surfaceContainerHigh,
         border = BorderStroke(
             width = 0.75.dp,
@@ -2089,7 +2089,7 @@ private fun <T> InlineOptionStrip(
                 val active = value == selected
                 Surface(
                     onClick = { onSelect(value) },
-                    shape = RoundedCornerShape(8.dp),
+                    shape = com.kiyori.design.theme.KiyoriUiShapes.small,
                     color = if (active) colors.surfaceContainerLowest else Color.Transparent,
                     shadowElevation = if (active) 1.dp else 0.dp,
                     modifier = Modifier

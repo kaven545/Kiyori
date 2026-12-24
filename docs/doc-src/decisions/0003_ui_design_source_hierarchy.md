@@ -11,6 +11,11 @@ Kiyori 同时拥有两类设计来源：当前 Operit AI 原版界面提供成�
 
 ## 决策
 
+> **2026-12-24 视觉权威更新**：本决策中的视觉来源优先级已由
+> [ADR 0010：`dsh-Go` 第一视觉与交互标准](0010_dsh_go_visual_and_interaction_standard.md) 取代——后续全应用以
+> `dsh-Go` 体系作为第一视觉与交互标准，同步保留 Android 48dp 触控底线、无障碍语义与 Kiyori 既有产品合同。
+> 下方参考来源存档节继续有效。
+
 2026-11-10 用户要求全应用统一专业 Material 设计，当前视觉权威更新为
 [Kiyori Material 设计系统](../architecture/material_design_system.md)。下述来源保留历史归属，
 不再要求逐项复刻上游外观；本轮实施与未验收范围见 [UI 专项](../../TODO/ui_style_unification/index.md)。

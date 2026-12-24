@@ -71,7 +71,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -378,7 +377,7 @@ private fun TodaySummaryAndQuickEntriesCard(
     val streak = summary?.streakDays ?: 0
     val qProgress = (answered.toFloat() / qTarget.toFloat()).coerceIn(0f, 1f)
     val dProgress = (duration.toFloat() / dTarget.toFloat()).coerceIn(0f, 1f)
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val isDark = com.kiyori.design.theme.resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
     val cardBg = kiyoriSurfaceColors().card
     val cardBorder = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
 
@@ -800,7 +799,7 @@ private fun BreadcrumbBar(
 
 @Composable
 private fun LibraryEntryRow(entry: LibraryEntry, onClick: () -> Unit) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val isDark = com.kiyori.design.theme.resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
     val cardBg = kiyoriSurfaceColors().card
     val progressFrac = if (entry.questionCount > 0) {
         (entry.answeredCount.toFloat() / entry.questionCount.toFloat()).coerceIn(0f, 1f)
@@ -869,7 +868,7 @@ private fun CategoryNavigatorSection(
     state: QuestionBankUiState,
     workspace: QuestionBankWorkspace,
 ) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val isDark = com.kiyori.design.theme.resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
     val cardBg = kiyoriSurfaceColors().card
     val accentColor = MaterialTheme.colorScheme.primary
     var examsExpanded by rememberSaveable { mutableStateOf(true) }
@@ -1169,7 +1168,7 @@ private fun RenderTreeNodes(
     onToggleFolder: (String) -> Unit,
     onOpenCollection: (String) -> Unit,
 ) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val isDark = com.kiyori.design.theme.resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
     val accentColor = MaterialTheme.colorScheme.primary
     // 每一级嵌套文件夹（包含最后一级文件夹）均支持独立展开与收起；最小子选项带细腻边框与 6dp 紧凑间距
     val indentDp = (depth * 6).coerceAtMost(18).dp
@@ -1298,7 +1297,7 @@ internal fun CollectionOutlineView(
             },
         )
 
-        val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+        val isDark = com.kiyori.design.theme.resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
         val cardBg = kiyoriSurfaceColors().card
         val trackBg = MaterialTheme.colorScheme.surfaceContainerHigh
         val displayTitle = when (outline.savedKind) {

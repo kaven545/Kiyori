@@ -31,6 +31,7 @@ import com.kiyori.design.theme.KiyoriLayoutTokens
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 
 /** 搜索框继承所属页面主题；保留48dp操作槽，大字自然增高，不重复叠加图标垂直内边距。 */
@@ -121,19 +122,20 @@ private fun KiyoriSearchDecoration(
     val target = KiyoriLayoutTokens.minimumTouchTarget
     val endSlot = if (trailing == null) 0.dp else trailingWidth.coerceAtLeast(target)
     val reducedMotion = rememberKiyoriReducedMotion()
+    val mistColors = kiyoriMistBackdropColors()
     val activeFocus = enabled && focused
     val borderWidth by animateDpAsState(
-        targetValue = if (activeFocus) 2.dp else 1.dp,
+        targetValue = if (activeFocus) 1.5.dp else 0.75.dp,
         animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
         label = "searchBorderWidth",
     )
     val borderColor by animateColorAsState(
-        targetValue = if (activeFocus) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+        targetValue = if (activeFocus) MaterialTheme.colorScheme.primary else mistColors.cardHairline,
         animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
         label = "searchBorderColor",
     )
     val containerColor by animateColorAsState(
-        targetValue = if (activeFocus) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerLow,
+        targetValue = if (activeFocus) MaterialTheme.colorScheme.surface else mistColors.sunkenFill,
         animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
         label = "searchContainerColor",
     )

@@ -46,7 +46,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -83,6 +82,7 @@ import com.kiyori.design.theme.KiyoriBrowserTheme
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.resolveKiyoriIsDarkSurface
 import com.kiyori.feature.browser.WebSessionBrowserNetworkLog
 import com.kiyori.feature.browser.WebSessionBrowserSearchScreen
 import com.kiyori.feature.browser.WebSessionBrowserTopBar
@@ -308,7 +308,7 @@ internal fun WebSessionBrowserScreen(
     var imageModeSheet by remember { mutableStateOf(false) }
     val displayScope = rememberCoroutineScope()
     val themePreferences = remember(context) { UserPreferencesManager.getInstance(context) }
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val dark = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
     BackHandler(enabled = fullscreen && LocalWebSessionBrowserSystemBackEnabled.current && hostState.sheetRoute == WebSessionBrowserSheetRoute.NONE && pageTools.selected == null) { fullscreen = false }
     LaunchedEffect(browserState.activeSessionId) { if (browserState.activeSessionId == null) fullscreen = false }
     if (imageModeSheet) BrowserImageModeSheet(browserSettings.imageMode, onDismiss = { imageModeSheet = false })

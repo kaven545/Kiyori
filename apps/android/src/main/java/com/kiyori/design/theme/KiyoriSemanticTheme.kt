@@ -3,16 +3,18 @@ package com.kiyori.design.theme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 
 @Composable
 fun KiyoriSemanticTone.resolveColors(): KiyoriSemanticColors {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val isDark = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
     return resolveKiyoriSemanticColors(this, isDark)
 }
 
 @Composable
 internal fun kiyoriWeatherSunColor(): Color {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val isDark = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
     return resolveKiyoriWeatherSunColor(isDark)
 }
+
+@Composable
+internal fun kiyoriSemanticAccentColor(tone: KiyoriSemanticTone): Color = tone.resolveColors().icon

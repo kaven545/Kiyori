@@ -1181,11 +1181,12 @@ fun ChatHistorySelectorPanel(
         val windowWidthDp = with(panelDensity) { containerWidthPx.toDp().value }
         calculateKiyoriDrawerWidthDp(windowWidthDp.coerceAtLeast(1f)).dp
     }
+    val mistColors = com.kiyori.design.theme.kiyoriMistBackdropColors()
     Surface(
             modifier = Modifier.width(drawerWidth).fillMaxHeight(),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            color = mistColors.sheetFill,
             contentColor = MaterialTheme.colorScheme.onSurface,
-            shape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp),
+            shape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp),
             tonalElevation = 0.dp,
             shadowElevation = 2.dp
     ) {

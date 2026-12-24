@@ -29,7 +29,6 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Search
@@ -1182,7 +1181,7 @@ class StandardWebVisitTool(private val context: Context) : ToolExecutor {
                 Card(
                         modifier =
                                 Modifier.fillMaxWidth(0.99f).fillMaxHeight(0.97f),
-                        shape = RoundedCornerShape(18.dp),
+                        shape = KiyoriUiShapes.groupCard,
                         elevation = CardDefaults.cardElevation(defaultElevation = 10.dp)
                 ) {
                     Column(

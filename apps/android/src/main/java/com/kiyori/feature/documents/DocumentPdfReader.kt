@@ -26,7 +26,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -80,7 +79,7 @@ internal fun DocumentPdfReader(
     var eyeCareFilter by remember(file) { mutableStateOf(false) }
     var hudVisible by remember(file) { mutableStateOf(false) }
     var hudCounter by remember(file) { mutableIntStateOf(0) }
-    val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val darkTheme = com.kiyori.design.theme.resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
     val reducedMotion = rememberKiyoriReducedMotion()
     val latestScroll by rememberUpdatedState(onScroll)
     val latestTap by rememberUpdatedState(onTap)

@@ -56,7 +56,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -978,7 +977,7 @@ internal fun ChatMessageLocatorRow(
     onClick: () -> Unit,
 ) {
     val hiddenPlaceholderText = stringResource(R.string.chat_hidden_user_message_placeholder)
-    val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val isDarkSurface = com.kiyori.design.theme.resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
     val (fillColor, rawPreviewTextColor, fillAlpha) =
         if (isDarkSurface) {
             when (preview.sender) {

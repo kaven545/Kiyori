@@ -41,7 +41,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
@@ -98,7 +97,6 @@ import com.kiyori.design.theme.AppBackgroundLayer
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSurfaceTokens
-import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalLiquidGlassBackdrop
 import com.kiyori.design.theme.LocalWaterGlassState
 import com.kiyori.design.theme.getTextColorForBackground
@@ -332,7 +330,7 @@ private fun AIChatScreenContent(
         preferencesManager.showChatFloatingDotsAnimation.collectAsState(initial = true)
     val hasBackgroundImageFromPrefs = useBackgroundImage && backgroundImageUri != null
     val effectiveHasBackgroundImage = hasBackgroundImage || hasBackgroundImageFromPrefs
-    val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val isDarkTheme = com.kiyori.design.theme.resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
 
     // Collect chat style from preferences
     val chatStyleSetting by preferencesManager.chatStyle.collectAsState(initial = UserPreferencesManager.CHAT_STYLE_CURSOR)

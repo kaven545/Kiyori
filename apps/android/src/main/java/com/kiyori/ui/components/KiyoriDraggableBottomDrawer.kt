@@ -49,11 +49,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriMistBackdropColors
-import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
+import com.kiyori.design.theme.resolveKiyoriIsDarkSurface
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -85,7 +86,7 @@ internal fun KiyoriDraggableBottomDrawer(
     modifier: Modifier = Modifier,
     gesturesEnabled: Boolean = true,
     confirmDismiss: () -> Boolean = { true },
-    scrimAlpha: Float = KiyoriSurfaceTokens.modalScrimAlpha,
+    scrimAlpha: Float = KiyoriSurfaceTokens.modalScrimAlphaFor(resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)),
     surfaceBorder: androidx.compose.foundation.BorderStroke? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -124,16 +125,17 @@ internal fun KiyoriDraggableBottomDrawer(
         LaunchedEffect(isVisible, partialOffsetFraction) {
             if (isDragging) { offsetFraction.snapTo(draggedFraction); isDragging = false }
             if (isVisible) {
-                if (drawerValue == KiyoriBottomDrawerValue.HIDDEN) {
+                val opening = drawerValue == KiyoriBottomDrawerValue.HIDDEN
+                if (opening) {
                     drawerValue = KiyoriBottomDrawerValue.PARTIAL
                 }
                 offsetFraction.animateTo(
                     targetValue = drawerValue.offsetFraction(partialOffsetFraction),
-                    animationSpec = drawerAnimationSpec,
+                    animationSpec = if (opening) KiyoriMotion.sheetEnterSpec(reducedMotion) else drawerAnimationSpec,
                 )
             } else {
                 drawerValue = KiyoriBottomDrawerValue.HIDDEN
-                offsetFraction.animateTo(1f, drawerAnimationSpec)
+                offsetFraction.animateTo(1f, KiyoriMotion.sheetExitSpec(reducedMotion))
                 onHidden()
             }
         }
@@ -146,8 +148,10 @@ internal fun KiyoriDraggableBottomDrawer(
             } else {
                 0f
             }
+        val isDarkSurface = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
+        val themeModalScrim = KiyoriSurfaceTokens.modalScrimAlphaFor(isDarkSurface)
         val effectiveMaxScrim =
-            scrimAlpha + (KiyoriSurfaceTokens.modalScrimAlpha - scrimAlpha).coerceAtLeast(0f) * expandedExtraProgress
+            scrimAlpha + (themeModalScrim - scrimAlpha).coerceAtLeast(0f) * expandedExtraProgress
         Box(
             modifier =
                 Modifier
@@ -246,15 +250,15 @@ internal fun KiyoriDraggableBottomDrawer(
                         if (surfaceBorder == null) {
                             val strokePx = KiyoriSurfaceTokens.outlineWidth.toPx().coerceAtLeast(0.5.dp.toPx())
                             drawLine(
-                                color = mistColors.chromeHairline,
-                                start = Offset(24.dp.toPx(), strokePx / 2f),
-                                end = Offset(size.width - 24.dp.toPx(), strokePx / 2f),
+                                color = mistColors.sheetHairline,
+                                start = Offset(28.dp.toPx(), strokePx / 2f),
+                                end = Offset(size.width - 28.dp.toPx(), strokePx / 2f),
                                 strokeWidth = strokePx,
                             )
                         }
                     },
             shape = KiyoriUiShapes.sheet,
-            color = kiyoriSurfaceColors().sheet,
+            color = mistColors.sheetFill,
             contentColor = MaterialTheme.colorScheme.onSurface,
             border = surfaceBorder,
             tonalElevation = 0.dp,

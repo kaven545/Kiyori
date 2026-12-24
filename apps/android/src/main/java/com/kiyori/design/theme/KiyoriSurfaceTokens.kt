@@ -40,12 +40,22 @@ data class KiyoriSurfaceSpec(
     val hairline: Color,
     val hairlineWidth: Dp = KiyoriSurfaceTokens.outlineWidth,
     val allowsBlur: Boolean = false,
+    val rim: Color = Color.Transparent,
 )
 
 /**
- * 晨雾玻璃（Mist Glass）页面大气层与玻璃边线色阶：
- * 浅色采用竖向晨雾蓝渐变 + 右上雾蓝光晕 + 左下暮紫光晕 + 68% 半透白玻璃卡片；
- * 深色采用深海石板渐变 + 极淡双光晕 + 5.5% 烟灰玻璃卡片。
+ * 统一的主题明暗极性判定：使用 [ColorScheme.surface] 而非 [ColorScheme.background]，
+ * 避免自定义深色画布、壁纸或品红防漏色测试背景导致 Mist 玻璃层与普通表面层级极性不同步。
+ */
+internal fun resolveKiyoriIsDarkSurface(scheme: ColorScheme): Boolean =
+    scheme.surface.luminance() < 0.5f
+
+/**
+ * 晨雾玻璃（Mist Glass）页面大气层与玻璃边线色阶（严格对齐 dsh-Go DshSurfaces.light / dark）：
+ * 浅色采用竖向晨雾蓝渐变（#EBF1FE → #F6F7FC）+ 右上 42% 雾蓝光晕 + 左下 38% 暮紫光晕
+ * + 62% 白玻璃卡片 / 70% 悬浮控件 / 82% 弹层 / 55% 胶囊；
+ * 深色采用深海石板渐变（#1D222C → #1B1C23）+ 28%/24% 双光晕
+ * + 5% 白玻璃卡片 / 72% 烟灰悬浮控件 / 86% 深底弹层 / 6% 胶囊。
  */
 @Immutable
 data class KiyoriMistBackdropColors(
@@ -61,45 +71,82 @@ data class KiyoriMistBackdropColors(
     val chromeShadow: Color,
     val rowDivider: Color,
     val sunkenFill: Color,
+    val cardFallbackFill: Color = cardFill,
+    val chromeFallbackFill: Color = chromeFill,
+    val chromeRim: Color = cardRim,
+    val sheetFill: Color = chromeFill,
+    val sheetFallbackFill: Color = chromeFallbackFill,
+    val sheetHairline: Color = chromeHairline,
+    val sheetRim: Color = cardRim,
+    val pillFill: Color = cardFill,
+    val pillFallbackFill: Color = cardFallbackFill,
+    val pillHairline: Color = cardHairline,
+    val pillRim: Color = cardRim,
 )
 
 internal fun resolveKiyoriMistBackdropColors(isDark: Boolean): KiyoriMistBackdropColors =
     if (isDark) {
+        val smoke = Color(0xFF292E39)
+        val sheetDark = Color(0xFF232730)
         KiyoriMistBackdropColors(
             backdropTop = Color(0xFF1D222C),
             backdropBottom = Color(0xFF1B1C23),
             glowPrimary = Color(0xFF51679D).copy(alpha = 0.28f),
             glowSecondary = Color(0xFF514765).copy(alpha = 0.24f),
-            cardFill = Color.White.copy(alpha = 0.055f),
+            cardFill = Color.White.copy(alpha = 0.05f),
+            cardFallbackFill = Color.White.copy(alpha = 0.06f),
             cardHairline = Color.White.copy(alpha = 0.07f),
-            cardRim = Color.White.copy(alpha = 0.09f),
-            chromeFill = Color(0xFF292E39).copy(alpha = 0.82f),
+            cardRim = Color.White.copy(alpha = 0.06f),
+            chromeFill = smoke.copy(alpha = 0.72f),
+            chromeFallbackFill = smoke.copy(alpha = 0.97f),
             chromeHairline = Color.White.copy(alpha = 0.09f),
-            chromeShadow = Color(0xFF03060D).copy(alpha = 0.36f),
+            chromeRim = Color.White.copy(alpha = 0.12f),
+            chromeShadow = Color(0xFF03060D).copy(alpha = 0.35f),
+            sheetFill = sheetDark.copy(alpha = 0.86f),
+            sheetFallbackFill = sheetDark,
+            sheetHairline = Color.White.copy(alpha = 0.08f),
+            sheetRim = Color.White.copy(alpha = 0.10f),
+            pillFill = Color.White.copy(alpha = 0.06f),
+            pillFallbackFill = Color.White.copy(alpha = 0.07f),
+            pillHairline = Color.White.copy(alpha = 0.08f),
+            pillRim = Color.White.copy(alpha = 0.08f),
             rowDivider = Color.White.copy(alpha = 0.07f),
             sunkenFill = Color.White.copy(alpha = 0.07f),
         )
     } else {
+        val ink = Color(0xFF0B152D)
+        val mistLow = Color(0xFFF6F9FE)
+        val mistLowest = Color(0xFFFBFCFF)
         KiyoriMistBackdropColors(
             backdropTop = Color(0xFFEBF1FE),
             backdropBottom = Color(0xFFF6F7FC),
             glowPrimary = Color(0xFFABC3FC).copy(alpha = 0.42f),
             glowSecondary = Color(0xFFD5CBEB).copy(alpha = 0.38f),
-            cardFill = Color.White.copy(alpha = 0.68f),
-            cardHairline = Color(0xFF0B152D).copy(alpha = 0.06f),
-            cardRim = Color.White.copy(alpha = 0.78f),
-            chromeFill = Color.White.copy(alpha = 0.78f),
-            chromeHairline = Color(0xFF0B152D).copy(alpha = 0.08f),
-            chromeShadow = Color(0xFF0B152D).copy(alpha = 0.08f),
-            rowDivider = Color(0xFF0B152D).copy(alpha = 0.06f),
-            sunkenFill = Color(0xFF1E232E).copy(alpha = 0.055f),
+            cardFill = Color.White.copy(alpha = 0.62f),
+            cardFallbackFill = Color.White.copy(alpha = 0.72f),
+            cardHairline = ink.copy(alpha = 0.06f),
+            cardRim = Color.White.copy(alpha = 0.70f),
+            chromeFill = Color.White.copy(alpha = 0.70f),
+            chromeFallbackFill = mistLowest.copy(alpha = 0.96f),
+            chromeHairline = ink.copy(alpha = 0.08f),
+            chromeRim = Color.White.copy(alpha = 0.85f),
+            chromeShadow = ink.copy(alpha = 0.08f),
+            sheetFill = mistLow.copy(alpha = 0.82f),
+            sheetFallbackFill = mistLow,
+            sheetHairline = ink.copy(alpha = 0.07f),
+            sheetRim = Color.White.copy(alpha = 0.90f),
+            pillFill = Color.White.copy(alpha = 0.55f),
+            pillFallbackFill = Color.White.copy(alpha = 0.66f),
+            pillHairline = ink.copy(alpha = 0.07f),
+            pillRim = Color.White.copy(alpha = 0.75f),
+            rowDivider = ink.copy(alpha = 0.06f),
+            sunkenFill = Color(0xFF1E232E).copy(alpha = 0.05f),
         )
     }
 
 @Composable
 fun kiyoriMistBackdropColors(): KiyoriMistBackdropColors =
-    // 使用 surface 而非 background 判断明暗极性，避免测试或自定义深色画布背景（如品红防漏色画布）误翻转铬层色阶。
-    resolveKiyoriMistBackdropColors(MaterialTheme.colorScheme.surface.luminance() < 0.5f)
+    resolveKiyoriMistBackdropColors(resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme))
 
 /**
  * 单次 Canvas 绘制全屏晨雾渐变 + 右上主色光晕 + 左下暮紫光晕（零离屏模糊开销）。
@@ -185,7 +232,11 @@ object KiyoriSurfaceTokens {
     val sheetElevation = 0.dp
     val outlineWidth = 0.5.dp
     const val modalScrimAlpha = 0.32f
+    const val darkModalScrimAlpha = 0.48f
     const val popupScrimAlpha = 0.16f
+
+    fun modalScrimAlphaFor(isDark: Boolean): Float =
+        if (isDark) darkModalScrimAlpha else modalScrimAlpha
 }
 
 @Immutable
@@ -198,52 +249,58 @@ data class KiyoriSurfaceColors(
     val modalScrim: Color,
 )
 
-internal fun resolveKiyoriSurfaceColors(scheme: ColorScheme): KiyoriSurfaceColors =
-    KiyoriSurfaceColors(
+internal fun resolveKiyoriSurfaceColors(scheme: ColorScheme): KiyoriSurfaceColors {
+    val isDark = resolveKiyoriIsDarkSurface(scheme)
+    return KiyoriSurfaceColors(
         // 分组页与内容画布分离。深色卡片仍应比画布亮，不能反用浅色的明暗层次。
-        groupedPage = if (scheme.background.luminance() < 0.5f) scheme.background else scheme.surfaceContainer,
+        groupedPage = if (isDark) scheme.background else scheme.surfaceContainer,
         card = scheme.surfaceContainerLow,
         popup = scheme.surfaceContainerHigh,
         // 拉柄与正文使用同一表面，避免正文单独使用 surface 时形成横向色带。
         sheet = scheme.surface,
         outline = scheme.outlineVariant,
-        modalScrim = scheme.scrim.copy(alpha = KiyoriSurfaceTokens.modalScrimAlpha),
+        modalScrim = scheme.scrim.copy(alpha = KiyoriSurfaceTokens.modalScrimAlphaFor(isDark)),
     )
+}
 
 internal fun resolveKiyoriSurfaceTier(
     scheme: ColorScheme,
     tier: KiyoriSurfaceTier,
 ): KiyoriSurfaceSpec {
-    val isDark = scheme.background.luminance() < 0.5f
-    val surfaces = resolveKiyoriSurfaceColors(scheme)
+    val isDark = resolveKiyoriIsDarkSurface(scheme)
+    val mist = resolveKiyoriMistBackdropColors(isDark)
     return when (tier) {
         KiyoriSurfaceTier.CHROME ->
             KiyoriSurfaceSpec(
-                fill = scheme.surface.copy(alpha = if (isDark) 0.86f else 0.84f),
-                fallbackFill = scheme.surface,
-                hairline = surfaces.outline,
+                fill = mist.chromeFill,
+                fallbackFill = mist.chromeFallbackFill,
+                hairline = mist.chromeHairline,
                 allowsBlur = true,
+                rim = mist.chromeRim,
             )
         KiyoriSurfaceTier.SHEET ->
             KiyoriSurfaceSpec(
-                fill = surfaces.sheet.copy(alpha = if (isDark) 0.92f else 0.90f),
-                fallbackFill = surfaces.sheet,
-                hairline = surfaces.outline,
+                fill = mist.sheetFill,
+                fallbackFill = mist.sheetFallbackFill,
+                hairline = mist.sheetHairline,
                 allowsBlur = true,
+                rim = mist.sheetRim,
             )
         KiyoriSurfaceTier.CARD ->
             KiyoriSurfaceSpec(
-                fill = surfaces.card,
-                fallbackFill = surfaces.card,
-                hairline = surfaces.outline,
+                fill = mist.cardFill,
+                fallbackFill = mist.cardFallbackFill,
+                hairline = mist.cardHairline,
                 allowsBlur = false,
+                rim = mist.cardRim,
             )
         KiyoriSurfaceTier.PILL ->
             KiyoriSurfaceSpec(
-                fill = surfaces.popup,
-                fallbackFill = surfaces.popup,
-                hairline = surfaces.outline,
+                fill = mist.pillFill,
+                fallbackFill = mist.pillFallbackFill,
+                hairline = mist.pillHairline,
                 allowsBlur = false,
+                rim = mist.pillRim,
             )
     }
 }

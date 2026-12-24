@@ -163,7 +163,8 @@ class KiyoriSettingsDesignContractTest {
         assertTrue(runtimeSheet.contains("mistColors.sunkenFill"))
 
         val bottomDrawer = source("ui/components/KiyoriDraggableBottomDrawer.kt")
-        assertTrue(bottomDrawer.contains("mistColors.chromeHairline"))
+        assertTrue(bottomDrawer.contains("mistColors.sheetHairline"))
+        assertTrue(bottomDrawer.contains("mistColors.sheetFill"))
 
         val biliBar = source("feature/bilibili/BiliHubScreen.kt")
         assertTrue(biliBar.contains("mistColors.chromeFill"))

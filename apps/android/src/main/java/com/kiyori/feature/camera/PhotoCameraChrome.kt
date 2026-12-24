@@ -417,7 +417,7 @@ private fun PhotoTitleBar(tool: PhotoTool, onClose: () -> Unit) {
         }
         val closeOnly = tool == PhotoTool.COUNT
         Box(Modifier.align(Alignment.CenterEnd).padding(end = 20.dp).size(if (closeOnly) 36.dp else 73.dp, 32.dp)
-            .background(PhotoTokens.Capsule, RoundedCornerShape(8.dp))) {
+            .background(PhotoTokens.Capsule, RoundedCornerShape(10.dp))) {
             if (!closeOnly) {
                 Box(Modifier.centerAt(18.dp, 16.dp).size(32.dp).plainClick("扫一扫") {}, contentAlignment = Alignment.Center) {
                     PhotoGlyphIcon(PhotoGlyph.SCAN_FRAME, Modifier.size(16.dp))
@@ -452,7 +452,7 @@ private fun BoxScope.PhotoSegmentBar(items: List<String>, selected: Int, onSelec
 
 @Composable
 private fun PhotoIdSpecCapsule(modifier: Modifier) {
-    Row(modifier.size(216.dp, 30.dp).background(PhotoTokens.Scrim, RoundedCornerShape(15.dp)).plainClick("证件照规格") {}
+    Row(modifier.size(216.dp, 30.dp).background(PhotoTokens.Scrim, CircleShape).plainClick("证件照规格") {}
         .padding(start = 14.dp, end = 5.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("一寸照 25x35mm", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         Box(Modifier.padding(horizontal = 9.dp).size(1.dp, 13.dp).background(Color.White.copy(alpha = .4f)))
@@ -577,7 +577,7 @@ private fun BoxScope.PhotoViewfinderOverlay(kind: PhotoOverlay) {
             }
         }
         PhotoOverlay.FOCUS -> Box(Modifier.padding(start = 18.9.dp, end = 18.9.dp, top = 206.4.dp).fillMaxWidth().height(168.dp)
-            .border(2.dp, Color.White.copy(alpha = .8f), RoundedCornerShape(12.dp))) {
+            .border(2.dp, Color.White.copy(alpha = .8f), RoundedCornerShape(14.dp))) {
             Canvas(Modifier.align(Alignment.Center).size(18.7.dp)) {
                 val s = 1.6.dp.toPx()
                 drawLine(Color.White, Offset(size.width / 2, 0f), Offset(size.width / 2, size.height), s)

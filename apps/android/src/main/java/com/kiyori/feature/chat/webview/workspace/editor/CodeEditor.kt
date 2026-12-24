@@ -34,7 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
@@ -118,7 +117,7 @@ fun CodeEditor(
         )
         return
     }
-    val baseTheme = getThemeForLanguage(language, MaterialTheme.colorScheme.background.luminance() < 0.5f)
+    val baseTheme = getThemeForLanguage(language, com.kiyori.design.theme.resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme))
     val theme = if (fontSizeSp != null) baseTheme.copy(fontSize = fontSizeSp.coerceIn(12, 28).sp) else baseTheme
     val latestCode = rememberUpdatedState(code)
     val latestOnCodeChange = rememberUpdatedState(onCodeChange)

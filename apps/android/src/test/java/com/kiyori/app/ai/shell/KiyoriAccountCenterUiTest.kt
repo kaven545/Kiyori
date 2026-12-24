@@ -1,6 +1,5 @@
 package com.kiyori.app.ai.shell
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,7 +14,6 @@ import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.outlined.Security
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -34,6 +32,8 @@ import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.KiyoriTheme
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.resolveKiyoriColorScheme
 import com.kiyori.platform.accounts.kiyori.AccountView
 import java.io.File
@@ -70,7 +70,7 @@ class KiyoriAccountCenterUiTest {
                         Column(
                             Modifier
                                 .fillMaxSize()
-                                .background(MaterialTheme.colorScheme.background)
+                                .kiyoriMistBackdrop(kiyoriMistBackdropColors())
                                 .verticalScroll(rememberScrollState())
                                 .padding(vertical = 12.dp),
                         ) {
@@ -194,7 +194,7 @@ class KiyoriAccountCenterUiTest {
                     Column(
                         Modifier
                             .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.background)
+                            .kiyoriMistBackdrop(kiyoriMistBackdropColors())
                             .verticalScroll(rememberScrollState())
                             .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -245,7 +245,7 @@ class KiyoriAccountCenterUiTest {
     private fun saveScreenshot(name: String) {
         val image = rule.onRoot().captureToImage().asAndroidBitmap()
         assertTrue("screenshot must not be empty", image.width > 0 && image.height > 0)
-        val output = File("build/account-center-preview").apply { mkdirs() }
+        val output = File(requireNotNull(System.getProperty("kiyori.test.output")), "account-center-preview").apply { mkdirs() }
         FileOutputStream(File(output, "$name.png")).use { stream ->
             image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, stream)
         }

@@ -36,8 +36,10 @@ class PlayerLocalHlsTest {
         val playlist = File(root, "video.m3u8")
         val content = "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\n${segment.toURI()}\n#EXTINF:4,\nrelative.ts\n#EXT-X-ENDLIST"
         val normalized = normalizePlayerLocalHls(content, playlist.toURI().toString(), localFilePaths = true)
-        assertTrue(normalized.contains(segment.absolutePath))
-        assertTrue(normalized.contains(File(root, "relative.ts").absolutePath))
+        assertEquals(
+            listOf(segment.toURI().path, File(root, "relative.ts").toURI().path),
+            normalized.lines().filter { it.isNotBlank() && !it.startsWith('#') },
+        )
         assertFalse(normalized.contains("%20"))
     }
 
@@ -48,7 +50,7 @@ class PlayerLocalHlsTest {
         val snapshot = source.inputStream().use { snapshotPlayerLocalHls(it, temporary.newFolder()) }
         assertNotNull(snapshot)
         assertTrue(snapshot!!.name.endsWith(".m3u8"))
-        assertTrue(snapshot.readText().contains(File(java.net.URI("file:/storage/a.ts")).absolutePath))
+        assertEquals("/storage/a.ts", snapshot.readLines().single { it.isNotBlank() && !it.startsWith('#') })
         assertEquals(original, source.readText())
         assertNull(snapshotPlayerLocalHls(ByteArrayInputStream("#EXTM3U\nvideo.mp4".toByteArray()), temporary.root))
         assertNull(snapshotPlayerLocalHls(ByteArrayInputStream("<html>error</html>".toByteArray()), temporary.root))

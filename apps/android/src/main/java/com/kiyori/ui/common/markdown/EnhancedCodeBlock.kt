@@ -20,7 +20,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -97,7 +96,7 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
     val maxScrollableHeight = (windowHeight * 0.5f).coerceIn(240.dp, 560.dp)
 
     val isPreviewMode = (isMermaid && showRenderedMermaid) || (isHtml && showRenderedHtml)
-    val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val isDarkTheme = com.kiyori.design.theme.resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
     val useLightEditorialCard = isMermaid && !isDarkTheme
 
     // 处理复制事件
@@ -704,7 +703,7 @@ internal fun buildMermaidPreviewHtml(code: String, isDark: Boolean = true): Stri
 @Composable
 fun MermaidRenderer(code: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val isDark = com.kiyori.design.theme.resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
     val horizontalGestureOwner = rememberAiContentHorizontalGestureOwner()
     val htmlContent = remember(code, isDark) { buildMermaidPreviewHtml(code, isDark = isDark) }
 

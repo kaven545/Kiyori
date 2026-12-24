@@ -28,7 +28,7 @@ import com.kiyori.ui.components.LocalKiyoriDrawerNetworkStatus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
-private val MusicNavigationDrawerShape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp)
+private val MusicNavigationDrawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)
 
 /** 与 AI 共用展示组件，导航和计数仍来自音乐与下载的原状态所有者。 */
 @Composable
@@ -55,10 +55,11 @@ internal fun MusicNavigationDrawer(
             }
         }
     }
+    val mistColors = com.kiyori.design.theme.kiyoriMistBackdropColors()
     Surface(
         modifier = Modifier.fillMaxSize(),
         shape = MusicNavigationDrawerShape,
-        color = MaterialTheme.colorScheme.surface,
+        color = mistColors.sheetFill,
         shadowElevation = 8.dp,
     ) {
         Column(Modifier.fillMaxSize()

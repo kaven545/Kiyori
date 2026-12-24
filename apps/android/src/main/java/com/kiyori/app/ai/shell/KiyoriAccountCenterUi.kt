@@ -10,12 +10,10 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -24,7 +22,6 @@ import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -35,10 +32,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriSemanticTone
@@ -47,6 +41,8 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.platform.accounts.kiyori.AccountView
+import com.kiyori.ui.components.KiyoriOverviewCard
+import com.kiyori.ui.components.KiyoriPageHero
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import com.kiyori.ui.components.settings.KiyoriSettingsSection
@@ -60,65 +56,21 @@ internal fun KiyoriAccountCompactIdentityCard(
     modifier: Modifier = Modifier,
     loading: Boolean = false,
 ) {
-    val colors = LocalKiyoriSettingsColors.current
     val scheme = MaterialTheme.colorScheme
-    KiyoriSettingsGroupCard(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(KiyoriUiShapes.groupCard)
-            .clickable(role = Role.Button, onClick = onClick),
-    ) {
-        if (view.uid != null) {
-            val displayName = view.nickname?.takeIf { it.isNotBlank() }
-                ?: stringResource(R.string.kiyori_account_title)
-            val initial = displayName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "K"
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Box(
-                    modifier = Modifier.size(52.dp).clip(CircleShape).background(scheme.primary),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = initial,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = scheme.onPrimary,
-                    )
+    val signedIn = view.uid != null
+    val displayName = view.nickname?.takeIf { signedIn && it.isNotBlank() }
+        ?: stringResource(R.string.kiyori_account_title)
+    KiyoriOverviewCard(
+        title = displayName,
+        modifier = modifier,
+        onClick = onClick,
+        leading = {
+            if (signedIn) {
+                val initial = displayName.trim().let { it.substring(0, it.offsetByCodePoints(0, 1)) }.uppercase()
+                Box(Modifier.size(52.dp).clip(CircleShape).background(scheme.primary), contentAlignment = Alignment.Center) {
+                    Text(initial, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = scheme.onPrimary)
                 }
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(
-                        text = displayName,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        AccountStatusPill(
-                            text = stringResource(accountStatus(view.state)),
-                            style = accountStateBadgeStyle(view.state),
-                        )
-                    }
-                }
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = colors.mutedIcon,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
+            } else {
                 KiyoriSemanticIconBadge(
                     imageVector = Icons.Outlined.Shield,
                     tone = KiyoriSemanticTone.GREEN,
@@ -127,46 +79,25 @@ internal fun KiyoriAccountCompactIdentityCard(
                     iconSize = 26.dp,
                     toneIsAuthoritative = true,
                 )
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(
-                        text = stringResource(R.string.kiyori_account_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    AccountStatusPill(
-                        text = stringResource(
-                            if (loading) {
-                                R.string.kiyori_account_connection_status_loading
-                            } else {
-                                R.string.kiyori_account_status_signed_out
-                            },
-                        ),
-                        style = AccountBadgeStyle.NEUTRAL,
-                    )
-                    Text(
-                        text = stringResource(
-                            when {
-                                loading -> R.string.kiyori_account_summary
-                                view.configured -> R.string.kiyori_account_summary
-                                else -> R.string.kiyori_account_unconfigured
-                            },
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.secondaryText,
-                    )
-                }
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = colors.mutedIcon,
-                    modifier = Modifier.size(20.dp),
-                )
             }
+        },
+    ) {
+        if (signedIn) {
+            AccountStatusPill(stringResource(accountStatus(view.state)), accountStateBadgeStyle(view.state))
+        } else {
+            AccountStatusPill(
+                stringResource(if (loading) R.string.kiyori_account_connection_status_loading else R.string.kiyori_account_status_signed_out),
+                AccountBadgeStyle.NEUTRAL,
+            )
+            Text(
+                stringResource(if (loading || view.configured) R.string.kiyori_account_summary else R.string.kiyori_account_unconfigured),
+                style = MaterialTheme.typography.bodySmall,
+                color = LocalKiyoriSettingsColors.current.secondaryText,
+            )
         }
     }
 }
 
-/** Unified section header and single grouped settings card for account services. */
 @Composable
 internal fun KiyoriAccountDirectoryGroup(
     title: String,
@@ -497,42 +428,12 @@ private fun ConnectedAccountDetailHeroLayout(
     badge: @Composable () -> Unit,
     supportingContent: @Composable ColumnScope.() -> Unit,
 ) {
-    val colors = LocalKiyoriSettingsColors.current
-    KiyoriSettingsGroupCard(
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                badge()
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.align(Alignment.CenterVertically).semantics { heading() },
-                        )
-                        AccountStatusPill(statusText, statusStyle, Modifier.align(Alignment.CenterVertically))
-                    }
-                    if (subtitle.isNotBlank()) {
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.secondaryText,
-                        )
-                    }
-                }
-            }
-            supportingContent()
-        }
-    }
+    KiyoriPageHero(
+        title = title,
+        subtitle = subtitle,
+        leading = badge,
+        status = { AccountStatusPill(statusText, statusStyle) },
+        modifier = modifier,
+        supportingContent = supportingContent,
+    )
 }

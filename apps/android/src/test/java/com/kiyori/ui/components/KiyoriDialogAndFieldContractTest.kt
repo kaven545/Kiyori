@@ -75,7 +75,7 @@ class KiyoriDialogAndFieldContractTest {
         val ALLOWED_DIRECT_FIELDS = listOf(
             "ui/components/KiyoriOutlinedTextField.kt",
             "ui/common/composedsl/ToolPkgComposeDslGeneratedRenderers.kt",
-            "feature/settings/screens/ModelPromptsSettingsScreen.kt",
+            "feature/settings/screens/ModelPromptsTagComponents.kt",
             "feature/settings/components/CharacterCardDialog.kt",
             "feature/camera/PhotoWorkbenchScreen.kt",
         )

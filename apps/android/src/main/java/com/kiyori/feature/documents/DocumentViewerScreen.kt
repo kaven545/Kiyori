@@ -32,7 +32,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -544,7 +543,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
         },
     )
 
-    val systemDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val systemDark = com.kiyori.design.theme.resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
     val paper = remember(workspace.editorPreferences.paper, workspace.editorPreferences.novel, systemDark, mode, novel) {
         if (mode != DocumentViewerMode.READ) null else if (novel) workspace.editorPreferences.novel.colors()
         else documentPaperColors(documentPaperThemeFor(workspace.editorPreferences.paper, systemDark))

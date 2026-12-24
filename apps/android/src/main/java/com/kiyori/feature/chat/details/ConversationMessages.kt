@@ -223,7 +223,7 @@ internal fun AuditConversation(
                         if (onToggleSearch != null) {
                             IconButton(
                                 onClick = onToggleSearch,
-                                modifier = Modifier.size(38.dp),
+                                modifier = Modifier.size(48.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Search,
@@ -237,7 +237,7 @@ internal fun AuditConversation(
                             IconButton(
                                 onClick = onOpenExport,
                                 enabled = canExport,
-                                modifier = Modifier.size(38.dp),
+                                modifier = Modifier.size(48.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.FileDownload,

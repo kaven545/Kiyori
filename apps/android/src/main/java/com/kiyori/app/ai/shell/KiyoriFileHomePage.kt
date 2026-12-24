@@ -1013,42 +1013,60 @@ private fun FileHomeSection(
                     }
                 }
             }
-            else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                shown.chunked(4).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        row.forEach { entry ->
-                            Column(
-                                Modifier
-                                    .weight(1f)
-                                    .clip(KiyoriUiShapes.control)
-                                    .combinedClickable(
-                                        enabled = enabled,
-                                        role = Role.Button,
-                                        onClickLabel = "打开${entry.title}",
-                                        onClick = { onOpen(entry) },
-                                        onLongClickLabel = "管理${entry.title}",
-                                        onLongClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            onLongClick(entry)
-                                        },
+            else BoxWithConstraints(Modifier.fillMaxWidth()) {
+                // 窄屏与系统大字号下自动降列并允许两行标题，避免四列固定排布导致标签被严重截断。
+                val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+                val columns = when {
+                    maxWidth < 312.dp || fontScale >= 1.35f -> 2
+                    maxWidth < 388.dp || fontScale >= 1.15f -> 3
+                    else -> 4
+                }
+                val titleMaxLines = if (columns <= 3 || fontScale >= 1.15f) 2 else 1
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    shown.chunked(columns).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            row.forEach { entry ->
+                                Column(
+                                    Modifier
+                                        .weight(1f)
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clip(KiyoriUiShapes.control)
+                                        .combinedClickable(
+                                            enabled = enabled,
+                                            role = Role.Button,
+                                            onClickLabel = "打开${entry.title}",
+                                            onClick = { onOpen(entry) },
+                                            onLongClickLabel = "管理${entry.title}",
+                                            onLongClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                onLongClick(entry)
+                                            },
+                                        )
+                                        .padding(vertical = 6.dp, horizontal = 2.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    FileHomeEntryIcon(entry, 38.dp, 18.dp, customColorName = settings.homeItemColor(group, entry.id))
+                                    Spacer(Modifier.height(5.dp))
+                                    Text(
+                                        entry.title,
+                                        maxLines = titleMaxLines,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium,
                                     )
-                                    .padding(vertical = 6.dp, horizontal = 2.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                FileHomeEntryIcon(entry, 38.dp, 18.dp, customColorName = settings.homeItemColor(group, entry.id))
-                                Spacer(Modifier.height(5.dp))
-                                Text(entry.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
-                                if (entry.detail.isNotEmpty()) Text(
-                                    entry.detail,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelSmall),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                    if (entry.detail.isNotEmpty()) Text(
+                                        entry.detail,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                        style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelSmall),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
+                            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                         }
-                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }

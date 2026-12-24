@@ -292,9 +292,9 @@ private val presentations = mapOf(
         "数据库工具",
         ToolboxCategory.DEVELOPMENT,
         "SQL SQLite",
-        "只读检查与执行本地 SQLite 数据库诊断查询",
+        "检查、查询并在二次确认后维护本地 SQLite 数据库",
         titleEn = "SQLite Viewer",
-        descriptionEn = "Inspect local SQLite databases with read-only diagnostic queries",
+        descriptionEn = "Inspect, query, and manage local SQLite databases with write confirmation",
     ),
     "toolbox.tool_tester" to ToolPresentation(
         "工具测试",

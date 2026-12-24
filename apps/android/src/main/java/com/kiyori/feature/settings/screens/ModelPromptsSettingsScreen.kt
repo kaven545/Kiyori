@@ -13,7 +13,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,7 +23,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -111,8 +109,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalAnimationApi::class, ExperimentalLayoutApi::class)
 @Composable
@@ -969,6 +965,10 @@ fun ModelPromptsSettingsScreen(
                         )
                         1 -> TagTab(
                             tags = allTags,
+                            search = { query, onChange ->
+                                AssistantSearch(query, stringResource(R.string.assistant_ws_tags), onChange = onChange)
+                            },
+                            emptyResults = { reset -> AssistantNoMatches(onReset = reset) },
                             onAddTag = {
                                 editingTag = PromptTag(
                                     id = "",
@@ -2401,126 +2401,6 @@ fun CharacterCardItem(
         }
         }
     }
-// 标签标签页
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun TagTab(
-    tags: List<PromptTag>,
-    onAddTag: () -> Unit,
-    onEditTag: (PromptTag) -> Unit,
-    onDeleteTag: (PromptTag) -> Unit,
-    onImportTags: () -> Unit,
-    onExportTags: () -> Unit,
-    isImporting: Boolean,
-    isExporting: Boolean,
-    onNavigateToMarket: () -> Unit
-) {
-    var query by rememberSaveable { mutableStateOf("") }
-    val sortedTags = remember(query, tags) {
-        val term = query.trim()
-        tags.filter {
-            it.name.contains(term, ignoreCase = true) ||
-                it.description.contains(term, ignoreCase = true) ||
-                it.promptContent.contains(term, ignoreCase = true)
-        }.sortedBy { it.name.lowercase(Locale.ROOT) }
-    }
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        item {
-            // 标题和按钮区域
-            Column(
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                AssistantSearch(query, stringResource(R.string.assistant_ws_tags)) { query = it }
-                Spacer(Modifier.height(8.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Button(
-                        onClick = onAddTag,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
-                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(stringResource(R.string.create_new_tag), style = MaterialTheme.typography.bodyMedium)
-                    }
-                    OutlinedButton(
-                        onClick = onImportTags,
-                        enabled = !isImporting && !isExporting,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Icon(Icons.Outlined.FileDownload, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(stringResource(R.string.import_action), style = MaterialTheme.typography.bodySmall)
-                    }
-
-                    OutlinedButton(
-                        onClick = onExportTags,
-                        enabled = !isImporting && !isExporting,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(stringResource(R.string.export), style = MaterialTheme.typography.bodySmall)
-                    }
-
-                    OutlinedButton(
-                        onClick = onNavigateToMarket,
-                        enabled = !isImporting && !isExporting,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Icon(Icons.Default.Store, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(stringResource(R.string.tag_market), style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-
-                if (isImporting || isExporting) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(14.dp),
-                            strokeWidth = 2.dp
-                        )
-                        Text(
-                            text = stringResource(R.string.processing),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        }
-
-        if (sortedTags.isEmpty() && query.isNotBlank()) {
-            item { AssistantNoMatches { query = "" } }
-        }
-        if (sortedTags.isNotEmpty()) {
-            item {
-                Text(
-                    text = stringResource(R.string.tags),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
-                )
-            }
-
-            items(sortedTags, key = { it.id }) { tag ->
-                TagItem(
-                    tag = tag,
-                    onEdit = { onEditTag(tag) },
-                    onDelete = { onDeleteTag(tag) }
-                )
-            }
-        }
-    }
-}
 
 @Composable
 fun GroupCardTab(
@@ -3079,260 +2959,6 @@ private fun GroupCardDialog(
             }
         }
     }
-}
-
-// 标签项目
-@Composable
-fun TagItem(
-    tag: PromptTag,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit
-                                        ) {
-                                            KiyoriSettingsGroupCard(
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                                                    Text(
-                    text = tag.name,
-                                            style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Medium
-                                        )
-                if (tag.description.isNotBlank()) {
-                                                        Text(
-                        text = tag.description,
-                                            style = MaterialTheme.typography.bodySmall,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (tag.promptContent.isNotBlank()) {
-                    Text(
-                        text = stringResource(R.string.content_preview, tag.promptContent.take(50)),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-
-                                    Row(
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                    ) {
-                IconButton(
-                    onClick = onEdit,
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Icon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.edit), modifier = Modifier.size(16.dp))
-                }
-
-                IconButton(
-                    onClick = onDelete,
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.delete), modifier = Modifier.size(16.dp))
-                }
-            }
-        }
-    }
-}
-
-// 标签对话框
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun TagDialog(
-    tag: PromptTag,
-    onDismiss: () -> Unit,
-    onSave: (PromptTag) -> Unit,
-    busy: Boolean = false,
-    operationError: String? = null,
-) {
-    // 外层表单与字段内部各有视口，输入框的文本和选区不能随布局切换重建。
-    val dialogScrollState =
-        rememberSaveable(tag.id, saver = ScrollState.Saver) { ScrollState(0) }
-    val nameEditor = rememberPromptEditorState(tag.id, "name", tag.name)
-    val descriptionEditor = rememberPromptEditorState(tag.id, "description", tag.description)
-    val promptEditor = rememberPromptEditorState(tag.id, "promptContent", tag.promptContent)
-
-    KiyoriAlertDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
-            title = {
-                Text(
-                if (tag.id.isEmpty()) stringResource(R.string.create_tag) else stringResource(R.string.edit_tag),
-                style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 360.dp)
-                    .verticalScroll(dialogScrollState),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                operationError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                OutlinedTextField(
-                    enabled = !busy,
-                    state = nameEditor.textFieldState,
-                    scrollState = nameEditor.scrollState,
-                    label = { Text(stringResource(R.string.tag_name)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = KiyoriUiShapes.field,
-                    colors = kiyoriSettingsOutlinedTextFieldColors(),
-                )
-
-                OutlinedTextField(
-                    enabled = !busy,
-                    state = descriptionEditor.textFieldState,
-                    scrollState = descriptionEditor.scrollState,
-                    label = { Text(stringResource(R.string.description_optional)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = KiyoriUiShapes.field,
-                    colors = kiyoriSettingsOutlinedTextFieldColors(),
-                )
-
-                OutlinedTextField(
-                    enabled = !busy,
-                    state = promptEditor.textFieldState,
-                    scrollState = promptEditor.scrollState,
-                    label = { Text(stringResource(R.string.prompt_content)) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 120.dp, max = 280.dp),
-                    lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 4, maxHeightInLines = 12),
-                    shape = KiyoriUiShapes.field,
-                    colors = kiyoriSettingsOutlinedTextFieldColors(),
-                )
-                }
-            },
-            confirmButton = {
-                Button(
-                    enabled = !busy && nameEditor.text.isNotBlank(),
-                    onClick = {
-                    onSave(
-                        tag.copy(
-                            name = nameEditor.text.trim(),
-                            description = descriptionEditor.text,
-                            promptContent = promptEditor.text,
-                            tagType = tag.tagType
-                        )
-                    )
-                }
-            ) {
-                Text(stringResource(R.string.save))
-            }
-            },
-            dismissButton = {
-            TextButton(enabled = !busy, onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
-            }
-        }
-    )
-}
-
-private data class PromptTagImportSummary(
-    val createdCount: Int,
-    val updatedCount: Int,
-    val skippedCount: Int
-)
-
-private fun buildPromptTagExportJson(tags: List<PromptTag>): String {
-    val tagsArray = JSONArray()
-    tags.forEach { tag ->
-        tagsArray.put(
-            JSONObject().apply {
-                put("name", tag.name)
-                put("description", tag.description)
-                put("promptContent", tag.promptContent)
-                put("tagType", tag.tagType.name)
-            }
-        )
-    }
-
-    return JSONObject().apply {
-        put("format", "operit_prompt_tags")
-        put("version", 1)
-        put("exportedAt", System.currentTimeMillis())
-        put("tags", tagsArray)
-    }.toString(2)
-}
-
-private suspend fun importPromptTagsFromJsonContent(
-    jsonContent: String,
-    promptTagManager: PromptTagManager
-): PromptTagImportSummary {
-    val root = JSONObject(jsonContent)
-    val format = root.optString("format")
-    if (format.isNotBlank() && format != "operit_prompt_tags") {
-        throw IllegalArgumentException("invalid format")
-    }
-
-    val tagsArray = root.optJSONArray("tags")
-        ?: throw IllegalArgumentException("missing tags array")
-
-    val existingCustomTagsByName = promptTagManager.getAllTags()
-        .associateBy(
-            keySelector = { it.name.trim().lowercase(Locale.ROOT) },
-            valueTransform = { it.id }
-        )
-        .toMutableMap()
-
-    var createdCount = 0
-    var updatedCount = 0
-    var skippedCount = 0
-
-    for (i in 0 until tagsArray.length()) {
-        val obj = tagsArray.optJSONObject(i)
-        if (obj == null) {
-            skippedCount++
-            continue
-        }
-
-        val name = obj.optString("name").trim()
-        if (name.isBlank()) {
-            skippedCount++
-            continue
-        }
-
-        val description = obj.optString("description")
-        val promptContent = obj.optString("promptContent")
-        val tagType = runCatching {
-            TagType.valueOf(obj.optString("tagType", TagType.CUSTOM.name))
-        }.getOrDefault(TagType.CUSTOM)
-        val nameKey = name.lowercase(Locale.ROOT)
-        val existingTagId = existingCustomTagsByName[nameKey]
-
-        if (existingTagId != null) {
-            promptTagManager.updatePromptTag(
-                id = existingTagId,
-                name = name,
-                description = description,
-                promptContent = promptContent,
-                tagType = tagType
-            )
-            updatedCount++
-        } else {
-            val newId = promptTagManager.createPromptTag(
-                name = name,
-                description = description,
-                promptContent = promptContent,
-                tagType = tagType
-            )
-            existingCustomTagsByName[nameKey] = newId
-            createdCount++
-        }
-    }
-
-    return PromptTagImportSummary(
-        createdCount = createdCount,
-        updatedCount = updatedCount,
-        skippedCount = skippedCount
-    )
 }
 
 private suspend fun saveBitmapToGallery(context: Context, bitmap: Bitmap, fileName: String): Boolean =

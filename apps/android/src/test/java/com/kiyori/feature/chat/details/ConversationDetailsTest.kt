@@ -8,6 +8,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.data.model.ChatMessage
 import com.ai.assistance.operit.data.model.ConversationAuditEntity
 import com.ai.assistance.operit.data.model.ConversationAuditEventEntity
@@ -59,6 +60,7 @@ class ConversationDetailsTest {
             KiyoriTheme(resolveKiyoriColorScheme(isSystemInDarkTheme())) {
                 CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
                     ConversationDetailsScreen(
+                        runtimeCard = {}, // 本组用例使用未绑定外部引擎的会话，不访问设备密钥库。
                         audit = ConversationAuditEntity(chat, 1, "COMPLETE", 11, 11, "b".repeat(64), 11, stamp, stamp),
                         events = if (loading) emptyList() else listOf(event.copy(chatId = chat)),
                         messages = if (loading && !messagesReady) emptyList() else history,
@@ -96,7 +98,7 @@ class ConversationDetailsTest {
 
     private fun capture(name: String) {
         val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
-        val file = File("build/outputs/agent-task-qa/$name.png")
+        val file = File(requireNotNull(System.getProperty("kiyori.test.output")), "agent-task-qa/$name.png")
         file.parentFile!!.mkdirs()
         file.outputStream().use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
     }
@@ -276,6 +278,11 @@ class ConversationDetailsTest {
         compose.onNodeWithContentDescription("更多").performClick()
         compose.onNodeWithText("切换原始记录").assertIsDisplayed().performClick()
         compose.onNodeWithText("加载更早事件").performScrollTo().assertIsEnabled()
+        compose.onNodeWithText("已加载事件：匹配 1 / 1").assertIsDisplayed()
+        // Pager 会保留相邻的消息页。两个页面的「全部展开」只有当前可见的一个能接受触控。
+        val expand = compose.onAllNodesWithContentDescription("全部展开")
+        val visible = expand.fetchSemanticsNodes().indices.single { expand[it].isDisplayed() }
+        expand[visible].assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
         capture("audit-raw-large")
     }
 
@@ -324,6 +331,7 @@ class ConversationDetailsTest {
             compose.setContent {
                 KiyoriTheme(resolveKiyoriColorScheme(isSystemInDarkTheme())) {
                     ConversationDetailsScreen(
+                        runtimeCard = {}, // 本组用例使用未绑定外部引擎的会话，不访问设备密钥库。
                         audit = ConversationAuditEntity("wb-chat", 1, "COMPLETE", 2, 2, "b".repeat(64), 2, stamp, stamp),
                         events = emptyList(),
                         messages = history,

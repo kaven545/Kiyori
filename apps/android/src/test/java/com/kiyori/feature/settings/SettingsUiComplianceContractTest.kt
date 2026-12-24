@@ -62,8 +62,9 @@ class SettingsUiComplianceContractTest {
         assertTrue(card.contains("state = editor.textFieldState"))
         assertTrue(card.contains("state = draft.textFieldState"))
 
-        val prompts = source("feature/settings/screens/ModelPromptsSettingsScreen.kt")
-        val tagDialog = prompts.substringAfter("fun TagDialog(")
+        val tags = source("feature/settings/screens/ModelPromptsTagComponents.kt")
+        assertTrue(tags.contains("fun TagDialog("))
+        val tagDialog = tags.substringAfter("fun TagDialog(")
         assertEquals(3, Regex("(?<![\\w.])OutlinedTextField\\(").findAll(tagDialog).count())
         assertEquals(3, Regex("colors = kiyoriSettingsOutlinedTextFieldColors\\(\\)").findAll(tagDialog).count())
         assertEquals(3, Regex("shape = KiyoriUiShapes\\.field").findAll(tagDialog).count())

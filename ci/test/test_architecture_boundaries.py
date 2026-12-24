@@ -2581,49 +2581,49 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "        when (tone) {\n"
             "            KiyoriSemanticTone.BLUE ->\n"
             "                KiyoriSemanticColors("
-            "Color(0xFF90CAF9), Color(0xFF163044))\n"
+            "Color(0xFFC5DEF8), Color(0xFF243A50))\n"
             "            KiyoriSemanticTone.GREEN ->\n"
             "                KiyoriSemanticColors("
-            "Color(0xFF67D7A5), Color(0xFF17382D))\n"
+            "Color(0xFFCEE2C4), Color(0xFF2D3E24))\n"
             "            KiyoriSemanticTone.PURPLE ->\n"
             "                KiyoriSemanticColors("
-            "Color(0xFF8CB5FF), Color(0xFF26364F))\n"
+            "Color(0xFFDBD6F7), Color(0xFF38334F))\n"
             "            KiyoriSemanticTone.ORANGE ->\n"
             "                KiyoriSemanticColors("
-            "Color(0xFFFFB76A), Color(0xFF432B16))\n"
+            "Color(0xFFEED7BB), Color(0xFF47341A))\n"
             "            KiyoriSemanticTone.RED ->\n"
             "                KiyoriSemanticColors("
-            "Color(0xFFFF8A8A), Color(0xFF472323))\n"
+            "Color(0xFFF7D0CD), Color(0xFF4E2E2D))\n"
             "            KiyoriSemanticTone.CYAN ->\n"
             "                KiyoriSemanticColors("
-            "Color(0xFF65D3E8), Color(0xFF173942))\n"
+            "Color(0xFFBAE3ED), Color(0xFF153E47))\n"
             "            KiyoriSemanticTone.PINK ->\n"
             "                KiyoriSemanticColors("
-            "Color(0xFFF49AC0), Color(0xFF452336))\n"
+            "Color(0xFFEFD0E7), Color(0xFF472E42))\n"
             "        }\n"
             "    } else {\n"
             "        when (tone) {\n"
             "            KiyoriSemanticTone.BLUE ->\n"
             "                KiyoriSemanticColors("
-            "Color(0xFF256DB0), Color(0xFFE8F3FE))\n"
+            "Color(0xFF173F65), Color(0xFFDAECFF))\n"
             "            KiyoriSemanticTone.GREEN ->\n"
             "                KiyoriSemanticColors("
-            "Color(0xFF16734F), Color(0xFFE6F5EE))\n"
+            "Color(0xFF2A4618), Color(0xFFE0EFD8))\n"
             "            KiyoriSemanticTone.PURPLE ->\n"
             "                KiyoriSemanticColors("
-            "Color(0xFF2B5FAF), Color(0xFFEAF1FF))\n"
+            "Color(0xFF3E3463), Color(0xFFE9E6FF))\n"
             "            KiyoriSemanticTone.ORANGE ->\n"
             "                KiyoriSemanticColors("
-            "Color(0xFFA85A12), Color(0xFFFFF0DF))\n"
+            "Color(0xFF563500), Color(0xFFF8E6D1))\n"
             "            KiyoriSemanticTone.RED ->\n"
             "                KiyoriSemanticColors("
-            "Color(0xFFBA3A42), Color(0xFFFDEAEA))\n"
+            "Color(0xFF602A2A), Color(0xFFFFE2E0))\n"
             "            KiyoriSemanticTone.CYAN ->\n"
             "                KiyoriSemanticColors("
-            "Color(0xFF17768B), Color(0xFFE4F5F8))\n"
+            "Color(0xFF004552), Color(0xFFD1F0F8))\n"
             "            KiyoriSemanticTone.PINK ->\n"
             "                KiyoriSemanticColors("
-            "Color(0xFFAE3B6D), Color(0xFFFCEAF2))\n"
+            "Color(0xFF562B4E), Color(0xFFF9E1F3))\n"
             "        }\n"
             "    }\n\n"
             "internal val KiyoriBottomNavigationSelectedFillColor = "
@@ -2644,19 +2644,21 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "import androidx.compose.material3.MaterialTheme\n"
             "import androidx.compose.runtime.Composable\n"
             "import androidx.compose.ui.graphics.Color\n"
-            "import androidx.compose.ui.graphics.luminance\n\n"
+            "\n"
             "@Composable\n"
             "fun KiyoriSemanticTone.resolveColors(): KiyoriSemanticColors {\n"
             "    val isDark = "
-            "MaterialTheme.colorScheme.background.luminance() < 0.5f\n"
+            "resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)\n"
             "    return resolveKiyoriSemanticColors(this, isDark)\n"
             "}\n\n"
             "@Composable\n"
             "internal fun kiyoriWeatherSunColor(): Color {\n"
             "    val isDark = "
-            "MaterialTheme.colorScheme.background.luminance() < 0.5f\n"
+            "resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)\n"
             "    return resolveKiyoriWeatherSunColor(isDark)\n"
-            "}\n",
+            "}\n\n"
+            "@Composable\n"
+            "internal fun kiyoriSemanticAccentColor(tone: KiyoriSemanticTone): Color = tone.resolveColors().icon\n",
             encoding="utf-8",
         )
 
@@ -7279,8 +7281,8 @@ class KiyoriPathsTest {
             semantic_colors = root / M05A2_SEMANTIC_COLORS_PATH
             semantic_colors.write_text(
                 semantic_colors.read_text(encoding="utf-8").replace(
-                    "Color(0xFF90CAF9)",
-                    "Color(0xFF90CAFA)",
+                    "Color(0xFFC5DEF8)",
+                    "Color(0xFFC5DEF9)",
                 )
                 + "val preferences = MaterialTheme\n",
                 encoding="utf-8",
@@ -7289,8 +7291,8 @@ class KiyoriPathsTest {
             semantic_theme = root / M05A2_SEMANTIC_THEME_PATH
             semantic_theme.write_text(
                 semantic_theme.read_text(encoding="utf-8").replace(
-                    "luminance() < 0.5f",
-                    "luminance() <= 0.5f",
+                    "resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)",
+                    "MaterialTheme.colorScheme.background.luminance() < 0.5f",
                     1,
                 )
                 + "val raw = Color(0xFFFFFFFF)\n"

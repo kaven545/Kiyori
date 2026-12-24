@@ -23,7 +23,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -118,7 +117,7 @@ object MessageImageGenerator {
             val preferencesManager = UserPreferencesManager.getInstance(context)
             val themeSnapshot = preferencesManager.resolveThemePreferenceSnapshot()
             val colorScheme = resolveThemeColorScheme(context, themeSnapshot)
-            val isDarkTheme = colorScheme.background.luminance() < 0.5f
+            val isDarkTheme = com.kiyori.design.theme.resolveKiyoriIsDarkSurface(colorScheme)
             
             // 在主线程上创建、附加和捕获 Composable 内容
             val bitmap = withContext(Dispatchers.Main) {

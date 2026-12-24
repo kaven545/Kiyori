@@ -16,7 +16,7 @@ import com.kiyori.design.theme.KiyoriUiShapes
 
 /**
  * 全应用标准描边输入框。参数与 Material3 `OutlinedTextField` 对齐，但形状固定为
- * [KiyoriUiShapes.field]（12dp）：Material 默认的 4dp 与各页手写 8/10/16dp 圆角会让同一表单里
+ * [KiyoriUiShapes.field]（14dp，对齐 dsh-Go 连续圆角体系）：Material 默认的 4dp 与各页手写圆角会让同一表单里
  * 的输入框外形不一致。颜色仍可由领域主题（设置、浏览器）按语义投影传入。
  */
 @Composable

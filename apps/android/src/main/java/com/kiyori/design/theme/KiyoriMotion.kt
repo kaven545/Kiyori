@@ -46,28 +46,64 @@ import androidx.compose.ui.platform.LocalContext
  */
 @Immutable
 object KiyoriMotion {
-    /** 快速微反馈（图标切换、状态徽章、按压回弹）。 */
-    const val DURATION_SHORT_MS = 150
+    /** 按压缩放、触感起始（对齐 dsh-Go AppMotion.press）。 */
+    const val DURATION_PRESS_MS = 90
 
-    /** 标准界面过渡（标签页切换、内联卡片展开、提示条）。 */
-    const val DURATION_MEDIUM_MS = 220
+    /** 淡入淡出、图标交叉切换、复制成功对勾（对齐 dsh-Go AppMotion.quick）。 */
+    const val DURATION_QUICK_MS = 160
 
-    /** 强调空间过渡（抽屉滑入、认证流切换、重要状态演进）。 */
-    const val DURATION_LONG_MS = 320
+    /** 小块展开收起、列表项进出、标准界面过渡（对齐 dsh-Go AppMotion.standard）。 */
+    const val DURATION_STANDARD_MS = 240
 
-    /** Material 3 Expressive 标准加速与减速贝塞尔曲线。 */
+    /** 思考块 / 工具行 / 可折叠行的折叠展开（对齐 dsh-Go AppMotion.collapse）。 */
+    const val DURATION_COLLAPSE_MS = 280
+
+    /** 页面级推入/推出过渡（对齐 dsh-Go AppMotion.push）。 */
+    const val DURATION_PAGE_MS = 300
+
+    /** 胶囊变形、抽屉落位、强调空间过渡（对齐 dsh-Go AppMotion.emphasized）。 */
+    const val DURATION_EMPHASIZED_MS = 340
+
+    /** 底部弹层进入与退出（对齐 dsh-Go AppMotion.sheetIn / sheetOut）。 */
+    const val DURATION_SHEET_IN_MS = 380
+    const val DURATION_SHEET_OUT_MS = 260
+
+    /** 环境呼吸周期（安装进度光晕、连接中状态点，对齐 dsh-Go AppMotion.breath）。 */
+    const val DURATION_BREATH_MS = 2400
+
+    /** 兼容别名：保留既有引用并指向 dsh-Go 定标时长。 */
+    const val DURATION_SHORT_MS = DURATION_QUICK_MS
+    const val DURATION_MEDIUM_MS = DURATION_STANDARD_MS
+    const val DURATION_LONG_MS = DURATION_EMPHASIZED_MS
+
+    /** dsh-Go / Material 3 标准与强调贝塞尔曲线。 */
     val StandardEasing: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
     val EmphasizedDecelerateEasing: Easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
     val EmphasizedAccelerateEasing: Easing = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
+    val CollapseEasing: Easing = CubicBezierEasing(0.65f, 0f, 0.35f, 1f)
+    val GlideEasing: Easing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
+    val SheetRiseEasing: Easing = CubicBezierEasing(0.2f, 0.9f, 0.25f, 1f)
+
+    fun <T> pressEffectsSpec(reducedMotion: Boolean = false): FiniteAnimationSpec<T> =
+        if (reducedMotion) snap() else tween(durationMillis = DURATION_PRESS_MS, easing = StandardEasing)
 
     fun <T> fastEffectsSpec(reducedMotion: Boolean = false): FiniteAnimationSpec<T> =
-        if (reducedMotion) snap() else tween(durationMillis = DURATION_SHORT_MS, easing = StandardEasing)
+        if (reducedMotion) snap() else tween(durationMillis = DURATION_QUICK_MS, easing = StandardEasing)
 
     fun <T> standardEffectsSpec(reducedMotion: Boolean = false): FiniteAnimationSpec<T> =
-        if (reducedMotion) snap() else tween(durationMillis = DURATION_MEDIUM_MS, easing = StandardEasing)
+        if (reducedMotion) snap() else tween(durationMillis = DURATION_STANDARD_MS, easing = StandardEasing)
+
+    fun <T> collapseEffectsSpec(reducedMotion: Boolean = false): FiniteAnimationSpec<T> =
+        if (reducedMotion) snap() else tween(durationMillis = DURATION_COLLAPSE_MS, easing = CollapseEasing)
 
     fun <T> emphasizedEffectsSpec(reducedMotion: Boolean = false): FiniteAnimationSpec<T> =
-        if (reducedMotion) snap() else tween(durationMillis = DURATION_LONG_MS, easing = EmphasizedDecelerateEasing)
+        if (reducedMotion) snap() else tween(durationMillis = DURATION_EMPHASIZED_MS, easing = EmphasizedDecelerateEasing)
+
+    fun <T> sheetEnterSpec(reducedMotion: Boolean = false): FiniteAnimationSpec<T> =
+        if (reducedMotion) snap() else tween(durationMillis = DURATION_SHEET_IN_MS, easing = SheetRiseEasing)
+
+    fun <T> sheetExitSpec(reducedMotion: Boolean = false): FiniteAnimationSpec<T> =
+        if (reducedMotion) snap() else tween(durationMillis = DURATION_SHEET_OUT_MS, easing = EmphasizedAccelerateEasing)
 
     fun <T> tactileSpringSpec(reducedMotion: Boolean = false): FiniteAnimationSpec<T> =
         if (reducedMotion) {
@@ -93,8 +129,8 @@ object KiyoriMotion {
         }
         val sign = if (forward) 1 else -1
         val enter =
-            fadeIn(tween(DURATION_MEDIUM_MS, easing = EmphasizedDecelerateEasing)) +
-                slideInHorizontally(tween(DURATION_MEDIUM_MS, easing = EmphasizedDecelerateEasing)) { width ->
+            fadeIn(tween(DURATION_PAGE_MS, easing = EmphasizedDecelerateEasing)) +
+                slideInHorizontally(tween(DURATION_PAGE_MS, easing = EmphasizedDecelerateEasing)) { width ->
                     (width * 0.08f * sign).toInt()
                 }
         val exit =
@@ -166,20 +202,20 @@ fun ProvideKiyoriReducedMotion(
 }
 
 /**
- * 为卡片与主操作容器提供克制的按压物理微缩放（默认 0.982f），
+ * 为卡片与主操作容器提供克制的按压物理微缩放（对齐 dsh-Go pressScale = 0.97f），
  * 不叠加手绘透明遮罩、不干扰 Material ripple，且自动遵守系统减弱动效偏好。
  */
 fun Modifier.kiyoriPressScale(
     interactionSource: InteractionSource,
     enabled: Boolean = true,
-    pressedScale: Float = 0.982f,
+    pressedScale: Float = 0.97f,
 ): Modifier =
     composed {
         val reducedMotion = rememberKiyoriReducedMotion()
         val pressed by interactionSource.collectIsPressedAsState()
         val scale by animateFloatAsState(
             targetValue = if (enabled && pressed && !reducedMotion) pressedScale else 1f,
-            animationSpec = KiyoriMotion.tactileSpringSpec(reducedMotion),
+            animationSpec = if (pressed) KiyoriMotion.pressEffectsSpec(reducedMotion) else KiyoriMotion.tactileSpringSpec(reducedMotion),
             label = "kiyoriPressScale",
         )
         if (scale == 1f) {

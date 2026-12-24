@@ -51,8 +51,8 @@ class KiyoriStartupExperienceSurfaceTest {
             "resolveKiyoriColorScheme(isDark)", "resolveKiyoriSettingsColors(isDark)",
             "background = settings.pageBackground", "surface = settings.cardBackground", "primary = scheme.primary",
             "TopBarHeight = 48", "ProgressHeight = 4", "ProgressGap = 6", "MapHeight = 104",
-            "CardRadius = 16", "CardMinHeight = 122", "PrimaryButtonHeight = 50",
-            "PrimaryButtonRadius = 15",
+            "CardRadius = 14", "CardMinHeight = 122", "PrimaryButtonHeight = 50",
+            "PrimaryButtonRadius = 14",
         ).forEach { token -> assertTrue(token, design.contains(token)) }
         for (dark in listOf(false, true)) {
             val actual = resolveKiyoriOnboardingColors(dark)

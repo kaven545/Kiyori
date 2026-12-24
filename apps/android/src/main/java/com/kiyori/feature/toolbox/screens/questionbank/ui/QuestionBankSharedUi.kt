@@ -67,7 +67,6 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.AnnotatedString
@@ -106,7 +105,7 @@ import java.util.Locale
 @Immutable
 internal object QbSemanticPalette {
     @Composable
-    private fun isDark(): Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    private fun isDark(): Boolean = com.kiyori.design.theme.resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
 
     // 答案卡片（翡翠绿）
     val answerHeaderBg: Color
@@ -472,7 +471,7 @@ internal fun QbFilterChipBox(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val isDark = com.kiyori.design.theme.resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
     val unselectedBg = MaterialTheme.colorScheme.surface
     val bg = when {
         !enabled -> MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.65f)
@@ -771,7 +770,7 @@ internal fun QbOptionRow(
     spacious: Boolean = true,
     onClick: () -> Unit = {},
 ) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val isDark = com.kiyori.design.theme.resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
     val neutralBg = MaterialTheme.colorScheme.surface
     val draftBg = MaterialTheme.colorScheme.surfaceContainerHigh
     val draftBorder = MaterialTheme.colorScheme.outline

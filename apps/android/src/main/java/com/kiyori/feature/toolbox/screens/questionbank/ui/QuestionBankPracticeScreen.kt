@@ -78,7 +78,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
@@ -548,7 +547,7 @@ private fun PracticeQuestionPage(
     var noteDraft by remember(item.question.occurrenceId, item.note) { mutableStateOf(item.note) }
     var sharedStemExpanded by remember(item.question.occurrenceId) { mutableStateOf(true) }
 
-    val isDarkPage = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val isDarkPage = com.kiyori.design.theme.resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
 
     Column(
         modifier = Modifier

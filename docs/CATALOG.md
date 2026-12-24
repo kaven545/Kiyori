@@ -1124,6 +1124,7 @@
 | [0007_professional_browser_theme.md](doc-src/decisions/0007_professional_browser_theme.md) | 固定 Kiyori 主题、设置视觉与浏览器保护色域 |
 | [0008_kiyori_flutter_rust_migration.md](doc-src/decisions/0008_kiyori_flutter_rust_migration.md) | ADR 0008：Kiyori 跨平台架构与渐进迁移 |
 | [0009_android_focus_and_flutter_retirement.md](doc-src/decisions/0009_android_focus_and_flutter_retirement.md) | ADR 0009：专注原生 Android 与退役 Flutter 接入 |
+| [0010_dsh_go_visual_and_interaction_standard.md](doc-src/decisions/0010_dsh_go_visual_and_interaction_standard.md) | ADR 0010：`dsh-Go` 作为 Kiyori 第一视觉与交互标准 |
 
 ## docs/doc-src/dev-core
 

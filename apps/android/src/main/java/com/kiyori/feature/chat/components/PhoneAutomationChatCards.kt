@@ -750,7 +750,7 @@ private fun PhoneAutomationLiveStepsDrawer(
                     Box(
                         modifier = Modifier
                             .size(30.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(com.kiyori.design.theme.KiyoriUiShapes.small)
                             .background(colors.primaryContainer.copy(alpha = 0.5f)),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -1029,7 +1029,7 @@ private fun LiveStepTimelineRow(
 
         // 右侧步骤内容卡
         Surface(
-            shape = RoundedCornerShape(12.dp),
+            shape = com.kiyori.design.theme.KiyoriUiShapes.card,
             color = if (isLatest) colors.surfaceContainerLow else colors.surfaceContainerLowest,
             border = BorderStroke(
                 width = 0.7.dp,

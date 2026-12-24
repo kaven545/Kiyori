@@ -34,7 +34,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
@@ -225,7 +224,7 @@ internal fun LogConsoleScreen() {
             } while (live && source != LogConsoleSource.READER_CRASH)
         }
     }
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val isDark = com.kiyori.design.theme.resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
     val atEnd by remember {
         derivedStateOf {
             list.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let {

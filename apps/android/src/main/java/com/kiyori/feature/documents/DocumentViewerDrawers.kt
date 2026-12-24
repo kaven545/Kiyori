@@ -24,7 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -996,7 +995,7 @@ internal fun DocumentReadingLayoutDrawer(workspace: DocumentWorkspace, onExitRea
 /** 纸色选择。跟随系统在深色下解析为夜间；选项本身显示各自的纸色，不靠文字描述颜色。 */
 @Composable
 private fun DocumentPaperThemeRow(selected: DocumentPaperTheme, onSelect: (DocumentPaperTheme) -> Unit) {
-    val systemDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val systemDark = com.kiyori.design.theme.resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
     ListItem(headlineContent = { Text("纸色") },
         supportingContent = {
             Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()),

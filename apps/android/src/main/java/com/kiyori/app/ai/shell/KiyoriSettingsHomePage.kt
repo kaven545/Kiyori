@@ -54,7 +54,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -114,7 +113,7 @@ internal enum class KiyoriSettingsQuickTheme {
 
 internal const val KIYORI_SETTINGS_THEME_MENU_WIDTH_DP = 156
 // 用户明确固定：首页入口原几何 34dp 图标 + 上下各 10dp。不得随详情密度调整。
-internal const val KIYORI_SETTINGS_HOME_ROW_HEIGHT_DP = 54
+internal const val KIYORI_SETTINGS_HOME_ROW_HEIGHT_DP = 52
 
 internal fun resolveKiyoriSettingsQuickTheme(
     useSystemTheme: Boolean,
@@ -437,13 +436,13 @@ private fun KiyoriSettingsThemeShortcut(
                 modifier = Modifier.size(KiyoriTopBarGeometry.icon.dp),
             )
         }
+        val mistColors = kiyoriMistBackdropColors()
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { onExpandedChange(false) },
-            modifier =
-                Modifier
-                    .width(KIYORI_SETTINGS_THEME_MENU_WIDTH_DP.dp)
-                    .background(colors.cardBackground),
+            shape = KiyoriUiShapes.card,
+            containerColor = mistColors.sheetFill,
+            modifier = Modifier.width(KIYORI_SETTINGS_THEME_MENU_WIDTH_DP.dp),
         ) {
             KiyoriSettingsQuickTheme.entries.forEach { option ->
                 val selected = option == selectedQuickTheme
@@ -635,7 +634,7 @@ private fun KiyoriSettingsHomeRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         com.kiyori.ui.components.KiyoriSettingsIconBadge(entry.icon, groupTone)
-        Spacer(modifier = Modifier.width(13.dp))
+        Spacer(modifier = Modifier.width(12.dp))
         Text(
             text = entry.titleRes?.let { stringResource(it) } ?: entry.title,
             style = MaterialTheme.typography.bodyLarge,

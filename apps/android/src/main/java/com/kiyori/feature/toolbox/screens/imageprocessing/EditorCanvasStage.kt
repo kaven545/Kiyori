@@ -30,7 +30,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -46,6 +45,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.kiyori.data.imageprocessing.*
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.resolveKiyoriIsDarkSurface
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
@@ -54,7 +54,7 @@ import kotlin.math.roundToInt
 /** 画布评估中性底色 token（与 UI 主题语义分离，不强行全局黑底，也不用滤镜色污染 UI）。 */
 @Composable
 internal fun rememberEditorCanvasBackdrop(): Pair<Color, Color> {
-    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val dark = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
     return if (dark) {
         Color(0xFF141518) to Color(0xFF23252A)
     } else {

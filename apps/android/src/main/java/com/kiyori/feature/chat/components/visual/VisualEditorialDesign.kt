@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -494,5 +493,5 @@ internal fun EditorialLegendChip(
 }
 
 internal val EditorialCardShape = KiyoriUiShapes.card
-internal val EditorialInnerCardShape = RoundedCornerShape(12.dp)
-internal val EditorialTileShape = RoundedCornerShape(8.dp)
+internal val EditorialInnerCardShape = KiyoriUiShapes.card
+internal val EditorialTileShape = KiyoriUiShapes.small

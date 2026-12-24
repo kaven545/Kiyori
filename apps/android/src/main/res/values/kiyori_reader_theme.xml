@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 原生阅读子页复用宿主中性表面；强调色与 KiyoriLightColorScheme 保持同一合同。 -->
+    <!-- 原生阅读子页复用宿主中性表面；强调色与 KiyoriNeutralLightColorScheme 保持同一合同。 -->
     <style name="KiyoriReaderThemeBase" parent="Base.AppTheme">
         <item name="colorPrimary">#FF256DB0</item>
         <item name="colorOnPrimary">#FFFFFFFF</item>

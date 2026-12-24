@@ -145,6 +145,11 @@ class ToolRegistrationInventoryTest {
         download_file
         edit_file
         enable_workflow
+        environment_check
+        environment_list
+        environment_open
+        environment_plan
+        environment_status
         execute_hidden_terminal_command
         execute_in_terminal_session
         execute_in_terminal_session_streaming

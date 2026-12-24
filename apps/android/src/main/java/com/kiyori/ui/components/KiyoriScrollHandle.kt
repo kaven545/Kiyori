@@ -48,6 +48,7 @@ internal fun KiyoriScrollHandle(fraction: () -> Float, onSeek: (Float) -> Unit, 
         val travel = with(LocalDensity.current) { (maxHeight - height).toPx().coerceAtLeast(1f) }
         // 滚动进度在布局和语义阶段读取，避免每个像素都重组整页正文。
         fun current() = if (dragging) dragFraction else readFraction().coerceIn(0f, 1f)
+        val mistColors = com.kiyori.design.theme.kiyoriMistBackdropColors()
         Surface(Modifier.align(Alignment.TopEnd).offset { IntOffset(0, (current() * travel).roundToInt()) }
             .width(32.dp).height(height).semantics {
                 contentDescription = description
@@ -59,10 +60,10 @@ internal fun KiyoriScrollHandle(fraction: () -> Float, onSeek: (Float) -> Unit, 
             }, Orientation.Vertical,
                 onDragStarted = { dragFraction = readFraction().coerceIn(0f, 1f); dragging = true; draggingChanged(true) },
                 onDragStopped = { dragging = false; draggingChanged(false) }),
-            shape = RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            shape = RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp),
+            color = mistColors.chromeFill,
             contentColor = MaterialTheme.colorScheme.onSurface,
-            border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, MaterialTheme.colorScheme.outlineVariant),
+            border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mistColors.chromeHairline),
             shadowElevation = KiyoriSurfaceTokens.flatElevation) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 Icon(Icons.Rounded.KeyboardArrowUp, null, Modifier.size(20.dp))

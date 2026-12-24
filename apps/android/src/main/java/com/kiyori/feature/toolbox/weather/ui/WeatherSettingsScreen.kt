@@ -68,6 +68,7 @@ import com.kiyori.feature.toolbox.weather.domain.WeatherUnits
 import com.kiyori.feature.toolbox.weather.domain.WeatherWorkspaceState
 import com.kiyori.feature.toolbox.weather.domain.WindSpeedUnit
 import com.kiyori.ui.components.KiyoriConfirmDialog
+import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriStatusBarSurface
 import kotlinx.coroutines.launch
@@ -469,11 +470,8 @@ private fun SettingsSectionCard(
     badgePositive: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    Surface(
-        shape = KiyoriUiShapes.card,
-        color = MaterialTheme.colorScheme.surface,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
+    // 委托共享 KiyoriSettingsGroupCard（20dp Mist Glass 分组卡），与全应用设置体系保持材质和圆角一致。
+    KiyoriSettingsGroupCard(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

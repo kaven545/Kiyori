@@ -1,9 +1,9 @@
 package com.kiyori.feature.browser
 
+import com.kiyori.design.theme.resolveKiyoriIsDarkSurface
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -13,7 +13,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
@@ -66,7 +65,7 @@ internal fun resolveWebSessionBrowserMenuColors(
 
 @Composable
 internal fun WebSessionBrowserMenuTone.resolveColors(): WebSessionBrowserMenuColors {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val isDark = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
     return resolveWebSessionBrowserMenuColors(this, isDark)
 }
 
@@ -101,7 +100,7 @@ internal fun WebSessionBrowserMenuIconBadge(
     selected: Boolean = false,
 ) {
     // 功能身份必须从入口贯穿详情。按标题图形再次猜色会覆盖显式 tone，造成入口与弹窗漂移。
-    val colors = resolveKiyoriIconColors(role, MaterialTheme.colorScheme.background.luminance() < 0.5f)
+    val colors = resolveKiyoriIconColors(role, MaterialTheme.colorScheme)
     val alpha = if (enabled) 1f else 0.38f
     Surface(
         modifier = modifier.size(containerSize),

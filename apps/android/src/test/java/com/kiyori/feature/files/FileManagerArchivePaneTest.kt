@@ -49,7 +49,11 @@ class FileManagerArchivePaneTest {
         whenever(context.cacheDir).thenReturn(temporary.newFolder("cache"))
         // 只适配测试机路径；归档读取、指纹、提取和目录投影仍执行真实实现。
         bridge = Mockito.mockConstruction(StandardFileSystemTools::class.java) { mock, _ ->
-            whenever(mock.resolveManagedContentPath(any(), any())).thenAnswer { it.getArgument<String>(0) }
+            whenever(mock.resolveManagedContentPath(any(), any())).thenAnswer {
+                val path = it.getArgument<String>(0)
+                // Linux 视图在宿主盘符前加了 /。只转换本夹具根目录，保留真实归档逻辑。
+                if (java.io.File.separatorChar == '\\' && path.startsWith("/$rootPath/")) path.drop(1) else path
+            }
         }
     }
     @After fun cleanup() { store.clear(); scheduler.runCurrent(); bridge.close(); Dispatchers.resetMain() }

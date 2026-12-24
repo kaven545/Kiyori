@@ -32,13 +32,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSurfaceTokens
-import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.KiyoriSurfaceTier
+import com.kiyori.design.theme.kiyoriSurfaceTier
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import kotlinx.coroutines.flow.collect
 
@@ -51,6 +54,7 @@ internal fun KiyoriModalSideDrawer(
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val reducedMotion = rememberKiyoriReducedMotion()
     val drawerTopInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val separatingFoldLeftPx = rememberSeparatingVerticalFoldLeftPx()
@@ -85,13 +89,14 @@ internal fun KiyoriModalSideDrawer(
         val backgroundInteractionSource = remember { MutableInteractionSource() }
         val drawerInteractionSource = remember { MutableInteractionSource() }
 
+        val isDarkSurface = com.kiyori.design.theme.resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
         Box(
             modifier =
                 Modifier
                     .fillMaxSize()
                     .background(
                         MaterialTheme.colorScheme.scrim.copy(
-                            alpha = KiyoriSurfaceTokens.modalScrimAlpha * visibilityFraction,
+                            alpha = KiyoriSurfaceTokens.modalScrimAlphaFor(isDarkSurface) * visibilityFraction,
                         ),
                     )
                     .clickable(
@@ -108,7 +113,7 @@ internal fun KiyoriModalSideDrawer(
                     .padding(top = drawerTopInset)
                     .fillMaxHeight()
                     .graphicsLayer {
-                        translationX = -drawerWidth.toPx() * (1f - visibilityFraction)
+                        translationX = (if (rtl) 1f else -1f) * drawerWidth.toPx() * (1f - visibilityFraction)
                     }
                     .clickable(
                         interactionSource = drawerInteractionSource,
@@ -117,28 +122,29 @@ internal fun KiyoriModalSideDrawer(
                     )
                     .zIndex(1f),
         ) {
-            val mistColors = kiyoriMistBackdropColors()
+            val sheet = kiyoriSurfaceTier(KiyoriSurfaceTier.SHEET)
             Surface(
                 modifier = Modifier
                     .fillMaxSize()
                     .drawWithContent {
                         drawContent()
                         val strokePx = KiyoriSurfaceTokens.outlineWidth.toPx().coerceAtLeast(0.5.dp.toPx())
+                        val edge = if (rtl) strokePx / 2f else size.width - strokePx / 2f
                         drawLine(
-                            color = mistColors.chromeHairline,
-                            start = Offset(size.width - strokePx / 2f, 24.dp.toPx()),
-                            end = Offset(size.width - strokePx / 2f, size.height - 24.dp.toPx()),
+                            color = sheet.hairline,
+                            start = Offset(edge, 28.dp.toPx()),
+                            end = Offset(edge, size.height - 28.dp.toPx()),
                             strokeWidth = strokePx,
                         )
                     },
                 shape =
                     RoundedCornerShape(
                         topStart = 0.dp,
-                        topEnd = 24.dp,
-                        bottomEnd = 24.dp,
+                        topEnd = 28.dp,
+                        bottomEnd = 28.dp,
                         bottomStart = 0.dp,
                     ),
-                color = MaterialTheme.colorScheme.surface,
+                color = sheet.fill,
                 shadowElevation = KiyoriSurfaceTokens.sheetElevation,
             ) {
                 content()

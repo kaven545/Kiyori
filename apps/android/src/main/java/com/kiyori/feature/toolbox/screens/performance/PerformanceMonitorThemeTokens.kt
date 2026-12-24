@@ -4,9 +4,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import com.kiyori.design.theme.KiyoriSemanticColors
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.resolveKiyoriIsDarkSurface
 import com.kiyori.design.theme.resolveKiyoriSemanticColors
 import java.util.Locale
 import kotlin.math.abs
@@ -45,7 +45,7 @@ internal object PerformanceMetricCatalog {
 
 @Composable
 internal fun performanceToneColors(tone: KiyoriSemanticTone): KiyoriSemanticColors {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val isDark = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
     return resolveKiyoriSemanticColors(tone, isDark)
 }
 

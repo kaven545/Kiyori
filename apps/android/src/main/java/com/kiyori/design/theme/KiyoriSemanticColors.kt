@@ -1,16 +1,7 @@
 package com.kiyori.design.theme
 
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
-
-@Composable
-internal fun kiyoriSemanticAccentColor(tone: KiyoriSemanticTone): Color {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    return resolveKiyoriSemanticColors(tone = tone, isDark = isDark).icon
-}
 
 enum class KiyoriSemanticTone {
     BLUE,
@@ -40,7 +31,7 @@ internal fun resolveKiyoriSemanticColors(
     isDark: Boolean,
 ): KiyoriSemanticColors =
     if (isDark) {
-        // 对齐 Mist & Slate 柔和低饱和身份色阶（8 组容器/前景均 ≥ 8:1 对比度）。
+        // 对齐 Mist & Slate 柔和低饱和身份色阶（7 组深浅色分别验证前景与容器对比度）。
         when (tone) {
             KiyoriSemanticTone.BLUE ->
                 KiyoriSemanticColors(Color(0xFFC5DEF8), Color(0xFF243A50))

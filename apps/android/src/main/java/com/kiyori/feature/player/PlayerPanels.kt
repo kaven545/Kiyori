@@ -485,7 +485,7 @@ internal fun PlayerPanelAction(title: String, description: String, icon: ImageVe
     modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     Surface(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth(), shape = KiyoriUiShapes.control,
         color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceContainerLow) {
-        Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp).heightIn(min = 28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp).heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Icon(icon, null, Modifier.size(20.dp), tint = Color.White)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -498,7 +498,7 @@ internal fun PlayerPanelAction(title: String, description: String, icon: ImageVe
 
 @Composable
 internal fun PlayerPanelToggle(title: String, description: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).toggleable(value = checked, role = Role.Switch, onValueChange = onChange), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).toggleable(value = checked, role = Role.Switch, onValueChange = onChange), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (description.isNotBlank()) Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -511,7 +511,7 @@ internal fun PlayerPanelToggle(title: String, description: String, checked: Bool
 @Composable
 internal fun <T> PlayerChoiceRow(options: List<Pair<String, T>>, value: T, onSelect: (T) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        options.forEach { (label, option) -> FilterChip(selected = value == option, onClick = { onSelect(option) }, label = { Text(label) }) }
+        options.forEach { (label, option) -> FilterChip(selected = value == option, onClick = { onSelect(option) }, shape = KiyoriUiShapes.pill, label = { Text(label) }) }
     }
 }
 

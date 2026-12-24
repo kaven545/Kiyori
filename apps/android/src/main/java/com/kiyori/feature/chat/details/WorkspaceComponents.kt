@@ -510,10 +510,13 @@ internal fun <T> WorkspaceTabs(
         }
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val minWidth = if (compact) 44.dp else 52.dp
-        val extraWidth = if (compact) 6.dp else 10.dp
-        val widestTab = (textWidths.max() + horizontalPadding * 2 + extraWidth).coerceAtLeast(minWidth)
-        if (widestTab * options.size <= maxWidth) {
+        val minWidth = if (compact) 48.dp else 56.dp
+        val extraWidth = if (compact) 8.dp else 12.dp
+        val badgeAllowance = if (badge != null && options.any { badge(it) }) 10.dp else 0.dp
+        val widestTab = (textWidths.max() + horizontalPadding * 2 + extraWidth + badgeAllowance).coerceAtLeast(minWidth)
+        val forceScrollableForDenseFiveTabs =
+            options.size >= 5 && (maxWidth < 360.dp || density.fontScale >= 1.25f)
+        if (!forceScrollableForDenseFiveTabs && widestTab * options.size <= maxWidth) {
             PrimaryTabRow(
                 selectedTabIndex = index,
                 containerColor = Color.Transparent,
@@ -523,8 +526,8 @@ internal fun <T> WorkspaceTabs(
         } else {
             PrimaryScrollableTabRow(
                 selectedTabIndex = index,
-                edgePadding = if (compact) 2.dp else 4.dp,
-                minTabWidth = if (compact) 46.dp else 56.dp,
+                edgePadding = if (compact) 6.dp else 8.dp,
+                minTabWidth = if (compact) 56.dp else 64.dp,
                 containerColor = Color.Transparent,
                 divider = dividerContent,
                 tabs = tabs,

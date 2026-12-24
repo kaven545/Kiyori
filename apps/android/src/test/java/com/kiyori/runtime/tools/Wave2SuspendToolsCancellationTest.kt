@@ -333,7 +333,7 @@ class Wave2SuspendToolsCancellationTest {
         assertCancelled { request.await() }
     }
 
-    @Test fun allMemoryActionsRethrowCancellationAtTheirRepositoryBoundary() = runBlocking {
+    @Test fun allMemoryActionsRethrowCancellationAtTheirRepositoryBoundary() = runBlocking<Unit> {
         val preferences: UserPreferencesManager = mock()
         replaceStatic(UserPreferencesManager::class.java, "INSTANCE", preferences)
         whenever(preferences.activeMemorySpaceIdFlow).thenReturn(flowOf("wave2"))
@@ -346,15 +346,36 @@ class Wave2SuspendToolsCancellationTest {
         val executor = MemoryQueryToolExecutor(context)
         ReflectionHelpers.getField<MutableMap<String, MemoryRepository>>(executor, "memoryRepositories")["wave2"] = repository
         ReflectionHelpers.getField<MutableMap<String, MemorySearchSettingsPreferences>>(executor, "settingsRepositories")["wave2"] = settings
-        for (name in memoryNames + listOf("update_user_profile", "update_user_preferences")) {
-            assertCancelled { executor.invokeSuspend(tool(name, "title" to "entry", "old_title" to "entry", "uuid" to "entry-id", "query" to "entry",
-                "content" to "body", "source_title" to "source", "target_title" to "target", "link_id" to "1", "weight" to "0.5", "markdown" to "profile", "occupation" to "developer",
-                "uuids" to "entry-id", "target_folder_path" to "target")) }
+        // 按动作提供合法参数。把单条和批量定位符混用会在进入仓库之前被拒绝。
+        val requests = listOf(
+            tool("query_memory", "query" to "entry"),
+            tool("get_memory_by_title", "uuid" to "entry-id"),
+            tool("create_memory", "title" to "entry", "content" to "body"),
+            tool("update_memory", "uuid" to "entry-id", "content" to "body"),
+            tool("delete_memory", "uuid" to "entry-id"),
+            tool("append_diary", "uuid" to "entry-id", "content" to "body"),
+            tool("memory_folders", "action" to "list"),
+            tool("move_memory", "uuids" to "entry-id", "target_folder_path" to "target"),
+            tool("link_memories", "source_title" to "source", "target_title" to "target"),
+            tool("query_memory_links", "link_id" to "1"),
+            tool("update_memory_link", "link_id" to "1", "weight" to "0.5"),
+            tool("delete_memory_link", "link_id" to "1"),
+            tool("update_user_profile", "markdown" to "profile"),
+            tool("update_user_preferences", "occupation" to "developer"),
+        )
+        assertEquals(memoryNames + listOf("update_user_profile", "update_user_preferences"), requests.map { it.name })
+        for (request in requests) {
+            assertCancelled {
+                executor.invokeSuspend(request)
+                fail("Expected cancellation at the repository for " + request.name)
+            }
         }
-        // Reach the separate document-chunk catch after successful locator/count lookups.
-        doReturn(Memory(id = 1, title = "document", isDocumentNode = true)).whenever(repository).findMemoryByUuid(any())
-        doReturn(1).whenever(repository).getTotalChunkCount(any())
-        assertCancelled { executor.invokeSuspend(tool("get_memory_by_title", "uuid" to "document-id", "query" to "chunk")) }
+        // 未挂载 ObjectBox 的非零 ID 属于不可授权的存量记录。这里用内存草稿验证分块查询的取消传播。
+        val document = Memory(uuid = "document-id", title = "document", isDocumentNode = true)
+        doReturn(document).whenever(repository).findMemoryByUuid(document.uuid)
+        doReturn(1).whenever(repository).getTotalChunkCount(document.id)
+        assertCancelled { executor.invokeSuspend(tool("get_memory_by_title", "uuid" to document.uuid, "query" to "chunk")) }
+        verify(repository).searchChunksInDocument(document.id, "chunk", 20)
     }
 
     private class FileTools(context: Context) : StandardFileSystemTools(context) {

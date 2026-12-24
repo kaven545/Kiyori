@@ -36,7 +36,7 @@ class CharacterSelectorVisualContractTest {
                 .substringBefore("DropdownMenuItem(")
 
         assertTrue(sortMenu.contains("shape = KiyoriUiShapes.control"))
-        assertEquals(RoundedCornerShape(12.dp), KiyoriUiShapes.control)
+        assertEquals(RoundedCornerShape(14.dp), KiyoriUiShapes.control)
         assertTrue(sortMenu.contains("containerColor = MaterialTheme.colorScheme.surface"))
         assertTrue(sortMenu.contains("tonalElevation = 0.dp"))
         assertTrue(sortMenu.contains("shadowElevation = 0.dp"))

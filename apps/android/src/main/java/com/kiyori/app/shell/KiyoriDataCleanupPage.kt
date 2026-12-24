@@ -44,7 +44,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -455,7 +454,7 @@ private fun KiyoriCleanupRow(
                 containerSize = 34.dp,
                 iconSize = 18.dp,
                 shape = androidx.compose.foundation.shape.CircleShape,
-                colorsOverride = resolveKiyoriIconColors(role, MaterialTheme.colorScheme.background.luminance() < 0.5f),
+                colorsOverride = resolveKiyoriIconColors(role, MaterialTheme.colorScheme),
             )
         }
         Spacer(Modifier.width(12.dp))

@@ -211,7 +211,7 @@ fun AutomationControlBar(
                 "当前由你直接操控屏幕，完成后点击「交还 AI」继续任务。"
             }
             Surface(
-                shape = RoundedCornerShape(10.dp),
+                shape = KiyoriUiShapes.small,
                 color = bannerBg.copy(alpha = 0.78f),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -246,7 +246,7 @@ fun AutomationControlBar(
             exit = shrinkVertically() + fadeOut(),
         ) {
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = KiyoriUiShapes.card,
                 color = colors.surfaceContainerLow,
                 border = BorderStroke(0.75.dp, colors.outlineVariant.copy(alpha = 0.65f)),
                 modifier = Modifier.fillMaxWidth(),

@@ -3,7 +3,6 @@ package com.kiyori.design.theme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 
 /**
  * 工具箱十二种自选颜色的稳定存储标识。
@@ -50,6 +49,6 @@ internal fun resolveKiyoriSettingsHomeIconColors(
 
 @Composable
 internal fun KiyoriSettingsHomeIconPalette.resolveSettingsHomeIconColors(): KiyoriSemanticColors {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val isDark = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
     return resolveKiyoriSettingsHomeIconColors(this, isDark)
 }

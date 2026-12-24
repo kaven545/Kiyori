@@ -35,7 +35,8 @@ class PlayerMediaResolverLocalHlsTest {
         val target = File(resolver.resolveLocal("content://test.hls/video"))
         assertTrue(resolver.isLocalHls)
         assertTrue(target.extension == "m3u8")
-        assertTrue(target.readText().contains(File(java.net.URI("file:/storage/video%20one.ts")).absolutePath))
+        // Android consumes the URI path, independent of the host JVM drive and separator.
+        assertEquals("/storage/video one.ts", target.readLines().single { it.isNotBlank() && !it.startsWith('#') })
         assertFalse(target.readText().contains("%20"))
         resolver.close()
         assertFalse(resolver.isLocalHls)

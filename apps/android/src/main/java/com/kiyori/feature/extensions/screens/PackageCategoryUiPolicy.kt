@@ -32,7 +32,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -446,7 +445,7 @@ internal fun PackageCategoryPalette.resolveColors(
 @Composable
 internal fun PackageCategoryVisual.resolveColors(): PackageCategoryResolvedColors =
     palette.resolveColors(
-        darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f,
+        darkTheme = com.kiyori.design.theme.resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme),
     )
 
 @Composable

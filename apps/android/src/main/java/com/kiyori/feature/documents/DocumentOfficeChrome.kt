@@ -30,7 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -42,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
+import com.kiyori.design.theme.resolveKiyoriIsDarkSurface
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -67,7 +67,7 @@ internal data class DocumentOfficePalette(
 
 @Composable
 internal fun rememberDocumentOfficePalette(): DocumentOfficePalette {
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val dark = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
     return remember(dark) {
         if (dark) DocumentOfficePalette(
             panel = Color(0xFF14161B),

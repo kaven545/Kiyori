@@ -1,1 +1,1 @@
-1E0FD1A5E0FA494776F141DDE80D4C454DBB6EE7275B703B872605860B5AC9BE	apps/android/src/main/java/com/kiyori/design/theme/KiyoriSemanticTheme.kt
+929024D092D20074EEB9078D3EC3776EAA56DCEF6AA8ED1F5D8AADFA05868926	apps/android/src/main/java/com/kiyori/design/theme/KiyoriSemanticTheme.kt

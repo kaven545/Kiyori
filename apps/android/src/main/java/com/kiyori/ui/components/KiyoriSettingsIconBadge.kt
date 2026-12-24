@@ -22,9 +22,9 @@ internal fun KiyoriSettingsIconBadge(
     val container = colors?.container ?: kiyoriIconColors(icon).container
     val tint = colors?.icon ?: kiyoriIconColors(icon).icon
     Box(
-        Modifier.size(34.dp).background(container, CircleShape),
+        Modifier.size(32.dp).background(container, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        KiyoriFolderIcon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(17.dp))
+        KiyoriFolderIcon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
     }
 }
