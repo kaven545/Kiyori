@@ -6352,7 +6352,7 @@
     <string name="openai_web_search_not_present">未提供</string>
     <string name="openai_web_search_configuration_unavailable">OpenAI 搜索配置当前不可用</string>
     <!-- Kiyori AI assistant settings information architecture -->
-    <string name="kiyori_ai_settings_title">AI助手</string>
+    <string name="kiyori_ai_settings_title">智能体</string>
     <string name="kiyori_ai_settings_group_model_generation">模型与生成</string>
     <string name="kiyori_ai_settings_group_model_generation_desc">先配置可用模型，再为不同任务和角色选择合适的生成方式</string>
     <string name="kiyori_ai_settings_model_api">模型与 API</string>

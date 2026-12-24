@@ -45,7 +45,12 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun KiyoriSettingsSearchPage(onBack: () -> Unit, onOpen: (KiyoriSettingsSearchTarget) -> Unit) {
+internal fun KiyoriSettingsSearchPage(
+    onBack: () -> Unit,
+    onOpen: (KiyoriSettingsSearchTarget) -> Unit,
+    initialQuery: String? = null,
+    onInitialQueryConsumed: () -> Unit = {},
+) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val entries = remember(context, configuration) { buildKiyoriSettingsSearchCatalog(context::getString) }
@@ -98,6 +103,13 @@ internal fun KiyoriSettingsSearchPage(onBack: () -> Unit, onOpen: (KiyoriSetting
     }
 
     // 详情返回保留查询和列表位置，不再自动弹出键盘；新会话才自动聚焦。
+    LaunchedEffect(initialQuery) {
+        if (!initialQuery.isNullOrBlank()) {
+            query = initialQuery
+            entered = true
+            onInitialQueryConsumed()
+        }
+    }
     LaunchedEffect(Unit) {
         if (!entered) { entered = true; requester.requestFocus(); keyboard?.show() }
     }

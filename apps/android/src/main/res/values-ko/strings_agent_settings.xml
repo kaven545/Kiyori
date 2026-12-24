@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_settings_title">에이전트</string>
+    <string name="agent_settings_search_hint">에이전트 설정 검색</string>
+    <string name="agent_settings_search_empty_title">일치하는 설정이 없습니다</string>
+    <string name="agent_settings_search_empty_desc">다른 키워드를 입력하거나 전체 설정에서 검색해 보세요</string>
+    <string name="agent_settings_search_global_action">전체 설정 검색</string>
+    <string name="agent_settings_search_quick_title">자주 쓰는 항목</string>
+
+    <string name="agent_group_ai">AI</string>
+    <string name="agent_group_capabilities">기능</string>
+    <string name="agent_group_chat_appearance">대화 외관</string>
+    <string name="agent_group_general">일반</string>
+
+    <string name="agent_row_models">모델 및 공급자</string>
+    <string name="agent_row_models_desc">API 키, 엔드포인트, 모델 목록 및 로컬 모델 관리</string>
+    <string name="agent_row_agents">에이전트 관리</string>
+    <string name="agent_row_agents_desc">Kiyori, Codex, Antigravity, DeepSeek Harness 보기 및 설정</string>
+    <string name="agent_row_permissions">도구 권한</string>
+    <string name="agent_row_permissions_desc">기본 승인 정책, 개별 예외 및 기기 실행 설정</string>
+    <string name="agent_row_personalization">개인화</string>
+    <string name="agent_row_personalization_desc">호칭, 프로필, 시각화 응답, 캐릭터 카드 및 아바타 관리</string>
+
+    <string name="agent_row_screen_control">AI 화면 제어</string>
+    <string name="agent_row_screen_control_desc">메인/작은 창 제어, 비전 모델, 캡처 품질 및 실행 기록</string>
+    <string name="agent_row_subagent">서브 에이전트</string>
+    <string name="agent_row_subagent_desc">위임 깊이, 동시 실행 수, 기본 권한, 예산 및 후보 모델</string>
+    <string name="agent_row_memory">메모리</string>
+    <string name="agent_row_memory_desc">메모리 라이브러리 열기 및 자동 갱신, 검색 가중치, 임베딩 설정</string>
+    <string name="agent_row_extensions">확장</string>
+    <string name="agent_row_extensions_desc">플러그인, ToolPkg, Skills, MCP 및 실행 시간 제한 관리</string>
+    <string name="agent_row_workflows">워크플로</string>
+    <string name="agent_row_workflows_desc">자동화 워크플로 및 예약 실행 생성 및 관리</string>
+    <string name="agent_row_terminal">터미널 및 환경</string>
+    <string name="agent_row_terminal_desc">Ubuntu 도구 체인, 미러, SSH, FTP 및 터미널 표시 설정</string>
+    <string name="agent_row_env_vars">환경 변수</string>
+    <string name="agent_row_env_vars_desc">전역/패키지 환경 변수 및 검색 API 키 일괄 관리</string>
+
+    <string name="agent_row_chat_style">대화 스타일</string>
+    <string name="agent_row_chat_style_desc">스타일, 말풍선, 테마 프리셋, 메타데이터 및 도구 접기 설정</string>
+    <string name="agent_row_chat_background">대화 배경</string>
+    <string name="agent_row_chat_background_desc">이미지/동영상 배경, 불투명도, 흐림 및 재생 옵션</string>
+    <string name="agent_row_chat_chrome">입력창 및 상단 바</string>
+    <string name="agent_row_chat_chrome_desc">입력창 스타일, 플로팅 유리 질감 및 상단 바 색상</string>
+    <string name="agent_row_chat_layout">텍스트 및 레이아웃</string>
+    <string name="agent_row_chat_layout_desc">줄 간격, 자간, 여백 조절 및 실시간 미리보기</string>
+
+    <string name="agent_row_interaction">대화 및 입력</string>
+    <string name="agent_row_interaction_desc">새 대화 시작, Enter 전송, 긴 붙여넣기 파일 변환 및 화면 켜짐 유지</string>
+    <string name="agent_row_voice">음성 및 호출</string>
+    <string name="agent_row_voice_desc">호출어, 개인 음성, 음성 모델 및 TTS / STT 링크</string>
+    <string name="agent_row_notify_bg">알림 및 백그라운드</string>
+    <string name="agent_row_notify_bg_desc">응답 알림, 백그라운드 유지 및 최근 앱 숨김 관리</string>
+    <string name="agent_row_artifacts">결과물 저장소</string>
+    <string name="agent_row_artifacts_desc">새로 생성된 AI 결과물의 기본 저장 폴더 지정</string>
+    <string name="agent_row_lan">LAN 및 자동화</string>
+    <string name="agent_row_lan_desc">LAN HTTP 서비스, 액세스 토큰 및 외부 트리거 설정</string>
+    <string name="agent_row_usage">사용량 및 비용</string>
+    <string name="agent_row_usage_desc">토큰 사용 통계, 사용자 지정 단가 및 환율 확인</string>
+
+    <string name="agent_summary_configs_count">%1$d개 구성</string>
+    <string name="agent_summary_not_configured">미설정</string>
+    <string name="agent_summary_perm_ask">묻기</string>
+    <string name="agent_summary_perm_allow">허용</string>
+    <string name="agent_summary_perm_forbid">금지</string>
+    <string name="agent_summary_off">꺼짐</string>
+    <string name="agent_summary_subagent_concurrent">동시 %1$d</string>
+    <string name="agent_summary_memory_auto">자동 갱신</string>
+    <string name="agent_summary_memory_manual">수동</string>
+    <string name="agent_summary_bg_image">이미지</string>
+    <string name="agent_summary_bg_video">동영상</string>
+    <string name="agent_summary_enter_to_send">Enter 전송</string>
+    <string name="agent_summary_wake_enabled">호출 켜짐</string>
+    <string name="agent_summary_keep_alive_on">유지 켜짐</string>
+    <string name="agent_summary_http_running">실행 중</string>
+    <string name="agent_summary_http_failed">실패</string>
+
+    <string name="appearance_group_theme">테마</string>
+    <string name="appearance_group_text_lang">텍스트 및 언어</string>
+    <string name="appearance_group_display_motion">표시 및 애니메이션</string>
+    <string name="appearance_group_related">관련 설정</string>
+    <string name="appearance_row_global_font">전역 글꼴</string>
+    <string name="appearance_row_global_font_desc">앱 전체 글꼴과 텍스트 크기 배율 조정</string>
+    <string name="appearance_row_chat_appearance_link">대화 외관</string>
+    <string name="appearance_row_chat_appearance_link_desc">말풍선, 배경, 입력창 및 타이포그래피 수정</string>
+    <string name="appearance_row_global_appearance_link">전역 인터페이스 맞춤설정</string>
+    <string name="appearance_row_global_appearance_link_desc">앱 전체 글꼴 및 밝기 테마 변경</string>
+
+    <string name="theme_scheme_apply_dialog_title">「%1$s」 적용</string>
+    <string name="theme_scheme_apply_dialog_desc">기본적으로 현재 캐릭터의 대화 스타일만 변경됩니다.</string>
+    <string name="theme_scheme_apply_include_global">전역 테마 및 글자 크기도 함께 적용</string>
+    <string name="theme_scheme_apply_global_diff">앱 전체가 %1$s, 글자 크기 %2$d%%로 변경됩니다</string>
+    <string name="theme_scheme_apply_confirm">프리셋 적용</string>
+
+    <string name="kiyori_request_limit_title">턴당 모델 요청 상한</string>
+    <string name="kiyori_request_limit_note">다음 턴부터 적용됩니다. 도구 후속 요청과 자동 복구도 한도에 포함되며, 상한을 높이면 비용이 증가할 수 있습니다.</string>
+    <string name="kiyori_request_limit_times">%1$d회</string>
+    <string name="agents_group_builtin">기본 제공</string>
+    <string name="agents_group_external">외부</string>
+    <string name="agents_footer_note">새 대화는 보통 Kiyori로 시작합니다. 현재 대화를 전환하려면 입력창 옆 모델 버튼을 사용하세요.</string>
+    <string name="agents_kiyori_subtitle">직접 등록한 API 키 또는 로컬 모델 사용</string>
+
+    <string name="agent_dual_pane_title">설정을 선택하세요</string>
+    <string name="agent_dual_pane_subtitle">자주 찾는 항목</string>
+</resources>

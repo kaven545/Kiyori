@@ -89,6 +89,7 @@ data class KiyoriShellState(
     val browserReturnTarget: KiyoriBrowserReturnTarget? = null,
     val browserExitPresentation: KiyoriBrowserExitPresentation =
         KiyoriBrowserExitPresentation.CLOSE,
+    val pendingSettingsSearchQuery: String? = null,
 ) {
     // 可见性由保留会话与当前页面推导，所有导航出口都适用；显式关闭才释放会话。
     val showsFileManagerIndicator: Boolean
@@ -314,6 +315,25 @@ data class KiyoriShellState(
                 }.showOperitRoute(),
         )
 
+    fun openSettingsShellRouteFromOperitDetail(
+        route: KiyoriSettingsRoute,
+        initialSearchQuery: String? = null,
+    ): KiyoriShellState {
+        val navigation = settingsNavigation
+        return if (navigation != null && navigation.presentation == KiyoriSettingsPresentation.OPERIT_ROUTE_DETAIL) {
+            copy(
+                settingsNavigation = navigation.openShellRouteFromOperitDetail(route),
+                pendingSettingsSearchQuery = initialSearchQuery,
+            )
+        } else {
+            openSettings(origin = KiyoriSettingsOrigin.AI_HOST, initialRoute = route)
+                .copy(pendingSettingsSearchQuery = initialSearchQuery)
+        }
+    }
+
+    fun consumePendingSettingsSearchQuery(): KiyoriShellState =
+        if (pendingSettingsSearchQuery == null) this else copy(pendingSettingsSearchQuery = null)
+
     fun restoreSettingsAfterOperitRoute(): KiyoriShellState =
         checkNotNull(settingsNavigation) {
             "Restoring an Operit settings route requires an active settings session."
@@ -398,6 +418,12 @@ data class KiyoriShellState(
         val returnToFileHome = navigation.origin == KiyoriSettingsOrigin.FILE_MANAGEMENT_HOME &&
             navigation.routes == listOf(KiyoriSettingsRoute.HOME, KiyoriSettingsRoute.FILE_MANAGER)
         val returnToMinusOne = navigation.origin == KiyoriSettingsOrigin.MINUS_ONE_PAGE && navigation.routes.size == 2
+        if (navigation.operitDetailReturnDepth != null && navigation.canPopRoute) {
+            return copy(
+                settingsNavigation = navigation.popRoute(),
+                pendingSettingsSearchQuery = null,
+            )
+        }
         if (navigation.canPopRoute && !returnToFileManager && !returnToMiniApps && !returnToFileHome && !returnToMinusOne) {
             return copy(settingsNavigation = navigation.popRoute())
         }

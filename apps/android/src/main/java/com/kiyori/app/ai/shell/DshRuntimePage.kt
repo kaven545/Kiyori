@@ -124,7 +124,7 @@ internal fun DshRuntimePage(
                         Text(reason, style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
                     }
 
-                    DshFactRow("运行环境", "外部本机服务（独立 APK 规划中）")
+                    DshFactRow("智能体形态", "外部本机服务（实验）")
                     DshFactRow("本机连接", if (currentProbe?.hostPaired == true) "已连接（127.0.0.1 受控会话）" else "未连接")
                     DshFactRow("DeepSeek 账号", deepSeekOverview.activeRegistration?.maskedIdentity ?: "未登录")
                     DshFactRow(

@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_settings_title">Agents</string>
+    <string name="agent_settings_search_hint">Search agent settings</string>
+    <string name="agent_settings_search_empty_title">No matching settings</string>
+    <string name="agent_settings_search_empty_desc">Try another keyword or search all settings</string>
+    <string name="agent_settings_search_global_action">Search all settings</string>
+    <string name="agent_settings_search_quick_title">Quick entries</string>
+
+    <string name="agent_group_ai">AI</string>
+    <string name="agent_group_capabilities">Capabilities</string>
+    <string name="agent_group_chat_appearance">Chat Appearance</string>
+    <string name="agent_group_general">General</string>
+
+    <string name="agent_row_models">Models &amp; Providers</string>
+    <string name="agent_row_models_desc">Manage API keys, endpoints, model lists, and local models</string>
+    <string name="agent_row_agents">Agent Management</string>
+    <string name="agent_row_agents_desc">View and configure Kiyori, Codex, Antigravity, and DeepSeek Harness</string>
+    <string name="agent_row_permissions">Tool Permissions</string>
+    <string name="agent_row_permissions_desc">Configure default approval policy, exceptions, and device execution</string>
+    <string name="agent_row_personalization">Personalization</string>
+    <string name="agent_row_personalization_desc">Manage display name, profile, visual answers, personas, and avatar</string>
+
+    <string name="agent_row_screen_control">Screen Control</string>
+    <string name="agent_row_screen_control_desc">Configure main/window takeover, vision model, capture quality, and logs</string>
+    <string name="agent_row_subagent">Subagents</string>
+    <string name="agent_row_subagent_desc">Configure delegation depth, concurrency, permissions, budgets, and models</string>
+    <string name="agent_row_memory">Memory</string>
+    <string name="agent_row_memory_desc">Open memory library and configure auto-update, retrieval, and embeddings</string>
+    <string name="agent_row_extensions">Extensions</string>
+    <string name="agent_row_extensions_desc">Manage plugins, ToolPkg, Skills, MCP, and runtime timeouts</string>
+    <string name="agent_row_workflows">Workflows</string>
+    <string name="agent_row_workflows_desc">Create and manage automated workflows and schedules</string>
+    <string name="agent_row_terminal">Terminal &amp; Environment</string>
+    <string name="agent_row_terminal_desc">Configure Ubuntu toolchains, mirrors, SSH, FTP, and terminal display</string>
+    <string name="agent_row_env_vars">Environment Variables</string>
+    <string name="agent_row_env_vars_desc">Manage global and package-scoped variables and search API keys</string>
+
+    <string name="agent_row_chat_style">Chat Style</string>
+    <string name="agent_row_chat_style_desc">Configure style, bubbles, theme schemes, metadata, and tool folding</string>
+    <string name="agent_row_chat_background">Chat Background</string>
+    <string name="agent_row_chat_background_desc">Configure image or video wallpaper, opacity, blur, and playback</string>
+    <string name="agent_row_chat_chrome">Input &amp; Top Bar</string>
+    <string name="agent_row_chat_chrome_desc">Customize input style, floating glass material, and top bar colors</string>
+    <string name="agent_row_chat_layout">Typography &amp; Layout</string>
+    <string name="agent_row_chat_layout_desc">Adjust line height, spacing, padding, and live preview</string>
+
+    <string name="agent_row_interaction">Chat &amp; Input</string>
+    <string name="agent_row_interaction_desc">Configure startup chat, Enter to send, long paste to file, and keep screen on</string>
+    <string name="agent_row_voice">Voice &amp; Wakeup</string>
+    <string name="agent_row_voice_desc">Configure wake words, voiceprint, voice model, and TTS / STT links</string>
+    <string name="agent_row_notify_bg">Notifications &amp; Background</string>
+    <string name="agent_row_notify_bg_desc">Manage reply alerts, background keep-alive, and recents visibility</string>
+    <string name="agent_row_artifacts">Artifact Storage</string>
+    <string name="agent_row_artifacts_desc">Choose default save directories for newly generated AI artifacts</string>
+    <string name="agent_row_lan">LAN &amp; Automation</string>
+    <string name="agent_row_lan_desc">Configure LAN HTTP service, tokens, and external automation triggers</string>
+    <string name="agent_row_usage">Usage &amp; Cost</string>
+    <string name="agent_row_usage_desc">View token usage statistics, custom pricing, and exchange rates</string>
+
+    <string name="agent_summary_configs_count">%1$d configs</string>
+    <string name="agent_summary_not_configured">Not configured</string>
+    <string name="agent_summary_perm_ask">Ask</string>
+    <string name="agent_summary_perm_allow">Allow</string>
+    <string name="agent_summary_perm_forbid">Forbid</string>
+    <string name="agent_summary_off">Off</string>
+    <string name="agent_summary_subagent_concurrent">Max %1$d</string>
+    <string name="agent_summary_memory_auto">Auto-update</string>
+    <string name="agent_summary_memory_manual">Manual</string>
+    <string name="agent_summary_bg_image">Image</string>
+    <string name="agent_summary_bg_video">Video</string>
+    <string name="agent_summary_enter_to_send">Enter to send</string>
+    <string name="agent_summary_wake_enabled">Wake on</string>
+    <string name="agent_summary_keep_alive_on">Keep-alive on</string>
+    <string name="agent_summary_http_running">Running</string>
+    <string name="agent_summary_http_failed">Failed</string>
+
+    <string name="appearance_group_theme">Theme</string>
+    <string name="appearance_group_text_lang">Text &amp; Language</string>
+    <string name="appearance_group_display_motion">Display &amp; Motion</string>
+    <string name="appearance_group_related">Related</string>
+    <string name="appearance_row_global_font">Global Font</string>
+    <string name="appearance_row_global_font_desc">Adjust app-wide font family and text scale</string>
+    <string name="appearance_row_chat_appearance_link">Chat Appearance</string>
+    <string name="appearance_row_chat_appearance_link_desc">Customize bubbles, background, input bar, and typography</string>
+    <string name="appearance_row_global_appearance_link">Global Interface Customization</string>
+    <string name="appearance_row_global_appearance_link_desc">Change app-wide font and light/dark theme</string>
+
+    <string name="theme_scheme_apply_dialog_title">Apply \"%1$s\"</string>
+    <string name="theme_scheme_apply_dialog_desc">By default, only chat styling for the active character is updated.</string>
+    <string name="theme_scheme_apply_include_global">Also apply global theme &amp; text scale</string>
+    <string name="theme_scheme_apply_global_diff">App-wide theme will switch to %1$s, text scale %2$d%%</string>
+    <string name="theme_scheme_apply_confirm">Apply Scheme</string>
+
+    <string name="kiyori_request_limit_title">Per-Turn Request Limit</string>
+    <string name="kiyori_request_limit_note">Takes effect on the next turn. Follow-up tool calls and auto-recovery count toward the budget, reserving the final step for the answer. Higher limits may increase cost.</string>
+    <string name="kiyori_request_limit_times">%1$d turns</string>
+    <string name="agents_group_builtin">Built-in</string>
+    <string name="agents_group_external">External</string>
+    <string name="agents_footer_note">New chats usually start with Kiyori. To switch the current chat, use the model button next to the input bar.</string>
+    <string name="agents_kiyori_subtitle">Uses your own API keys or local models</string>
+
+    <string name="agent_dual_pane_title">Select a setting</string>
+    <string name="agent_dual_pane_subtitle">Common starting points</string>
+</resources>

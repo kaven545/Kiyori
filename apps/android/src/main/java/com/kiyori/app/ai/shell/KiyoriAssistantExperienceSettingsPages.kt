@@ -264,6 +264,8 @@ internal fun KiyoriAvatarSettingsPage(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun KiyoriVoiceWakeupSettingsPage(
+    onOpenTtsSettings: () -> Unit = {},
+    onOpenSttSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -1006,6 +1008,29 @@ internal fun KiyoriVoiceWakeupSettingsPage(
                             },
                         )
                     }
+                }
+            }
+
+            item(key = "voice_services_links") {
+                KiyoriHubSettingsSection(
+                    title = "语音服务",
+                    footer = "文本转语音与语音识别引擎在系统工具箱中统一配置，此处提供直达入口。",
+                ) {
+                    KiyoriHubSettingsRow(
+                        title = stringResource(R.string.tool_tts),
+                        subtitle = "配置语音播报引擎、音色与语速",
+                        icon = Icons.Default.RecordVoiceOver,
+                        tinted = false,
+                        onClick = onOpenTtsSettings,
+                    )
+                    KiyoriHubRowDivider(hasLeadingIcon = true)
+                    KiyoriHubSettingsRow(
+                        title = stringResource(R.string.tool_speech_recognition),
+                        subtitle = "配置语音转文字引擎与识别语言",
+                        icon = Icons.Default.Mic,
+                        tinted = false,
+                        onClick = onOpenSttSettings,
+                    )
                 }
             }
         }

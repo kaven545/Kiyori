@@ -101,7 +101,10 @@ import kotlinx.coroutines.sync.withLock
 private const val CONTEXT_SUMMARY_LOG_TAG = "ContextSummarySettings"
 
 @Composable
-fun ContextSummarySettingsScreen(onBackPressed: () -> Unit) {
+fun ContextSummarySettingsScreen(
+    onBackPressed: () -> Unit,
+    initialSection: Int = 0,
+) {
     val context = LocalContext.current
     val settingsColors = LocalKiyoriSettingsColors.current
     val apiPreferences = remember { ApiPreferences.getInstance(context) }
@@ -109,7 +112,8 @@ fun ContextSummarySettingsScreen(onBackPressed: () -> Unit) {
     val modelConfigManager = remember { ModelConfigManager(context) }
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-    var section by rememberSaveable { mutableIntStateOf(0) }
+    var rawSection by rememberSaveable { mutableIntStateOf(initialSection.coerceIn(0, 2)) }
+    val section = rawSection.coerceIn(0, 2)
     val scrollState = rememberScrollState()
     val resetHistoryDoneMessage = stringResource(R.string.context_reset_history_done)
     val saveCoordinator = rememberModelConfigSaveCoordinator()
@@ -306,10 +310,9 @@ fun ContextSummarySettingsScreen(onBackPressed: () -> Unit) {
                         stringResource(R.string.assistant_ws_window) + if (contextError != null) " •" else "",
                         stringResource(R.string.assistant_ws_summary) + if (summaryError != null) " •" else "",
                         stringResource(R.string.assistant_ws_history) + if (historyError != null) " •" else "",
-                        stringResource(R.string.assistant_ws_execution),
                     ),
                     selected = section,
-                ) { section = it }
+                ) { rawSection = it.coerceIn(0, 2) }
                 Spacer(Modifier.size(12.dp))
                 if (section < 2) {
                     BoundModelConfigCard(
@@ -385,12 +388,6 @@ fun ContextSummarySettingsScreen(onBackPressed: () -> Unit) {
                         onReset = { showResetHistoryDialog = true },
                         historyError = historyError
                     )
-                    3 -> {
-                        ChatRequestLimitSection(apiPreferences, componentBackgroundColor, snackbarHostState)
-                        Spacer(modifier = Modifier.size(12.dp))
-                        SubagentEngineSettingsEntrySection(apiPreferences, componentBackgroundColor)
-                        Spacer(modifier = Modifier.size(12.dp))
-                    }
                 }
                 Spacer(modifier = Modifier.size(16.dp))
             }

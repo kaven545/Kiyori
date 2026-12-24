@@ -19,56 +19,38 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Chat
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Backup
-import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.BrightnessAuto
-import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material.icons.outlined.Dashboard
-import androidx.compose.material.icons.outlined.Face
-import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.FormatSize
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -76,33 +58,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ai.assistance.operit.R
-import com.ai.assistance.operit.api.chat.AIForegroundService
-import com.ai.assistance.operit.data.model.ActivePrompt
-import com.ai.assistance.operit.data.model.FunctionType
-import com.ai.assistance.operit.data.model.getModelList
-import com.ai.assistance.operit.data.preferences.FunctionConfigMapping
-import com.ai.assistance.operit.data.preferences.FunctionalConfigManager
-import com.ai.assistance.operit.data.preferences.WakeWordPreferences
 import com.kiyori.app.ai.components.LocalKiyoriEmbeddedSettingsNavigation
 import com.kiyori.data.backup.BackupDirectoryStats
 import com.kiyori.data.backup.scanBackupDirectoryStats
-import com.kiyori.data.preferences.ActivePromptManager
-import com.kiyori.data.preferences.CharacterCardManager
-import com.kiyori.data.preferences.CharacterGroupCardManager
-import com.kiyori.data.preferences.ChatLayoutProfile
 import com.kiyori.data.preferences.DisplayPreferencesManager
-import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.data.preferences.UserPreferencesManager
-import com.kiyori.data.preferences.WaifuPreferences
 import com.kiyori.data.repository.ChatHistoryManager
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
-import com.kiyori.feature.permissions.PermissionLevel
-import com.kiyori.feature.permissions.ToolPermissionSystem
-import com.kiyori.feature.settings.components.AssistantNoMatches
-import com.kiyori.feature.settings.components.AssistantSearch
-import com.kiyori.feature.settings.components.AssistantStatusPill
 import com.kiyori.integration.ai.KiyoriBangumiAccountRow
 import com.kiyori.integration.ai.KiyoriGitHubAccountRow
 import com.kiyori.platform.accounts.kiyori.KiyoriAccountRepository
@@ -112,39 +76,8 @@ import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.flowOf
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
-
-internal enum class KiyoriAiAssistantSettingsAction {
-    OPEN_MODEL_CONFIG,
-    OPEN_ENGINE_MANAGEMENT,
-    OPEN_FUNCTIONAL_CONFIG,
-    OPEN_MODEL_PROMPTS,
-    OPEN_USER_PREFERENCES,
-    OPEN_AVATAR_SETTINGS,
-    OPEN_WAIFU_MODE,
-    OPEN_VOICE_WAKEUP_SETTINGS,
-    OPEN_CONTEXT_SUMMARY,
-    OPEN_TOOL_PERMISSIONS,
-    OPEN_TOKEN_USAGE,
-    OPEN_EXTERNAL_HTTP_CHAT,
-    OPEN_ARTIFACT_STORAGE,
-}
-
-internal data class KiyoriAiAssistantSettingsEntrySpec(
-    @StringRes val titleRes: Int,
-    @StringRes val descriptionRes: Int,
-    val icon: ImageVector,
-    val iconTone: KiyoriSemanticTone,
-    val action: KiyoriAiAssistantSettingsAction,
-)
-
-internal data class KiyoriAiAssistantSettingsGroupSpec(
-    @StringRes val titleRes: Int,
-    @StringRes val descriptionRes: Int,
-    val entries: List<KiyoriAiAssistantSettingsEntrySpec>,
-)
 
 internal data class KiyoriNavigationSettingsEntrySpec<T>(
     @StringRes val titleRes: Int,
@@ -160,143 +93,26 @@ internal data class KiyoriNavigationSettingsGroupSpec<T>(
     val entries: List<KiyoriNavigationSettingsEntrySpec<T>>,
 )
 
-internal val kiyoriAiAssistantSettingsGroups =
-    listOf(
-        KiyoriAiAssistantSettingsGroupSpec(
-            titleRes = R.string.kiyori_ai_settings_group_model_generation,
-            descriptionRes = R.string.kiyori_ai_settings_group_model_generation_desc,
-            entries =
-                listOf(
-                    KiyoriAiAssistantSettingsEntrySpec(
-                        titleRes = R.string.kiyori_ai_settings_model_api,
-                        descriptionRes = R.string.kiyori_ai_settings_model_api_desc,
-                        icon = Icons.Outlined.Settings,
-                        iconTone = KiyoriSemanticTone.BLUE,
-                        action = KiyoriAiAssistantSettingsAction.OPEN_MODEL_CONFIG,
-                    ),
-                    KiyoriAiAssistantSettingsEntrySpec(
-                        titleRes = R.string.kiyori_ai_settings_engines,
-                        descriptionRes = R.string.kiyori_ai_settings_engines_desc,
-                        icon = Icons.Outlined.Terminal,
-                        iconTone = KiyoriSemanticTone.GREEN,
-                        action = KiyoriAiAssistantSettingsAction.OPEN_ENGINE_MANAGEMENT,
-                    ),
-                    KiyoriAiAssistantSettingsEntrySpec(
-                        titleRes = R.string.kiyori_ai_settings_function_models,
-                        descriptionRes = R.string.kiyori_ai_settings_function_models_desc,
-                        icon = Icons.Outlined.Tune,
-                        iconTone = KiyoriSemanticTone.CYAN,
-                        action = KiyoriAiAssistantSettingsAction.OPEN_FUNCTIONAL_CONFIG,
-                    ),
-                    KiyoriAiAssistantSettingsEntrySpec(
-                        titleRes = R.string.kiyori_ai_settings_prompts_roles,
-                        descriptionRes = R.string.kiyori_ai_settings_prompts_roles_desc,
-                        icon = Icons.AutoMirrored.Outlined.Chat,
-                        iconTone = KiyoriSemanticTone.PURPLE,
-                        action = KiyoriAiAssistantSettingsAction.OPEN_MODEL_PROMPTS,
-                    ),
-                ),
-        ),
-        KiyoriAiAssistantSettingsGroupSpec(
-            titleRes = R.string.kiyori_ai_settings_group_personalization,
-            descriptionRes = R.string.kiyori_ai_settings_group_personalization_desc,
-            entries =
-                listOf(
-                    KiyoriAiAssistantSettingsEntrySpec(
-                        titleRes = R.string.kiyori_ai_settings_user_profile,
-                        descriptionRes = R.string.kiyori_ai_settings_user_profile_desc,
-                        icon = Icons.Outlined.Person,
-                        iconTone = KiyoriSemanticTone.GREEN,
-                        action = KiyoriAiAssistantSettingsAction.OPEN_USER_PREFERENCES,
-                    ),
-                    KiyoriAiAssistantSettingsEntrySpec(
-                        titleRes = R.string.kiyori_ai_settings_avatar,
-                        descriptionRes = R.string.kiyori_ai_settings_avatar_desc,
-                        icon = Icons.Outlined.Face,
-                        iconTone = KiyoriSemanticTone.PINK,
-                        action = KiyoriAiAssistantSettingsAction.OPEN_AVATAR_SETTINGS,
-                    ),
-                    KiyoriAiAssistantSettingsEntrySpec(
-                        titleRes = R.string.kiyori_ai_settings_reply_expression,
-                        descriptionRes = R.string.kiyori_ai_settings_reply_expression_desc,
-                        icon = Icons.Outlined.Forum,
-                        iconTone = KiyoriSemanticTone.CYAN,
-                        action = KiyoriAiAssistantSettingsAction.OPEN_WAIFU_MODE,
-                    ),
-                    KiyoriAiAssistantSettingsEntrySpec(
-                        titleRes = R.string.kiyori_ai_settings_voice_wakeup,
-                        descriptionRes = R.string.kiyori_ai_settings_voice_wakeup_desc,
-                        icon = Icons.Outlined.Mic,
-                        iconTone = KiyoriSemanticTone.PURPLE,
-                        action = KiyoriAiAssistantSettingsAction.OPEN_VOICE_WAKEUP_SETTINGS,
-                    ),
-                ),
-        ),
-        KiyoriAiAssistantSettingsGroupSpec(
-            titleRes = R.string.kiyori_ai_settings_group_context_tools,
-            descriptionRes = R.string.kiyori_ai_settings_group_context_tools_desc,
-            entries =
-                listOf(
-                    KiyoriAiAssistantSettingsEntrySpec(
-                        titleRes = R.string.kiyori_ai_settings_context_summary,
-                        descriptionRes = R.string.kiyori_ai_settings_context_summary_desc,
-                        icon = Icons.Outlined.History,
-                        iconTone = KiyoriSemanticTone.ORANGE,
-                        action = KiyoriAiAssistantSettingsAction.OPEN_CONTEXT_SUMMARY,
-                    ),
-                    KiyoriAiAssistantSettingsEntrySpec(
-                        titleRes = R.string.kiyori_ai_settings_tool_permissions,
-                        descriptionRes = R.string.kiyori_ai_settings_tool_permissions_desc,
-                        icon = Icons.Outlined.Security,
-                        iconTone = KiyoriSemanticTone.RED,
-                        action = KiyoriAiAssistantSettingsAction.OPEN_TOOL_PERMISSIONS,
-                    ),
-                    KiyoriAiAssistantSettingsEntrySpec(
-                        titleRes = R.string.kiyori_ai_settings_artifact_storage,
-                        descriptionRes = R.string.kiyori_ai_settings_artifact_storage_desc,
-                        icon = Icons.Outlined.Dashboard,
-                        iconTone = KiyoriSemanticTone.GREEN,
-                        action = KiyoriAiAssistantSettingsAction.OPEN_ARTIFACT_STORAGE,
-                    ),
-                ),
-        ),
-        KiyoriAiAssistantSettingsGroupSpec(
-            titleRes = R.string.kiyori_ai_settings_group_service_usage,
-            descriptionRes = R.string.kiyori_ai_settings_group_service_usage_desc,
-            entries =
-                listOf(
-                    KiyoriAiAssistantSettingsEntrySpec(
-                        titleRes = R.string.kiyori_ai_settings_usage_cost,
-                        descriptionRes = R.string.kiyori_ai_settings_usage_cost_desc,
-                        icon = Icons.Outlined.BarChart,
-                        iconTone = KiyoriSemanticTone.BLUE,
-                        action = KiyoriAiAssistantSettingsAction.OPEN_TOKEN_USAGE,
-                    ),
-                    KiyoriAiAssistantSettingsEntrySpec(
-                        titleRes = R.string.kiyori_ai_settings_lan_automation,
-                        descriptionRes = R.string.kiyori_ai_settings_lan_automation_desc,
-                        icon = Icons.Outlined.Cloud,
-                        iconTone = KiyoriSemanticTone.CYAN,
-                        action = KiyoriAiAssistantSettingsAction.OPEN_EXTERNAL_HTTP_CHAT,
-                    ),
-                ),
-        ),
-    )
-
 internal enum class KiyoriAppearanceSettingsAction {
+    OPEN_GLOBAL_FONT,
     OPEN_LANGUAGE,
-    OPEN_THEME,
-    OPEN_GLOBAL_DISPLAY,
-    OPEN_LAYOUT_ADJUSTMENT,
+    OPEN_CHAT_APPEARANCE,
 }
 
 internal val kiyoriAppearanceSettingsGroups =
     listOf(
         KiyoriNavigationSettingsGroupSpec(
-            titleRes = R.string.kiyori_appearance_settings_group_appearance_title,
-            descriptionRes = R.string.kiyori_appearance_settings_group_appearance_desc,
+            titleRes = R.string.appearance_group_text_lang,
+            descriptionRes = R.string.appearance_row_global_font_desc,
             entries =
                 listOf(
+                    KiyoriNavigationSettingsEntrySpec(
+                        titleRes = R.string.appearance_row_global_font,
+                        descriptionRes = R.string.appearance_row_global_font_desc,
+                        icon = Icons.Outlined.FormatSize,
+                        iconTone = KiyoriSemanticTone.PURPLE,
+                        action = KiyoriAppearanceSettingsAction.OPEN_GLOBAL_FONT,
+                    ),
                     KiyoriNavigationSettingsEntrySpec(
                         titleRes = R.string.kiyori_appearance_settings_language_title,
                         descriptionRes = R.string.kiyori_appearance_settings_language_desc,
@@ -304,33 +120,19 @@ internal val kiyoriAppearanceSettingsGroups =
                         iconTone = KiyoriSemanticTone.BLUE,
                         action = KiyoriAppearanceSettingsAction.OPEN_LANGUAGE,
                     ),
-                    KiyoriNavigationSettingsEntrySpec(
-                        titleRes = R.string.kiyori_appearance_settings_theme_title,
-                        descriptionRes = R.string.kiyori_appearance_settings_theme_desc,
-                        icon = Icons.Outlined.Palette,
-                        iconTone = KiyoriSemanticTone.PINK,
-                        action = KiyoriAppearanceSettingsAction.OPEN_THEME,
-                    ),
                 ),
         ),
         KiyoriNavigationSettingsGroupSpec(
-            titleRes = R.string.kiyori_appearance_settings_group_display_title,
-            descriptionRes = R.string.kiyori_appearance_settings_group_display_desc,
+            titleRes = R.string.appearance_group_related,
+            descriptionRes = R.string.appearance_row_chat_appearance_link_desc,
             entries =
                 listOf(
                     KiyoriNavigationSettingsEntrySpec(
-                        titleRes = R.string.kiyori_appearance_settings_global_display_title,
-                        descriptionRes = R.string.kiyori_appearance_settings_global_display_desc,
-                        icon = Icons.Outlined.Visibility,
-                        iconTone = KiyoriSemanticTone.GREEN,
-                        action = KiyoriAppearanceSettingsAction.OPEN_GLOBAL_DISPLAY,
-                    ),
-                    KiyoriNavigationSettingsEntrySpec(
-                        titleRes = R.string.kiyori_appearance_settings_layout_title,
-                        descriptionRes = R.string.kiyori_appearance_settings_layout_desc,
-                        icon = Icons.Outlined.Dashboard,
-                        iconTone = KiyoriSemanticTone.ORANGE,
-                        action = KiyoriAppearanceSettingsAction.OPEN_LAYOUT_ADJUSTMENT,
+                        titleRes = R.string.appearance_row_chat_appearance_link,
+                        descriptionRes = R.string.appearance_row_chat_appearance_link_desc,
+                        icon = Icons.Outlined.Palette,
+                        iconTone = KiyoriSemanticTone.PURPLE,
+                        action = KiyoriAppearanceSettingsAction.OPEN_CHAT_APPEARANCE,
                     ),
                 ),
         ),
@@ -389,257 +191,9 @@ internal val kiyoriDataSettingsGroups =
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun KiyoriAiAssistantSettingsPage(
-    onAction: (KiyoriAiAssistantSettingsAction) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val context = LocalContext.current
-    val navigation = LocalKiyoriEmbeddedSettingsNavigation.current
-    val colors = LocalKiyoriSettingsColors.current
-    val modelConfigManager = remember(context) { ModelConfigManager(context.applicationContext) }
-    val functionalConfigManager = remember(context) { FunctionalConfigManager(context.applicationContext) }
-    val toolPermissionSystem = remember(context) { ToolPermissionSystem.getInstance(context.applicationContext) }
-    val waifuPreferences = remember(context) { WaifuPreferences.getInstance(context.applicationContext) }
-    val wakePrefs = remember(context) { WakeWordPreferences(context.applicationContext) }
-    val activePromptManager = remember(context) { ActivePromptManager.getInstance(context.applicationContext) }
-    val characterCardManager = remember(context) { CharacterCardManager.getInstance(context.applicationContext) }
-    val characterGroupCardManager = remember(context) { CharacterGroupCardManager.getInstance(context.applicationContext) }
-    val modelIds by modelConfigManager.configListFlow.collectAsState(initial = emptyList())
-    val masterPermission by toolPermissionSystem.masterSwitchFlow.collectAsStateWithLifecycle<PermissionLevel?>(initialValue = null)
-    val externalHttpState by AIForegroundService.externalHttpState.collectAsState()
-    val replyExpressionEnabled by waifuPreferences.enableWaifuModeFlow.collectAsState(initial = false)
-    val wakePhrase by wakePrefs.wakePhraseFlow.collectAsState(initial = WakeWordPreferences.DEFAULT_WAKE_PHRASE)
-    val wakeListening by wakePrefs.alwaysListeningEnabledFlow.collectAsState(initial = false)
-    val activePrompt by activePromptManager.activePromptFlow.collectAsState(
-        initial = ActivePrompt.CharacterCard(CharacterCardManager.DEFAULT_CHARACTER_CARD_ID),
-    )
-    val activeCharacterName by remember(activePrompt) {
-        when (val prompt = activePrompt) {
-            is ActivePrompt.CharacterCard -> characterCardManager.getCharacterCardFlow(prompt.id)
-            is ActivePrompt.CharacterGroup -> flowOf(null)
-        }
-    }.collectAsState(initial = null)
-    val activeGroupName by remember(activePrompt) {
-        when (val prompt = activePrompt) {
-            is ActivePrompt.CharacterGroup -> characterGroupCardManager.getCharacterGroupCardFlow(prompt.id)
-            is ActivePrompt.CharacterCard -> flowOf(null)
-        }
-    }.collectAsState(initial = null)
-    val activePromptLabel = (activeGroupName?.name ?: activeCharacterName?.name)?.takeIf(String::isNotBlank)
-    val assignments by functionalConfigManager.functionConfigMappingWithIndexFlow
-        .collectAsStateWithLifecycle<Map<FunctionType, FunctionConfigMapping>?>(initialValue = null)
-    val chat = assignments?.get(FunctionType.CHAT) ?: FunctionConfigMapping()
-    var retryToken by remember { mutableIntStateOf(0) }
-    var loading by remember(chat.configId, retryToken) { mutableStateOf(true) }
-    var failed by remember(chat.configId, retryToken) { mutableStateOf(false) }
-    var activeChatConfigName by remember(chat.configId) { mutableStateOf<String?>(null) }
-    var activeChatModelLabel by remember(chat.configId, chat.modelIndex) { mutableStateOf<String?>(null) }
-    LaunchedEffect(chat, assignments != null, retryToken) {
-        if (assignments == null) return@LaunchedEffect
-        failed = false
-        try {
-            modelConfigManager.getModelConfigLoadStateFlow(chat.configId).collect { state ->
-                val config = (state as? ModelConfigManager.ModelConfigLoadState.Ready)?.config
-                activeChatConfigName = config?.name?.takeIf(String::isNotBlank)
-                activeChatModelLabel = config?.let {
-                    getModelList(it.modelName).getOrNull(chat.modelIndex)?.takeIf(String::isNotBlank)
-                        ?: getModelList(it.modelName).firstOrNull()?.takeIf(String::isNotBlank)
-                }
-                failed = state is ModelConfigManager.ModelConfigLoadState.Corrupted
-                loading = false
-            }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            failed = true
-            loading = false
-        }
-    }
-    var query by rememberSaveable { mutableStateOf("") }
-    val resources = LocalResources.current
-    val configuration = LocalConfiguration.current
-    val catalog = remember(resources, configuration) { assistantSettingsCatalog { resources.getString(it) } }
-    val matches = remember(query, catalog) { assistantSearchResults(catalog, query) }
-
-    val modelCountValue =
-        if (modelIds.isNotEmpty()) {
-            stringResource(R.string.kiyori_ai_settings_value_configs, modelIds.size)
-        } else {
-            null
-        }
-    val permissionValue =
-        when (masterPermission) {
-            null -> null
-            PermissionLevel.ALLOW -> stringResource(R.string.permission_level_allow)
-            PermissionLevel.ASK -> stringResource(R.string.permission_level_ask)
-            PermissionLevel.FORBID -> stringResource(R.string.permission_level_forbid)
-        }
-    val httpServiceValue =
-        if (externalHttpState.isRunning && externalHttpState.port != null) {
-            ":${externalHttpState.port}"
-        } else {
-            null
-        }
-    val replyExpressionValue =
-        if (replyExpressionEnabled) {
-            stringResource(R.string.kiyori_ai_settings_value_enabled)
-        } else {
-            null
-        }
-    val voiceWakeSummary =
-        when {
-            wakeListening && wakePhrase.isNotBlank() -> stringResource(R.string.kiyori_ai_settings_listening, wakePhrase)
-            wakePhrase.isNotBlank() -> "「$wakePhrase」"
-            else -> null
-        }
-
-    KiyoriCollapsingSettingsPage(
-        title = stringResource(R.string.kiyori_ai_settings_title),
-        onBack = navigation.onClick,
-        navigationIcon = navigation.icon,
-        modifier = modifier,
-    ) {
-        item(key = "assistant_search") {
-            AssistantSearch(
-                query = query,
-                placeholder = stringResource(R.string.assistant_ws_search),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            ) { query = it }
-        }
-
-        if (query.isBlank()) {
-            item(key = "chat_assignment") {
-                // Render active chat model status inside the standard borderless grouped section card
-                // so AI Assistant aligns cleanly with every other settings category page.
-                KiyoriSettingsGroupSection(
-                    title = stringResource(R.string.assistant_ws_chat_model),
-                    description = "",
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp)
-                            .clickable(enabled = !failed, role = Role.Button) {
-                                onAction(KiyoriAiAssistantSettingsAction.OPEN_MODEL_CONFIG)
-                            }
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        KiyoriSemanticIconBadge(
-                            imageVector = Icons.Outlined.AutoAwesome,
-                            tone = if (failed) KiyoriSemanticTone.RED else KiyoriSemanticTone.BLUE,
-                            contentDescription = null,
-                            containerSize = 36.dp,
-                            iconSize = 19.dp,
-                            toneIsAuthoritative = true,
-                        )
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            Text(
-                                text = when {
-                                    loading -> stringResource(R.string.loading)
-                                    failed -> stringResource(R.string.assistant_ws_unavailable)
-                                    else -> activeChatModelLabel ?: stringResource(R.string.kiyori_ai_settings_no_chat_model)
-                                },
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium,
-                                color = if (failed) MaterialTheme.colorScheme.error else colors.primaryText,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            activeChatConfigName?.takeIf { !loading && !failed }?.let { configName ->
-                                Text(
-                                    text = configName,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.secondaryText,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                        if (failed) {
-                            TextButton(onClick = { retryToken++ }) {
-                                Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(stringResource(R.string.toolbox_retry))
-                            }
-                        } else if (!loading) {
-                            AssistantStatusPill(
-                                text = if (activeChatModelLabel != null) {
-                                    stringResource(R.string.assistant_ws_ready)
-                                } else {
-                                    stringResource(R.string.kiyori_ai_settings_no_chat_model)
-                                },
-                                tone = if (activeChatModelLabel != null) KiyoriSemanticTone.GREEN else KiyoriSemanticTone.ORANGE,
-                                showDot = activeChatModelLabel != null,
-                            )
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                                contentDescription = null,
-                                tint = colors.mutedIcon,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        if (query.isNotBlank() && matches.isEmpty()) {
-            item(key = "no_settings") {
-                AssistantNoMatches(
-                    onReset = { query = "" },
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-            }
-        } else {
-            val groups = if (query.isBlank()) kiyoriAiAssistantSettingsGroups else listOf(
-                KiyoriAiAssistantSettingsGroupSpec(
-                    titleRes = R.string.assistant_ws_results,
-                    descriptionRes = R.string.assistant_ws_customize,
-                    entries = matches,
-                )
-            )
-            items(items = groups, key = KiyoriAiAssistantSettingsGroupSpec::titleRes) { group ->
-                KiyoriSettingsGroupSection(
-                    title = if (query.isBlank()) stringResource(group.titleRes)
-                        else stringResource(group.titleRes, matches.size),
-                    description = stringResource(group.descriptionRes),
-                ) {
-                    group.entries.forEachIndexed { index, entry ->
-                        val liveValue = when (entry.action) {
-                            KiyoriAiAssistantSettingsAction.OPEN_MODEL_CONFIG -> modelCountValue
-                            KiyoriAiAssistantSettingsAction.OPEN_MODEL_PROMPTS -> activePromptLabel
-                            KiyoriAiAssistantSettingsAction.OPEN_TOOL_PERMISSIONS -> permissionValue
-                            KiyoriAiAssistantSettingsAction.OPEN_EXTERNAL_HTTP_CHAT -> httpServiceValue
-                            KiyoriAiAssistantSettingsAction.OPEN_WAIFU_MODE -> replyExpressionValue
-                            KiyoriAiAssistantSettingsAction.OPEN_VOICE_WAKEUP_SETTINGS -> voiceWakeSummary
-                            else -> null
-                        }
-                        KiyoriSettingsRow(
-                            title = stringResource(entry.titleRes),
-                            description = stringResource(entry.descriptionRes),
-                            kind = KiyoriSettingsRowKind.NAVIGATION,
-                            icon = entry.icon,
-                            iconTone = entry.iconTone,
-                            value = liveValue,
-                            onClick = { onAction(entry.action) },
-                        )
-                        if (index != group.entries.lastIndex) KiyoriSettingsDivider()
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
 internal fun KiyoriAppearanceSettingsPage(
     onAction: (KiyoriAppearanceSettingsAction) -> Unit,
+    showChatAppearanceLink: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -652,10 +206,11 @@ internal fun KiyoriAppearanceSettingsPage(
     val useSystemTheme by preferencesManager.useSystemTheme.collectAsState(initial = false)
     val themeMode by
         preferencesManager.themeMode.collectAsState(initial = UserPreferencesManager.THEME_MODE_LIGHT)
-    val chatStyle by
-        preferencesManager.chatStyle.collectAsState(initial = UserPreferencesManager.CHAT_STYLE_CURSOR)
-    val layoutProfile by preferencesManager.chatLayoutProfile.collectAsState(initial = ChatLayoutProfile())
-    val visualAnswersEnabled by displayPreferencesManager.enableVisualAnswers.collectAsState(initial = true)
+    val fontScale by preferencesManager.fontScale.collectAsState(initial = 1.0f)
+    val statusBarHidden by preferencesManager.statusBarHidden.collectAsState(initial = false)
+    val enableNavigationAnimation by displayPreferencesManager.enableNavigationAnimation.collectAsState(initial = true)
+    val showFpsCounter by displayPreferencesManager.showFpsCounter.collectAsState(initial = false)
+
     val preferredLanguageCode = remember(context) { LocaleUtils.getPreferredLanguageCode(context) }
     val resolvedLanguageCode = remember(context) { LocaleUtils.getCurrentLanguage(context) }
     val supportedLanguages = remember { LocaleUtils.getSupportedLanguages() }
@@ -667,32 +222,7 @@ internal fun KiyoriAppearanceSettingsPage(
     } else {
         supportedLanguages.firstOrNull { it.code == preferredLanguageCode }?.nativeName ?: resolvedLanguageName
     }
-    val themeSummary =
-        stringResource(
-            when {
-                useSystemTheme -> R.string.kiyori_appearance_summary_follow_system
-                themeMode == UserPreferencesManager.THEME_MODE_DARK ->
-                    R.string.kiyori_appearance_summary_dark
-                else -> R.string.kiyori_appearance_summary_light
-            },
-        )
-    val styleSummary =
-        stringResource(
-            if (chatStyle == UserPreferencesManager.CHAT_STYLE_BUBBLE) {
-                R.string.kiyori_appearance_summary_bubble
-            } else {
-                R.string.kiyori_appearance_summary_classic
-            },
-        )
-    val layoutSummary = when (layoutProfile) {
-        ChatLayoutProfile.Compact -> stringResource(R.string.ki_layout_compact)
-        ChatLayoutProfile.Reading -> stringResource(R.string.ki_layout_reading)
-        else -> stringResource(R.string.ki_appearance_layout_badge, layoutProfile.lineHeight)
-    }
-    val displaySummary = stringResource(
-        if (visualAnswersEnabled) R.string.ki_appearance_display_summary_visual
-        else R.string.ki_appearance_display_summary_plain,
-    )
+    val fontScaleLabel = "${(fontScale * 100f).roundToInt()}%"
 
     KiyoriCollapsingSettingsPage(
         title = stringResource(R.string.kiyori_appearance_settings_title),
@@ -706,89 +236,131 @@ internal fun KiyoriAppearanceSettingsPage(
                 themeMode == UserPreferencesManager.THEME_MODE_DARK -> 2
                 else -> 1
             }
-            KiyoriSettingsGroupSection(
-                title = stringResource(R.string.kiyori_appearance_quick_theme),
-                description = stringResource(
-                    R.string.kiyori_appearance_quick_theme_desc,
-                    stringResource(R.string.kiyori_appearance_settings_theme_title),
-                ),
+            KiyoriHubSettingsSection(
+                title = stringResource(R.string.appearance_group_theme),
             ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        AppearanceThemePreviewOption(
-                            label = stringResource(R.string.kiyori_appearance_summary_follow_system),
-                            icon = Icons.Outlined.BrightnessAuto,
-                            swatchTop = Color(0xFFF3F4F6),
-                            swatchBottom = Color(0xFF1C1F26),
-                            selected = selectedQuick == 0,
-                            modifier = Modifier.weight(1f),
-                            onClick = {
-                                scope.launch { preferencesManager.saveThemeSettings(useSystemTheme = true) }
-                            },
-                        )
-                        AppearanceThemePreviewOption(
-                            label = stringResource(R.string.kiyori_appearance_summary_light),
-                            icon = Icons.Outlined.LightMode,
-                            swatchTop = Color(0xFFFFFFFF),
-                            swatchBottom = Color(0xFFE9EEF6),
-                            selected = selectedQuick == 1,
-                            modifier = Modifier.weight(1f),
-                            onClick = {
-                                scope.launch {
-                                    preferencesManager.saveThemeSettings(
-                                        themeMode = UserPreferencesManager.THEME_MODE_LIGHT,
-                                        useSystemTheme = false,
-                                    )
-                                }
-                            },
-                        )
-                        AppearanceThemePreviewOption(
-                            label = stringResource(R.string.kiyori_appearance_summary_dark),
-                            icon = Icons.Outlined.DarkMode,
-                            swatchTop = Color(0xFF181B22),
-                            swatchBottom = Color(0xFF282E3A),
-                            selected = selectedQuick == 2,
-                            modifier = Modifier.weight(1f),
-                            onClick = {
-                                scope.launch {
-                                    preferencesManager.saveThemeSettings(
-                                        themeMode = UserPreferencesManager.THEME_MODE_DARK,
-                                        useSystemTheme = false,
-                                    )
-                                }
-                            },
-                        )
-                    }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AppearanceThemePreviewOption(
+                        label = stringResource(R.string.kiyori_appearance_summary_follow_system),
+                        icon = Icons.Outlined.BrightnessAuto,
+                        swatchTop = Color(0xFFF3F4F6),
+                        swatchBottom = Color(0xFF1C1F26),
+                        selected = selectedQuick == 0,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            scope.launch { preferencesManager.saveThemeSettings(useSystemTheme = true) }
+                        },
+                    )
+                    AppearanceThemePreviewOption(
+                        label = stringResource(R.string.kiyori_appearance_summary_light),
+                        icon = Icons.Outlined.LightMode,
+                        swatchTop = Color(0xFFFFFFFF),
+                        swatchBottom = Color(0xFFE9EEF6),
+                        selected = selectedQuick == 1,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            scope.launch {
+                                preferencesManager.saveThemeSettings(
+                                    themeMode = UserPreferencesManager.THEME_MODE_LIGHT,
+                                    useSystemTheme = false,
+                                )
+                            }
+                        },
+                    )
+                    AppearanceThemePreviewOption(
+                        label = stringResource(R.string.kiyori_appearance_summary_dark),
+                        icon = Icons.Outlined.DarkMode,
+                        swatchTop = Color(0xFF181B22),
+                        swatchBottom = Color(0xFF282E3A),
+                        selected = selectedQuick == 2,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            scope.launch {
+                                preferencesManager.saveThemeSettings(
+                                    themeMode = UserPreferencesManager.THEME_MODE_DARK,
+                                    useSystemTheme = false,
+                                )
+                            }
+                        },
+                    )
+                }
             }
         }
-        items(kiyoriAppearanceSettingsGroups, key = KiyoriNavigationSettingsGroupSpec<KiyoriAppearanceSettingsAction>::titleRes) { group ->
-            KiyoriSettingsGroupSection(
-                title = stringResource(group.titleRes),
-                description = stringResource(group.descriptionRes),
+
+        item(key = "appearance_text_and_language") {
+            KiyoriHubSettingsSection(
+                title = stringResource(R.string.appearance_group_text_lang),
             ) {
-                group.entries.forEachIndexed { index, entry ->
-                    val value = when (entry.action) {
-                        KiyoriAppearanceSettingsAction.OPEN_LANGUAGE -> currentLanguageLabel
-                        KiyoriAppearanceSettingsAction.OPEN_THEME -> "$themeSummary · $styleSummary"
-                        KiyoriAppearanceSettingsAction.OPEN_GLOBAL_DISPLAY -> displaySummary
-                        KiyoriAppearanceSettingsAction.OPEN_LAYOUT_ADJUSTMENT -> layoutSummary
-                    }
-                    KiyoriSettingsRow(
-                        title = stringResource(entry.titleRes),
-                        description = stringResource(entry.descriptionRes),
-                        kind = KiyoriSettingsRowKind.NAVIGATION,
-                        icon = entry.icon,
-                        iconTone = entry.iconTone,
-                        value = value,
-                        onClick = { onAction(entry.action) },
+                KiyoriHubSettingsRow(
+                    title = stringResource(R.string.appearance_row_global_font),
+                    subtitle = stringResource(R.string.appearance_row_global_font_desc),
+                    value = fontScaleLabel,
+                    icon = Icons.Outlined.FormatSize,
+                    tinted = false,
+                    onClick = { onAction(KiyoriAppearanceSettingsAction.OPEN_GLOBAL_FONT) },
+                )
+                KiyoriHubRowDivider(hasLeadingIcon = true)
+                KiyoriHubSettingsRow(
+                    title = stringResource(R.string.kiyori_appearance_settings_language_title),
+                    subtitle = stringResource(R.string.kiyori_appearance_settings_language_desc),
+                    value = currentLanguageLabel,
+                    icon = Icons.Outlined.Language,
+                    tinted = false,
+                    onClick = { onAction(KiyoriAppearanceSettingsAction.OPEN_LANGUAGE) },
+                )
+            }
+        }
+
+        item(key = "appearance_display_and_motion") {
+            KiyoriHubSettingsSection(
+                title = stringResource(R.string.appearance_group_display_motion),
+            ) {
+                KiyoriHubSwitchRow(
+                    title = stringResource(R.string.theme_statusbar_hidden),
+                    subtitle = stringResource(R.string.theme_statusbar_hidden_desc),
+                    checked = statusBarHidden,
+                    onCheckedChange = { hidden ->
+                        scope.launch { preferencesManager.saveThemeSettings(statusBarHidden = hidden) }
+                    },
+                )
+                KiyoriHubRowDivider(hasLeadingIcon = false)
+                KiyoriHubSwitchRow(
+                    title = stringResource(R.string.enable_navigation_animation),
+                    subtitle = stringResource(R.string.enable_navigation_animation_description),
+                    checked = enableNavigationAnimation,
+                    onCheckedChange = { enabled ->
+                        scope.launch { displayPreferencesManager.saveDisplaySettings(enableNavigationAnimation = enabled) }
+                    },
+                )
+                KiyoriHubRowDivider(hasLeadingIcon = false)
+                KiyoriHubSwitchRow(
+                    title = stringResource(R.string.show_fps_counter),
+                    subtitle = stringResource(R.string.show_fps_counter_description),
+                    checked = showFpsCounter,
+                    onCheckedChange = { enabled ->
+                        scope.launch { displayPreferencesManager.saveDisplaySettings(showFpsCounter = enabled) }
+                    },
+                )
+            }
+        }
+
+        if (showChatAppearanceLink) {
+            item(key = "appearance_related_chat") {
+                KiyoriHubSettingsSection(
+                    title = stringResource(R.string.appearance_group_related),
+                ) {
+                    KiyoriHubSettingsRow(
+                        title = stringResource(R.string.appearance_row_chat_appearance_link),
+                        subtitle = stringResource(R.string.appearance_row_chat_appearance_link_desc),
+                        icon = Icons.Outlined.Palette,
+                        tinted = false,
+                        onClick = { onAction(KiyoriAppearanceSettingsAction.OPEN_CHAT_APPEARANCE) },
                     )
-                    if (index != group.entries.lastIndex) {
-                        KiyoriSettingsDivider()
-                    }
                 }
             }
         }

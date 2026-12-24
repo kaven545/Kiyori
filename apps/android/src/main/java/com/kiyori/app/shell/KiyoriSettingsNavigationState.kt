@@ -27,6 +27,7 @@ data class KiyoriSettingsNavigationState(
     val origin: KiyoriSettingsOrigin,
     val routes: List<KiyoriSettingsRoute>,
     val presentation: KiyoriSettingsPresentation,
+    val operitDetailReturnDepth: Int? = null,
 ) {
     init {
         require(sessionId.isNotBlank()) { "Settings session id must not be blank" }
@@ -80,11 +81,42 @@ data class KiyoriSettingsNavigationState(
 
     fun popRoute(): KiyoriSettingsNavigationState {
         check(canPopRoute) { "Settings Home has no parent route" }
-        return copy(routes = routes.dropLast(1))
+        val poppedRoutes = routes.dropLast(1)
+        val shouldRestoreOperitDetail =
+            operitDetailReturnDepth != null && poppedRoutes.size <= operitDetailReturnDepth
+        return if (shouldRestoreOperitDetail) {
+            copy(
+                routes = poppedRoutes,
+                presentation = KiyoriSettingsPresentation.OPERIT_ROUTE_DETAIL,
+                operitDetailReturnDepth = null,
+            )
+        } else {
+            copy(routes = poppedRoutes)
+        }
     }
 
     fun showOperitRoute(): KiyoriSettingsNavigationState =
-        copy(presentation = KiyoriSettingsPresentation.OPERIT_ROUTE_DETAIL)
+        copy(
+            presentation = KiyoriSettingsPresentation.OPERIT_ROUTE_DETAIL,
+            operitDetailReturnDepth = null,
+        )
+
+    /**
+     * 在同一设置会话内，从 Router 设置详情页临时进入 Shell 管理的设置页（如系统权限、网络代理），
+     * 返回栈弹回原深度时自动恢复 OPERIT_ROUTE_DETAIL 与原 Router 实例，避免建立第二个设置会话。
+     */
+    fun openShellRouteFromOperitDetail(route: KiyoriSettingsRoute): KiyoriSettingsNavigationState {
+        require(route != KiyoriSettingsRoute.HOME) {
+            "Settings Home is the route-stack root and cannot be pushed"
+        }
+        val restored = restoreSettingsPresentation()
+        val returnDepth = operitDetailReturnDepth ?: routes.size
+        val nextRoutes = if (routes.last() == route) routes else routes + route
+        return restored.copy(
+            routes = nextRoutes,
+            operitDetailReturnDepth = returnDepth,
+        )
+    }
 
     fun restoreSettingsPresentation(): KiyoriSettingsNavigationState =
         copy(
@@ -101,6 +133,7 @@ data class KiyoriSettingsNavigationState(
                     KiyoriSettingsOrigin.EXTERNAL_BROWSER_PRESENTATION,
                     -> KiyoriSettingsPresentation.SOURCE_OVERLAY
                 },
+            operitDetailReturnDepth = null,
         )
 
     fun suspendForBrowserWorkspace(): KiyoriSettingsNavigationState =

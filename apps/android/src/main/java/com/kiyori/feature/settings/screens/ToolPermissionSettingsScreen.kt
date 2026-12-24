@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
@@ -19,9 +20,12 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.RestartAlt
+import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -34,6 +38,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
+import com.kiyori.app.ai.components.LocalOpenKiyoriSystemPermissions
+import com.kiyori.app.ai.shell.KiyoriHubRowDivider
+import com.kiyori.app.ai.shell.KiyoriHubSettingsRow
+import com.kiyori.app.ai.shell.KiyoriHubSettingsSection
+import com.kiyori.capability.settings.navigation.KiyoriSettingsAnchor
+import com.kiyori.data.preferences.AndroidPermissionPreferences
+import com.kiyori.data.preferences.RootCommandExecutionMode
+import com.kiyori.data.preferences.androidPermissionPreferences
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
@@ -42,27 +54,49 @@ import com.kiyori.feature.permissions.PermissionLevel
 import com.kiyori.feature.permissions.ToolPermissionSystem
 import com.kiyori.feature.permissions.ToolPolicySnapshot
 import com.kiyori.feature.settings.components.AssistantHeading
+import com.kiyori.feature.settings.components.AssistantInlineBanner
 import com.kiyori.feature.settings.components.AssistantNoMatches
 import com.kiyori.feature.settings.components.AssistantSearch
 import com.kiyori.feature.settings.components.AssistantSections
 import com.kiyori.feature.settings.components.AssistantStatusPill
+import com.kiyori.feature.settings.components.KiyoriSettingsChoiceChipsRow
 import com.kiyori.feature.settings.components.KiyoriSettingsSectionCard
 import com.kiyori.runtime.tools.AIToolHandler
+import com.kiyori.runtime.tools.system.AndroidPermissionLevel
+import com.kiyori.ui.components.KiyoriConfirmDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
+import com.kiyori.ui.components.settings.kiyoriSettingsOutlinedTextFieldColors
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ToolPermissionSettingsScreen(navigateBack: () -> Unit) {
+fun ToolPermissionSettingsScreen(
+    navigateBack: () -> Unit,
+    onOpenScreenControl: () -> Unit = {},
+    initialAnchor: KiyoriSettingsAnchor? = null,
+) {
     val context = LocalContext.current
     val settingsColors = LocalKiyoriSettingsColors.current
+    val openSystemPermissions = LocalOpenKiyoriSystemPermissions.current
     val snackbar = remember { SnackbarHostState() }
+    val listState = rememberLazyListState()
     val toolHandler = remember { AIToolHandler.getInstance(context) }
     val toolPermissionSystem = remember { ToolPermissionSystem.getInstance(context) }
     val scope = rememberCoroutineScope()
+
+    val preferredPermissionLevel by androidPermissionPreferences.preferredPermissionLevelFlow.collectAsState(initial = null)
+    val rootExecutionMode by androidPermissionPreferences.rootExecutionModeFlow.collectAsState(initial = RootCommandExecutionMode.AUTO)
+    val customSuCommand by androidPermissionPreferences.customSuCommandFlow.collectAsState(
+        initial = AndroidPermissionPreferences.DEFAULT_SU_COMMAND,
+    )
+    var customSuInput by remember(customSuCommand) { mutableStateOf(customSuCommand) }
+    var confirmAllowMaster by rememberSaveable { mutableStateOf(false) }
+    var anchorConsumed by rememberSaveable(initialAnchor) { mutableStateOf(false) }
+    val savedMsg = stringResource(R.string.settings_saved_message)
 
     val allTools = remember {
         toolHandler
@@ -154,7 +188,15 @@ fun ToolPermissionSettingsScreen(navigateBack: () -> Unit) {
                 }
             }
         }
+        LaunchedEffect(initialAnchor, anchorConsumed, visible.size) {
+            if (!anchorConsumed && initialAnchor == KiyoriSettingsAnchor.PERMISSION_ROOT) {
+                anchorConsumed = true
+                // 设备与执行分组在列表末尾
+                listState.animateScrollToItem(2 + visible.size)
+            }
+        }
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize().padding(paddingValues),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -168,7 +210,12 @@ fun ToolPermissionSettingsScreen(navigateBack: () -> Unit) {
                 ) {
                     Box(Modifier.padding(14.dp)) {
                         CompactPermissionLevelSelector(policy.master, !writing) { level ->
-                            if (level != policy.master) writeRule { toolPermissionSystem.saveMasterSwitch(level) }
+                            if (level == policy.master) return@CompactPermissionLevelSelector
+                            if (level == PermissionLevel.ALLOW) {
+                                confirmAllowMaster = true
+                            } else {
+                                writeRule { toolPermissionSystem.saveMasterSwitch(level) }
+                            }
                         }
                     }
                 }
@@ -276,7 +323,107 @@ fun ToolPermissionSettingsScreen(navigateBack: () -> Unit) {
                     }
                 }
             }
+
+            item(key = "device_and_execution") {
+                Spacer(Modifier.height(6.dp))
+                KiyoriHubSettingsSection(
+                    title = "设备与执行",
+                    footer = "系统权限、控屏与 Root 执行均独立于 AI 工具默认放行策略，不会因放行工具而自动提权。",
+                    modifier = Modifier.padding(horizontal = 0.dp),
+                ) {
+                    KiyoriHubSettingsRow(
+                        title = "系统权限管理",
+                        subtitle = "查看并授权通知、存储、无障碍、Shizuku 与 Root",
+                        icon = Icons.Outlined.AdminPanelSettings,
+                        tinted = false,
+                        onClick = openSystemPermissions,
+                    )
+                    KiyoriHubRowDivider(hasLeadingIcon = true)
+                    KiyoriHubSettingsRow(
+                        title = stringResource(R.string.agent_row_screen_control),
+                        subtitle = "查看主屏与小窗接管条件及识图配置",
+                        icon = Icons.Outlined.TouchApp,
+                        tinted = false,
+                        onClick = onOpenScreenControl,
+                    )
+                    if (preferredPermissionLevel == AndroidPermissionLevel.ROOT) {
+                        KiyoriHubRowDivider(hasLeadingIcon = true)
+                        KiyoriSettingsChoiceChipsRow(
+                            title = stringResource(id = R.string.root_execution_mode_title),
+                            description = stringResource(id = R.string.root_execution_mode_description),
+                            options = listOf(
+                                RootCommandExecutionMode.AUTO to stringResource(R.string.root_execution_mode_auto),
+                                RootCommandExecutionMode.FORCE_LIBSU to stringResource(R.string.root_execution_mode_force_libsu),
+                                RootCommandExecutionMode.FORCE_EXEC to stringResource(R.string.root_execution_mode_force_exec),
+                            ),
+                            selected = rootExecutionMode,
+                            onSelect = { mode ->
+                                scope.launch { androidPermissionPreferences.saveRootExecutionMode(mode) }
+                            },
+                        )
+                        val isSuDirty = customSuInput.trim() != customSuCommand.trim()
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                        ) {
+                            KiyoriOutlinedTextField(
+                                value = customSuInput,
+                                onValueChange = { customSuInput = it },
+                                label = { Text(stringResource(id = R.string.root_custom_su_command)) },
+                                supportingText = {
+                                    Text(
+                                        stringResource(
+                                            if (isSuDirty) R.string.ki_display_unsaved_hint
+                                            else R.string.root_custom_su_command_description,
+                                        ),
+                                    )
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                colors = kiyoriSettingsOutlinedTextFieldColors(),
+                                trailingIcon = {
+                                    if (isSuDirty) {
+                                        IconButton(
+                                            onClick = {
+                                                scope.launch {
+                                                    androidPermissionPreferences.saveCustomSuCommand(customSuInput)
+                                                    snackbar.showSnackbar(savedMsg)
+                                                }
+                                            },
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Save,
+                                                contentDescription = stringResource(id = R.string.save),
+                                            )
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                    } else if (initialAnchor == KiyoriSettingsAnchor.PERMISSION_ROOT) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                            AssistantInlineBanner(
+                                message = "当前执行级别未选择 Root，如需配置 Root 执行模式请先在「系统权限管理」中切换。",
+                                tone = KiyoriSemanticTone.ORANGE,
+                            )
+                        }
+                    }
+                }
+            }
         }
+    }
+
+    if (confirmAllowMaster) {
+        KiyoriConfirmDialog(
+            title = "改为默认允许？",
+            message = "默认允许后，符合条件的工具可能直接执行。单项规则和设备权限仍然有效。",
+            confirmText = "确认允许",
+            destructive = true,
+            onConfirm = {
+                confirmAllowMaster = false
+                writeRule { toolPermissionSystem.saveMasterSwitch(PermissionLevel.ALLOW) }
+            },
+            onDismiss = { confirmAllowMaster = false },
+        )
     }
 }
 

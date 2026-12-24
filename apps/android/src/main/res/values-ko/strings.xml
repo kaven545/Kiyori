@@ -5271,7 +5271,7 @@
     <string name="conversation_audit_exported">내보내기 완료 · 이벤트: %1$d · %2$s</string>
     <string name="conversation_audit_export_failed">대화 감사를 내보내지 못했습니다: %1$s</string>
     <!-- Kiyori AI 어시스턴트 설정 정보 구조 -->
-    <string name="kiyori_ai_settings_title">AI 어시스턴트</string>
+    <string name="kiyori_ai_settings_title">에이전트</string>
     <string name="kiyori_ai_settings_group_model_generation">모델 및 생성</string>
     <string name="kiyori_ai_settings_group_model_generation_desc">사용 가능한 모델을 먼저 구성한 뒤 작업과 페르소나별 생성 방식을 선택합니다</string>
     <string name="kiyori_ai_settings_model_api">모델 및 API</string>

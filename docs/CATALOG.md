@@ -38,6 +38,10 @@
 | [2026-12-23-multi-runtime-delivery-refactor.md](../.agents/project-memory/2026-12-23-multi-runtime-delivery-refactor.md) | Kiyori Multi-Runtime & Conversation Delivery Refactor (2026-12-23) |
 | [2026-12-23-product-accounts-and-codex-multi-partition.md](../.agents/project-memory/2026-12-23-product-accounts-and-codex-multi-partition.md) | 2026-12-23 统一账号中心重构、多分区 Codex 授权与视觉规范 |
 | [2026-12-23-qa-host-tools-eol-terminal-hardening.md](../.agents/project-memory/2026-12-23-qa-host-tools-eol-terminal-hardening.md) | 2026-12-23 QA 宿主工具换行符、产物导出、终端超时与扩展 Schema 全面加固 |
+| [2026-12-24-runtime-drawer-codex-sheets-and-acp-fixes.md](../.agents/project-memory/2026-12-24-runtime-drawer-codex-sheets-and-acp-fixes.md) | 2026-12-24 运行时启动预热、模型抽屉一键启动校验、Codex 底部抽屉与 ACP/文件链接修复 |
+| [2026-12-24-runtime-drawer-plugins-and-sandbox-fs-v2.md](../.agents/project-memory/2026-12-24-runtime-drawer-plugins-and-sandbox-fs-v2.md) | 2026-12-24 扩展归属统一、模型与运行时三卡胶囊抽屉及沙箱目录文件系统 IPC 1.3 |
+| [2026-12-24-tri-runtime-unification-drawer-and-audit-fixes.md](../.agents/project-memory/2026-12-24-tri-runtime-unification-drawer-and-audit-fixes.md) | 2026-12-24 三运行时统一规范、左抽屉重构、审计与办公工具修复 |
+| [2026-12-24-unified-workspace-and-sandbox-storage-governance.md](../.agents/project-memory/2026-12-24-unified-workspace-and-sandbox-storage-governance.md) | 2026-12-24 统一工作区契约、文件管理器工作区分组与配套沙箱存储治理 |
 
 ## .agents/rules
 
@@ -673,6 +677,7 @@
 
 | 文档 | 用途或标题 |
 | --- | --- |
+| [01_agent_settings_redesign.md](TODO/kiyori_settings_information_architecture/01_agent_settings_redesign.md) | 智能体设置重构与界面定制拆分方案 |
 | [index.md](TODO/kiyori_settings_information_architecture/index.md) | 设置页信息架构与统一视觉 |
 
 ## docs/TODO/kiyori_settings_theme_unification

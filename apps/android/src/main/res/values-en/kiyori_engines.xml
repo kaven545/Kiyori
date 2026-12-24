@@ -1,7 +1,7 @@
 <resources>
     <string name="kiyori_ai_settings_engines">Agent Runtimes</string>
     <string name="kiyori_ai_settings_engines_desc">Manage Kiyori, Codex, DeepSeek Harness and host tool connections</string>
-    <string name="kiyori_engines_title">Agent Runtimes</string>
+    <string name="kiyori_engines_title">Agent Management</string>
     <string name="kiyori_engines_default_card_title">Default Engine for New Chats</string>
     <string name="kiyori_engines_default_card_desc">Defaults apply only to future new conversations and never alter existing chats, funding sources, or role bindings.</string>
     <string name="kiyori_engines_question_who">Handled by: %1$s</string>

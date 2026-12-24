@@ -6243,7 +6243,7 @@
     <string name="openai_web_search_not_present">Not present</string>
     <string name="openai_web_search_configuration_unavailable">OpenAI Search configuration is unavailable.</string>
     <!-- Kiyori AI assistant settings information architecture -->
-    <string name="kiyori_ai_settings_title">AI Assistant</string>
+    <string name="kiyori_ai_settings_title">Agents</string>
     <string name="kiyori_ai_settings_group_model_generation">Models &amp; Generation</string>
     <string name="kiyori_ai_settings_group_model_generation_desc">Configure working models first, then choose how each task and persona generates responses</string>
     <string name="kiyori_ai_settings_model_api">Models &amp; API</string>

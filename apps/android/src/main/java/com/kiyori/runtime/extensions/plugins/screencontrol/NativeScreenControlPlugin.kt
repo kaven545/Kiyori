@@ -13,12 +13,16 @@ import com.kiyori.runtime.extensions.plugins.NativeCapabilityToolboxEntry
 import com.kiyori.runtime.tools.AIToolHandler
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * 原生 AI 控屏插件（与 NativePlanModePlugin、NativeSubagentPlugin 平级）：
@@ -35,6 +39,8 @@ object NativeScreenControlPlugin : NativeCapabilityPlugin {
 
     private val installed = AtomicBoolean(false)
     private val pluginScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val writeMutex = Mutex()
+    private val enabledGeneration = AtomicLong(0L)
 
     @Volatile
     private var appContext: Context? = null
@@ -125,16 +131,35 @@ object NativeScreenControlPlugin : NativeCapabilityPlugin {
         }.getOrDefault(true)
     }
 
-    fun setEnabledAsync(context: Context, enabled: Boolean) {
-        attachContext(context)
+    /** 串行写入控屏插件开关并校验代际；失败时恢复确认值并向调用方返回失败结果。 */
+    suspend fun setEnabled(context: Context, enabled: Boolean): Result<Unit> {
+        val ctx = context.applicationContext
+        attachContext(ctx)
+        val generation = enabledGeneration.incrementAndGet()
         enabledCache = enabled
         notifyStateChanged()
-        pluginScope.launch {
-            runCatching {
-                DisplayPreferencesManager.getInstance(context.applicationContext)
+        return writeMutex.withLock {
+            try {
+                DisplayPreferencesManager.getInstance(ctx)
                     .saveDisplaySettings(enableScreenControlPlugin = enabled)
+                Result.success(Unit)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (enabledGeneration.get() == generation) {
+                    val confirmed = runCatching {
+                        DisplayPreferencesManager.getInstance(ctx).enableScreenControlPlugin.first()
+                    }.getOrNull()
+                    enabledCache = confirmed
+                    notifyStateChanged()
+                }
+                Result.failure(error)
             }
         }
+    }
+
+    fun setEnabledAsync(context: Context, enabled: Boolean) {
+        pluginScope.launch { setEnabled(context, enabled) }
     }
 
     fun toggleEnabledAsync(context: Context) {

@@ -11,12 +11,16 @@ import com.kiyori.runtime.extensions.plugins.OperitPlugin
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Per-chat override mode for Visual Answers.
@@ -45,6 +49,9 @@ object NativeVisualAnswerPlugin : OperitPlugin {
 
     private val installed = AtomicBoolean(false)
     private val pluginScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val writeMutex = Mutex()
+    private val enabledGeneration = AtomicLong(0L)
+    private val densityGeneration = AtomicLong(0L)
     private val perChatModeOverrides = ConcurrentHashMap<String, ChatVisualAnswerMode>()
 
     @Volatile
@@ -92,16 +99,34 @@ object NativeVisualAnswerPlugin : OperitPlugin {
         }.getOrDefault(VisualAnswerDensity.AUTO).also { densityCache = it }
     }
 
-    fun setEnabledAsync(context: Context, enabled: Boolean) {
+    /** 串行持久化并校验代际；失败时恢复已确认缓存值并把真实错误返回给调用方。 */
+    suspend fun setEnabled(context: Context, enabled: Boolean): Result<Unit> {
         val ctx = context.applicationContext
         attachContext(ctx)
+        val generation = enabledGeneration.incrementAndGet()
         enabledCache = enabled
         notifyStateChanged()
-        pluginScope.launch {
-            runCatching {
+        return writeMutex.withLock {
+            try {
                 DisplayPreferencesManager.getInstance(ctx).saveDisplaySettings(enableVisualAnswers = enabled)
+                Result.success(Unit)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (enabledGeneration.get() == generation) {
+                    val confirmed = runCatching {
+                        DisplayPreferencesManager.getInstance(ctx).enableVisualAnswers.first()
+                    }.getOrNull()
+                    enabledCache = confirmed
+                    notifyStateChanged()
+                }
+                Result.failure(error)
             }
         }
+    }
+
+    fun setEnabledAsync(context: Context, enabled: Boolean) {
+        pluginScope.launch { setEnabled(context, enabled) }
     }
 
     fun toggleEnabledAsync(context: Context) {
@@ -109,16 +134,34 @@ object NativeVisualAnswerPlugin : OperitPlugin {
         setEnabledAsync(context, next)
     }
 
-    fun setDensityAsync(context: Context, density: VisualAnswerDensity) {
+    /** 串行持久化密度并校验代际；失败时回滚缓存并向上回报。 */
+    suspend fun setDensity(context: Context, density: VisualAnswerDensity): Result<Unit> {
         val ctx = context.applicationContext
         attachContext(ctx)
+        val generation = densityGeneration.incrementAndGet()
         densityCache = density
         notifyStateChanged()
-        pluginScope.launch {
-            runCatching {
+        return writeMutex.withLock {
+            try {
                 DisplayPreferencesManager.getInstance(ctx).saveDisplaySettings(visualAnswerDensity = density)
+                Result.success(Unit)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (densityGeneration.get() == generation) {
+                    val confirmed = runCatching {
+                        DisplayPreferencesManager.getInstance(ctx).visualAnswerDensity.first()
+                    }.getOrNull()
+                    densityCache = confirmed
+                    notifyStateChanged()
+                }
+                Result.failure(error)
             }
         }
+    }
+
+    fun setDensityAsync(context: Context, density: VisualAnswerDensity) {
+        pluginScope.launch { setDensity(context, density) }
     }
 
     fun getChatMode(chatId: String?): ChatVisualAnswerMode {

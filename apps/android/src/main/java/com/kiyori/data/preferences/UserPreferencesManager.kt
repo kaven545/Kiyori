@@ -1907,12 +1907,18 @@ class UserPreferencesManager private constructor(private val context: Context) {
 
     /**
      * 应用可迁移主题方案：仅写入安全样式字段，保留用户既有的本机背景图、头像和自定义字体文件。
+     * @param applyGlobalThemeAndFont 为 false 时仅更新对话样式与消息展示，不覆盖全局明暗模式与全局字号。
      */
-    suspend fun applyPortableThemeScheme(scheme: PortableThemeScheme) {
+    suspend fun applyPortableThemeScheme(
+        scheme: PortableThemeScheme,
+        applyGlobalThemeAndFont: Boolean = true,
+    ) {
         val safe = scheme.sanitized()
         context.userPreferencesDataStore.edit { preferences ->
-            preferences[THEME_MODE] = safe.themeMode
-            preferences[USE_SYSTEM_THEME] = safe.useSystemTheme
+            if (applyGlobalThemeAndFont) {
+                preferences[THEME_MODE] = safe.themeMode
+                preferences[USE_SYSTEM_THEME] = safe.useSystemTheme
+            }
             preferences[CHAT_STYLE] = safe.chatStyle
             preferences[INPUT_STYLE] = safe.inputStyle
             preferences[CHAT_HEADER_TRANSPARENT] = safe.chatHeaderTransparent
@@ -1959,7 +1965,9 @@ class UserPreferencesManager private constructor(private val context: Context) {
             preferences[BUBBLE_AI_CONTENT_PADDING_RIGHT] = safe.bubbleAiContentPaddingRight
             preferences[KEY_AVATAR_SHAPE] = safe.avatarShape
             preferences[KEY_AVATAR_CORNER_RADIUS] = safe.avatarCornerRadius
-            preferences[FONT_SCALE] = safe.fontScale
+            if (applyGlobalThemeAndFont) {
+                preferences[FONT_SCALE] = safe.fontScale
+            }
             preferences[KEY_SHOW_THINKING_PROCESS] = safe.showThinkingProcess
             preferences[KEY_SHOW_STATUS_TAGS] = safe.showStatusTags
             preferences[KEY_SHOW_MODEL_PROVIDER] = safe.showModelProvider

@@ -253,7 +253,7 @@ class KiyoriSettingsPagesTest {
         assertEquals(
             listOf(
                 "我的账号",
-                "AI 助手",
+                "智能体",
                 "工具箱",
                 "网页浏览器",
                 "文件下载器",
@@ -277,7 +277,7 @@ class KiyoriSettingsPagesTest {
                 .map(KiyoriSettingsHomeEntry::title),
         )
         assertEquals(
-            listOf("AI 助手"),
+            listOf("智能体"),
             kiyoriSettingsHomeGroups
                 .flatten()
                 .filter { entry ->
@@ -564,51 +564,25 @@ class KiyoriSettingsPagesTest {
             KIYORI_VOICE_WAKEUP_SETTINGS_PAGE_TITLE_RES,
         )
         assertEquals(
-            listOf(4, 4, 3, 2),
-            kiyoriAiAssistantSettingsGroups.map { group -> group.entries.size },
+            listOf(4, 7, 4, 6),
+            agentSettingsGroups.map { group -> group.entries.size },
         )
         assertEquals(
             listOf(
-                R.string.kiyori_ai_settings_group_model_generation,
-                R.string.kiyori_ai_settings_group_personalization,
-                R.string.kiyori_ai_settings_group_context_tools,
-                R.string.kiyori_ai_settings_group_service_usage,
+                R.string.agent_group_ai,
+                R.string.agent_group_capabilities,
+                R.string.agent_group_chat_appearance,
+                R.string.agent_group_general,
             ),
-            kiyoriAiAssistantSettingsGroups.map { group -> group.titleRes },
+            agentSettingsGroups.map { group -> group.id.titleRes },
         )
+        assertEquals(21, allAgentSettingsRows.size)
+        assertEquals(21, allAgentSettingsRows.map { it.id }.toSet().size)
         assertEquals(
             listOf(
-                R.string.kiyori_ai_settings_model_api,
-                R.string.kiyori_ai_settings_engines,
-                R.string.kiyori_ai_settings_function_models,
-                R.string.kiyori_ai_settings_prompts_roles,
-                R.string.kiyori_ai_settings_user_profile,
-                R.string.kiyori_ai_settings_avatar,
-                R.string.kiyori_ai_settings_reply_expression,
-                R.string.kiyori_ai_settings_voice_wakeup,
-                R.string.kiyori_ai_settings_context_summary,
-                R.string.kiyori_ai_settings_tool_permissions,
-                R.string.kiyori_ai_settings_artifact_storage,
-                R.string.kiyori_ai_settings_usage_cost,
-                R.string.kiyori_ai_settings_lan_automation,
-            ),
-            kiyoriAiAssistantSettingsGroups
-                .flatMap { group -> group.entries }
-                .map { entry -> entry.titleRes },
-        )
-        assertEquals(
-            KiyoriAiAssistantSettingsAction.entries.toSet(),
-            kiyoriAiAssistantSettingsGroups
-                .flatMap { group -> group.entries }
-                .map { entry -> entry.action }
-                .toSet(),
-        )
-        assertEquals(
-            listOf(
+                R.string.appearance_row_global_font,
                 R.string.kiyori_appearance_settings_language_title,
-                R.string.kiyori_appearance_settings_theme_title,
-                R.string.kiyori_appearance_settings_global_display_title,
-                R.string.kiyori_appearance_settings_layout_title,
+                R.string.appearance_row_chat_appearance_link,
             ),
             kiyoriAppearanceSettingsGroups
                 .flatMap { group -> group.entries }
@@ -616,8 +590,8 @@ class KiyoriSettingsPagesTest {
         )
         assertEquals(
             listOf(
-                R.string.kiyori_appearance_settings_group_appearance_title,
-                R.string.kiyori_appearance_settings_group_display_title,
+                R.string.appearance_group_text_lang,
+                R.string.appearance_group_related,
             ),
             kiyoriAppearanceSettingsGroups.map { group -> group.titleRes },
         )
@@ -652,14 +626,9 @@ class KiyoriSettingsPagesTest {
                 .toSet(),
         )
         assertTrue(
-            kiyoriAiAssistantSettingsGroups.all { group ->
-                group.titleRes != 0 &&
-                    group.descriptionRes != 0 &&
-                    group.entries.all { entry ->
-                        entry.titleRes != 0 && entry.descriptionRes != 0
-                    } &&
-                    group.entries.map { entry -> entry.iconTone }.toSet().size ==
-                    group.entries.size
+            agentSettingsGroups.all { group ->
+                group.id.titleRes != 0 &&
+                    group.entries.all { row -> row.titleRes != 0 && row.descriptionRes != 0 }
             },
         )
         assertTrue(
@@ -674,21 +643,10 @@ class KiyoriSettingsPagesTest {
             },
         )
         assertEquals(
-            KiyoriSemanticTone.entries.toSet(),
-            (
-                kiyoriAiAssistantSettingsGroups
-                    .flatMap { group -> group.entries }
-                    .map { entry -> entry.iconTone } +
-                    (kiyoriAppearanceSettingsGroups + kiyoriDataSettingsGroups)
-                        .flatMap { group -> group.entries }
-                        .map { entry -> entry.iconTone }
-            ).toSet(),
-        )
-        assertEquals(
-            R.string.kiyori_appearance_settings_theme_desc,
+            R.string.appearance_row_global_font_desc,
             kiyoriAppearanceSettingsGroups
                 .flatMap { group -> group.entries }
-                .single { entry -> entry.action == KiyoriAppearanceSettingsAction.OPEN_THEME }
+                .single { entry -> entry.action == KiyoriAppearanceSettingsAction.OPEN_GLOBAL_FONT }
                 .descriptionRes,
         )
     }
@@ -796,8 +754,19 @@ class KiyoriSettingsPagesTest {
             Screen.ToolPermission,
             Screen.TokenUsageStatistics,
             Screen.ExternalHttpChatSettings,
-            Screen.ThemeSettings,
-            Screen.GlobalDisplaySettings,
+            Screen.ChatStyleSettings(),
+            Screen.ChatBackgroundSettings,
+            Screen.ChatChromeSettings(),
+            Screen.GlobalFontSettings,
+            Screen.AgentPersonalization(),
+            Screen.ScreenControlSettings,
+            Screen.SubagentSettings,
+            Screen.MemorySettings(),
+            Screen.TerminalSettings,
+            Screen.TerminalSettingsSetup,
+            Screen.EnvironmentVariablesSettings(),
+            Screen.AgentInteractionSettings,
+            Screen.AgentNotificationSettings(),
             Screen.LayoutAdjustmentSettings,
             Screen.ChatHistorySettings,
             Screen.ChatBackupSettings,
@@ -850,8 +819,19 @@ class KiyoriSettingsPagesTest {
             Screen.CustomEmojiManagement,
             Screen.TagMarket,
             Screen.ArtifactStorageSettings,
-            Screen.ThemeSettings,
-            Screen.GlobalDisplaySettings,
+            Screen.ChatStyleSettings(),
+            Screen.ChatBackgroundSettings,
+            Screen.ChatChromeSettings(),
+            Screen.GlobalFontSettings,
+            Screen.AgentPersonalization(),
+            Screen.ScreenControlSettings,
+            Screen.SubagentSettings,
+            Screen.MemorySettings(),
+            Screen.TerminalSettings,
+            Screen.TerminalSettingsSetup,
+            Screen.EnvironmentVariablesSettings(),
+            Screen.AgentInteractionSettings,
+            Screen.AgentNotificationSettings(),
             Screen.LayoutAdjustmentSettings,
             Screen.ChatHistorySettings,
             Screen.ChatBackupSettings,
@@ -875,8 +855,8 @@ class KiyoriSettingsPagesTest {
             "ArtifactStorageSettingsScreen.kt",
             "ExternalHttpChatSettingsScreen.kt",
             "GitHubAccountScreen.kt",
-            "ThemeSettingsScreen.kt",
-            "GlobalDisplaySettingsScreen.kt",
+            "ChatAppearanceSettingsScreens.kt",
+            "SubagentSettingsScreen.kt",
             "LayoutAdjustmentSettingsScreen.kt",
             "ChatHistorySettingsScreen.kt",
             "ChatBackupSettingsScreen.kt",

@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_settings_title">智能体</string>
+    <string name="agent_settings_search_hint">搜索智能体设置</string>
+    <string name="agent_settings_search_empty_title">没有找到相关设置</string>
+    <string name="agent_settings_search_empty_desc">试试其他名称，或切换到全局设置搜索</string>
+    <string name="agent_settings_search_global_action">前往全局设置搜索</string>
+    <string name="agent_settings_search_quick_title">常用入口</string>
+
+    <string name="agent_group_ai">AI</string>
+    <string name="agent_group_capabilities">能力</string>
+    <string name="agent_group_chat_appearance">对话外观</string>
+    <string name="agent_group_general">通用</string>
+
+    <string name="agent_row_models">模型与服务商</string>
+    <string name="agent_row_models_desc">管理 API 密钥、端点、模型列表与本地模型</string>
+    <string name="agent_row_agents">智能体管理</string>
+    <string name="agent_row_agents_desc">查看并配置 Kiyori、Codex、Antigravity 与 DeepSeek Harness</string>
+    <string name="agent_row_permissions">工具权限</string>
+    <string name="agent_row_permissions_desc">控制默认询问策略、单项例外与高危设备执行</string>
+    <string name="agent_row_personalization">个性化</string>
+    <string name="agent_row_personalization_desc">管理称呼、个人档案、可视化回答、角色卡与虚拟形象</string>
+
+    <string name="agent_row_screen_control">AI 控屏</string>
+    <string name="agent_row_screen_control_desc">管理主屏与小窗接管、视觉模型、截图传输与操作记录</string>
+    <string name="agent_row_subagent">子智能体</string>
+    <string name="agent_row_subagent_desc">配置委派深度、并发上限、默认权限、预算与候选模型</string>
+    <string name="agent_row_memory">记忆</string>
+    <string name="agent_row_memory_desc">打开记忆库并配置自动更新、检索权重与云端嵌入</string>
+    <string name="agent_row_extensions">扩展</string>
+    <string name="agent_row_extensions_desc">管理插件、ToolPkg、Skills、MCP 与运行参数</string>
+    <string name="agent_row_workflows">工作流</string>
+    <string name="agent_row_workflows_desc">创建并管理自动化工作流与定时调度</string>
+    <string name="agent_row_terminal">终端与环境</string>
+    <string name="agent_row_terminal_desc">配置 Ubuntu 工具链、软件源、SSH、FTP 与终端显示</string>
+    <string name="agent_row_env_vars">环境变量</string>
+    <string name="agent_row_env_vars_desc">集中管理扩展声明的全局与包级环境变量及搜索密钥</string>
+
+    <string name="agent_row_chat_style">对话样式</string>
+    <string name="agent_row_chat_style_desc">切换风格、气泡材质、方案库、消息信息与工具折叠</string>
+    <string name="agent_row_chat_background">对话背景</string>
+    <string name="agent_row_chat_background_desc">设置图片或视频背景、透明度、模糊度与播放选项</string>
+    <string name="agent_row_chat_chrome">输入框与顶栏</string>
+    <string name="agent_row_chat_chrome_desc">调整输入栏样式、悬浮玻璃材质与顶栏透明配色</string>
+    <string name="agent_row_chat_layout">文字与排版</string>
+    <string name="agent_row_chat_layout_desc">调节行高、字距、段距与对话边距并实时预览</string>
+
+    <string name="agent_row_interaction">对话与输入</string>
+    <string name="agent_row_interaction_desc">控制新对话启动、Enter 发送、长粘贴转文件与屏幕常亮</string>
+    <string name="agent_row_voice">语音与唤醒</string>
+    <string name="agent_row_voice_desc">配置唤醒词、个人声纹、语音模型及 TTS / STT 入口</string>
+    <string name="agent_row_notify_bg">通知与后台</string>
+    <string name="agent_row_notify_bg_desc">管理回复提醒、后台保活与忙碌时隐藏最近任务卡片</string>
+    <string name="agent_row_artifacts">产物存储</string>
+    <string name="agent_row_artifacts_desc">设置新生成 AI 产物的默认保存目录</string>
+    <string name="agent_row_lan">局域网与自动化</string>
+    <string name="agent_row_lan_desc">配置局域网 HTTP 服务、访问令牌与外部触发集成</string>
+    <string name="agent_row_usage">用量与费用</string>
+    <string name="agent_row_usage_desc">查看 Token 消耗统计、自定义定价与汇率估算</string>
+
+    <string name="agent_summary_configs_count">%1$d 个配置</string>
+    <string name="agent_summary_not_configured">未配置</string>
+    <string name="agent_summary_perm_ask">默认询问</string>
+    <string name="agent_summary_perm_allow">默认允许</string>
+    <string name="agent_summary_perm_forbid">默认禁止</string>
+    <string name="agent_summary_off">已关闭</string>
+    <string name="agent_summary_subagent_concurrent">并发 %1$d</string>
+    <string name="agent_summary_memory_auto">自动更新</string>
+    <string name="agent_summary_memory_manual">手动管理</string>
+    <string name="agent_summary_bg_image">图片</string>
+    <string name="agent_summary_bg_video">视频</string>
+    <string name="agent_summary_enter_to_send">Enter 发送</string>
+    <string name="agent_summary_wake_enabled">已启用唤醒</string>
+    <string name="agent_summary_keep_alive_on">保活已开</string>
+    <string name="agent_summary_http_running">运行中</string>
+    <string name="agent_summary_http_failed">启动失败</string>
+
+    <string name="appearance_group_theme">主题</string>
+    <string name="appearance_group_text_lang">文字与语言</string>
+    <string name="appearance_group_display_motion">显示与动效</string>
+    <string name="appearance_group_related">关联设置</string>
+    <string name="appearance_row_global_font">全局字体</string>
+    <string name="appearance_row_global_font_desc">修改整个应用的字体来源与字号缩放</string>
+    <string name="appearance_row_chat_appearance_link">对话外观</string>
+    <string name="appearance_row_chat_appearance_link_desc">修改气泡、背景、输入框与排版</string>
+    <string name="appearance_row_global_appearance_link">全局界面定制</string>
+    <string name="appearance_row_global_appearance_link_desc">修改整个应用的字体与明暗主题</string>
+
+    <string name="theme_scheme_apply_dialog_title">应用「%1$s」</string>
+    <string name="theme_scheme_apply_dialog_desc">默认只修改当前角色的对话样式。</string>
+    <string name="theme_scheme_apply_include_global">同时应用全局明暗与字号</string>
+    <string name="theme_scheme_apply_global_diff">全应用将调整为 %1$s，字号 %2$d%%</string>
+    <string name="theme_scheme_apply_confirm">应用方案</string>
+
+    <string name="kiyori_request_limit_title">每轮模型请求上限</string>
+    <string name="kiyori_request_limit_note">下一轮生效。工具后的继续请求和自动恢复计入预算，最后一次留给回答。提高上限可能增加费用。</string>
+    <string name="kiyori_request_limit_times">%1$d 次</string>
+    <string name="agents_group_builtin">内置</string>
+    <string name="agents_group_external">外部</string>
+    <string name="agents_footer_note">新对话通常从 Kiyori 开始。要切换当前对话，请用输入框旁的模型按钮。</string>
+    <string name="agents_kiyori_subtitle">使用自己的 API 或本地模型</string>
+
+    <string name="agent_dual_pane_title">选择左侧设置项</string>
+    <string name="agent_dual_pane_subtitle">常用快捷入口</string>
+</resources>

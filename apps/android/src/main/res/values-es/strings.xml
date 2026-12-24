@@ -5524,7 +5524,7 @@
     <string name="conversation_audit_exported">Exportación completada · Eventos: %1$d · %2$s</string>
     <string name="conversation_audit_export_failed">No se pudo exportar la auditoría de la conversación: %1$s</string>
     <!-- Arquitectura de ajustes del asistente de IA de Kiyori -->
-    <string name="kiyori_ai_settings_title">Asistente de IA</string>
+    <string name="kiyori_ai_settings_title">Agentes</string>
     <string name="kiyori_ai_settings_group_model_generation">Modelos y generación</string>
     <string name="kiyori_ai_settings_group_model_generation_desc">Configura primero modelos funcionales y después elige cómo responde cada tarea y personaje</string>
     <string name="kiyori_ai_settings_model_api">Modelos y API</string>

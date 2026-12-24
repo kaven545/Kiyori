@@ -49,8 +49,13 @@ import com.kiyori.app.ai.components.LocalOpenKiyoriNetworkProxy
 import com.kiyori.app.ai.shell.KiyoriSettingsSelection
 import com.kiyori.app.ai.shell.KiyoriSettingsSelectionOption
 import com.kiyori.app.ai.shell.KiyoriSettingsSelectionSheet
+import com.kiyori.data.preferences.DisplayPreferencesManager
 import com.kiyori.data.preferences.EnvPreferences
 import com.kiyori.data.preferences.ToolPkgHostEnvironmentRepository
+import com.kiyori.ui.components.KiyoriDrawerScaffold
+import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import com.kiyori.ui.components.settings.KiyoriSettingsSliderRow
+import kotlin.math.roundToInt
 import com.kiyori.data.skill.SkillRepository
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
@@ -138,6 +143,7 @@ fun PackageManagerScreen(
     onOpenToolPkgPluginConfig: (String, String, String, Boolean) -> Unit = { _, _, _, _ -> },
     onOpenEngineToolConnections: () -> Unit = {},
     onOpenAntigravityTools: () -> Unit = {},
+    initialOpenRunParams: Boolean = false,
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -241,6 +247,15 @@ fun PackageManagerScreen(
 
     // Environment variables drawer state
     var showEnvSheet by remember { mutableStateOf(false) }
+    var showRunParamsSheet by remember { mutableStateOf(false) }
+    val displayPreferences = remember(context) { DisplayPreferencesManager.getInstance(context.applicationContext) }
+    val hookTimeoutSeconds by displayPreferences.toolPkgHookTimeoutSeconds.collectAsState(initial = 10)
+    val visitWebWaitSeconds by displayPreferences.visitWebWaitSeconds.collectAsState(initial = 0)
+    LaunchedEffect(initialOpenRunParams) {
+        if (initialOpenRunParams) {
+            showRunParamsSheet = true
+        }
+    }
     var envSnapshotRevision by remember { mutableIntStateOf(0) }
     var envVariables by
         remember {
@@ -708,6 +723,7 @@ fun PackageManagerScreen(
                 }
             showEnvSheet = true
         },
+        onRunParamsClick = { showRunParamsSheet = true },
         onMarketClick = {
             onNavigateToArtifactMarket(
                 if (selectedTab == PackageTab.PLUGINS) {
@@ -1371,21 +1387,103 @@ fun PackageManagerScreen(
                         requestedEnvironmentPackageName = null
                     },
                     onConfirm = { edits ->
-                        withContext(Dispatchers.IO) {
-                            // 两个既有存储分别提交；部分失败留在表单，可按同一目标重试。
-                            envPreferences.compareAndSetEnvs(
-                                edits.filterKeys { it.scope == EnvVarScope.GLOBAL }
-                                    .mapKeys { it.key.variableName }
-                            )
-                            toolPkgHostEnvironmentRepository.compareAndSetValues(
-                                edits.filterKeys { it.scope == EnvVarScope.PACKAGE }
-                                    .mapKeys { requireNotNull(it.key.ownerPackageName) to it.key.variableName }
+                        val result = withContext(Dispatchers.IO) {
+                            commitDualStoreEnvironmentEdits(
+                                edits = edits,
+                                commitGlobal = { envPreferences.compareAndSetEnvs(it) },
+                                commitPackage = { toolPkgHostEnvironmentRepository.compareAndSetValues(it) },
                             )
                         }
-                        envVariables = envVariables + edits.mapValues { it.value.value }
-                        envSnapshotRevision++
+                        when (result) {
+                            is EnvironmentCommitResult.AllSaved -> {
+                                envVariables = applyCommittedEditsToBaseline(envVariables, result.savedEdits)
+                                envSnapshotRevision++
+                            }
+
+                            is EnvironmentCommitResult.PartialFailure -> {
+                                envVariables = applyCommittedEditsToBaseline(envVariables, result.savedEdits)
+                                envSnapshotRevision++
+                                if (result.failureKind == EnvironmentCommitFailureKind.CONFLICT) {
+                                    throw com.kiyori.data.preferences.EnvironmentEditConflictException()
+                                } else {
+                                    throw java.io.IOException("Partial environment persistence failed")
+                                }
+                            }
+
+                            is EnvironmentCommitResult.Failed -> {
+                                if (result.failureKind == EnvironmentCommitFailureKind.CONFLICT) {
+                                    throw com.kiyori.data.preferences.EnvironmentEditConflictException()
+                                } else {
+                                    throw java.io.IOException("Environment persistence failed")
+                                }
+                            }
+                        }
                     }
                 )
+            }
+
+            if (showRunParamsSheet) {
+                KiyoriModalBottomDrawer(
+                    onDismissRequest = { showRunParamsSheet = false },
+                ) { dismissDrawer ->
+                    var hookDraft by remember(hookTimeoutSeconds) { mutableFloatStateOf(hookTimeoutSeconds.toFloat()) }
+                    var waitDraft by remember(visitWebWaitSeconds) { mutableFloatStateOf(visitWebWaitSeconds.toFloat()) }
+                    KiyoriDrawerScaffold(
+                        title = "扩展运行参数",
+                        onClose = dismissDrawer,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp, vertical = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            KiyoriSettingsSliderRow(
+                                title = "扩展 Hook 超时",
+                                description = "单个 ToolPkg Hook 执行的最长等待秒数（1–60 秒）",
+                                value = hookDraft,
+                                valueRange = 1f..60f,
+                                valueLabel = "${hookDraft.roundToInt()} 秒",
+                                defaultValue = 10f,
+                                onValueChange = { hookDraft = it.roundToInt().toFloat() },
+                                onValueChangeFinished = {
+                                    val target = hookDraft.roundToInt().coerceIn(1, 60)
+                                    scope.launch {
+                                        displayPreferences.saveDisplaySettings(toolPkgHookTimeoutSeconds = target)
+                                    }
+                                },
+                                onReset = {
+                                    hookDraft = 10f
+                                    scope.launch {
+                                        displayPreferences.saveDisplaySettings(toolPkgHookTimeoutSeconds = 10)
+                                    }
+                                },
+                            )
+                            HorizontalDivider()
+                            KiyoriSettingsSliderRow(
+                                title = "网页访问等待时间",
+                                description = "visit_web 工具抓取动态页面时的额外等待秒数（0–10 秒）",
+                                value = waitDraft,
+                                valueRange = 0f..10f,
+                                valueLabel = "${waitDraft.roundToInt()} 秒",
+                                defaultValue = 0f,
+                                onValueChange = { waitDraft = it.roundToInt().toFloat() },
+                                onValueChangeFinished = {
+                                    val target = waitDraft.roundToInt().coerceIn(0, 10)
+                                    scope.launch {
+                                        displayPreferences.saveDisplaySettings(visitWebWaitSeconds = target)
+                                    }
+                                },
+                                onReset = {
+                                    waitDraft = 0f
+                                    scope.launch {
+                                        displayPreferences.saveDisplaySettings(visitWebWaitSeconds = 0)
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
             }
 
             if (showPackageLoadErrorsDialog) {

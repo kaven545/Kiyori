@@ -24,10 +24,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.ai.assistance.operit.R
+import com.ai.assistance.operit.data.model.FunctionType
 import com.ai.assistance.operit.ui.features.packages.market.ArtifactPublishClusterContext
 import com.ai.assistance.operit.ui.features.packages.market.PublishArtifactType
 import com.kiyori.app.ai.PendingChatDraftHandler
 import com.kiyori.app.ai.navigation.AppRouterGateway
+import com.kiyori.app.ai.shell.AgentSettingsPage
 import com.kiyori.app.ai.shell.BangumiAccountScreen
 import com.kiyori.app.ai.shell.BilibiliAccountScreen
 import com.kiyori.app.ai.shell.ChatGptAccountDetailPage
@@ -41,15 +43,17 @@ import com.kiyori.app.ai.shell.KiyoriAccountCenterAction
 import com.kiyori.app.ai.shell.KiyoriAccountConnectionsSettingsPage
 import com.kiyori.app.ai.shell.KiyoriAccountDetailPage
 import com.kiyori.app.ai.shell.KiyoriAccountSecurityPage
-import com.kiyori.app.ai.shell.KiyoriAiAssistantSettingsAction
-import com.kiyori.app.ai.shell.KiyoriAiAssistantSettingsPage
 import com.kiyori.app.ai.shell.KiyoriRuntimePage
 import com.kiyori.app.ai.shell.KiyoriAppearanceSettingsAction
 import com.kiyori.app.ai.shell.KiyoriAppearanceSettingsPage
 import com.kiyori.app.ai.shell.KiyoriAvatarSettingsPage
 import com.kiyori.app.ai.shell.KiyoriDataSettingsAction
 import com.kiyori.app.ai.shell.KiyoriDataSettingsPage
+import com.kiyori.app.ai.shell.KiyoriTerminalSettingsHost
+import com.kiyori.app.ai.shell.KiyoriTerminalSetupHost
 import com.kiyori.app.ai.shell.KiyoriVoiceWakeupSettingsPage
+import com.kiyori.capability.settings.navigation.KiyoriSettingsAnchor
+import com.kiyori.capability.settings.navigation.KiyoriSettingsDetail
 import com.kiyori.feature.about.screens.AboutScreen
 import com.kiyori.feature.agreement.screens.KiyoriLegalDocumentsScreen
 import com.kiyori.feature.chat.screens.AIChatScreen
@@ -71,23 +75,32 @@ import com.kiyori.feature.extensions.screens.marketCategoryLabel
 import com.kiyori.feature.extensions.screens.toArtifactPublishClusterContext
 import com.kiyori.feature.help.screens.HelpScreen
 import com.kiyori.feature.knowledge.screens.MemoryScreen
+import com.kiyori.feature.settings.screens.AgentInteractionSettingsScreen
+import com.kiyori.feature.settings.screens.AgentNotificationSettingsScreen
+import com.kiyori.feature.settings.screens.AgentPersonalizationScreen
 import com.kiyori.feature.settings.screens.ArtifactStorageSettingsScreen
+import com.kiyori.feature.settings.screens.ChatBackgroundSettingsScreen
 import com.kiyori.feature.settings.screens.ChatBackupSettingsScreen
+import com.kiyori.feature.settings.screens.ChatChromeSettingsScreen
 import com.kiyori.feature.settings.screens.ChatHistorySettingsScreen
+import com.kiyori.feature.settings.screens.ChatStyleSettingsScreen
 import com.kiyori.feature.settings.screens.ContextSummarySettingsScreen
+import com.kiyori.feature.settings.screens.EnvironmentVariablesScreen
 import com.kiyori.feature.settings.screens.ExternalHttpChatSettingsScreen
 import com.kiyori.feature.settings.screens.FunctionalConfigScreen
 import com.kiyori.feature.settings.screens.GitHubAccountScreen
-import com.kiyori.feature.settings.screens.GlobalDisplaySettingsScreen
+import com.kiyori.feature.settings.screens.GlobalFontSettingsScreen
 import com.kiyori.feature.settings.screens.LanguageSettingsScreen
 import com.kiyori.feature.settings.screens.LayoutAdjustmentSettingsScreen
+import com.kiyori.feature.settings.screens.MemorySettingsScreen
 import com.kiyori.feature.settings.screens.MnnModelDownloadScreen
 import com.kiyori.feature.settings.screens.ModelConfigScreen
 import com.kiyori.feature.settings.screens.ModelPromptsSettingsScreen
+import com.kiyori.feature.settings.screens.ScreenControlSettingsScreen
 import com.kiyori.feature.settings.screens.SpeechServicesSettingsScreen
+import com.kiyori.feature.settings.screens.SubagentSettingsScreen
 import com.kiyori.integration.ai.navigation.SpeechToTextSettingsRoute
 import com.kiyori.feature.settings.screens.TagMarketScreen
-import com.kiyori.feature.settings.screens.ThemeSettingsScreen
 import com.kiyori.feature.settings.screens.TokenUsageStatisticsScreen
 import com.kiyori.feature.settings.screens.ToolPermissionSettingsScreen
 import com.kiyori.feature.settings.screens.UserPreferencesSettingsScreen
@@ -643,37 +656,40 @@ sealed class Screen(
                 onError: (String) -> Unit,
                 onGestureConsumed: (Boolean) -> Unit
         ) {
-            KiyoriAiAssistantSettingsPage(
-                onAction = { action ->
-                    navigateTo(
-                        when (action) {
-                            KiyoriAiAssistantSettingsAction.OPEN_AVATAR_SETTINGS ->
-                                AvatarSettings
-                            KiyoriAiAssistantSettingsAction.OPEN_VOICE_WAKEUP_SETTINGS ->
-                                VoiceWakeupSettings
-                            KiyoriAiAssistantSettingsAction.OPEN_USER_PREFERENCES ->
-                                UserPreferencesSettings
-                            KiyoriAiAssistantSettingsAction.OPEN_MODEL_CONFIG -> ModelConfig
-                            KiyoriAiAssistantSettingsAction.OPEN_ENGINE_MANAGEMENT -> EngineManagement
-                            KiyoriAiAssistantSettingsAction.OPEN_FUNCTIONAL_CONFIG ->
-                                FunctionalConfig
-                            KiyoriAiAssistantSettingsAction.OPEN_MODEL_PROMPTS ->
-                                ModelPromptsSettings
-                            KiyoriAiAssistantSettingsAction.OPEN_WAIFU_MODE ->
-                                WaifuModeSettings
-                            KiyoriAiAssistantSettingsAction.OPEN_CONTEXT_SUMMARY ->
-                                ContextSummarySettings
-                            KiyoriAiAssistantSettingsAction.OPEN_TOOL_PERMISSIONS ->
-                                ToolPermission
-                            KiyoriAiAssistantSettingsAction.OPEN_TOKEN_USAGE ->
-                                TokenUsageStatistics
-                            KiyoriAiAssistantSettingsAction.OPEN_EXTERNAL_HTTP_CHAT ->
-                                ExternalHttpChatSettings
-                            KiyoriAiAssistantSettingsAction.OPEN_ARTIFACT_STORAGE ->
-                                ArtifactStorageSettings
-                        },
-                    )
+            AgentSettingsPage(
+                onOpenDetail = { detail, anchor ->
+                    navigateTo(resolveKiyoriSettingsDetailScreen(detail, anchor))
                 },
+                onOpenGlobalAppearance = { navigateTo(AppearanceSettings) },
+            )
+        }
+    }
+
+    data class AgentSettingsAnchored(
+            val anchor: KiyoriSettingsAnchor = KiyoriSettingsAnchor.AGENT_APPEARANCE_GROUP,
+    ) :
+            Screen(
+                navItem = NavItem.Settings,
+                titleRes = R.string.agent_settings_title,
+                participatesInCrossfadeTransition = false,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            AgentSettingsPage(
+                onOpenDetail = { detail, nextAnchor ->
+                    navigateTo(resolveKiyoriSettingsDetailScreen(detail, nextAnchor))
+                },
+                onOpenGlobalAppearance = { onGoBack() },
+                initialAnchor = anchor,
             )
         }
     }
@@ -915,9 +931,62 @@ sealed class Screen(
         ) {
             KiyoriRuntimePage(
                 onOpenModelConfig = { navigateTo(ModelConfig) },
-                onOpenFunctionalConfig = { navigateTo(FunctionalConfig) },
-                onOpenToolPermissions = { navigateTo(ToolPermission) },
+                onOpenFunctionalConfig = { functionType ->
+                    if (functionType != null) {
+                        navigateTo(FunctionalConfigAnchored(functionType))
+                    } else {
+                        navigateTo(FunctionalConfig)
+                    }
+                },
+                onOpenContextSummary = { section ->
+                    if (section == 0) {
+                        navigateTo(ContextSummarySettings)
+                    } else {
+                        navigateTo(ContextSummarySettingsAnchored(section))
+                    }
+                },
                 onOpenChatGptAccount = { navigateTo(ChatGptAccount) },
+            )
+        }
+    }
+
+    data class KiyoriRuntimeAnchored(
+            val anchor: KiyoriSettingsAnchor = KiyoriSettingsAnchor.KIYORI_REQUEST_LIMIT,
+    ) :
+            Screen(
+                navItem = NavItem.Settings,
+                titleRes = R.string.kiyori_engines_kiyori_name,
+                participatesInCrossfadeTransition = false,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            KiyoriRuntimePage(
+                onOpenModelConfig = { navigateTo(ModelConfig) },
+                onOpenFunctionalConfig = { functionType ->
+                    if (functionType != null) {
+                        navigateTo(FunctionalConfigAnchored(functionType))
+                    } else {
+                        navigateTo(FunctionalConfig)
+                    }
+                },
+                onOpenContextSummary = { section ->
+                    if (section == 0) {
+                        navigateTo(ContextSummarySettings)
+                    } else {
+                        navigateTo(ContextSummarySettingsAnchored(section))
+                    }
+                },
+                onOpenChatGptAccount = { navigateTo(ChatGptAccount) },
+                initialAnchor = anchor,
             )
         }
     }
@@ -1147,12 +1216,10 @@ sealed class Screen(
                 onAction = { action ->
                     navigateTo(
                         when (action) {
+                            KiyoriAppearanceSettingsAction.OPEN_GLOBAL_FONT -> GlobalFontSettings
                             KiyoriAppearanceSettingsAction.OPEN_LANGUAGE -> LanguageSettings
-                            KiyoriAppearanceSettingsAction.OPEN_THEME -> ThemeSettings
-                            KiyoriAppearanceSettingsAction.OPEN_GLOBAL_DISPLAY ->
-                                GlobalDisplaySettings
-                            KiyoriAppearanceSettingsAction.OPEN_LAYOUT_ADJUSTMENT ->
-                                LayoutAdjustmentSettings
+                            KiyoriAppearanceSettingsAction.OPEN_CHAT_APPEARANCE ->
+                                AgentSettingsAnchored(KiyoriSettingsAnchor.AGENT_APPEARANCE_GROUP)
                         },
                     )
                 },
@@ -1294,7 +1361,10 @@ sealed class Screen(
                 onError: (String) -> Unit,
                 onGestureConsumed: (Boolean) -> Unit
         ) {
-            KiyoriVoiceWakeupSettingsPage()
+            KiyoriVoiceWakeupSettingsPage(
+                onOpenTtsSettings = { navigateTo(TextToSpeechSettings) },
+                onOpenSttSettings = { navigateTo(SpeechToTextSettings) },
+            )
         }
     }
 
@@ -1368,7 +1438,301 @@ sealed class Screen(
                 onError: (String) -> Unit,
                 onGestureConsumed: (Boolean) -> Unit
         ) {
-            ToolPermissionSettingsScreen(navigateBack = onGoBack)
+            ToolPermissionSettingsScreen(
+                navigateBack = onGoBack,
+                onOpenScreenControl = { navigateTo(ScreenControlSettings) },
+            )
+        }
+    }
+
+    data class ToolPermissionAnchored(
+            val anchor: KiyoriSettingsAnchor = KiyoriSettingsAnchor.PERMISSION_ROOT,
+    ) :
+            Screen(
+                navItem = NavItem.Settings,
+                titleRes = R.string.screen_title_tool_permissions,
+                participatesInCrossfadeTransition = false,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            ToolPermissionSettingsScreen(
+                navigateBack = onGoBack,
+                onOpenScreenControl = { navigateTo(ScreenControlSettings) },
+                initialAnchor = anchor,
+            )
+        }
+    }
+
+    data class AgentPersonalization(
+            val anchor: KiyoriSettingsAnchor? = null,
+    ) :
+            Screen(
+                navItem = NavItem.Settings,
+                titleRes = R.string.agent_row_personalization,
+                participatesInCrossfadeTransition = false,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            AgentPersonalizationScreen(
+                onOpenUserProfileDoc = { navigateTo(UserPreferencesSettings) },
+                onOpenWaifuMode = { navigateTo(WaifuModeSettings) },
+                onOpenModelPrompts = { navigateTo(ModelPromptsSettings) },
+                onOpenAvatar = { navigateTo(AvatarSettings) },
+                initialAnchor = anchor,
+            )
+        }
+    }
+
+    data object ScreenControlSettings :
+            Screen(
+                navItem = NavItem.Settings,
+                titleRes = R.string.agent_row_screen_control,
+                participatesInCrossfadeTransition = false,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            ScreenControlSettingsScreen(
+                onOpenUiControllerModel = { navigateTo(FunctionalConfigAnchored(FunctionType.UI_CONTROLLER)) },
+                onOpenUiDebugger = { navigateTo(UIDebugger) },
+            )
+        }
+    }
+
+    data object SubagentSettings :
+            Screen(
+                navItem = NavItem.Settings,
+                titleRes = R.string.agent_row_subagent,
+                participatesInCrossfadeTransition = false,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            SubagentSettingsScreen(onBackPressed = onGoBack)
+        }
+    }
+
+    data class MemorySettings(
+            val anchor: KiyoriSettingsAnchor? = null,
+    ) :
+            Screen(
+                navItem = NavItem.Settings,
+                titleRes = R.string.agent_row_memory,
+                participatesInCrossfadeTransition = false,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            MemorySettingsScreen(
+                onOpenMemoryLibrary = { navigateTo(MemoryBase) },
+                initialAnchor = anchor,
+            )
+        }
+    }
+
+    data class ExtensionsSettings(
+            val openRunParams: Boolean = false,
+    ) :
+            Screen(
+                navItem = NavItem.Packages,
+                titleRes = R.string.agent_row_extensions,
+                participatesInCrossfadeTransition = false,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            val context = LocalContext.current
+            PackageManagerScreen(
+                onNavigateToMCPMarket = { navigateTo(Market(MarketHomeTab.ALL)) },
+                onNavigateToSkillMarket = { navigateTo(Market(MarketHomeTab.ALL)) },
+                onNavigateToArtifactMarket = { type ->
+                    navigateTo(Market(initialTab = MarketHomeTab.ALL, initialArtifactType = type))
+                },
+                onStartPluginCreation = { intent ->
+                    PendingChatDraftHandler.setPendingDraft(intent.toPrompt(context), source = "plugin_creation")
+                    navigateTo(AiChat)
+                },
+                onOpenToolPkgPluginConfig = { containerPackageName, uiModuleId, title, keepAlive ->
+                    navigateTo(
+                        ToolPkgPluginConfig(
+                            containerPackageName = containerPackageName,
+                            uiModuleId = uiModuleId,
+                            title = title,
+                            keepAlive = keepAlive,
+                        )
+                    )
+                },
+                onOpenEngineToolConnections = { navigateTo(EngineToolConnection) },
+                onOpenAntigravityTools = { navigateTo(AntigravityToolConnection) },
+                initialOpenRunParams = openRunParams,
+            )
+        }
+    }
+
+    data object TerminalSettings :
+            Screen(
+                navItem = NavItem.Settings,
+                titleRes = R.string.agent_row_terminal,
+                participatesInCrossfadeTransition = false,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            KiyoriTerminalSettingsHost(
+                onBack = onGoBack,
+                onOpenSetup = { navigateTo(TerminalSettingsSetup) },
+            )
+        }
+    }
+
+    data object TerminalSettingsSetup :
+            Screen(
+                navItem = NavItem.Settings,
+                titleRes = R.string.agent_row_terminal,
+                participatesInCrossfadeTransition = false,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            KiyoriTerminalSetupHost(
+                onBack = onGoBack,
+                onOpenSources = onGoBack,
+            )
+        }
+    }
+
+    data class EnvironmentVariablesSettings(
+            val anchor: KiyoriSettingsAnchor? = null,
+    ) :
+            Screen(
+                navItem = NavItem.Settings,
+                titleRes = R.string.agent_row_env_vars,
+                participatesInCrossfadeTransition = false,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            EnvironmentVariablesScreen(
+                onOpenExtensions = { navigateTo(ExtensionsSettings()) },
+                initialAnchor = anchor,
+            )
+        }
+    }
+
+    data object AgentInteractionSettings :
+            Screen(
+                navItem = NavItem.Settings,
+                titleRes = R.string.agent_row_interaction,
+                participatesInCrossfadeTransition = false,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            AgentInteractionSettingsScreen()
+        }
+    }
+
+    data class AgentNotificationSettings(
+            val anchor: KiyoriSettingsAnchor? = null,
+    ) :
+            Screen(
+                navItem = NavItem.Settings,
+                titleRes = R.string.agent_row_notify_bg,
+                participatesInCrossfadeTransition = false,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            AgentNotificationSettingsScreen(initialAnchor = anchor)
         }
     }
 
@@ -1653,10 +2017,12 @@ sealed class Screen(
         }
     }
 
-    data object ThemeSettings :
+    data class FunctionalConfigAnchored(
+            val initialFunctionType: FunctionType = FunctionType.CHAT,
+    ) :
             Screen(
                 navItem = NavItem.Settings,
-                titleRes = R.string.screen_title_theme_settings,
+                titleRes = R.string.screen_title_functional_config,
                 participatesInCrossfadeTransition = false,
                 usesEmbeddedSettingsTopBar = true,
             ) {
@@ -1670,14 +2036,20 @@ sealed class Screen(
                 onError: (String) -> Unit,
                 onGestureConsumed: (Boolean) -> Unit
         ) {
-            ThemeSettingsScreen(onBackPressed = onGoBack)
+            FunctionalConfigScreen(
+                onBackPressed = onGoBack,
+                onNavigateToModelConfig = { navigateTo(ModelConfig) },
+                initialFunctionType = initialFunctionType,
+            )
         }
     }
 
-    data object GlobalDisplaySettings :
+    data class ChatStyleSettings(
+            val anchor: KiyoriSettingsAnchor? = null,
+    ) :
             Screen(
                 navItem = NavItem.Settings,
-                titleRes = R.string.screen_title_global_display_settings,
+                titleRes = R.string.agent_row_chat_style,
                 participatesInCrossfadeTransition = false,
                 usesEmbeddedSettingsTopBar = true,
             ) {
@@ -1691,7 +2063,79 @@ sealed class Screen(
                 onError: (String) -> Unit,
                 onGestureConsumed: (Boolean) -> Unit
         ) {
-            GlobalDisplaySettingsScreen(onBackPressed = onGoBack)
+            ChatStyleSettingsScreen(
+                onBackPressed = onGoBack,
+                initialAnchor = anchor,
+            )
+        }
+    }
+
+    data object ChatBackgroundSettings :
+            Screen(
+                navItem = NavItem.Settings,
+                titleRes = R.string.agent_row_chat_background,
+                participatesInCrossfadeTransition = false,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            ChatBackgroundSettingsScreen(onBackPressed = onGoBack)
+        }
+    }
+
+    data class ChatChromeSettings(
+            val anchor: KiyoriSettingsAnchor? = null,
+    ) :
+            Screen(
+                navItem = NavItem.Settings,
+                titleRes = R.string.agent_row_chat_chrome,
+                participatesInCrossfadeTransition = false,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            ChatChromeSettingsScreen(
+                onBackPressed = onGoBack,
+                initialAnchor = anchor,
+                onOpenInteraction = { navigateTo(AgentInteractionSettings) },
+            )
+        }
+    }
+
+    data object GlobalFontSettings :
+            Screen(
+                navItem = NavItem.Settings,
+                titleRes = R.string.appearance_row_global_font,
+                participatesInCrossfadeTransition = false,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            GlobalFontSettingsScreen(onBackPressed = onGoBack)
         }
     }
 
@@ -1818,6 +2262,32 @@ sealed class Screen(
                 onGestureConsumed: (Boolean) -> Unit
         ) {
             ContextSummarySettingsScreen(onBackPressed = onGoBack)
+        }
+    }
+
+    data class ContextSummarySettingsAnchored(
+            val initialSection: Int = 0,
+    ) :
+            Screen(
+                navItem = NavItem.Settings,
+                titleRes = R.string.screen_title_context_summary_settings,
+                participatesInCrossfadeTransition = false,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            ContextSummarySettingsScreen(
+                onBackPressed = onGoBack,
+                initialSection = initialSection,
+            )
         }
     }
 

@@ -1,7 +1,7 @@
 <resources>
     <string name="kiyori_ai_settings_engines">Pengurusan Enjin</string>
     <string name="kiyori_ai_settings_engines_desc">Urus Codex, akses ChatGPT dan kebenaran alat.</string>
-    <string name="kiyori_engines_title">Pengurusan Enjin</string>
+    <string name="kiyori_engines_title">Pengurusan Ejen</string>
     <string name="kiyori_engines_default_card_title">Enjin Lalai untuk Sembang Baharu</string>
     <string name="kiyori_engines_default_card_desc">Lalai hanya terpakai pada perbualan baharu dan tidak mengubah sembang sedia ada.</string>
     <string name="kiyori_engines_question_who">Dikendalikan oleh: %1$s</string>

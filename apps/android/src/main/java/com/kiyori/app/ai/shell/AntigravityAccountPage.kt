@@ -59,7 +59,7 @@ private val AntigravityOverview.badge get() = when {
 internal fun AntigravityAccountRow(onClick: () -> Unit) {
     val state by AntigravityAccountOwner.get(LocalContext.current).overview.collectAsStateWithLifecycle()
     KiyoriAccountDirectoryRow(
-        title = "Antigravity", subtitle = "使用 Google 账号登录官方运行时",
+        title = "Antigravity", subtitle = "使用 Google 账号登录 Antigravity 智能体",
         icon = Icons.Outlined.RocketLaunch, iconTone = KiyoriSemanticTone.PURPLE,
         statusText = state.summary, statusStyle = state.badge, onClick = onClick,
     )

@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Close
@@ -32,6 +33,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -43,8 +45,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -58,6 +62,7 @@ import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
+import com.kiyori.design.theme.resolveColors
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
@@ -505,6 +510,341 @@ private fun KiyoriSettingsSelectionSheetContent(
                             vertical =
                                 KIYORI_SETTINGS_SELECTION_CANCEL_VERTICAL_PADDING_DP.dp,
                         ),
+            )
+        }
+    }
+}
+
+internal const val KIYORI_HUB_ROW_MIN_HEIGHT_DP = 52
+internal const val KIYORI_HUB_ROW_TWO_LINE_MIN_HEIGHT_DP = 64
+internal const val KIYORI_HUB_ICON_SLOT_DP = 32
+internal const val KIYORI_HUB_ICON_GLYPH_DP = 18
+internal const val KIYORI_HUB_LINE_ICON_GLYPH_DP = 20
+
+/**
+ * DSH Go 风格的设置分组容器：组标题外置在卡片上方（起边 24dp、距卡片 8dp），
+ * 卡片 16dp 圆角零阴影，底部可选单行/多行说明脚注；仅用于新目录与详情页，不影响既有首页密度。
+ */
+@Composable
+internal fun KiyoriHubSettingsSection(
+    title: String? = null,
+    footer: String? = null,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = LocalKiyoriSettingsColors.current
+    Column(
+        modifier = modifier.fillMaxWidth().padding(bottom = 12.dp),
+    ) {
+        if (!title.isNullOrBlank()) {
+            Text(
+                text = title,
+                color = colors.secondaryText,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 8.dp)
+                    .semantics { heading() },
+            )
+        }
+        KiyoriSettingsGroupCard(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            content = content,
+        )
+        if (!footer.isNullOrBlank()) {
+            Text(
+                text = footer,
+                color = colors.secondaryText,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp),
+            )
+        }
+    }
+}
+
+/**
+ * 二级设置页使用的 20dp 无圆底线性图标，居中于统一的 32dp 图标槽，确保与一级页标题起点对齐（x=76dp）。
+ */
+@Composable
+internal fun KiyoriHubLineIcon(
+    imageVector: ImageVector,
+    danger: Boolean = false,
+    enabled: Boolean = true,
+) {
+    val colors = LocalKiyoriSettingsColors.current
+    val tint = if (danger) MaterialTheme.colorScheme.error else colors.secondaryText
+    Box(
+        modifier = Modifier.size(KIYORI_HUB_ICON_SLOT_DP.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = imageVector,
+            contentDescription = null,
+            tint = tint.copy(alpha = if (enabled) 1f else 0.38f),
+            modifier = Modifier.size(KIYORI_HUB_LINE_ICON_GLYPH_DP.dp),
+        )
+    }
+}
+
+/**
+ * DSH Go 风格目录/详情导航行：
+ * - [tinted] 为 true（一级目录）使用 32dp 圆底语义色徽章 + 18dp 图标（同组同色）；
+ * - [tinted] 为 false（二级详情）使用 20dp 无底色线性图标；
+ * - 单行最小 52dp，带副标题最小 64dp，大字体或窄屏下右值自动下沉换行避免挤压主标题；
+ * - [highlighted] 用于搜索锚点一次性短暂强调。
+ */
+@Composable
+internal fun KiyoriHubSettingsRow(
+    title: String,
+    subtitle: String? = null,
+    icon: ImageVector? = null,
+    iconTone: KiyoriSemanticTone = KiyoriSemanticTone.BLUE,
+    tinted: Boolean = true,
+    value: String? = null,
+    valueTone: KiyoriSemanticTone? = null,
+    danger: Boolean = false,
+    enabled: Boolean = true,
+    chevron: Boolean = true,
+    highlighted: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: (() -> Unit)? = null,
+) {
+    val colors = LocalKiyoriSettingsColors.current
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val highlightColor by animateColorAsState(
+        targetValue = if (highlighted) colors.accent.copy(alpha = 0.10f) else Color.Transparent,
+        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+        label = "hub_row_highlight",
+    )
+    val fontScale = LocalDensity.current.fontScale
+    val wrapValueBelow = !value.isNullOrBlank() && (fontScale >= 1.3f || value.length > 14)
+    val valueColor = when {
+        valueTone == KiyoriSemanticTone.RED || danger -> MaterialTheme.colorScheme.error
+        valueTone != null -> valueTone.resolveColors().icon
+        else -> colors.secondaryText
+    }
+    val hasTwoLines = !subtitle.isNullOrBlank() || wrapValueBelow
+    val clickableMod = if (onClick != null) {
+        Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+    } else {
+        Modifier
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(highlightColor)
+            .heightIn(min = if (hasTwoLines) KIYORI_HUB_ROW_TWO_LINE_MIN_HEIGHT_DP.dp else KIYORI_HUB_ROW_MIN_HEIGHT_DP.dp)
+            .alpha(if (enabled) 1f else 0.42f)
+            .then(clickableMod)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            if (tinted) {
+                KiyoriSemanticIconBadge(
+                    imageVector = icon,
+                    tone = if (danger) KiyoriSemanticTone.RED else iconTone,
+                    contentDescription = null,
+                    containerSize = KIYORI_HUB_ICON_SLOT_DP.dp,
+                    iconSize = KIYORI_HUB_ICON_GLYPH_DP.dp,
+                    shape = CircleShape,
+                    enabled = enabled,
+                    toneIsAuthoritative = true,
+                )
+            } else {
+                KiyoriHubLineIcon(imageVector = icon, danger = danger, enabled = enabled)
+            }
+            Spacer(Modifier.width(12.dp))
+        }
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = if (danger) MaterialTheme.colorScheme.error else colors.primaryText,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.secondaryText,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            if (wrapValueBelow && !value.isNullOrBlank()) {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = valueColor,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
+
+        if (!wrapValueBelow && !value.isNullOrBlank()) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyMedium,
+                color = valueColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.End,
+                modifier = Modifier.padding(start = 12.dp).widthIn(max = 148.dp),
+            )
+        }
+        if (trailing != null) {
+            Spacer(Modifier.width(8.dp))
+            trailing()
+        } else if (chevron && onClick != null) {
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = colors.mutedIcon,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+/**
+ * 整行可切换的开关行：遵循无障碍 Role.Switch，子 Switch 不单独抢占点击。
+ */
+@Composable
+internal fun KiyoriHubSwitchRow(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    subtitle: String? = null,
+    icon: ImageVector? = null,
+    iconTone: KiyoriSemanticTone = KiyoriSemanticTone.BLUE,
+    tinted: Boolean = false,
+    enabled: Boolean = true,
+    highlighted: Boolean = false,
+) {
+    val colors = LocalKiyoriSettingsColors.current
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val highlightColor by animateColorAsState(
+        targetValue = if (highlighted) colors.accent.copy(alpha = 0.10f) else Color.Transparent,
+        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+        label = "hub_switch_highlight",
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(highlightColor)
+            .heightIn(min = if (subtitle.isNullOrBlank()) KIYORI_HUB_ROW_MIN_HEIGHT_DP.dp else KIYORI_HUB_ROW_TWO_LINE_MIN_HEIGHT_DP.dp)
+            .alpha(if (enabled) 1f else 0.42f)
+            .toggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            )
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            if (tinted) {
+                KiyoriSemanticIconBadge(
+                    imageVector = icon,
+                    tone = iconTone,
+                    contentDescription = null,
+                    containerSize = KIYORI_HUB_ICON_SLOT_DP.dp,
+                    iconSize = KIYORI_HUB_ICON_GLYPH_DP.dp,
+                    shape = CircleShape,
+                    enabled = enabled,
+                    toneIsAuthoritative = true,
+                )
+            } else {
+                KiyoriHubLineIcon(imageVector = icon, enabled = enabled)
+            }
+            Spacer(Modifier.width(12.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = colors.primaryText,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.secondaryText,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            enabled = enabled,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = colors.accentContent,
+                checkedTrackColor = colors.accent,
+                uncheckedThumbColor = colors.cardBackground,
+                uncheckedTrackColor = colors.disabledTrack,
+                uncheckedBorderColor = Color.Transparent,
+            ),
+            modifier = Modifier.padding(start = 12.dp),
+        )
+    }
+}
+
+/** 与标题起边对齐的结构分割线（带图标时缩进 60dp，无图标时 16dp）。 */
+@Composable
+internal fun KiyoriHubRowDivider(hasLeadingIcon: Boolean = true) {
+    HorizontalDivider(
+        modifier = Modifier.padding(start = if (hasLeadingIcon) 60.dp else 16.dp, end = 16.dp),
+        color = LocalKiyoriSettingsColors.current.divider,
+        thickness = 0.6.dp,
+    )
+}
+
+/** 静止低对比胶囊搜索入口（48dp 最小触控高度），点击激活智能体局部搜索。 */
+@Composable
+internal fun KiyoriHubSearchCapsule(
+    placeholder: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalKiyoriSettingsColors.current
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick),
+        shape = CircleShape,
+        color = colors.cardBackground,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Search,
+                contentDescription = null,
+                tint = colors.mutedIcon,
+                modifier = Modifier.size(19.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = placeholder,
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.secondaryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

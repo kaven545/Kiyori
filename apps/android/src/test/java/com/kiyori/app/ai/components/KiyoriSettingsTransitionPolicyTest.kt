@@ -34,7 +34,7 @@ class KiyoriSettingsTransitionPolicyTest {
         val pan = android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
         val resize = android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         for (screen in listOf(Screen.ModelConfig, Screen.TextToSpeechSettings, Screen.SpeechToTextSettings,
-            Screen.UserPreferencesSettings, Screen.GlobalDisplaySettings, Screen.ThemeSettings)) {
+            Screen.UserPreferencesSettings, Screen.AgentInteractionSettings, Screen.ChatStyleSettings())) {
             assertEquals(resize, resolveKiyoriRouteSoftInputMode(screen, null, pan))
             assertEquals(resize, resolveKiyoriRouteSoftInputMode(screen, pan, pan))
         }

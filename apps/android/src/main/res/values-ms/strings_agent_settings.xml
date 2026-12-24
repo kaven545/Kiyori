@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_settings_title">Ejen</string>
+    <string name="agent_settings_search_hint">Cari tetapan ejen</string>
+    <string name="agent_settings_search_empty_title">Tiada tetapan sepadan</string>
+    <string name="agent_settings_search_empty_desc">Cuba kata kunci lain atau cari dalam semua tetapan</string>
+    <string name="agent_settings_search_global_action">Cari semua tetapan</string>
+    <string name="agent_settings_search_quick_title">Pautan pantas</string>
+
+    <string name="agent_group_ai">AI</string>
+    <string name="agent_group_capabilities">Keupayaan</string>
+    <string name="agent_group_chat_appearance">Rupa Sembang</string>
+    <string name="agent_group_general">Umum</string>
+
+    <string name="agent_row_models">Model &amp; Pembekal</string>
+    <string name="agent_row_models_desc">Urus kunci API, titik akhir, senarai model dan model tempatan</string>
+    <string name="agent_row_agents">Pengurusan Ejen</string>
+    <string name="agent_row_agents_desc">Lihat dan tetapkan Kiyori, Codex, Antigravity dan DeepSeek Harness</string>
+    <string name="agent_row_permissions">Kebenaran Alat</string>
+    <string name="agent_row_permissions_desc">Tetapkan dasar lalai, pengecualian dan pelaksanaan peranti</string>
+    <string name="agent_row_personalization">Pemperibadian</string>
+    <string name="agent_row_personalization_desc">Urus nama panggilan, profil, jawapan visual, watak dan avatar</string>
+
+    <string name="agent_row_screen_control">Kawalan Skrin AI</string>
+    <string name="agent_row_screen_control_desc">Tetapkan kawalan skrin/tetingkap, model visual, tangkapan dan log</string>
+    <string name="agent_row_subagent">Sub-ejen</string>
+    <string name="agent_row_subagent_desc">Tetapkan kedalaman delegasi, serentak, kebenaran, bajet dan model</string>
+    <string name="agent_row_memory">Memori</string>
+    <string name="agent_row_memory_desc">Buka pustaka memori dan tetapkan kemas kini automatik, carian dan benaman</string>
+    <string name="agent_row_extensions">Sambungan</string>
+    <string name="agent_row_extensions_desc">Urus pemalam, ToolPkg, Skills, MCP dan tamat masa</string>
+    <string name="agent_row_workflows">Aliran Kerja</string>
+    <string name="agent_row_workflows_desc">Cipta dan urus aliran kerja automatik serta jadual</string>
+    <string name="agent_row_terminal">Terminal &amp; Persekitaran</string>
+    <string name="agent_row_terminal_desc">Tetapkan rantai alat Ubuntu, sumber, SSH, FTP dan paparan terminal</string>
+    <string name="agent_row_env_vars">Pemboleh Ubah Persekitaran</string>
+    <string name="agent_row_env_vars_desc">Urus pemboleh ubah global dan pakej serta kunci API carian</string>
+
+    <string name="agent_row_chat_style">Gaya Sembang</string>
+    <string name="agent_row_chat_style_desc">Tetapkan gaya, buih, skema tema, metadata dan lipatan alat</string>
+    <string name="agent_row_chat_background">Latar Belakang Sembang</string>
+    <string name="agent_row_chat_background_desc">Tetapkan imej atau video latar, kelegapan, kabur dan main balik</string>
+    <string name="agent_row_chat_chrome">Input &amp; Bar Atas</string>
+    <string name="agent_row_chat_chrome_desc">Sesuaikan gaya input, kaca terapung dan warna bar atas</string>
+    <string name="agent_row_chat_layout">Teks &amp; Tipografi</string>
+    <string name="agent_row_chat_layout_desc">Laras tinggi baris, jarak, jidar dan pratonton langsung</string>
+
+    <string name="agent_row_interaction">Sembang &amp; Input</string>
+    <string name="agent_row_interaction_desc">Tetapkan mula sembang baharu, Enter untuk hantar, tampal panjang dan skrin hidup</string>
+    <string name="agent_row_voice">Suara &amp; Bangun</string>
+    <string name="agent_row_voice_desc">Tetapkan kata bangun, suara peribadi, model suara dan pautan TTS / STT</string>
+    <string name="agent_row_notify_bg">Pemberitahuan &amp; Latar Belakang</string>
+    <string name="agent_row_notify_bg_desc">Urus makluman balasan, kekal aktif di latar belakang dan aplikasi terkini</string>
+    <string name="agent_row_artifacts">Storan Artifak</string>
+    <string name="agent_row_artifacts_desc">Pilih folder lalai untuk artifak baharu janaan AI</string>
+    <string name="agent_row_lan">LAN &amp; Automasi</string>
+    <string name="agent_row_lan_desc">Tetapkan perkhidmatan HTTP LAN, token akses dan pencetus luar</string>
+    <string name="agent_row_usage">Penggunaan &amp; Kos</string>
+    <string name="agent_row_usage_desc">Lihat statistik token, harga tersuai dan anggaran kadar tukaran</string>
+
+    <string name="agent_summary_configs_count">%1$d konfigurasi</string>
+    <string name="agent_summary_not_configured">Belum ditetapkan</string>
+    <string name="agent_summary_perm_ask">Tanya</string>
+    <string name="agent_summary_perm_allow">Benarkan</string>
+    <string name="agent_summary_perm_forbid">Larang</string>
+    <string name="agent_summary_off">Dimatikan</string>
+    <string name="agent_summary_subagent_concurrent">Maks %1$d</string>
+    <string name="agent_summary_memory_auto">Auto kemas kini</string>
+    <string name="agent_summary_memory_manual">Manual</string>
+    <string name="agent_summary_bg_image">Imej</string>
+    <string name="agent_summary_bg_video">Video</string>
+    <string name="agent_summary_enter_to_send">Enter hantar</string>
+    <string name="agent_summary_wake_enabled">Bangun aktif</string>
+    <string name="agent_summary_keep_alive_on">Aktif latar</string>
+    <string name="agent_summary_http_running">Berjalan</string>
+    <string name="agent_summary_http_failed">Gagal</string>
+
+    <string name="appearance_group_theme">Tema</string>
+    <string name="appearance_group_text_lang">Teks &amp; Bahasa</string>
+    <string name="appearance_group_display_motion">Paparan &amp; Gerakan</string>
+    <string name="appearance_group_related">Berkaitan</string>
+    <string name="appearance_row_global_font">Fon Global</string>
+    <string name="appearance_row_global_font_desc">Laras keluarga fon dan skala teks seluruh aplikasi</string>
+    <string name="appearance_row_chat_appearance_link">Rupa Sembang</string>
+    <string name="appearance_row_chat_appearance_link_desc">Sesuaikan buih, latar belakang, bar input dan tipografi</string>
+    <string name="appearance_row_global_appearance_link">Penyesuaian Antara Muka Global</string>
+    <string name="appearance_row_global_appearance_link_desc">Tukar fon global serta tema cerah atau gelap</string>
+
+    <string name="theme_scheme_apply_dialog_title">Guna \"%1$s\"</string>
+    <string name="theme_scheme_apply_dialog_desc">Secara lalai, hanya gaya sembang watak aktif dikemas kini.</string>
+    <string name="theme_scheme_apply_include_global">Guna juga tema &amp; skala teks global</string>
+    <string name="theme_scheme_apply_global_diff">Seluruh aplikasi ditukar ke %1$s, skala %2$d%%</string>
+    <string name="theme_scheme_apply_confirm">Guna Skema</string>
+
+    <string name="kiyori_request_limit_title">Had Permintaan Setiap Giliran</string>
+    <string name="kiyori_request_limit_note">Berkuat kuasa pada giliran seterusnya. Panggilan susulan alat dan pemulihan automatik dikira. Had lebih tinggi boleh menambah kos.</string>
+    <string name="kiyori_request_limit_times">%1$d kali</string>
+    <string name="agents_group_builtin">Terbina dalam</string>
+    <string name="agents_group_external">Luaran</string>
+    <string name="agents_footer_note">Sembang baharu biasanya bermula dengan Kiyori. Untuk menukar sembang semasa, guna butang model bersebelahan bar input.</string>
+    <string name="agents_kiyori_subtitle">Guna kunci API sendiri atau model tempatan</string>
+
+    <string name="agent_dual_pane_title">Pilih tetapan</string>
+    <string name="agent_dual_pane_subtitle">Akses biasa</string>
+</resources>

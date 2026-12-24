@@ -229,15 +229,15 @@ class KiyoriApplicationSettingsLocalizationTest {
         val appearanceRoot = resolve(R.string.kiyori_appearance_settings_title)
         val accountRoot = resolve(R.string.kiyori_account_settings_title)
 
-        val theme =
+        val globalFont =
             catalog.single { entry ->
-                entry.id == "appearance.${KiyoriAppearanceSettingsAction.OPEN_THEME}"
+                entry.id == "appearance.${KiyoriAppearanceSettingsAction.OPEN_GLOBAL_FONT}"
             }
-        assertEquals(resolve(R.string.kiyori_appearance_settings_theme_title), theme.title)
-        assertEquals(resolve(R.string.kiyori_appearance_settings_theme_desc), theme.description)
+        assertEquals(resolve(R.string.appearance_row_global_font), globalFont.title)
+        assertEquals(resolve(R.string.appearance_row_global_font_desc), globalFont.description)
         assertEquals(
-            "$root › $appearanceRoot › ${resolve(R.string.kiyori_appearance_settings_group_appearance_title)}",
-            theme.path,
+            "$root › $appearanceRoot › ${resolve(R.string.appearance_group_text_lang)}",
+            globalFont.path,
         )
 
         val chatHistory =
@@ -257,7 +257,7 @@ class KiyoriApplicationSettingsLocalizationTest {
         displayEntries.forEach { entry ->
             assertEquals(
                 "$root › $appearanceRoot › " +
-                    resolve(R.string.kiyori_appearance_settings_group_display_title),
+                    resolve(R.string.appearance_group_display_motion),
                 entry.path,
             )
         }
@@ -298,6 +298,32 @@ class KiyoriApplicationSettingsLocalizationTest {
         assertTrue(
             "appearance/data/account paths must not embed Chinese literals",
             localizedPaths.none { path -> Regex("[\\u4e00-\\u9fff]").containsMatchIn(path) },
+        )
+    }
+
+    @Test
+    fun `agent settings copy is complete in all seven locales`() {
+        val parsed = locales.associateWith { locale -> readStrings(locale, "strings_agent_settings.xml") }
+        val base = parsed.getValue("values")
+        val placeholders = Regex("%\\d+\\$[sd]")
+        fun arguments(text: String) = placeholders.findAll(text).map { it.value }.sorted().toList()
+        assertTrue("base strings_agent_settings.xml must not be empty", base.size >= 70)
+        for ((locale, strings) in parsed) {
+            for ((key, baseValue) in base) {
+                val value = strings[key]
+                assertTrue("$locale missing agent string $key", !value.isNullOrBlank())
+                assertEquals(
+                    "$locale changed format arguments for $key",
+                    arguments(baseValue),
+                    arguments(value.orEmpty()),
+                )
+            }
+        }
+        assertTrue(
+            "non-Chinese locales must translate agent_settings_title",
+            locales.filterNot { it == "values" }.all { locale ->
+                parsed.getValue(locale)["agent_settings_title"] != "智能体"
+            },
         )
     }
 

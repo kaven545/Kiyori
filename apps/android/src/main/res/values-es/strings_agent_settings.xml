@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_settings_title">Agentes</string>
+    <string name="agent_settings_search_hint">Buscar ajustes de agentes</string>
+    <string name="agent_settings_search_empty_title">Sin ajustes coincidentes</string>
+    <string name="agent_settings_search_empty_desc">Prueba con otra palabra clave o busca en todos los ajustes</string>
+    <string name="agent_settings_search_global_action">Buscar en todos los ajustes</string>
+    <string name="agent_settings_search_quick_title">Accesos rápidos</string>
+
+    <string name="agent_group_ai">IA</string>
+    <string name="agent_group_capabilities">Capacidades</string>
+    <string name="agent_group_chat_appearance">Apariencia del chat</string>
+    <string name="agent_group_general">General</string>
+
+    <string name="agent_row_models">Modelos y proveedores</string>
+    <string name="agent_row_models_desc">Administra claves API, endpoints, modelos y modelos locales</string>
+    <string name="agent_row_agents">Gestión de agentes</string>
+    <string name="agent_row_agents_desc">Consulta y configura Kiyori, Codex, Antigravity y DeepSeek Harness</string>
+    <string name="agent_row_permissions">Permisos de herramientas</string>
+    <string name="agent_row_permissions_desc">Configura la política predeterminada, excepciones y ejecución en dispositivo</string>
+    <string name="agent_row_personalization">Personalización</string>
+    <string name="agent_row_personalization_desc">Administra nombre, perfil, respuestas visuales, personajes y avatar</string>
+
+    <string name="agent_row_screen_control">Control de pantalla IA</string>
+    <string name="agent_row_screen_control_desc">Configura pantalla principal/ventana, modelo visual, capturas y registros</string>
+    <string name="agent_row_subagent">Subagentes</string>
+    <string name="agent_row_subagent_desc">Configura profundidad de delegación, concurrencia, permisos y modelos</string>
+    <string name="agent_row_memory">Memoria</string>
+    <string name="agent_row_memory_desc">Abre la biblioteca de memoria y configura extracción, búsqueda y embeddings</string>
+    <string name="agent_row_extensions">Extensiones</string>
+    <string name="agent_row_extensions_desc">Administra complementos, ToolPkg, Skills, MCP y tiempos de espera</string>
+    <string name="agent_row_workflows">Flujos de trabajo</string>
+    <string name="agent_row_workflows_desc">Crea y gestiona flujos automatizados y programación</string>
+    <string name="agent_row_terminal">Terminal y entorno</string>
+    <string name="agent_row_terminal_desc">Configura herramientas Ubuntu, repositorios, SSH, FTP y pantalla</string>
+    <string name="agent_row_env_vars">Variables de entorno</string>
+    <string name="agent_row_env_vars_desc">Administra variables globales, por paquete y claves de búsqueda</string>
+
+    <string name="agent_row_chat_style">Estilo de chat</string>
+    <string name="agent_row_chat_style_desc">Configura estilo, burbujas, esquemas, metadatos y plegado de herramientas</string>
+    <string name="agent_row_chat_background">Fondo de chat</string>
+    <string name="agent_row_chat_background_desc">Configura imagen o video de fondo, opacidad, desenfoque y reproducción</string>
+    <string name="agent_row_chat_chrome">Entrada y barra superior</string>
+    <string name="agent_row_chat_chrome_desc">Personaliza la barra de entrada, cristal flotante y colores superiores</string>
+    <string name="agent_row_chat_layout">Texto y tipografía</string>
+    <string name="agent_row_chat_layout_desc">Ajusta interlineado, espaciado y márgenes con vista previa</string>
+
+    <string name="agent_row_interaction">Chat y entrada</string>
+    <string name="agent_row_interaction_desc">Configura inicio en nuevo chat, Enter para enviar, pegado largo y pantalla activa</string>
+    <string name="agent_row_voice">Voz y activación</string>
+    <string name="agent_row_voice_desc">Configura palabra clave, voz personal y enlaces de TTS / STT</string>
+    <string name="agent_row_notify_bg">Notificaciones y segundo plano</string>
+    <string name="agent_row_notify_bg_desc">Administra alertas de respuesta, permanencia en segundo plano y recientes</string>
+    <string name="agent_row_artifacts">Almacenamiento de artefactos</string>
+    <string name="agent_row_artifacts_desc">Define carpetas predeterminadas para nuevos artefactos generados por IA</string>
+    <string name="agent_row_lan">LAN y automatización</string>
+    <string name="agent_row_lan_desc">Configura el servicio HTTP LAN, tokens y disparadores externos</string>
+    <string name="agent_row_usage">Uso y costes</string>
+    <string name="agent_row_usage_desc">Consulta estadísticas de tokens, precios personalizados y tipo de cambio</string>
+
+    <string name="agent_summary_configs_count">%1$d configs</string>
+    <string name="agent_summary_not_configured">Sin configurar</string>
+    <string name="agent_summary_perm_ask">Preguntar</string>
+    <string name="agent_summary_perm_allow">Permitir</string>
+    <string name="agent_summary_perm_forbid">Prohibir</string>
+    <string name="agent_summary_off">Desactivado</string>
+    <string name="agent_summary_subagent_concurrent">Máx. %1$d</string>
+    <string name="agent_summary_memory_auto">Autoactualizar</string>
+    <string name="agent_summary_memory_manual">Manual</string>
+    <string name="agent_summary_bg_image">Imagen</string>
+    <string name="agent_summary_bg_video">Video</string>
+    <string name="agent_summary_enter_to_send">Enter para enviar</string>
+    <string name="agent_summary_wake_enabled">Activación activa</string>
+    <string name="agent_summary_keep_alive_on">Activo en fondo</string>
+    <string name="agent_summary_http_running">En ejecución</string>
+    <string name="agent_summary_http_failed">Error</string>
+
+    <string name="appearance_group_theme">Tema</string>
+    <string name="appearance_group_text_lang">Texto e idioma</string>
+    <string name="appearance_group_display_motion">Pantalla y movimiento</string>
+    <string name="appearance_group_related">Relacionado</string>
+    <string name="appearance_row_global_font">Fuente global</string>
+    <string name="appearance_row_global_font_desc">Ajusta la fuente y escala de texto en toda la aplicación</string>
+    <string name="appearance_row_chat_appearance_link">Apariencia del chat</string>
+    <string name="appearance_row_chat_appearance_link_desc">Personaliza burbujas, fondo, barra de entrada y tipografía</string>
+    <string name="appearance_row_global_appearance_link">Personalización global</string>
+    <string name="appearance_row_global_appearance_link_desc">Cambia la fuente global y el tema claro u oscuro</string>
+
+    <string name="theme_scheme_apply_dialog_title">Aplicar «%1$s»</string>
+    <string name="theme_scheme_apply_dialog_desc">Por defecto, solo se actualiza el estilo del chat del personaje actual.</string>
+    <string name="theme_scheme_apply_include_global">Aplicar también tema y escala global</string>
+    <string name="theme_scheme_apply_global_diff">Toda la app cambiará a %1$s, escala %2$d%%</string>
+    <string name="theme_scheme_apply_confirm">Aplicar esquema</string>
+
+    <string name="kiyori_request_limit_title">Límite de solicitudes por turno</string>
+    <string name="kiyori_request_limit_note">Se aplica en el siguiente turno. Las llamadas tras herramientas y recuperación automática cuentan en el límite. Subirlo puede aumentar el coste.</string>
+    <string name="kiyori_request_limit_times">%1$d veces</string>
+    <string name="agents_group_builtin">Integrado</string>
+    <string name="agents_group_external">Externo</string>
+    <string name="agents_footer_note">Los chats nuevos suelen iniciar con Kiyori. Para cambiar el chat actual, usa el botón de modelo junto a la entrada.</string>
+    <string name="agents_kiyori_subtitle">Usa tus propias claves API o modelos locales</string>
+
+    <string name="agent_dual_pane_title">Selecciona un ajuste</string>
+    <string name="agent_dual_pane_subtitle">Accesos frecuentes</string>
+</resources>

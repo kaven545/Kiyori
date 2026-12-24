@@ -39,7 +39,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.ui.text.style.TextOverflow
 import com.ai.assistance.operit.data.model.MemoryCognitivePolicy
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.key
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -126,6 +130,17 @@ fun MemoryLibrarySettingsSheet(
     var model by remember(cloudConfig) { mutableStateOf(cloudConfig.model) }
     var showApiKey by remember(cloudConfig) { mutableStateOf(false) }
     var cloudEndpointError by remember(cloudConfig) { mutableStateOf<String?>(null) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) showApiKey = false
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            showApiKey = false
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
 
     val context = LocalContext.current
     val apiPreferences = remember(context) { ApiPreferences.getInstance(context) }

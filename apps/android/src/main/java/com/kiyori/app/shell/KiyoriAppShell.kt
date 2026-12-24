@@ -74,6 +74,7 @@ import com.kiyori.app.ai.shell.KiyoriPlayerSettingsPage
 import com.kiyori.app.ai.shell.KiyoriSettingsHomePage
 import com.kiyori.app.ai.shell.KiyoriSettingsSearchPage
 import com.kiyori.app.ai.shell.KiyoriSettingsSearchTarget
+import com.kiyori.capability.settings.navigation.KiyoriSettingsAnchor
 import com.kiyori.capability.settings.navigation.KiyoriSettingsDetail
 import com.kiyori.feature.scanner.KiyoriCodeScannerPage
 import com.kiyori.app.ai.shell.KiyoriToolboxSettingsPage
@@ -146,7 +147,7 @@ internal fun KiyoriAppShell(
     onOpenBrowserSettingsFromKiyoriSettings: () -> Unit,
     onOpenAppearanceSettingsFromKiyoriSettings: () -> Unit,
     onOpenDataSettingsFromKiyoriSettings: () -> Unit,
-    onOpenSettingsDetail: (KiyoriSettingsDetail) -> Unit,
+    onOpenSettingsDetail: (KiyoriSettingsDetail, KiyoriSettingsAnchor?) -> Unit,
     onOpenBrowserWorkspace: (KiyoriBrowserWorkspaceRoute) -> Unit,
     onSubmitWebSearch: (KiyoriWebSearchRequest) -> Unit,
     onRequestExit: () -> Unit,
@@ -789,9 +790,11 @@ internal fun KiyoriAppShell(
                                         when (target) {
                                             is KiyoriSettingsSearchTarget.Tool -> target.destination.open(documentContext)
                                             is KiyoriSettingsSearchTarget.Page -> onStateChange(state.openSettingsRoute(target.route))
-                                            is KiyoriSettingsSearchTarget.Detail -> onOpenSettingsDetail(target.detail)
+                                            is KiyoriSettingsSearchTarget.Detail -> onOpenSettingsDetail(target.detail, target.anchor)
                                         }
                                     },
+                                    initialQuery = state.pendingSettingsSearchQuery,
+                                    onInitialQueryConsumed = { onStateChange(state.consumePendingSettingsSearchQuery()) },
                                 )
                             }
                         KiyoriSettingsRoute.SCANNER ->
@@ -811,7 +814,7 @@ internal fun KiyoriAppShell(
                             KiyoriToolboxSettingsPage(
                                 route = checkNotNull(state.settingsNavigation).currentRoute,
                                 onBack = { onStateChange(state.closeSettingsRoute()) },
-                                onOpenDetail = onOpenSettingsDetail,
+                                onOpenDetail = { detail -> onOpenSettingsDetail(detail, null) },
                                 onRoute = { onStateChange(state.openSettingsRoute(it)) },
                                 onOpenMusicSettings = { onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.MUSIC)) },
                                 onOpenToolboxEntry = onOpenToolboxEntry,

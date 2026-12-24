@@ -1,35 +1,18 @@
 package com.kiyori.app.ai.shell
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.RocketLaunch
 import androidx.compose.material.icons.outlined.Terminal
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ai.assistance.operit.R
@@ -37,23 +20,18 @@ import com.kiyori.app.ai.components.LocalKiyoriEmbeddedSettingsNavigation
 import com.kiyori.capability.engines.EngineId
 import com.kiyori.capability.engines.RuntimeStatusProjection
 import com.kiyori.capability.engines.RuntimeStatusTone
+import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.design.theme.KiyoriSemanticTone
-import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.integration.ai.accounts.AntigravityAccountOwner
 import com.kiyori.integration.ai.accounts.DefaultConnectionDirectory
 import com.kiyori.integration.ai.engines.EngineAssembly
-import com.kiyori.platform.accounts.deepseek.DshSessionCapabilityProbe
-import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /**
- * Unified Agent Runtimes directory backed by the SINGLE [RuntimeStatusProjection] state source:
- * - Group 1 ("新对话默认"): Kiyori (built-in default)
- * - Group 2 ("其他运行时"): Codex, DeepSeek Harness, and Antigravity account diagnostics
- *
- * Guarantees 100% consistent readiness & tone across directory list, detail pages, and chat drawer.
+ * 智能体管理目录页（对齐定稿 §4.1）：
+ * - 使用单一列表 + 内置 / 外部两分组 + 底部说明；
+ * - 真实读取 ModelConfigManager 配置数投影 Kiyori 状态，绝不传固定 configCount = 0；
+ * - 打开目录不自动触发 DSH 本机 probe，仅在进入 DeepSeek Harness 详情时主动检查。
  */
 @Composable
 internal fun EngineManagementPage(
@@ -68,32 +46,26 @@ internal fun EngineManagementPage(
 ) {
     val navigation = LocalKiyoriEmbeddedSettingsNavigation.current
     val context = LocalContext.current
-    val colors = LocalKiyoriSettingsColors.current
 
     val assembly = remember(context) { EngineAssembly.getInstance(context) }
     val directory = remember(context) { DefaultConnectionDirectory.getInstance(context) }
+    val modelConfigManager = remember(context) { ModelConfigManager(context.applicationContext) }
+
+    val modelConfigIds by modelConfigManager.configListFlow
+        .collectAsStateWithLifecycle<List<String>?>(initialValue = null)
     val inspection by assembly.componentDiagnostics.inspection.collectAsStateWithLifecycle()
     val managedCodex by assembly.managedCodexOwner.overview.collectAsStateWithLifecycle()
     val deepSeekOverview by directory.deepSeek.collectAsStateWithLifecycle()
     val chatGptOverview by directory.chatGpt.collectAsStateWithLifecycle()
 
-    var dshProbe by remember { mutableStateOf<DshSessionCapabilityProbe?>(null) }
-    var dshChecking by remember { mutableStateOf(false) }
-
-    LaunchedEffect(deepSeekOverview.hostAvailable, deepSeekOverview.activeRegistration?.grantEpoch) {
-        if (!deepSeekOverview.hostAvailable) {
-            dshProbe = null
-            dshChecking = false
-        } else {
-            dshChecking = true
-            dshProbe = withContext(Dispatchers.IO) {
-                runCatching { directory.deepSeekBridge.probeSessionCapability() }.getOrNull()
-            }
-            dshChecking = false
-        }
+    val kiyoriStatusText = modelConfigIds?.let { ids ->
+        val count = ids.distinct().size
+        if (count > 0) "已配置" else "未配置"
+    }
+    val kiyoriTone = modelConfigIds?.let { ids ->
+        if (ids.distinct().isEmpty()) KiyoriSemanticTone.ORANGE else null
     }
 
-    val kiyoriInstance = remember { RuntimeStatusProjection.projectKiyori(configCount = 0) }
     val codexInstance = RuntimeStatusProjection.projectCodex(
         checking = inspection.checking,
         probe = inspection.result,
@@ -102,14 +74,12 @@ internal fun EngineManagementPage(
         activeWorkspaceLabel = managedCodex.active?.workspaceName ?: managedCodex.active?.displayLabel,
     )
     val dshInstance = RuntimeStatusProjection.projectDsh(
-        checking = dshChecking,
+        checking = false,
         hostAvailable = deepSeekOverview.hostAvailable,
         accountSignedIn = deepSeekOverview.activeRegistration?.hasInferenceGrant == true,
-        probe = dshProbe,
+        probe = null,
     )
-    val antigravityOwner = remember(context) {
-        com.kiyori.integration.ai.accounts.AntigravityAccountOwner.get(context)
-    }
+    val antigravityOwner = remember(context) { AntigravityAccountOwner.get(context) }
     val antigravity by antigravityOwner.overview.collectAsStateWithLifecycle()
     val antigravityInstall = remember(context, antigravity.checkedAtMillis, antigravity.sessionServiceSupported) {
         antigravityOwner.connector.inspectInstallation()
@@ -125,156 +95,95 @@ internal fun EngineManagementPage(
         cliVersion = antigravity.cliVersion,
     )
 
+    val externalOrder = remember(assembly) {
+        val visible = assembly.registry.visibleDescriptors()
+            .map { it.id }
+            .filter { it != EngineId.KIYORI }
+            .distinct()
+        if (EngineId.ANTIGRAVITY in visible) visible else visible + EngineId.ANTIGRAVITY
+    }
+
     KiyoriCollapsingSettingsPage(
-        title = stringResource(R.string.kiyori_engines_title),
+        title = stringResource(R.string.agent_row_agents),
         onBack = navigation.onClick,
         navigationIcon = navigation.icon,
         modifier = modifier,
     ) {
-        item(key = "group_default") {
-            DirectorySectionHeader("新对话默认")
-            RuntimeDirectoryRow(
-                title = kiyoriInstance.displayName,
-                status = kiyoriInstance.statusSummary,
-                icon = Icons.Outlined.AutoAwesome,
-                tone = kiyoriInstance.tone.toSemanticTone(),
-                onClick = onOpenKiyoriRuntime,
-            )
+        item(key = "agents_builtin") {
+            KiyoriHubSettingsSection(
+                title = stringResource(R.string.agents_group_builtin),
+            ) {
+                KiyoriHubSettingsRow(
+                    title = "Kiyori",
+                    subtitle = stringResource(R.string.agents_kiyori_subtitle),
+                    icon = Icons.Outlined.AutoAwesome,
+                    tinted = false,
+                    value = kiyoriStatusText,
+                    valueTone = kiyoriTone,
+                    onClick = onOpenKiyoriRuntime,
+                )
+            }
         }
 
-        item(key = "group_other_runtimes") {
-            DirectorySectionHeader("独立运行时")
-            val otherRuntimes = remember(assembly) {
-                assembly.registry.visibleDescriptors().map { it.id }.filter { it != EngineId.KIYORI }
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                otherRuntimes.forEach { engineId ->
+        item(key = "agents_external") {
+            KiyoriHubSettingsSection(
+                title = stringResource(R.string.agents_group_external),
+                footer = stringResource(R.string.agents_footer_note),
+            ) {
+                externalOrder.forEachIndexed { index, engineId ->
                     when (engineId) {
-                        EngineId.CODEX -> RuntimeDirectoryRow(
-                            title = codexInstance.displayName,
-                            status = codexInstance.statusSummary,
-                            icon = Icons.Outlined.Terminal,
-                            tone = codexInstance.tone.toSemanticTone(),
-                            onClick = onOpenCodexSettings,
-                        )
-                        EngineId.DEEPSEEK_HARNESS -> RuntimeDirectoryRow(
-                            title = dshInstance.displayName,
-                            status = dshInstance.statusSummary,
-                            icon = Icons.Outlined.Hub,
-                            tone = dshInstance.tone.toSemanticTone(),
-                            onClick = onOpenDshRuntime,
-                        )
-                        EngineId.ANTIGRAVITY -> RuntimeDirectoryRow(
-                            title = antigravityInstance.displayName,
-                            status = antigravityInstance.statusSummary,
-                            icon = Icons.Outlined.RocketLaunch,
-                            tone = if (antigravityInstance.canStartConversation) KiyoriSemanticTone.GREEN else KiyoriSemanticTone.PURPLE,
-                            onClick = onOpenAntigravity,
-                        )
+                        EngineId.CODEX -> {
+                            KiyoriHubSettingsRow(
+                                title = codexInstance.displayName,
+                                icon = Icons.Outlined.Terminal,
+                                tinted = false,
+                                value = codexInstance.statusSummary,
+                                valueTone = codexInstance.tone.toHubValueTone(),
+                                onClick = onOpenCodexSettings,
+                            )
+                        }
+                        EngineId.ANTIGRAVITY -> {
+                            KiyoriHubSettingsRow(
+                                title = antigravityInstance.displayName,
+                                icon = Icons.Outlined.RocketLaunch,
+                                tinted = false,
+                                value = antigravityInstance.statusSummary,
+                                valueTone = antigravityInstance.tone.toHubValueTone(),
+                                onClick = onOpenAntigravity,
+                            )
+                        }
+                        EngineId.DEEPSEEK_HARNESS -> {
+                            val dshSummary = if (deepSeekOverview.hostAvailable) {
+                                dshInstance.statusSummary
+                            } else {
+                                "实验"
+                            }
+                            KiyoriHubSettingsRow(
+                                title = dshInstance.displayName,
+                                icon = Icons.Outlined.Hub,
+                                tinted = false,
+                                value = dshSummary,
+                                valueTone = dshInstance.tone.toHubValueTone(),
+                                onClick = onOpenDshRuntime,
+                            )
+                        }
                         else -> Unit
                     }
-                }
-                if (EngineId.ANTIGRAVITY !in otherRuntimes) {
-                    RuntimeDirectoryRow(
-                        title = antigravityInstance.displayName,
-                        status = antigravityInstance.statusSummary,
-                        icon = Icons.Outlined.RocketLaunch,
-                        tone = KiyoriSemanticTone.PURPLE,
-                        onClick = onOpenAntigravity,
-                    )
+                    if (index != externalOrder.lastIndex) {
+                        KiyoriHubRowDivider(hasLeadingIcon = true)
+                    }
                 }
             }
         }
 
-        item(key = "directory_note") {
-            Text(
-                text = "新建对话默认使用 Kiyori 自有 API 与本地模型；可在对话输入框左下角的模型胶囊中按需切换 Codex 或其他已就绪运行时。",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.secondaryText,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-            )
+        item(key = "agents_spacer") {
+            Spacer(Modifier.height(12.dp))
         }
     }
 }
 
-private fun RuntimeStatusTone.toSemanticTone(): KiyoriSemanticTone = when (this) {
-    RuntimeStatusTone.SUCCESS -> KiyoriSemanticTone.GREEN
+private fun RuntimeStatusTone.toHubValueTone(): KiyoriSemanticTone? = when (this) {
     RuntimeStatusTone.WARNING -> KiyoriSemanticTone.ORANGE
-    RuntimeStatusTone.ERROR -> KiyoriSemanticTone.ORANGE
-    RuntimeStatusTone.INFO -> KiyoriSemanticTone.BLUE
-    RuntimeStatusTone.NEUTRAL -> KiyoriSemanticTone.CYAN
-}
-
-@Composable
-private fun DirectorySectionHeader(title: String) {
-    val colors = LocalKiyoriSettingsColors.current
-    Text(
-        text = title,
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.SemiBold,
-        color = colors.secondaryText,
-        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 6.dp),
-    )
-}
-
-@Composable
-private fun RuntimeDirectoryRow(
-    title: String,
-    status: String,
-    icon: ImageVector,
-    tone: KiyoriSemanticTone,
-    onClick: () -> Unit,
-) {
-    val colors = LocalKiyoriSettingsColors.current
-    Surface(
-        onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .heightIn(min = 68.dp),
-        shape = KiyoriUiShapes.card,
-        color = colors.cardBackground,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            KiyoriSemanticIconBadge(
-                imageVector = icon,
-                tone = tone,
-                contentDescription = null,
-                containerSize = 40.dp,
-                iconSize = 22.dp,
-                toneIsAuthoritative = true,
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = status,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.secondaryText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Icon(
-                imageVector = Icons.Outlined.ChevronRight,
-                contentDescription = null,
-                tint = colors.secondaryText,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-    }
+    RuntimeStatusTone.ERROR -> KiyoriSemanticTone.RED
+    else -> null
 }

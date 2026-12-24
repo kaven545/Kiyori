@@ -117,6 +117,7 @@ internal fun BindPackageManagerTopBarActions(
     selectedTab: PackageTab,
     isRefreshing: Boolean,
     onEnvironmentClick: () -> Unit,
+    onRunParamsClick: () -> Unit = {},
     onMarketClick: () -> Unit,
     onImportClick: () -> Unit,
     onCreateScriptClick: () -> Unit,
@@ -130,6 +131,7 @@ internal fun BindPackageManagerTopBarActions(
         hasSkillLoadErrors = false,
         primaryTabsOnly = true,
         onEnvironmentClick = onEnvironmentClick,
+        onRunParamsClick = onRunParamsClick,
         onMarketClick = onMarketClick,
         onImportClick = onImportClick,
         onCreateScriptClick = onCreateScriptClick,
@@ -194,6 +196,7 @@ private fun BindPackageTopBarActions(
     hasSkillLoadErrors: Boolean,
     primaryTabsOnly: Boolean,
     onEnvironmentClick: () -> Unit = {},
+    onRunParamsClick: () -> Unit = {},
     onMarketClick: () -> Unit = {},
     onImportClick: () -> Unit = {},
     onCreateScriptClick: () -> Unit = {},
@@ -210,6 +213,7 @@ private fun BindPackageTopBarActions(
     val latestIsStarting by rememberUpdatedState(isStarting)
     val latestHasSkillLoadErrors by rememberUpdatedState(hasSkillLoadErrors)
     val latestOnEnvironmentClick by rememberUpdatedState(onEnvironmentClick)
+    val latestOnRunParamsClick by rememberUpdatedState(onRunParamsClick)
     val latestOnMarketClick by rememberUpdatedState(onMarketClick)
     val latestOnImportClick by rememberUpdatedState(onImportClick)
     val latestOnCreateScriptClick by rememberUpdatedState(onCreateScriptClick)
@@ -251,6 +255,7 @@ private fun BindPackageTopBarActions(
                     isStarting = latestIsStarting,
                     contentColor = appBarContentColor,
                     onEnvironmentClick = latestOnEnvironmentClick,
+                    onRunParamsClick = latestOnRunParamsClick,
                     onMarketClick = latestOnMarketClick,
                     onImportClick = latestOnImportClick,
                     onCreateScriptClick = latestOnCreateScriptClick,
@@ -272,6 +277,7 @@ private fun RowScope.PackageManagerTopBarActionButton(
     isStarting: Boolean,
     contentColor: androidx.compose.ui.graphics.Color,
     onEnvironmentClick: () -> Unit,
+    onRunParamsClick: () -> Unit,
     onMarketClick: () -> Unit,
     onImportClick: () -> Unit,
     onCreateScriptClick: () -> Unit,
@@ -284,8 +290,36 @@ private fun RowScope.PackageManagerTopBarActionButton(
     val childActionEnabled = isPrimaryTab || !isBusy
 
     when (action) {
-        PackageManagerTopBarAction.ENVIRONMENT -> KiyoriToolbarAction(Icons.Outlined.Settings,
-            stringResource(R.string.script_settings), KiyoriActionRole.CONFIGURE, onClick = onEnvironmentClick)
+        PackageManagerTopBarAction.ENVIRONMENT -> {
+            var settingsMenuExpanded by remember(selectedTab) { mutableStateOf(false) }
+            Box {
+                KiyoriToolbarAction(
+                    Icons.Outlined.Settings,
+                    stringResource(R.string.script_settings),
+                    KiyoriActionRole.CONFIGURE,
+                    onClick = { settingsMenuExpanded = true },
+                )
+                DropdownMenu(
+                    expanded = settingsMenuExpanded,
+                    onDismissRequest = { settingsMenuExpanded = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.agent_row_env_vars)) },
+                        onClick = {
+                            settingsMenuExpanded = false
+                            onEnvironmentClick()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("运行参数") },
+                        onClick = {
+                            settingsMenuExpanded = false
+                            onRunParamsClick()
+                        },
+                    )
+                }
+            }
+        }
         PackageManagerTopBarAction.MARKET -> KiyoriToolbarAction(Icons.Outlined.Store,
             stringResource(when (selectedTab) {
                 PackageTab.PLUGINS -> R.string.screen_title_package_market

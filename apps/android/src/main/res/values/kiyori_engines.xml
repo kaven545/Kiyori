@@ -1,7 +1,7 @@
 <resources>
     <string name="kiyori_ai_settings_engines">智能体运行时</string>
     <string name="kiyori_ai_settings_engines_desc">管理 Kiyori、Codex、DeepSeek Harness 与宿主工具连接</string>
-    <string name="kiyori_engines_title">智能体运行时</string>
+    <string name="kiyori_engines_title">智能体管理</string>
     <string name="kiyori_engines_default_card_title">新对话默认引擎</string>
     <string name="kiyori_engines_default_card_desc">默认值仅影响之后创建的新对话，不会改动已有会话的引擎、费用来源或角色绑定。</string>
     <string name="kiyori_engines_question_who">谁处理任务：%1$s</string>

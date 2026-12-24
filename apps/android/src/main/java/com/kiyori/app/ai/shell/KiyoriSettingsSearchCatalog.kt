@@ -1,6 +1,7 @@
 package com.kiyori.app.ai.shell
 
 import com.ai.assistance.operit.R
+import com.kiyori.capability.settings.navigation.KiyoriSettingsAnchor
 import com.kiyori.capability.settings.navigation.KiyoriSettingsDetail
 import com.kiyori.capability.settings.navigation.KiyoriSettingsRoute
 import java.util.Locale
@@ -8,7 +9,10 @@ import java.util.Locale
 internal sealed interface KiyoriSettingsSearchTarget {
     data class Tool(val destination: ToolSettingsDestination) : KiyoriSettingsSearchTarget
     data class Page(val route: KiyoriSettingsRoute) : KiyoriSettingsSearchTarget
-    data class Detail(val detail: KiyoriSettingsDetail) : KiyoriSettingsSearchTarget
+    data class Detail(
+        val detail: KiyoriSettingsDetail,
+        val anchor: KiyoriSettingsAnchor? = null,
+    ) : KiyoriSettingsSearchTarget
 }
 
 internal data class KiyoriSettingsSearchEntry(
@@ -20,77 +24,398 @@ internal data class KiyoriSettingsSearchEntry(
     val keywords: String = "",
 )
 
-internal fun assistantSearchId(action: KiyoriAiAssistantSettingsAction): String = "ai.$action"
+internal fun agentSearchId(rowId: String): String = "ai.$rowId"
 
-/** Scope search to static labels and aliases. Model names, wake words and credentials stay out. */
+/**
+ * 智能体设置统一静态搜索目录：覆盖 4 组 21 个一级导航入口及深层字段定位锚点。
+ * 只索引静态名称、说明与别名，绝不索引模型名、唤醒词、记忆正文或凭据明文。
+ */
 internal fun assistantSettingsCatalog(
     resolveString: (Int) -> String,
 ): List<KiyoriSettingsSearchEntry> = buildList {
     val settingsRoot = resolveString(R.string.settings_title)
-    kiyoriAiAssistantSettingsGroups.forEach { group ->
-        group.entries.forEach { entry ->
-            val screen = when (entry.action) {
-                KiyoriAiAssistantSettingsAction.OPEN_MODEL_CONFIG -> KiyoriSettingsDetail.MODEL_CONFIG
-                KiyoriAiAssistantSettingsAction.OPEN_ENGINE_MANAGEMENT -> KiyoriSettingsDetail.ENGINE_MANAGEMENT
-                KiyoriAiAssistantSettingsAction.OPEN_FUNCTIONAL_CONFIG -> KiyoriSettingsDetail.FUNCTIONAL_CONFIG
-                KiyoriAiAssistantSettingsAction.OPEN_MODEL_PROMPTS -> KiyoriSettingsDetail.MODEL_PROMPTS_SETTINGS
-                KiyoriAiAssistantSettingsAction.OPEN_USER_PREFERENCES -> KiyoriSettingsDetail.USER_PREFERENCES_SETTINGS
-                KiyoriAiAssistantSettingsAction.OPEN_AVATAR_SETTINGS -> KiyoriSettingsDetail.AVATAR_SETTINGS
-                KiyoriAiAssistantSettingsAction.OPEN_WAIFU_MODE -> KiyoriSettingsDetail.WAIFU_MODE_SETTINGS
-                KiyoriAiAssistantSettingsAction.OPEN_VOICE_WAKEUP_SETTINGS -> KiyoriSettingsDetail.VOICE_WAKEUP_SETTINGS
-                KiyoriAiAssistantSettingsAction.OPEN_CONTEXT_SUMMARY -> KiyoriSettingsDetail.CONTEXT_SUMMARY_SETTINGS
-                KiyoriAiAssistantSettingsAction.OPEN_TOOL_PERMISSIONS -> KiyoriSettingsDetail.TOOL_PERMISSION
-                KiyoriAiAssistantSettingsAction.OPEN_TOKEN_USAGE -> KiyoriSettingsDetail.TOKEN_USAGE_STATISTICS
-                KiyoriAiAssistantSettingsAction.OPEN_EXTERNAL_HTTP_CHAT -> KiyoriSettingsDetail.EXTERNAL_HTTP_CHAT_SETTINGS
-                KiyoriAiAssistantSettingsAction.OPEN_ARTIFACT_STORAGE -> KiyoriSettingsDetail.ARTIFACT_STORAGE_SETTINGS
-            }
-            add(KiyoriSettingsSearchEntry(assistantSearchId(entry.action), resolveString(entry.titleRes), "$settingsRoot › ${resolveString(R.string.kiyori_ai_settings_title)} › ${resolveString(group.titleRes)}",
-                resolveString(entry.descriptionRes), KiyoriSettingsSearchTarget.Detail(screen), when (entry.action) {
-                    KiyoriAiAssistantSettingsAction.OPEN_MODEL_CONFIG ->
-                        "API Key APIKEY 密钥 接口 模型 地址 token provider 供应商 端点 模型列表 请求参数 连接测试 DeepSeek OpenAI MNN 本地模型 下载 参数 请求头 密钥池 headers protocol"
-                    KiyoriAiAssistantSettingsAction.OPEN_ENGINE_MANAGEMENT ->
-                        "engine runtime codex dsh acp app-server 引擎管理 智能体运行时 运行时 默认引擎 代码开发 补丁 隔离 诊断 快速 快速模式 设备码 工具连接 Codex引擎连接 上下文与统计 5 小时额度 周额度 companion 现有 API 套餐 ChatGPT 套餐 官方登录 配对 连接本机"
-                    KiyoriAiAssistantSettingsAction.OPEN_FUNCTIONAL_CONFIG ->
-                        "function model 功能模型 分配 对话 总结 记忆 多媒体识别 摘要 嵌入 embedding 视觉 语音"
-                    KiyoriAiAssistantSettingsAction.OPEN_MODEL_PROMPTS ->
-                        "角色卡 提示词 人设 群组 标签 标签市场 人设卡 生成 prompt role character card persona tag market"
-                    KiyoriAiAssistantSettingsAction.OPEN_USER_PREFERENCES ->
-                        "用户资料 user.md 个人资料 偏好 用户上下文 profile user preferences"
-                    KiyoriAiAssistantSettingsAction.OPEN_AVATAR_SETTINGS ->
-                        "虚拟形象 模型 3D 动作 情绪 映射 预览 avatar model emotion animation preview"
-                    KiyoriAiAssistantSettingsAction.OPEN_WAIFU_MODE ->
-                        "回复与表情 分句 节奏 标点 表情 自拍 自定义回复 自定义提示词 waifu selfie emoticon reply prompt 自定义表情 表情包 分组"
-                    KiyoriAiAssistantSettingsAction.OPEN_VOICE_WAKEUP_SETTINGS ->
-                        "语音唤醒 唤醒词 后台监听 语音响应 麦克风 wake word voice wakeup microphone 个人模板 语音模型 录音 自动附加"
-                    KiyoriAiAssistantSettingsAction.OPEN_CONTEXT_SUMMARY ->
-                        "上下文 自动总结 窗口 规则 历史 媒体保留 context summary token window retention 子代理 并发 深度 subagent"
-                    KiyoriAiAssistantSettingsAction.OPEN_TOOL_PERMISSIONS ->
-                        "AI 工具授权 工具权限 允许 询问 禁止 例外 全局开关 tool permission allow ask forbid security 例外规则 单项规则"
-                    KiyoriAiAssistantSettingsAction.OPEN_TOKEN_USAGE ->
-                        "AI 用量 费用 token 请求 汇率 自定义定价 账单 usage cost pricing statistics exchange rate"
-                    KiyoriAiAssistantSettingsAction.OPEN_EXTERNAL_HTTP_CHAT ->
-                        "局域网 自动化 HTTP Web 服务 端口 令牌 curl Tasker 广播 intent external chat LAN"
-                    KiyoriAiAssistantSettingsAction.OPEN_ARTIFACT_STORAGE ->
-                        "AI 产物 保存位置 目录 Android Ubuntu 路径 导出 下载 artifact storage path directory"
-                }))
+    val agentRoot = resolveString(R.string.agent_settings_title)
+    fun detail(d: KiyoriSettingsDetail, anchor: KiyoriSettingsAnchor? = null) =
+        KiyoriSettingsSearchTarget.Detail(d, anchor)
+
+    agentSettingsGroups.forEach { group ->
+        val groupTitle = resolveString(group.id.titleRes)
+        group.entries.forEach { row ->
+            add(
+                KiyoriSettingsSearchEntry(
+                    id = agentSearchId(row.id),
+                    title = resolveString(row.titleRes),
+                    path = "$settingsRoot › $agentRoot › $groupTitle",
+                    description = resolveString(row.descriptionRes),
+                    target = detail(row.detail, row.anchor),
+                    keywords = row.keywords,
+                ),
+            )
         }
     }
+
+    val aiGroupPath = "$settingsRoot › $agentRoot › ${resolveString(R.string.agent_group_ai)}"
+    val capGroupPath = "$settingsRoot › $agentRoot › ${resolveString(R.string.agent_group_capabilities)}"
+    val lookGroupPath = "$settingsRoot › $agentRoot › ${resolveString(R.string.agent_group_chat_appearance)}"
+    val genGroupPath = "$settingsRoot › $agentRoot › ${resolveString(R.string.agent_group_general)}"
+    val kiyoriPath = "$aiGroupPath › ${resolveString(R.string.agent_row_agents)} › Kiyori"
+    val personaPath = "$aiGroupPath › ${resolveString(R.string.agent_row_personalization)}"
+    val screenPath = "$capGroupPath › ${resolveString(R.string.agent_row_screen_control)}"
+    val memoryPath = "$capGroupPath › ${resolveString(R.string.agent_row_memory)}"
+    val extPath = "$capGroupPath › ${resolveString(R.string.agent_row_extensions)}"
+    val termPath = "$capGroupPath › ${resolveString(R.string.agent_row_terminal)}"
+    val envPath = "$capGroupPath › ${resolveString(R.string.agent_row_env_vars)}"
+    val stylePath = "$lookGroupPath › ${resolveString(R.string.agent_row_chat_style)}"
+    val chromePath = "$lookGroupPath › ${resolveString(R.string.agent_row_chat_chrome)}"
+    val notifyPath = "$genGroupPath › ${resolveString(R.string.agent_row_notify_bg)}"
+    val permPath = "$aiGroupPath › ${resolveString(R.string.agent_row_permissions)}"
+
+    // 深层字段与二级页精准直达（同一页不同锚点用唯一 ID 区分，不互相吞并）
+    add(
+        KiyoriSettingsSearchEntry(
+            id = "ai.field.kiyori",
+            title = "Kiyori",
+            path = "$aiGroupPath › ${resolveString(R.string.agent_row_agents)}",
+            description = resolveString(R.string.agents_kiyori_subtitle),
+            target = detail(KiyoriSettingsDetail.KIYORI_AGENT_SETTINGS),
+            keywords = "Kiyori 内置 智能体 运行时 对话模型",
+        ),
+    )
+    add(
+        KiyoriSettingsSearchEntry(
+            id = "ai.field.codex",
+            title = "Codex",
+            path = "$aiGroupPath › ${resolveString(R.string.agent_row_agents)}",
+            description = resolveString(R.string.kiyori_account_service_codex_desc),
+            target = detail(KiyoriSettingsDetail.CODEX_SETTINGS),
+            keywords = "Codex 外部 智能体 运行时 CLI 快速模式 思考强度",
+        ),
+    )
+    add(
+        KiyoriSettingsSearchEntry(
+            id = "ai.field.codex_connection",
+            title = resolveString(R.string.codex_connection_title),
+            path = "$aiGroupPath › ${resolveString(R.string.agent_row_agents)} › Codex",
+            description = "管理 Codex 访问宿主能力的工具连接授权",
+            target = detail(KiyoriSettingsDetail.ENGINE_TOOL_CONNECTION),
+            keywords = "Codex 工具连接 宿主能力 引擎连接",
+        ),
+    )
+    add(
+        KiyoriSettingsSearchEntry(
+            id = "ai.field.antigravity",
+            title = "Antigravity",
+            path = "$aiGroupPath › ${resolveString(R.string.agent_row_agents)}",
+            description = "管理 Antigravity 智能体模型、强度、权限与自检",
+            target = detail(KiyoriSettingsDetail.ANTIGRAVITY_ACCOUNT, KiyoriSettingsAnchor.ANTIGRAVITY_MODELS),
+            keywords = "Antigravity agy 外部 智能体 运行时 Google 模型 额度",
+        ),
+    )
+    add(
+        KiyoriSettingsSearchEntry(
+            id = "ai.field.antigravity_connection",
+            title = resolveString(R.string.antigravity_connection_title),
+            path = "$aiGroupPath › ${resolveString(R.string.agent_row_agents)} › Antigravity",
+            description = "管理 Antigravity 访问宿主能力的工具连接授权",
+            target = detail(KiyoriSettingsDetail.ANTIGRAVITY_TOOL_CONNECTION),
+            keywords = "Antigravity 工具连接 宿主能力 agy",
+        ),
+    )
+    add(
+        KiyoriSettingsSearchEntry(
+            id = "ai.field.dsh",
+            title = "DeepSeek Harness",
+            path = "$aiGroupPath › ${resolveString(R.string.agent_row_agents)}",
+            description = "查看 DeepSeek Harness 本机服务连接与协议状态",
+            target = detail(KiyoriSettingsDetail.DSH_RUNTIME_SETTINGS),
+            keywords = "DeepSeek Harness DSH 实验 智能体 运行时 本机服务",
+        ),
+    )
+    add(
+        KiyoriSettingsSearchEntry(
+            id = "ai.field.functional_config",
+            title = resolveString(R.string.kiyori_ai_settings_function_models),
+            path = kiyoriPath,
+            description = resolveString(R.string.kiyori_ai_settings_function_models_desc),
+            target = detail(KiyoriSettingsDetail.FUNCTIONAL_CONFIG),
+            keywords = "功能模型 模型分配 分配 对话 总结 记忆 视觉 音频 视频 文件绑定 function model",
+        ),
+    )
+    add(
+        KiyoriSettingsSearchEntry(
+            id = "ai.field.ui_controller_model",
+            title = "控屏模型",
+            path = "$kiyoriPath › ${resolveString(R.string.kiyori_ai_settings_function_models)}",
+            description = "为 AI 控屏指定具备识图能力的功能模型（UI_CONTROLLER）",
+            target = detail(KiyoriSettingsDetail.FUNCTIONAL_CONFIG, KiyoriSettingsAnchor.FUNCTIONAL_UI_CONTROLLER),
+            keywords = "UI_CONTROLLER 控屏模型 识图 视觉模型 AutoGLM 手机操控",
+        ),
+    )
+    add(
+        KiyoriSettingsSearchEntry(
+            id = "ai.field.context_summary",
+            title = resolveString(R.string.kiyori_ai_settings_context_summary),
+            path = kiyoriPath,
+            description = resolveString(R.string.kiyori_ai_settings_context_summary_desc),
+            target = detail(KiyoriSettingsDetail.CONTEXT_SUMMARY_SETTINGS),
+            keywords = "上下文 自动总结 窗口 阈值 规则 context summary token window",
+        ),
+    )
+    add(
+        KiyoriSettingsSearchEntry(
+            id = "ai.field.history_media",
+            title = "历史媒体保留",
+            path = "$kiyoriPath › ${resolveString(R.string.kiyori_ai_settings_context_summary)}",
+            description = "设置历史图片与音视频在上下文中的保留轮数",
+            target = detail(KiyoriSettingsDetail.CONTEXT_SUMMARY_SETTINGS, KiyoriSettingsAnchor.CONTEXT_HISTORY_MEDIA),
+            keywords = "历史媒体 图片保留 媒体保留 轮数 retention image media",
+        ),
+    )
+    add(
+        KiyoriSettingsSearchEntry(
+            id = "ai.field.request_limit",
+            title = resolveString(R.string.kiyori_request_limit_title),
+            path = kiyoriPath,
+            description = resolveString(R.string.kiyori_request_limit_note),
+            target = detail(KiyoriSettingsDetail.KIYORI_AGENT_SETTINGS, KiyoriSettingsAnchor.KIYORI_REQUEST_LIMIT),
+            keywords = "请求上限 请求次数 每轮 32 64 128 256 预算 chat request limit",
+        ),
+    )
+    add(
+        KiyoriSettingsSearchEntry(
+            id = "ai.field.prompts_roles",
+            title = resolveString(R.string.kiyori_ai_settings_prompts_roles),
+            path = personaPath,
+            description = resolveString(R.string.kiyori_ai_settings_prompts_roles_desc),
+            target = detail(KiyoriSettingsDetail.MODEL_PROMPTS_SETTINGS),
+            keywords = "角色卡 提示词 人设 群组 标签 标签市场 人设卡 生成 prompt role character card persona tag market",
+        ),
+    )
+    add(
+        KiyoriSettingsSearchEntry(
+            id = "ai.field.user_profile",
+            title = resolveString(R.string.kiyori_ai_settings_user_profile),
+            path = personaPath,
+            description = resolveString(R.string.kiyori_ai_settings_user_profile_desc),
+            target = detail(KiyoriSettingsDetail.USER_PREFERENCES_SETTINGS),
+            keywords = "用户资料 个人档案 个人文档 user.md 偏好 用户上下文 profile user preferences",
+        ),
+    )
+    add(
+        KiyoriSettingsSearchEntry(
+            id = "ai.field.global_user_name",
+            title = resolveString(R.string.global_user_name),
+            path = personaPath,
+            description = "设置对话中使用的默认用户称呼与全局头像",
+            target = detail(KiyoriSettingsDetail.AGENT_PERSONALIZATION, KiyoriSettingsAnchor.PERSONALIZATION_USER_NAME),
+            keywords = "称呼 用户名 全局头像 全局显示 显示与行为 display name avatar",
+        ),
+    )
+    add(
+        KiyoriSettingsSearchEntry(
+            id = "ai.field.visual_answers",
+            title = resolveString(R.string.visual_answers_title),
+            path = personaPath,
+            description = resolveString(R.string.visual_answers_desc),
+            target = detail(KiyoriSettingsDetail.AGENT_PERSONALIZATION, KiyoriSettingsAnchor.PERSONALIZATION_VISUAL_ANSWERS),
+            keywords = "可视化回答 图表 卡片 密度 全局显示 显示与行为 visual answers density",
+        ),
+    )
+    add(
+        KiyoriSettingsSearchEntry(
+            id = "ai.field.waifu_mode",
+            title = resolveString(R.string.kiyori_ai_settings_reply_expression),
+            path = personaPath,
+            description = resolveString(R.string.kiyori_ai_settings_reply_expression_desc),
+            target = detail(KiyoriSettingsDetail.WAIFU_MODE_SETTINGS),
+            keywords = "拟人回复 回复与表情 分句 节奏 标点 表情 自拍 自定义表情 表情包 waifu selfie emoticon",
+        ),
+    )
+    add(
+        KiyoriSettingsSearchEntry(
+            id = "ai.field.avatar",
+            title = resolveString(R.string.kiyori_ai_settings_avatar),
+            path = personaPath,
+            description = resolveString(R.string.kiyori_ai_settings_avatar_desc),
+            target = detail(KiyoriSettingsDetail.AVATAR_SETTINGS),
+            keywords = "虚拟形象 模型 3D Live2D 动作 情绪 预览 avatar model emotion animation",
+        ),
+    )
+    add(
+        KiyoriSettingsSearchEntry(
+            id = "ai.field.root_execution",
+            title = resolveString(R.string.root_execution_mode_title),
+            path = permPath,
+            description = resolveString(R.string.root_execution_mode_description),
+            target = detail(KiyoriSettingsDetail.TOOL_PERMISSION, KiyoriSettingsAnchor.PERMISSION_ROOT),
+            keywords = "Root su KernelSU Magisk libsu exec 执行模式 自定义命令 custom su command 全局显示 显示与行为",
+        ),
+    )
+    add(
+        KiyoriSettingsSearchEntry(
+            id = "ai.field.virtual_display",
+            title = resolveString(R.string.experimental_virtual_display),
+            path = screenPath,
+            description = resolveString(R.string.experimental_virtual_display_description),
+            target = detail(KiyoriSettingsDetail.SCREEN_CONTROL_SETTINGS, KiyoriSettingsAnchor.SCREEN_CONTROL_VIRTUAL_DISPLAY),
+            keywords = "虚拟屏幕 小窗 码率 状态指示器 彩虹边框 无障碍适配 Shizuku ADB 全局显示 显示与行为 virtual display bitrate",
+        ),
+    )
+    add(
+        KiyoriSettingsSearchEntry(
+            id = "ai.field.screenshot",
+            title = resolveString(R.string.global_display_screenshot_settings),
+            path = screenPath,
+            description = "配置控屏识图截图格式（PNG / JPG）、质量与分辨率缩放",
+            target = detail(KiyoriSettingsDetail.SCREEN_CONTROL_SETTINGS, KiyoriSettingsAnchor.SCREEN_CONTROL_SCREENSHOT),
+            keywords = "截图 PNG JPG 压缩质量 分辨率缩放 screenshot quality scale 全局显示 显示与行为",
+        ),
+    )
+    add(
+        KiyoriSettingsSearchEntry(
+            id = "ai.field.subagent_limits",
+            title = "委派深度与并发上限",
+            path = "$capGroupPath › ${resolveString(R.string.agent_row_subagent)}",
+            description = "配置子智能体递归深度、并发数量、权限与预算",
+            target = detail(KiyoriSettingsDetail.SUBAGENT_SETTINGS, KiyoriSettingsAnchor.SUBAGENT_LIMITS),
+            keywords = "子代理 并发 深度 递归 预算 白名单 subagent depth concurrent",
+        ),
+    )
+    add(
+        KiyoriSettingsSearchEntry(
+            id = "ai.field.memory_cloud",
+            title = "云端嵌入与索引",
+            path = memoryPath,
+            description = "配置记忆库云端 Embedding 端点、模型与向量索引重建",
+            target = detail(KiyoriSettingsDetail.MEMORY_SETTINGS, KiyoriSettingsAnchor.MEMORY_CLOUD_EMBEDDING),
+            keywords = "云端嵌入 向量 索引 embedding vector rebuild",
+        ),
+    )
+    add(
+        KiyoriSettingsSearchEntry(
+            id = "ai.field.extension_params",
+            title = "扩展运行参数",
+            path = extPath,
+            description = "调整 ToolPkg Hook 超时与访问网页等待时间",
+            target = detail(KiyoriSettingsDetail.EXTENSIONS_PACKAGES, KiyoriSettingsAnchor.EXTENSION_RUN_PARAMS),
+            keywords = "Hook 超时 网页等待 ToolPkg visitWebWait toolpkg_hook_timeout 全局显示 显示与行为",
+        ),
+    )
+    add(
+        KiyoriSettingsSearchEntry(
+            id = "ai.field.terminal_setup",
+            title = "Ubuntu 安装与工具链",
+            path = termPath,
+            description = "安装与管理 Ubuntu 环境、Python、Node.js 与开发工具链",
+            target = detail(KiyoriSettingsDetail.TERMINAL_SETUP),
+            keywords = "Ubuntu 安装 rootfs 工具链 Python Node setup linux",
+        ),
+    )
+    add(
+        KiyoriSettingsSearchEntry(
+            id = "ai.field.terminal_ssh_mirrors",
+            title = "SSH、FTP 与镜像源",
+            path = termPath,
+            description = "在终端与环境中管理软件源镜像、SSH、FTP、虚拟键盘与缓存",
+            target = detail(KiyoriSettingsDetail.TERMINAL_SETTINGS),
+            keywords = "SSH FTP 镜像源 APT PIP NPM Rust 虚拟键盘 chroot 缓存",
+        ),
+    )
+    add(
+        KiyoriSettingsSearchEntry(
+            id = "ai.field.env_search_keys",
+            title = "搜索服务与扩展凭据",
+            path = envPath,
+            description = "在环境变量中管理 OpenAI / DeepSeek 搜索 Key、和风天气与远程电脑配置",
+            target = detail(KiyoriSettingsDetail.ENV_VARIABLES_SETTINGS, KiyoriSettingsAnchor.ENV_SEARCH_GROUP),
+            keywords = "搜索 Key OpenAI DeepSeek 和风天气 QWEATHER 远程电脑 WINDOWS_AGENT env",
+        ),
+    )
+    add(
+        KiyoriSettingsSearchEntry(
+            id = "ai.field.theme_schemes",
+            title = resolveString(R.string.ki_theme_tab_schemes),
+            path = stylePath,
+            description = "浏览、应用、导入导出便携对话主题方案",
+            target = detail(KiyoriSettingsDetail.CHAT_STYLE_SETTINGS, KiyoriSettingsAnchor.STYLE_SCHEMES),
+            keywords = "方案库 主题方案 预设 导入 导出 scheme preset",
+        ),
+    )
+    add(
+        KiyoriSettingsSearchEntry(
+            id = "ai.field.tool_collapse",
+            title = resolveString(R.string.tool_collapse_mode_title),
+            path = stylePath,
+            description = resolveString(R.string.tool_collapse_mode_desc),
+            target = detail(KiyoriSettingsDetail.CHAT_STYLE_SETTINGS, KiyoriSettingsAnchor.STYLE_TOOL_COLLAPSE),
+            keywords = "折叠工具 工具折叠 工具调用过程 只读 全部 全局显示 显示与行为 tool collapse",
+        ),
+    )
+    add(
+        KiyoriSettingsSearchEntry(
+            id = "ai.field.chat_input_style",
+            title = resolveString(R.string.input_style_title),
+            path = chromePath,
+            description = resolveString(R.string.input_style_desc),
+            target = detail(KiyoriSettingsDetail.CHAT_CHROME_SETTINGS, KiyoriSettingsAnchor.CHROME_INPUT),
+            keywords = "输入框 悬浮 透明 玻璃 input bar floating glass",
+        ),
+    )
+    add(
+        KiyoriSettingsSearchEntry(
+            id = "ai.field.chat_topbar_style",
+            title = resolveString(R.string.theme_chat_header_transparent),
+            path = chromePath,
+            description = resolveString(R.string.theme_chat_header_transparent_desc),
+            target = detail(KiyoriSettingsDetail.CHAT_CHROME_SETTINGS, KiyoriSettingsAnchor.CHROME_TOPBAR),
+            keywords = "顶栏 透明 叠加 图标颜色 top bar header overlay",
+        ),
+    )
+    add(
+        KiyoriSettingsSearchEntry(
+            id = "ai.field.notify_sound",
+            title = resolveString(R.string.enable_reply_notification_sound),
+            path = notifyPath,
+            description = resolveString(R.string.enable_reply_notification_sound_description),
+            target = detail(KiyoriSettingsDetail.AGENT_NOTIFICATION_SETTINGS, KiyoriSettingsAnchor.NOTIFY_SOUND),
+            keywords = "通知声音 回复通知 提醒 震动 振动 全局显示 显示与行为 notification sound vibration",
+        ),
+    )
+    add(
+        KiyoriSettingsSearchEntry(
+            id = "ai.field.keep_alive",
+            title = resolveString(R.string.enable_background_keep_alive),
+            path = notifyPath,
+            description = resolveString(R.string.enable_background_keep_alive_description),
+            target = detail(KiyoriSettingsDetail.AGENT_NOTIFICATION_SETTINGS, KiyoriSettingsAnchor.NOTIFY_KEEP_ALIVE),
+            keywords = "后台保活 前台服务 常驻 全局显示 显示与行为 keep alive background service",
+        ),
+    )
+    add(
+        KiyoriSettingsSearchEntry(
+            id = "ai.field.hide_recents",
+            title = resolveString(R.string.hide_runtime_task_view),
+            path = notifyPath,
+            description = resolveString(R.string.hide_runtime_task_view_description),
+            target = detail(KiyoriSettingsDetail.AGENT_NOTIFICATION_SETTINGS, KiyoriSettingsAnchor.NOTIFY_HIDE_RECENT),
+            keywords = "最近任务 隐藏任务卡片 忙碌 全局显示 显示与行为 hide recents task view",
+        ),
+    )
 }
 
+/** 直接返回匹配的静态搜索条目，彻底避免字段级命中通过首页表反查崩溃。 */
 internal fun assistantSearchResults(
     catalog: List<KiyoriSettingsSearchEntry>,
     query: String,
-): List<KiyoriAiAssistantSettingsEntrySpec> {
-    val byId = kiyoriAiAssistantSettingsGroups.flatMap { it.entries }.associateBy { assistantSearchId(it.action) }
-    return searchKiyoriSettings(catalog, query).map { byId.getValue(it.id) }
-}
+): List<KiyoriSettingsSearchEntry> = searchKiyoriSettings(catalog, query)
 
 /** 仅投影现有设置目录；结果进入原页面，搜索不读取或改写设置值。 */
 internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): List<KiyoriSettingsSearchEntry> = buildList {
     val settingsRoot = resolveString(R.string.settings_title)
     val toolboxRoot = resolveString(R.string.toolbox)
     fun page(route: KiyoriSettingsRoute) = KiyoriSettingsSearchTarget.Page(route)
-    fun detail(destination: KiyoriSettingsDetail) = KiyoriSettingsSearchTarget.Detail(destination)
+    fun detail(destination: KiyoriSettingsDetail, anchor: KiyoriSettingsAnchor? = null) =
+        KiyoriSettingsSearchTarget.Detail(destination, anchor)
     fun addEntry(id: String, title: String, path: String, description: String, target: KiyoriSettingsSearchTarget, keywords: String = "") {
         add(KiyoriSettingsSearchEntry(id, title, path, description, target, keywords))
     }
@@ -110,7 +435,13 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
             KiyoriSettingsHomeAction.OPEN_AD_BLOCK_SETTINGS -> page(KiyoriSettingsRoute.AD_BLOCK_OVERVIEW)
             KiyoriSettingsHomeAction.OPEN_MORE_FEATURES -> page(KiyoriSettingsRoute.MORE_FEATURES)
         }
-        if (target != null) addEntry("home.${entry.action}", entry.title, settingsRoot, "打开${entry.title}设置", target)
+        val extraKeywords = if (entry.action == KiyoriSettingsHomeAction.OPEN_AI_ASSISTANT) {
+            "AI 助手 智能体设置 agent assistant"
+        } else {
+            ""
+        }
+        val title = entry.titleRes?.let(resolveString) ?: entry.title
+        if (target != null) addEntry("home.${entry.action}", title, settingsRoot, "打开${title}设置", target, extraKeywords)
     }
     addAll(assistantSettingsCatalog(resolveString))
     kiyoriToolboxSpeechSettings.forEach { entry ->
@@ -130,24 +461,59 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
         addEntry("toolbox.${target.id}", resolveString(target.title), "$settingsRoot › $toolboxRoot › ${resolveString(section)}",
             resolveString(target.description), KiyoriSettingsSearchTarget.Tool(target), target.aliases)
     }
-    kiyoriAppearanceSettingsGroups.forEach { group -> group.entries.forEach { entry ->
-        val screen = when (entry.action) {
-            KiyoriAppearanceSettingsAction.OPEN_LANGUAGE -> KiyoriSettingsDetail.LANGUAGE_SETTINGS
-            KiyoriAppearanceSettingsAction.OPEN_THEME -> KiyoriSettingsDetail.THEME_SETTINGS
-            KiyoriAppearanceSettingsAction.OPEN_GLOBAL_DISPLAY -> KiyoriSettingsDetail.GLOBAL_DISPLAY_SETTINGS
-            KiyoriAppearanceSettingsAction.OPEN_LAYOUT_ADJUSTMENT -> KiyoriSettingsDetail.LAYOUT_ADJUSTMENT_SETTINGS
-        }
-        val appearanceKeywords = when (entry.action) {
-            KiyoriAppearanceSettingsAction.OPEN_LANGUAGE -> "语言 跟随系统 中文 English language follow system locale"
-            KiyoriAppearanceSettingsAction.OPEN_THEME -> "深色 浅色 字体 壁纸 背景 颜色 方案库 主题方案 预设 导出 导入 theme scheme preset"
-            KiyoriAppearanceSettingsAction.OPEN_GLOBAL_DISPLAY -> "对话 输入 通知 动效 帧率 可视化回答 截图 display notifications visual answers"
-            KiyoriAppearanceSettingsAction.OPEN_LAYOUT_ADJUSTMENT -> "排版 行高 字距 段距 边距 紧凑 舒展 typography line height spacing"
-        }
-        addEntry("appearance.${entry.action}", resolveString(entry.titleRes),
-            "$settingsRoot › ${resolveString(R.string.kiyori_appearance_settings_title)} › ${resolveString(group.titleRes)}",
-            resolveString(entry.descriptionRes),
-            detail(screen), appearanceKeywords)
-    } }
+    // 瘦身后的全局「界面定制」索引
+    val appearanceRoot = "$settingsRoot › ${resolveString(R.string.kiyori_appearance_settings_title)}"
+    val textLangPath = "$appearanceRoot › ${resolveString(R.string.appearance_group_text_lang)}"
+    val displayMotionPath = "$appearanceRoot › ${resolveString(R.string.appearance_group_display_motion)}"
+    addEntry(
+        "appearance.${KiyoriAppearanceSettingsAction.OPEN_GLOBAL_FONT}",
+        resolveString(R.string.appearance_row_global_font),
+        textLangPath,
+        resolveString(R.string.appearance_row_global_font_desc),
+        detail(KiyoriSettingsDetail.GLOBAL_FONT_SETTINGS),
+        "字体 全局字体 字号 缩放 font scale custom font",
+    )
+    addEntry(
+        "appearance.${KiyoriAppearanceSettingsAction.OPEN_LANGUAGE}",
+        resolveString(R.string.kiyori_appearance_settings_language_title),
+        textLangPath,
+        resolveString(R.string.kiyori_appearance_settings_language_desc),
+        detail(KiyoriSettingsDetail.LANGUAGE_SETTINGS),
+        "语言 应用语言 跟随系统 中文 English language follow system locale",
+    )
+    addEntry(
+        "appearance.${KiyoriAppearanceSettingsAction.OPEN_CHAT_APPEARANCE}",
+        resolveString(R.string.appearance_row_chat_appearance_link),
+        "$appearanceRoot › ${resolveString(R.string.appearance_group_related)}",
+        resolveString(R.string.appearance_row_chat_appearance_link_desc),
+        detail(KiyoriSettingsDetail.SETTINGS, KiyoriSettingsAnchor.AGENT_APPEARANCE_GROUP),
+        "对话外观 气泡 背景 输入框 排版 chat appearance",
+    )
+    addEntry(
+        "display.status_bar",
+        resolveString(R.string.theme_statusbar_hidden),
+        displayMotionPath,
+        resolveString(R.string.theme_statusbar_hidden_desc),
+        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
+        "状态栏 隐藏状态栏 全屏 statusbar",
+    )
+    addEntry(
+        "display.nav_animation",
+        resolveString(R.string.enable_navigation_animation),
+        displayMotionPath,
+        resolveString(R.string.enable_navigation_animation_description),
+        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
+        "页面切换动画 动效 导航动画 animation motion",
+    )
+    addEntry(
+        "display.fps",
+        resolveString(R.string.show_fps_counter),
+        displayMotionPath,
+        resolveString(R.string.show_fps_counter_description),
+        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
+        "帧率 浮标 FPS 全局显示 显示与行为 fps counter",
+    )
+
     kiyoriDataSettingsGroups.forEach { group -> group.entries.forEach { entry ->
         val screen = when (entry.action) {
             KiyoriDataSettingsAction.OPEN_BACKUP -> KiyoriSettingsDetail.CHAT_BACKUP_SETTINGS
@@ -205,7 +571,12 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
             KiyoriMoreFeaturesSettingsAction.OPEN_USER_AGREEMENT -> KiyoriSettingsRoute.USER_AGREEMENT
             KiyoriMoreFeaturesSettingsAction.OPEN_PRIVACY_POLICY -> KiyoriSettingsRoute.PRIVACY_POLICY
         }
-        addEntry("more.${entry.action}", entry.title, "$settingsRoot › 更多功能 › ${group.title}", entry.description, page(route))
+        val extraKeywords = if (entry.action == KiyoriMoreFeaturesSettingsAction.OPEN_PERMISSIONS) {
+            "系统权限 无障碍 Shizuku 通知 存储 permissions"
+        } else {
+            ""
+        }
+        addEntry("more.${entry.action}", entry.title, "$settingsRoot › 更多功能 › ${group.title}", entry.description, page(route), extraKeywords)
     } }
     FileSettingsPanel.entries.forEach { panel ->
         addEntry("files.$panel", panel.title, "$settingsRoot › ${resolveString(R.string.file_manager_title)}", "打开文件管理器设置", page(KiyoriSettingsRoute.FILE_MANAGER))
@@ -380,27 +751,6 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
         KiyoriSettingsRoute.AD_BLOCK_ALLOW_LIST to "白名单",
         KiyoriSettingsRoute.AD_BLOCK_SUBSCRIPTIONS to "订阅管理",
     ).forEach { (route, title) -> addEntry("adblock.$route", title, "$settingsRoot › 广告拦截器", "管理广告过滤$title", page(route)) }
-
-    // 显示与行为页内的高频定位项：目标已由 DETAILS 路由映射到 Screen.GlobalDisplaySettings。
-    listOf(
-        Triple(R.string.experimental_virtual_display, R.string.experimental_virtual_display_description,
-            "虚拟屏幕 自动化 ADB Shizuku virtual display virtual screen automation"),
-        Triple(R.string.enable_background_keep_alive, R.string.enable_background_keep_alive_description,
-            "后台保活 前台服务 常驻 通知 keep alive background foreground service"),
-        Triple(R.string.root_execution_mode_title, R.string.root_execution_mode_description,
-            "Root su KernelSU Magisk 执行模式 权限 自定义命令 custom su command"),
-        Triple(R.string.toolpkg_hook_timeout_title, R.string.toolpkg_hook_timeout_description,
-            "ToolPkg Hook 超时 插件 前置 timeout plugin"),
-    ).forEachIndexed { index, (titleRes, descriptionRes, keywords) ->
-        addEntry(
-            "display.$index",
-            resolveString(titleRes),
-            "$settingsRoot › ${resolveString(R.string.kiyori_appearance_settings_title)} › ${resolveString(R.string.kiyori_appearance_settings_group_display_title)}",
-            resolveString(descriptionRes),
-            detail(KiyoriSettingsDetail.GLOBAL_DISPLAY_SETTINGS),
-            keywords,
-        )
-    }
 }
 
 /** 多词必须全部命中；标题优先于路径、说明和别名，目录顺序作为稳定次序。 */

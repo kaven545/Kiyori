@@ -267,7 +267,7 @@ status: in_progress
 | [ExternalHttpChatSettingsScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/ExternalHttpChatSettingsScreen.kt) | `ExternalHttpChatSettingsScreen` | 1 | 待查 |
 | [FunctionalConfigScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/FunctionalConfigScreen.kt) | `FunctionalConfigScreen` | 1 | 待查 |
 | [GitHubAccountScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/GitHubAccountScreen.kt) | `GitHubAccountScreen` | 0 | 待查 |
-| [GlobalDisplaySettingsScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/GlobalDisplaySettingsScreen.kt) | `GlobalDisplaySettingsScreen` | 0 | 待查 |
+| `GlobalDisplaySettingsScreen.kt`（已退役，拆分至 [AgentGeneralSettingsScreens.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/AgentGeneralSettingsScreens.kt) 等） | `GlobalDisplaySettingsScreen` | 0 | 已退役 |
 | [LanguageSettingsScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/LanguageSettingsScreen.kt) | `LanguageSettingsScreen` | 0 | 待查 |
 | [LayoutAdjustmentSettingsScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/LayoutAdjustmentSettingsScreen.kt) | `LayoutAdjustmentSettingsScreen` | 0 | 待查 |
 | [MnnModelDownloadScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/MnnModelDownloadScreen.kt) | `MnnModelDownloadScreen` | 1 | 待查 |
@@ -278,7 +278,7 @@ status: in_progress
 | [TagMarketScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/TagMarketScreen.kt) | `TagMarketScreen` | 1 | 待查 |
 | [ThemeSettingsContentEditor.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsContentEditor.kt) | `ThemeSettingsContent`、`ThemeSettingsContentEditor` | 0 | 待查 |
 | [ThemeSettingsTabs.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsTabs.kt) | `ThemeSettingsTabbedContent` | 0 | 待查 |
-| [ThemeSettingsScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/ThemeSettingsScreen.kt) | `ThemeSettingsScreen` | 0 | 待查 |
+| `ThemeSettingsScreen.kt`（已退役，拆分至 [ChatAppearanceSettingsScreens.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatAppearanceSettingsScreens.kt)） | `ThemeSettingsScreen` | 0 | 已退役 |
 | [TokenUsageStatisticsScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/TokenUsageStatisticsScreen.kt) | `TokenUsageStatisticsScreen` | 3 | 待查 |
 | [ToolPermissionSettingsScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/ToolPermissionSettingsScreen.kt) | `ToolPermissionSettingsScreen`、`ToolSelectorDialog` | 1 | 待查 |
 | [UserPreferencesSettingsScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/UserPreferencesSettingsScreen.kt) | `UserPreferencesSettingsScreen` | 3 | 待查 |

@@ -108,6 +108,8 @@ internal val LocalKiyoriEmbeddedSettingsNavigation =
         error("Kiyori embedded settings navigation is not available")
     }
 internal val LocalOpenKiyoriNetworkProxy = compositionLocalOf<() -> Unit> { {} }
+internal val LocalOpenKiyoriSystemPermissions = compositionLocalOf<() -> Unit> { {} }
+internal val LocalOpenKiyoriGlobalSettingsSearch = compositionLocalOf<(String) -> Unit> { {} }
 
 private tailrec fun Context.findActivity(): Activity? =
     when (this) {
@@ -184,6 +186,8 @@ fun AppContent(
         showNavigationMenu: Boolean,
         onGoBack: () -> Unit,
         onOpenKiyoriNetworkProxy: () -> Unit = {},
+        onOpenKiyoriSystemPermissions: () -> Unit = {},
+        onOpenKiyoriGlobalSettingsSearch: (String) -> Unit = {},
         isNavigatingBack: Boolean = false,
         settingsSurfaceActive: Boolean = false,
         isAiDrawerOpen: Boolean = false,
@@ -756,6 +760,10 @@ fun AppContent(
                                                         ),
                                                 LocalOpenKiyoriNetworkProxy provides
                                                     onOpenKiyoriNetworkProxy,
+                                                LocalOpenKiyoriSystemPermissions provides
+                                                    onOpenKiyoriSystemPermissions,
+                                                LocalOpenKiyoriGlobalSettingsSearch provides
+                                                    onOpenKiyoriGlobalSettingsSearch,
                                                 LocalKiyoriOpenAiDrawer provides onOpenNavigation,
                                                 LocalKiyoriAiDrawerOpen provides isAiDrawerOpen,
                                             ) {

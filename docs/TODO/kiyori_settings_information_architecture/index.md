@@ -10,6 +10,7 @@ baseline: c036a03e
 <details>
 <summary>本页导航</summary>
 
+- [2026-12-24 智能体设置重构与界面定制拆分实施记录](#2026-12-24-智能体设置重构与界面定制拆分实施记录)
 - [2026-12-21 工具箱、界面定制与数据管理](#2026-12-21-工具箱界面定制与数据管理)
 - [2026-12-21 AI 助手任务分区](#2026-12-21-ai-助手任务分区)
 - [2026-12-14 AI 助手设置与视觉交互修复](#2026-12-14-ai-助手设置与视觉交互修复)
@@ -31,6 +32,21 @@ baseline: c036a03e
 
 </details>
 <!-- doc-toc:end -->
+
+## 2026-12-24 智能体设置重构与界面定制拆分实施记录
+
+状态：`verification_pending`（起点 `main@b31a9d913`）。按最终定稿完成「设置 → AI 助手」向「设置 → 智能体」及「设置 → 界面定制」瘦身拆分的原生 Kotlin/Compose 重构（前期调研资料保留在 [01_agent_settings_redesign.md](01_agent_settings_redesign.md)）：
+
+- **信息架构与视觉统一**：设置首页保留 4 组 3 项与固定 `54dp` 行高，仅将 AI 入口更名为「智能体」；「智能体」首页移除顶部当前对话模型卡片，改为搜索胶囊 + 4 组 21 行纯导航结构（`AI` 4 项 / `能力` 7 项 / `对话外观` 4 项 / `通用` 6 项），采用外置组标题与单组单色 `32dp` 圆形图标徽章（蓝 / 橙 / 紫 / 绿），二级页采用 `20dp` 无底色线性图标，并在统一静态搜索目录中支持深层字段锚点直达。
+- **智能体管理与 Kiyori 专属编排**：统一界面术语为「智能体」，区分内置（Kiyori）与外部（Codex / Antigravity / DeepSeek Harness）而不改动底层 `EngineId`、账号隔离或默认新对话创建契约；Kiyori 详情页集中承接对话模型校验、模型与服务商、功能模型分配、上下文与历史媒体入口以及严格限定于 `32 / 64 / 128 / 256` 的每轮模型请求上限；取消进入智能体管理时对 DSH 的自动探测。
+- **能力分组与安全/并发加固**：
+  - 新增 `AgentPersonalizationScreen`（`globalUserName`/`globalUserAvatarUri`/`user.md`、可视化回答互斥串行写入、角色卡与虚拟形象）、`ScreenControlSettingsScreen`（主屏与小窗就绪检查、插件互斥串行开关、`UI_CONTROLLER` 视觉模型告警、虚拟屏/小窗/码率/指示器/无障碍/截图设置与局部重置、只读操作记录抽屉与 UI 调试器）、`SubagentSettingsScreen`、`MemorySettingsScreen`（空间隔离、自动记忆开关、显式保存检索/云端嵌入与 `ON_PAUSE` 密钥重遮罩）、`KiyoriTerminalSettingsHost`/`KiyoriTerminalSetupHost`（复用 `libraries/terminal` 公开组件且不修改子模块）与 `EnvironmentVariablesScreen`（`EnvironmentEditorCoordinator` 双存储顺序提交、部分失败保留草稿与仅重试未保存项、搜索不索引值、`ON_PAUSE`/切分类重遮罩）。
+  - `PackageManagerScreen` 顶栏设置齿轮新增「环境变量 / 运行参数」菜单并承接 `toolPkgHookTimeoutSeconds`（1–60s）与 `visitWebWaitSeconds`（0–10s）抽屉；`ToolPermissionSettingsScreen` 切至全局 `ALLOW` 前增加高风险确认并承接 Root 执行模式与 `customSuCommand`。
+- **对话外观拆分、主题双作用域与界面定制瘦身**：
+  - `UserPreferencesManager.applyPortableThemeScheme` 新增 `applyGlobalThemeAndFont: Boolean = true` 参数，`ThemeSchemesTab` 应用方案前默认仅更新当前角色对话样式，开启附加选项后才同步写入 `THEME_MODE`、`USE_SYSTEM_THEME` 与 `FONT_SCALE`。
+  - 退役 `ThemeSettingsScreen.kt` 与 `GlobalDisplaySettingsScreen.kt`，拆分为 `ChatStyleSettingsScreen`（含「所有对话」三态工具折叠）、`ChatBackgroundSettingsScreen`、`ChatChromeSettingsScreen`、`GlobalFontSettingsScreen`、`AgentInteractionSettingsScreen`、`AgentNotificationSettingsScreen`（回复通知主从联动与单次保活服务刷新重试）；`KiyoriAppearanceSettingsPage` 瘦身为全局主题、全局字体、应用语言、全局显示与动效及「对话外观」双向入口；`WebToAppAppearanceActivity` 同步迁至新全局外观页；`KiyoriVoiceWakeupSettingsPage` 页底补充指向工具箱 TTS/STT 的直达入口。
+- **跨宿主返回与七语资源**：`KiyoriSettingsNavigationState` / `KiyoriShellState` 新增 `operitDetailReturnDepth` 与 `openShellRouteFromOperitDetail`，从智能体设置详情跳转系统权限、网络代理或全局设置搜索后返回可留在原详情会话；补齐 7 套语言 `strings_agent_settings.xml` 及 `kiyori_ai_settings_title` / `kiyori_engines_title` 同步翻译。
+- **仍需真机现场验收（`verification_pending`）**：320dp 窄屏与 1.5x 大字号防溢出、TalkBack 读屏与焦点恢复、平板宽屏双栏、真实无障碍/悬浮窗/Shizuku/通知/电池权限、ExoPlayer 背景视频切换释放、真实终端 Ubuntu 安装返回及 DSH 本机服务手测。
 
 ## 2026-12-21 工具箱、界面定制与数据管理
 

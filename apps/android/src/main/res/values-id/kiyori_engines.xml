@@ -1,7 +1,7 @@
 <resources>
     <string name="kiyori_ai_settings_engines">Manajemen Mesin</string>
     <string name="kiyori_ai_settings_engines_desc">Kelola Codex, akses ChatGPT, dan izin alat.</string>
-    <string name="kiyori_engines_title">Manajemen Mesin</string>
+    <string name="kiyori_engines_title">Manajemen Agen</string>
     <string name="kiyori_engines_default_card_title">Mesin Default untuk Chat Baru</string>
     <string name="kiyori_engines_default_card_desc">Default hanya berlaku untuk percakapan baru berikutnya dan tidak mengubah chat yang sudah ada.</string>
     <string name="kiyori_engines_question_who">Ditangani oleh: %1$s</string>

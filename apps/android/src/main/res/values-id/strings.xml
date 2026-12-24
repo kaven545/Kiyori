@@ -5419,7 +5419,7 @@
     <string name="conversation_audit_exported">Ekspor selesai · Peristiwa: %1$d · %2$s</string>
     <string name="conversation_audit_export_failed">Gagal mengekspor audit percakapan: %1$s</string>
     <!-- Arsitektur pengaturan asisten AI Kiyori -->
-    <string name="kiyori_ai_settings_title">Asisten AI</string>
+    <string name="kiyori_ai_settings_title">Agen</string>
     <string name="kiyori_ai_settings_group_model_generation">Model &amp; pembuatan</string>
     <string name="kiyori_ai_settings_group_model_generation_desc">Siapkan model yang dapat digunakan, lalu pilih cara setiap tugas dan persona menghasilkan jawaban</string>
     <string name="kiyori_ai_settings_model_api">Model &amp; API</string>

@@ -1,7 +1,7 @@
 <resources>
     <string name="kiyori_ai_settings_engines">Gestión de motores</string>
     <string name="kiyori_ai_settings_engines_desc">Gestiona Codex, ChatGPT y los permisos de herramientas.</string>
-    <string name="kiyori_engines_title">Gestión de motores</string>
+    <string name="kiyori_engines_title">Gestión de agentes</string>
     <string name="kiyori_engines_default_card_title">Motor predeterminado para nuevos chats</string>
     <string name="kiyori_engines_default_card_desc">Solo afecta a nuevas conversaciones y no modifica chats existentes ni fuentes de cobro.</string>
     <string name="kiyori_engines_question_who">Procesado por: %1$s</string>

@@ -1,5 +1,6 @@
 package com.kiyori.app.ai.shell
 
+import androidx.annotation.StringRes
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import androidx.activity.compose.BackHandler
@@ -84,6 +85,7 @@ internal data class KiyoriSettingsHomeEntry(
     val icon: ImageVector,
     val iconPalette: KiyoriSettingsHomeIconPalette,
     val action: KiyoriSettingsHomeAction = KiyoriSettingsHomeAction.NONE,
+    @StringRes val titleRes: Int? = null,
 )
 
 internal enum class KiyoriSettingsHomeAction {
@@ -151,10 +153,11 @@ internal val kiyoriSettingsHomeGroups =
                 KiyoriSettingsHomeAction.OPEN_ACCOUNT_CONNECTIONS,
             ),
             KiyoriSettingsHomeEntry(
-                "AI 助手",
+                "智能体",
                 KiyoriActionIcons.aiAssistant,
                 KiyoriSettingsHomeIconPalette.AI_ASSISTANT,
                 KiyoriSettingsHomeAction.OPEN_AI_ASSISTANT,
+                titleRes = R.string.agent_settings_title,
             ),
             KiyoriSettingsHomeEntry(
                 "工具箱",
@@ -600,7 +603,7 @@ private fun KiyoriSettingsHomeRow(
         com.kiyori.ui.components.KiyoriSettingsIconBadge(entry.icon)
         Spacer(modifier = Modifier.width(13.dp))
         Text(
-            text = entry.title,
+            text = entry.titleRes?.let { stringResource(it) } ?: entry.title,
             style = MaterialTheme.typography.bodyLarge,
             fontWeight = FontWeight.Medium,
             color = colors.primaryText,

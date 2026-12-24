@@ -52,7 +52,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -931,7 +935,18 @@ private fun PackageEnvironmentValueField(
 
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
-    var passwordVisible by rememberSaveable { mutableStateOf(false) }
+    var passwordVisible by remember { mutableStateOf(false) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) passwordVisible = false
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            passwordVisible = false
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
     val isPassword = inputType == EnvVarInputType.PASSWORD
     Surface(
         // 一屏内可能有几十个变量，56 dp 的默认输入框行高会把说明和下一条变量挤出视野；

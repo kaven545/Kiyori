@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -69,11 +70,14 @@ private const val FUNCTIONAL_CONFIG_LOG_TAG = "FunctionalConfigScreen"
 @Composable
 fun FunctionalConfigScreen(
         onBackPressed: () -> Unit = {},
-        onNavigateToModelConfig: () -> Unit = {}
+        onNavigateToModelConfig: () -> Unit = {},
+        initialFunctionType: FunctionType? = null,
 ) {
     val context = LocalContext.current
     val localizedResources = LocalResources.current
     var query by rememberSaveable { mutableStateOf("") }
+    var anchorConsumed by rememberSaveable(initialFunctionType) { mutableStateOf(false) }
+    val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -171,7 +175,17 @@ fun FunctionalConfigScreen(
                     config?.let { getModelByIndex(it.modelName, mapping?.modelIndex ?: 0) }
                         ?.contains(search, ignoreCase = true) == true
             }
+            LaunchedEffect(initialFunctionType, anchorConsumed, isLoading, tasks) {
+                if (!anchorConsumed && initialFunctionType != null && !isLoading) {
+                    val idx = tasks.indexOf(initialFunctionType)
+                    if (idx >= 0) {
+                        anchorConsumed = true
+                        listState.animateScrollToItem(idx + 1)
+                    }
+                }
+            }
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize().padding(paddingValues),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
