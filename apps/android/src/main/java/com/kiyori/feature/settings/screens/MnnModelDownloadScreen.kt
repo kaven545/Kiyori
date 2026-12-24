@@ -39,6 +39,7 @@ import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.ui.components.kiyoriIconColor
+import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import kotlinx.coroutines.launch
 
@@ -276,12 +277,8 @@ private fun ModelCard(
         ?: model.sources.values.firstOrNull()
         ?: ""
     
-    Surface(
+    KiyoriSettingsGroupCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = KiyoriUiShapes.card,
-        color = settingsColors.cardBackground,
-        border = BorderStroke(0.6.dp, settingsColors.divider),
-        tonalElevation = 0.dp,
     ) {
         Column(
             modifier = Modifier

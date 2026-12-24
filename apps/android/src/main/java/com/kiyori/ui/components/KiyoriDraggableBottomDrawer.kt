@@ -38,6 +38,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -49,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import kotlin.math.abs
@@ -225,6 +228,7 @@ internal fun KiyoriDraggableBottomDrawer(
                 },
             )
 
+        val mistColors = kiyoriMistBackdropColors()
         Surface(
             modifier =
                 Modifier
@@ -236,6 +240,18 @@ internal fun KiyoriDraggableBottomDrawer(
                             x = 0,
                             y = (presentedFraction * drawerHeightPx).roundToInt(),
                         )
+                    }
+                    .drawWithContent {
+                        drawContent()
+                        if (surfaceBorder == null) {
+                            val strokePx = KiyoriSurfaceTokens.outlineWidth.toPx().coerceAtLeast(0.5.dp.toPx())
+                            drawLine(
+                                color = mistColors.chromeHairline,
+                                start = Offset(24.dp.toPx(), strokePx / 2f),
+                                end = Offset(size.width - 24.dp.toPx(), strokePx / 2f),
+                                strokeWidth = strokePx,
+                            )
+                        }
                     },
             shape = KiyoriUiShapes.sheet,
             color = kiyoriSurfaceColors().sheet,
@@ -278,10 +294,10 @@ internal fun KiyoriDraggableBottomDrawer(
                     Spacer(
                         modifier =
                             Modifier
-                                .width(38.dp)
+                                .width(36.dp)
                                 .height(4.dp)
                                 .background(
-                                    color = MaterialTheme.colorScheme.outlineVariant,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
                                     shape = KiyoriUiShapes.pill,
                                 ),
                     )

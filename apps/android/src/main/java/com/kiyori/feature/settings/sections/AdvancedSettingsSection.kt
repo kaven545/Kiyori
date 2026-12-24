@@ -54,6 +54,7 @@ import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.kiyoriIconColor
+import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import com.kiyori.ui.components.settings.SettingsTextField
 import java.util.*
 import kotlinx.coroutines.CancellationException
@@ -345,14 +346,10 @@ fun AdvancedSettingsSection(
     }
 
     val settingsColors = LocalKiyoriSettingsColors.current
-    Card(
+    KiyoriSettingsGroupCard(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 2.dp),
-        shape = KiyoriUiShapes.card,
-        colors = CardDefaults.cardColors(containerColor = settingsColors.cardBackground),
-        border = BorderStroke(0.6.dp, settingsColors.divider),
-        elevation = CardDefaults.cardElevation(defaultElevation = KiyoriSurfaceTokens.flatElevation)
+            .padding(vertical = 4.dp),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(

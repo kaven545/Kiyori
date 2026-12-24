@@ -240,9 +240,9 @@ private fun KiyoriAiDrawerGroupTitle(title: String) {
     val uiTokens = rememberKiyoriUiTokens()
     Text(
         text = title,
-        style = MaterialTheme.typography.titleSmall,
+        style = MaterialTheme.typography.labelMedium,
         color = uiTokens.colors.secondaryText,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
         modifier = Modifier.padding(start = 28.dp, end = 20.dp, bottom = 6.dp),
     )
 }

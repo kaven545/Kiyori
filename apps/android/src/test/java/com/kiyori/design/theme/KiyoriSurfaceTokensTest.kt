@@ -40,4 +40,40 @@ class KiyoriSurfaceTokensTest {
             assertEquals(scrim.green, scrim.blue, 0f)
         }
     }
+
+    @Test
+    fun `surface tiers restrict blur to floating chrome and sheets while keeping cards crisp`() {
+        listOf(KiyoriLightColorScheme, KiyoriDarkColorScheme).forEach { scheme ->
+            val chrome = resolveKiyoriSurfaceTier(scheme, KiyoriSurfaceTier.CHROME)
+            val sheet = resolveKiyoriSurfaceTier(scheme, KiyoriSurfaceTier.SHEET)
+            val card = resolveKiyoriSurfaceTier(scheme, KiyoriSurfaceTier.CARD)
+            val pill = resolveKiyoriSurfaceTier(scheme, KiyoriSurfaceTier.PILL)
+
+            assertTrue(chrome.allowsBlur)
+            assertTrue(sheet.allowsBlur)
+            assertEquals(1f, chrome.fallbackFill.alpha, 0f)
+            assertEquals(1f, sheet.fallbackFill.alpha, 0f)
+
+            assertEquals(false, card.allowsBlur)
+            assertEquals(false, pill.allowsBlur)
+            assertEquals(1f, card.fill.alpha, 0f)
+            assertEquals(1f, pill.fill.alpha, 0f)
+            assertEquals(KiyoriSurfaceTokens.outlineWidth, card.hairlineWidth)
+        }
+    }
+
+    @Test
+    fun `mist glass backdrop provides layered gradients glows and translucent frosted cards`() {
+        listOf(false, true).forEach { dark ->
+            val mist = resolveKiyoriMistBackdropColors(isDark = dark)
+            assertTrue(mist.backdropTop != mist.backdropBottom)
+            assertTrue(mist.glowPrimary.alpha in 0.2f..0.5f)
+            assertTrue(mist.glowSecondary.alpha in 0.2f..0.45f)
+            assertTrue(mist.cardFill.alpha in 0.04f..0.8f)
+            assertTrue(mist.cardHairline.alpha in 0.05f..0.12f)
+            assertTrue(mist.chromeFill.alpha in 0.7f..0.9f)
+            assertTrue(mist.rowDivider.alpha in 0.05f..0.12f)
+            assertTrue(mist.sunkenFill.alpha in 0.04f..0.12f)
+        }
+    }
 }

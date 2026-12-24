@@ -53,6 +53,7 @@ import com.kiyori.feature.settings.components.KiyoriSettingsSectionDivider
 import com.kiyori.platform.util.LocaleUtils
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
+import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -120,10 +121,8 @@ fun LanguageSettingsScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Surface(
+            KiyoriSettingsGroupCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = KiyoriUiShapes.card,
-                color = colors.cardBackground,
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),

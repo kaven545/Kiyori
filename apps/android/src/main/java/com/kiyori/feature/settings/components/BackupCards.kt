@@ -38,8 +38,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.kiyoriIconColor
 
@@ -203,8 +206,8 @@ fun BackupFilesStatisticsCard(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = KiyoriUiShapes.control,
-                    color = colors.pageBackground,
-                    border = BorderStroke(0.8.dp, colors.divider),
+                    color = kiyoriMistBackdropColors().sunkenFill,
+                    border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, kiyoriMistBackdropColors().cardHairline),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -241,7 +244,7 @@ fun BackupFileStatItem(
         modifier = modifier,
         shape = KiyoriUiShapes.control,
         color = color.copy(alpha = 0.08f),
-        border = BorderStroke(1.dp, color.copy(alpha = 0.22f)),
+        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, color.copy(alpha = 0.22f)),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -257,7 +260,7 @@ fun BackupFileStatItem(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "$count",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = KiyoriTextStyles.tabular(MaterialTheme.typography.titleMedium),
                     fontWeight = FontWeight.Bold,
                     color = color,
                 )
@@ -281,11 +284,12 @@ fun StatChip(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalKiyoriSettingsColors.current
+    val mistColors = kiyoriMistBackdropColors()
     Surface(
         modifier = modifier,
         shape = KiyoriUiShapes.control,
-        color = colors.pageBackground,
-        border = BorderStroke(0.8.dp, colors.divider),
+        color = mistColors.sunkenFill,
+        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mistColors.cardHairline),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -301,7 +305,7 @@ fun StatChip(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = KiyoriTextStyles.tabular(MaterialTheme.typography.titleMedium),
                     fontWeight = FontWeight.SemiBold,
                     color = colors.primaryText,
                 )

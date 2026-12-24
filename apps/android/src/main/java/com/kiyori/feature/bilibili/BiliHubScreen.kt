@@ -86,20 +86,27 @@ internal fun BiliDownloadsPage(onBack: () -> Unit, content: @Composable () -> Un
 /** 只投影模块宿主持有的栏目，不复制导航状态。 */
 @Composable
 internal fun BiliHubBottomBar(selected: BiliTab, onSelect: (BiliTab) -> Unit) {
-    Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
-        KiyoriBottomBarRow {
-            BiliTab.entries.forEach { tab ->
-                KiyoriBottomBarItem(tab.label, { onSelect(tab) }, label = tab.label,
-                    selected = selected == tab, role = Role.Tab,
-                    contentColor = if (selected == tab) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                ) { modifier ->
-                    Icon(when (tab) {
-                        BiliTab.RECOMMEND -> Icons.Outlined.Home
-                        BiliTab.POPULAR -> Icons.Outlined.LocalFireDepartment
-                        BiliTab.BANGUMI -> Icons.Outlined.LiveTv
-                        BiliTab.CINEMA -> Icons.Outlined.Movie
-                        BiliTab.MINE -> Icons.Outlined.AccountCircle
-                    }, null, modifier)
+    val mistColors = com.kiyori.design.theme.kiyoriMistBackdropColors()
+    Surface(color = mistColors.chromeFill, tonalElevation = 0.dp, shadowElevation = 0.dp) {
+        Column(Modifier.fillMaxWidth()) {
+            HorizontalDivider(
+                thickness = com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth,
+                color = mistColors.chromeHairline,
+            )
+            KiyoriBottomBarRow {
+                BiliTab.entries.forEach { tab ->
+                    KiyoriBottomBarItem(tab.label, { onSelect(tab) }, label = tab.label,
+                        selected = selected == tab, role = Role.Tab,
+                        contentColor = if (selected == tab) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    ) { modifier ->
+                        Icon(when (tab) {
+                            BiliTab.RECOMMEND -> Icons.Outlined.Home
+                            BiliTab.POPULAR -> Icons.Outlined.LocalFireDepartment
+                            BiliTab.BANGUMI -> Icons.Outlined.LiveTv
+                            BiliTab.CINEMA -> Icons.Outlined.Movie
+                            BiliTab.MINE -> Icons.Outlined.AccountCircle
+                        }, null, modifier)
+                    }
                 }
             }
         }

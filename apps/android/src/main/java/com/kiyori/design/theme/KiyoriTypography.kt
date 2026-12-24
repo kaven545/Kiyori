@@ -3,6 +3,7 @@ package com.kiyori.design.theme
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 
@@ -68,4 +69,24 @@ fun applyFontFamilyAndScaleToTypography(
         labelMedium = baseTypography.labelMedium.transform(),
         labelSmall = baseTypography.labelSmall.transform(),
     )
+}
+
+/**
+ * 面向中文与数据密集界面的语义文本修饰：
+ * - [eyebrow]：外置分组小标题，依赖字号与 SemiBold 字重建立层级，不覆盖用户字体与缩放；
+ * - [tabular]：开启等宽数字（tnum），用于 Token、百分比、文件大小与计时器，防止数字跳动；
+ * - [mono]：代码、命令、路径与端点显示，关闭连字以保证符号精确可读。
+ */
+object KiyoriTextStyles {
+    fun eyebrow(base: TextStyle): TextStyle =
+        base.copy(fontWeight = FontWeight.SemiBold)
+
+    fun tabular(style: TextStyle): TextStyle =
+        style.copy(fontFeatureSettings = "tnum")
+
+    fun mono(base: TextStyle): TextStyle =
+        base.copy(
+            fontFamily = FontFamily.Monospace,
+            fontFeatureSettings = "calt 0, liga 0",
+        )
 }

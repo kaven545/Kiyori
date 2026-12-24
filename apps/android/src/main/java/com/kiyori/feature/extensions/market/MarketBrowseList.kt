@@ -231,16 +231,11 @@ fun <T> MarketBrowseList(
 
                         if (items.isEmpty() && !isLoading) {
                             item {
-                                Card(
+                                com.kiyori.ui.components.settings.KiyoriSettingsGroupCard(
                                     modifier =
                                         Modifier
                                             .fillMaxWidth()
                                             .padding(top = 16.dp),
-                                    colors =
-                                        CardDefaults.cardColors(
-                                            containerColor =
-                                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                                        )
                                 ) {
                                     Column(
                                         modifier =

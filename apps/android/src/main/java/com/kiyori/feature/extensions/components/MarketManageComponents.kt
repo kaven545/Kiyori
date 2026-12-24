@@ -154,18 +154,8 @@ fun MarketManageItemCard(
             modifier
         }
 
-    Card(
+    com.kiyori.ui.components.settings.KiyoriSettingsGroupCard(
         modifier = clickableModifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor =
-                if (isOpen) {
-                    MaterialTheme.colorScheme.surface
-                } else {
-                    MaterialTheme.colorScheme.surface
-                }
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-        shape = KiyoriUiShapes.control
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)

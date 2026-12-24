@@ -69,6 +69,8 @@ import com.kiyori.data.preferences.UserProfileDocumentRepository
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.kiyoriGlassCardEdge
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.settings.components.AssistantSections
 import com.kiyori.feature.settings.components.AssistantStatusPill
 import com.kiyori.feature.settings.components.rememberMarkdownSyntaxOutputTransformation
@@ -317,9 +319,10 @@ fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
                             }
                             selectedTab = 0
                         },
-                        shape = KiyoriUiShapes.card,
-                        color = settingsColors.cardBackground,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                        shape = KiyoriUiShapes.groupCard,
+                        color = kiyoriMistBackdropColors().cardFill,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                            .kiyoriGlassCardEdge(cornerRadius = 20.dp, colors = kiyoriMistBackdropColors()),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),

@@ -54,6 +54,7 @@ import com.kiyori.platform.accounts.deepseek.DshSessionCapabilityProbe
 import com.kiyori.platform.engines.DefaultEnginePreference
 import com.kiyori.platform.engines.StoppedFlagState
 import com.kiyori.platform.engines.forManagedAccount
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.toSemanticTone
 import kotlinx.coroutines.Dispatchers
@@ -1364,7 +1365,7 @@ private fun InlineCarrySummarySubpage(
                 )
             }
         }
-        OutlinedTextField(
+        KiyoriOutlinedTextField(
             value = branchDraftText,
             onValueChange = { if (it.length <= 12000) branchDraftText = it },
             label = { Text("新对话草稿") },

@@ -220,11 +220,23 @@ class ToolboxToolListLayoutTest {
                 assertTrue(textBounds("自动下载媒体").bottom <= textBounds("使用移动数据时").top)
                 assertTrue(textBounds("存储使用情况").bottom < textBounds("设置立即生效").top)
                 val scheme = if (dark) KiyoriDarkColorScheme else KiyoriLightColorScheme
+                val mist = resolveKiyoriMistBackdropColors(dark)
                 val bitmap = rendered.bitmap()
                 try {
-                    assertEquals("Settings chrome", scheme.surface.toArgb(), bitmap.getPixel(1, 1))
-                    assertEquals("Grouped page canvas", resolveKiyoriSurfaceColors(scheme).groupedPage.toArgb(),
-                        bitmap.getPixel(1, 999))
+                    val topPixel = androidx.compose.ui.graphics.Color(bitmap.getPixel(1, 1))
+                    val bottomPixel = androidx.compose.ui.graphics.Color(bitmap.getPixel(width - 2, 999))
+                    val expectedTop = mist.backdropTop
+                    val expectedBottom = mist.backdropBottom
+                    assertTrue("Mist backdrop top $topPixel vs $expectedTop",
+                        kotlin.math.abs(topPixel.red - expectedTop.red) < 0.15f &&
+                            kotlin.math.abs(topPixel.green - expectedTop.green) < 0.15f &&
+                            kotlin.math.abs(topPixel.blue - expectedTop.blue) < 0.15f)
+                    assertTrue("Mist backdrop bottom $bottomPixel vs $expectedBottom",
+                        kotlin.math.abs(bottomPixel.red - expectedBottom.red) < 0.15f &&
+                            kotlin.math.abs(bottomPixel.green - expectedBottom.green) < 0.15f &&
+                            kotlin.math.abs(bottomPixel.blue - expectedBottom.blue) < 0.15f)
+                    assertNotEquals("Backdrop should remain distinct from legacy flat surface",
+                        scheme.surface.toArgb(), bitmap.getPixel(1, 1))
                 } finally { bitmap.recycle() }
                 rendered.capture("reference-settings-$width-$font-$dark")
             }
@@ -558,7 +570,30 @@ class ToolboxToolListLayoutTest {
                 assertEquals(1, tabs.count { it.config[SemanticsProperties.Selected] })
                 val bitmap = rendered.bitmap()
                 try {
-                    assertEquals(scheme.surface.toArgb(), bitmap.getPixel(1, 159))
+                    val useMistChrome =
+                        destination == com.kiyori.app.shell.PrimaryDestination.MINI_APP_HOME ||
+                            destination == com.kiyori.app.shell.PrimaryDestination.FILE_MANAGEMENT_HOME ||
+                            destination == com.kiyori.app.shell.PrimaryDestination.SETTINGS_HOME
+                    val expectedBar = if (useMistChrome) {
+                        val mist = resolveKiyoriMistBackdropColors(dark)
+                        androidx.compose.ui.graphics.Color(mist.chromeFill.toArgb()).let { chrome ->
+                            val bg = scheme.background
+                            val a = chrome.alpha
+                            androidx.compose.ui.graphics.Color(
+                                red = chrome.red * a + bg.red * (1f - a),
+                                green = chrome.green * a + bg.green * (1f - a),
+                                blue = chrome.blue * a + bg.blue * (1f - a),
+                                alpha = 1f,
+                            )
+                        }
+                    } else {
+                        scheme.surface
+                    }
+                    val actualBar = androidx.compose.ui.graphics.Color(bitmap.getPixel(1, 159))
+                    assertTrue("Navigation bar $destination ($dark): $actualBar vs $expectedBar",
+                        kotlin.math.abs(actualBar.red - expectedBar.red) < 0.02f &&
+                            kotlin.math.abs(actualBar.green - expectedBar.green) < 0.02f &&
+                            kotlin.math.abs(actualBar.blue - expectedBar.blue) < 0.02f)
                     for (y in 110 until 160) for (x in 0 until 320) {
                         assertNotEquals("Background leaked into chrome or selected icon", scheme.background.toArgb(), bitmap.getPixel(x, y))
                     }

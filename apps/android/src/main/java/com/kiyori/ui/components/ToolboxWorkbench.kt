@@ -20,7 +20,9 @@ import androidx.compose.ui.semantics.semantics
 import com.kiyori.design.theme.KiyoriLayoutTokens
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 
 /**
  * 简单参数工具的公共正文。滚动区域覆盖整个窗口，内容限制阅读宽度；键盘、安全区与
@@ -31,11 +33,11 @@ internal fun ToolboxForm(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val surfaces = kiyoriSurfaceColors()
+    val mistColors = kiyoriMistBackdropColors()
     androidx.compose.foundation.layout.Box(
         modifier = modifier
             .fillMaxSize()
-            .background(surfaces.groupedPage)
+            .kiyoriMistBackdrop(mistColors)
             .verticalScroll(androidx.compose.foundation.rememberScrollState()),
         contentAlignment = androidx.compose.ui.Alignment.TopCenter,
     ) {
@@ -48,7 +50,7 @@ internal fun ToolboxForm(
     }
 }
 
-/** 工具与语音表单共用平面分组，灰色画布与白色内容的层次来自根主题。 */
+/** 工具与语音表单共用平面分组，统一采用 Mist Glass 20dp 磨砂玻璃卡片。 */
 @Composable
 internal fun ToolboxSection(
     title: String? = null,
@@ -56,12 +58,8 @@ internal fun ToolboxSection(
     trailing: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val surfaces = kiyoriSurfaceColors()
-    Card(
-        modifier = Modifier.fillMaxWidth(), shape = KiyoriUiShapes.card,
-        colors = CardDefaults.cardColors(containerColor = surfaces.card),
-        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = KiyoriSurfaceTokens.flatElevation),
+    KiyoriSettingsGroupCard(
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(KiyoriLayoutTokens.sectionGap)) {
             if (title != null || trailing != null) {
@@ -94,11 +92,12 @@ internal fun ToolboxSection(
 @Composable
 internal fun ToolboxTextOutput(text: String, modifier: Modifier = Modifier) {
     val chunks = remember(text) { toolboxOutputChunks(text) }
+    val mistColors = kiyoriMistBackdropColors()
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = KiyoriUiShapes.control,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+        color = mistColors.sunkenFill,
+        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mistColors.cardHairline),
     ) {
         SelectionContainer(Modifier.fillMaxWidth().heightIn(max = 280.dp).padding(12.dp)) {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {

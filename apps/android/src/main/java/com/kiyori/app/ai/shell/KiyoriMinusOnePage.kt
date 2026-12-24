@@ -1,6 +1,7 @@
 package com.kiyori.app.ai.shell
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
@@ -48,7 +50,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -66,8 +70,12 @@ import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBookmark
 import com.kiyori.design.theme.KiyoriIconRole
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.resolveKiyoriIconColors
 import com.kiyori.design.theme.KiyoriSemanticColors
@@ -86,6 +94,7 @@ import com.kiyori.runtime.browser.browser.WebSessionHistoryStore
 import com.kiyori.ui.common.icons.KiyoriActionIcons
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.KiyoriTopBarIconButton
+import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 
 internal enum class KiyoriMinusOneDataAction {
     NONE,
@@ -226,11 +235,12 @@ internal fun KiyoriMinusOnePage(
     val downloadTasks by downloadManager.taskSnapshots.collectAsState()
     val bookmarks by historyStore.bookmarksFlow.collectAsState(initial = emptyList<WebSessionBookmark>())
     val history by historyStore.historyFlow.collectAsState(initial = emptyList())
+    val mistColors = kiyoriMistBackdropColors()
     Column(
         modifier =
             modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+                .kiyoriMistBackdrop(mistColors)
                 .verticalScroll(rememberScrollState()),
     ) {
         KiyoriMinusOneTopBar(onClose = onClose)
@@ -239,8 +249,8 @@ internal fun KiyoriMinusOnePage(
                 Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             KiyoriMinusOneDataSection(
                 bookmarkCount = bookmarks.count { bookmark -> !bookmark.secret },
@@ -280,30 +290,49 @@ internal fun KiyoriMinusOnePage(
 
 @Composable
 private fun KiyoriMinusOneTopBar(onClose: () -> Unit) {
+    val mistColors = kiyoriMistBackdropColors()
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface)
                 .statusBarsPadding()
-                .padding(start = 20.dp, top = 12.dp, end = KiyoriTopBarGeometry.endPadding.dp, bottom = 12.dp)
-                .heightIn(min = 48.dp),
+                .padding(start = 24.dp, top = 12.dp, end = KiyoriTopBarGeometry.endPadding.dp, bottom = 12.dp)
+                .heightIn(min = 52.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = "负一屏",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
         )
-        KiyoriTopBarIconButton(onClick = onClose) {
-            Icon(
-                imageVector = Icons.Outlined.Close,
-                contentDescription = "关闭负一屏",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(KiyoriTopBarGeometry.icon.dp),
-            )
+        IconButton(
+            onClick = onClose,
+            modifier = Modifier.size(48.dp),
+        ) {
+            Box(
+                modifier =
+                    Modifier
+                        .size(40.dp)
+                        .shadow(
+                            elevation = 6.dp,
+                            shape = CircleShape,
+                            ambientColor = mistColors.chromeShadow,
+                            spotColor = mistColors.chromeShadow,
+                        )
+                        .clip(CircleShape)
+                        .background(mistColors.chromeFill)
+                        .border(KiyoriSurfaceTokens.outlineWidth, mistColors.chromeHairline, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Close,
+                    contentDescription = "关闭负一屏",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
     }
 }
@@ -319,62 +348,50 @@ private fun KiyoriMinusOneDataSection(
     onOpenHistoryDrawer: () -> Unit,
     onOpenDownloadDrawer: () -> Unit,
 ) {
-    Text(
-        text = "我的数据",
-        style = MaterialTheme.typography.bodyLarge,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurface,
-        // 与快捷工具标题的卡片内距 12dp + 标题内距 6dp 对齐。
-        modifier = Modifier.padding(start = 18.dp),
-    )
-    Card(
-        shape = KiyoriUiShapes.card,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            kiyoriMinusOneDataItems.forEach { item ->
-                val colors = item.tone.resolveColors()
-                val dataInteraction = remember { MutableInteractionSource() }
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .kiyoriPressScale(dataInteraction)
-                            .clip(KiyoriUiShapes.card)
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(
-                                        if (item.action == KiyoriMinusOneDataAction.OPEN_BOOKMARK_DRAWER)
-                                            lerp(colors.container, colors.icon, 0.05f) else colors.container,
-                                        if (item.action == KiyoriMinusOneDataAction.OPEN_BOOKMARK_DRAWER)
-                                            lerp(MaterialTheme.colorScheme.surfaceContainerLow, colors.container, 0.25f)
-                                        else MaterialTheme.colorScheme.surfaceContainerLow,
-                                    ),
-                                ),
-                            )
-                            .clickable(
-                                interactionSource = dataInteraction,
-                                indication = ripple(),
-                            ) {
-                                when (item.action) {
-                                    KiyoriMinusOneDataAction.NONE -> Unit
-                                    KiyoriMinusOneDataAction.OPEN_FAVORITES_DRAWER -> onOpenFavoritesDrawer()
-                                    KiyoriMinusOneDataAction.OPEN_BOOKMARK_DRAWER ->
-                                        onOpenBookmarkDrawer()
-                                    KiyoriMinusOneDataAction.OPEN_HISTORY_DRAWER ->
-                                        onOpenHistoryDrawer()
-                                    KiyoriMinusOneDataAction.OPEN_DOWNLOAD_DRAWER ->
-                                        onOpenDownloadDrawer()
-                                }
-                            }
-                            .padding(horizontal = 18.dp, vertical = 18.dp),
-                ) {
+    val mistColors = kiyoriMistBackdropColors()
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = "我的数据",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 8.dp, bottom = 8.dp).semantics { heading() },
+        )
+        KiyoriSettingsGroupCard(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                kiyoriMinusOneDataItems.forEachIndexed { index, item ->
+                    val colors = item.tone.resolveColors()
+                    val dataInteraction = remember { MutableInteractionSource() }
+                    val countValue =
+                        when (item.action) {
+                            KiyoriMinusOneDataAction.OPEN_FAVORITES_DRAWER -> favoriteCount.toString()
+                            KiyoriMinusOneDataAction.OPEN_BOOKMARK_DRAWER -> bookmarkCount.toString()
+                            KiyoriMinusOneDataAction.OPEN_HISTORY_DRAWER -> historyCount.toString()
+                            KiyoriMinusOneDataAction.OPEN_DOWNLOAD_DRAWER -> downloadCount.toString()
+                            KiyoriMinusOneDataAction.NONE -> item.count.toString()
+                        }
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 58.dp)
+                                .kiyoriPressScale(dataInteraction)
+                                .clickable(
+                                    interactionSource = dataInteraction,
+                                    indication = ripple(),
+                                ) {
+                                    when (item.action) {
+                                        KiyoriMinusOneDataAction.NONE -> Unit
+                                        KiyoriMinusOneDataAction.OPEN_FAVORITES_DRAWER -> onOpenFavoritesDrawer()
+                                        KiyoriMinusOneDataAction.OPEN_BOOKMARK_DRAWER ->
+                                            onOpenBookmarkDrawer()
+                                        KiyoriMinusOneDataAction.OPEN_HISTORY_DRAWER ->
+                                            onOpenHistoryDrawer()
+                                        KiyoriMinusOneDataAction.OPEN_DOWNLOAD_DRAWER ->
+                                            onOpenDownloadDrawer()
+                                    }
+                                }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -386,28 +403,39 @@ private fun KiyoriMinusOneDataSection(
                                 imageVector = item.icon,
                                 tone = item.tone,
                                 contentDescription = null,
-                                containerSize = 38.dp,
-                                iconSize = 20.dp,
+                                containerSize = 34.dp,
+                                iconSize = 18.dp,
                             )
                             Text(
                                 text = item.title,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Normal,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                         }
-                        Text(
-                            text =
-                                when (item.action) {
-                                    KiyoriMinusOneDataAction.OPEN_FAVORITES_DRAWER -> favoriteCount.toString()
-                                    KiyoriMinusOneDataAction.OPEN_BOOKMARK_DRAWER -> bookmarkCount.toString()
-                                    KiyoriMinusOneDataAction.OPEN_HISTORY_DRAWER -> historyCount.toString()
-                                    KiyoriMinusOneDataAction.OPEN_DOWNLOAD_DRAWER -> downloadCount.toString()
-                                    KiyoriMinusOneDataAction.NONE -> item.count.toString()
-                                },
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.content,
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = countValue,
+                                style = KiyoriTextStyles.tabular(MaterialTheme.typography.titleMedium),
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.icon,
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    if (index != kiyoriMinusOneDataItems.lastIndex) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 62.dp, end = 16.dp),
+                            color = mistColors.rowDivider,
+                            thickness = KiyoriSurfaceTokens.outlineWidth,
                         )
                     }
                 }
@@ -429,38 +457,41 @@ internal fun KiyoriMinusOneQuickToolsSection(
     onOpenAll: (() -> Unit)? = null,
     onLongClick: ((KiyoriMinusOneQuickTool) -> Unit)? = null,
 ) {
-    Card(
-        shape = KiyoriUiShapes.card,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 14.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 8.dp, end = 2.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
                 "快捷工具",
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f).padding(start = 6.dp).semantics { heading() },
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f).semantics { heading() },
             )
-            if (onOpenAll != null) TextButton(onClick = onOpenAll, contentPadding = PaddingValues(start = 12.dp, end = 0.dp)) {
-                Text("全部", style = MaterialTheme.typography.bodySmall)
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "管理快捷工具", Modifier.size(18.dp))
+            if (onOpenAll != null) TextButton(
+                onClick = onOpenAll,
+                contentPadding = PaddingValues(start = 12.dp, end = 4.dp),
+            ) {
+                Text("全部", style = MaterialTheme.typography.labelMedium)
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "管理快捷工具", Modifier.size(16.dp))
             }
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            if (tools.isEmpty() && onOpenAll != null) TextButton(onClick = onOpenAll, modifier = Modifier.fillMaxWidth()) {
-                Text("添加或显示快捷工具")
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                tools.chunked(4).forEach { rowItems ->
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        rowItems.forEach { tool ->
-                            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
-                                KiyoriMinusOneQuickToolCell(tool, colors[tool.id], { onClick(tool) }, onLongClick?.let { { it(tool) } })
+        }
+        KiyoriSettingsGroupCard(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 14.dp)) {
+                if (tools.isEmpty() && onOpenAll != null) TextButton(onClick = onOpenAll, modifier = Modifier.fillMaxWidth()) {
+                    Text("添加或显示快捷工具")
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    tools.chunked(4).forEach { rowItems ->
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            rowItems.forEach { tool ->
+                                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
+                                    KiyoriMinusOneQuickToolCell(tool, colors[tool.id], { onClick(tool) }, onLongClick?.let { { it(tool) } })
+                                }
                             }
+                            repeat(4 - rowItems.size) { Spacer(Modifier.weight(1f)) }
                         }
-                        repeat(4 - rowItems.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
@@ -522,6 +553,7 @@ internal fun resolveMinusOneQuickToolColors(tool: KiyoriMinusOneQuickTool, custo
 @Composable
 internal fun KiyoriMinusOneQuickToolIconBadge(tool: KiyoriMinusOneQuickTool, customColorName: String?, containerSize: Dp = 38.dp, iconSize: Dp = 20.dp) {
     KiyoriSemanticIconBadge(tool.icon, KiyoriSemanticTone.BLUE, null, containerSize = containerSize, iconSize = iconSize,
+        shape = CircleShape,
         colorsOverride = resolveMinusOneQuickToolColors(tool, customColorName))
 }
 

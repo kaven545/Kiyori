@@ -2,6 +2,7 @@ package com.kiyori.feature.bilibili
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.*
@@ -14,6 +15,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -210,9 +212,14 @@ internal fun BiliLibraryScreen(onBack: () -> Unit, onRootChanged: (Boolean) -> U
                     items(BiliShelf.entries.chunked(2)) { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             row.forEach { shelf ->
-                                OutlinedCard(onClick = {
-                                    if (account?.valid == true) openShelf(shelf) else login = true
-                                }, modifier = Modifier.weight(1f)) {
+                                com.kiyori.ui.components.settings.KiyoriSettingsGroupCard(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(com.kiyori.design.theme.KiyoriUiShapes.groupCard)
+                                        .clickable {
+                                            if (account?.valid == true) openShelf(shelf) else login = true
+                                        },
+                                ) {
                                     Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                         Icon(shelfIcon(shelf), null, tint = kiyoriIconColor(shelfIcon(shelf)))
                                         Text(shelf.label)

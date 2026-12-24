@@ -28,18 +28,20 @@ Typography与Shapes，阅读UI不另选独立引擎、玻璃材质或应用配�
 
 | 语义 | 颜色与组件 |
 | --- | --- |
-| 内容主画布 | `background` / `onBackground`；浅色为白色，用于首页、对话和全屏搜索 |
-| 普通顶底栏 | `surface` / `onSurface`；浅色为白色，滚动不附加色调；媒体专用覆盖层除外 |
-| 分组页面画布 | `KiyoriSurfaceColors.groupedPage`；浅色投影 `surfaceContainer`，深色投影 `background` |
-| 说明和元数据 | `onSurfaceVariant`，保留实际背景上的文字对比度 |
-| 相关内容分组 | `surfaceContainerLow`，优先用间距；不为每一行增加卡片 |
+| 内容主画布 | `background` / `onBackground`；浅色为纯净白配深墨蓝文字（`#1E232E`），深色为深海石板（`#1C1F28`）配雾白文字（`#E6E9F0`），用于首页、对话和全屏搜索 |
+| 普通顶底栏 | `surface` / `onSurface`；滚动不附加 `surfaceTint` 色调；媒体专用覆盖层除外 |
+| 分组页面画布 | `KiyoriSurfaceColors.groupedPage`；浅色投影晨雾浅灰蓝（`surfaceContainer`，`#EEF1F9`），深色投影深海石板（`background`）；浏览器与内置阅读保留中性灰白画布，另保留 `KiyoriNeutralLight/DarkColorScheme` 中性预设 |
+| 说明和元数据 | `onSurfaceVariant`（浅色 `#4F5562` / 深色 `#B6BBC5`），保留实际背景上的文字对比度 |
+| 相关内容分组 | `surfaceContainerLow`（浅色 `#FFFFFF` / 深色 `#232730`）配 `0.5dp` 冷调发丝描边（`outlineVariant`）与 `0dp` 阴影，优先用间距；不为每一行增加独立卡片 |
 | 浮层与菜单 | `surfaceContainerHigh` / `onSurface` |
 | 首要操作 | `primary` / `onPrimary`，Filled Button |
-| 次级强调 | `primaryContainer` / `onPrimaryContainer`，Tonal Button |
+| 次级强调 | `primaryContainer` / `onPrimaryContainer`，Tonal Button；协作规划与子智能体语义点缀使用低饱和暮紫 `tertiary` |
 | 次要操作 | Outlined Button / Text Button |
-| 错误 | `errorContainer` / `onErrorContainer`，附可读原因与明确恢复路径 |
-| 分隔与边界 | `outlineVariant`；不能用过浅描边替代必要状态标记 |
+| 错误 | 低饱和砖玫红 `error` / `errorContainer` / `onErrorContainer`，附可读原因与明确恢复路径 |
+| 分隔与边界 | `outlineVariant`（`0.5dp` 发丝线）；字段边界使用 `outline`（≥3:1 对比度），不能用过浅描边替代必要状态标记 |
 | 功能图标 | 既有语义色 owner；配对容器与实际对比度检查 |
+
+表面材质分为四级（`KiyoriSurfaceTier`）：仅浮在滚动内容上的 `CHROME`（顶底栏、悬浮胶囊、输入条）与 `SHEET`（底部弹层、菜单）允许按用户配置开启模糊并保留不透明 `fallbackFill`；静止内容层 `CARD` 与 `PILL` 禁止逐卡模糊，统一采用晨雾玻璃材质（`KiyoriMistBackdropColors`：浅色 `#EBF1FE → #F6F7FC` 竖向渐变配右上雾蓝 / 左下暮紫柔和光晕与 `68%` 半透白卡，深色 `#1D222C → #1B1C23` 深海石板渐变配 `5.5%` 烟灰玻璃卡，均叠加 `20dp` 大圆角、`0.5dp` 冷墨/浅白发丝描边与顶边高光，零阴影）。设置页顶栏静止时透明融入背景并配悬浮玻璃圆钮，滚动时渐显羽化晨雾遮罩；静止搜索胶囊采用无描边下沉半透明胶囊。
 
 共享底部拖动抽屉使用 `surface` 与单一遮罩 owner；具体材质、阴影和
 系统窗口 dim 合同见 [材质与表面规范](kiyori_material_surfaces.md)，这里不复制其窗口实现。
@@ -51,6 +53,8 @@ Typography与Shapes，阅读UI不另选独立引擎、玻璃材质或应用配�
 
 根 `KiyoriTypography` 的 Display/Headline/Title/Body/Label 各承担其语义；
 应用自定义字体与字号通过唯一偏好 owner 生成，系统字体缩放继续生效。
+中文层级只依靠 `Regular(400)` / `SemiBold(600)` 字重、字号与文字色拉大区分；
+外置分组小标题、等宽数字（Token/百分比/文件大小/计时）与等宽代码分别使用 `KiyoriTextStyles.eyebrow`、`tabular`、`mono`。
 设置说明、工具正文和标签使用对应角色，禁止用绝对字号覆盖用户设置。
 终端、编辑器和阅读正文保留专业排版与原有设置，不改变其数据 owner。
 
@@ -117,6 +121,16 @@ Material 组件，但显式使用 `field` 令牌；相机追问栏按参考图�
 
 工具页正文由 Shell 路由宿主绘制顶栏、返回与安全区；工具正文只铺内容画布，不再套无栏 `CustomScaffold`。
 仍使用 `CustomScaffold` 的页面依赖其 FAB、Snackbar 或自有顶栏槽位，不属于工具正文。
+
+## 设置页统一组件与页面原型
+
+全软件设置页以 `com.kiyori.ui.components.settings` 为唯一组件真源，禁止新增平行卡片容器、私有 `SettingsCard` 或嵌套 `Scaffold`：
+
+- **唯一分组与行原语**：`KiyoriSettingsSection`（外置 `eyebrow` 组标题 + `20dp` `KiyoriUiShapes.groupCard` 磨砂玻璃卡 + 外置脚注）、`KiyoriSettingsNavRow`（一级目录 `32dp` 圆底语义色图标，二级详情 `20dp` 无底色线性图标，大字体/长值自动下沉换行）、`KiyoriSettingsSwitchRow`、`KiyoriSettingsSliderRow`、`KiyoriSettingsInfoRow`、`KiyoriSettingsStatusBanner`、`KiyoriSettingsExpandableRow`、`KiyoriSettingsRowDivider` 与下沉无描边搜索入口 `KiyoriSearchCapsuleButton`（供设置与工具箱共用，`KiyoriHubSearchCapsule` 委托于此）。
+- **明暗极性判定**：`kiyoriMistBackdropColors()` 依据 `MaterialTheme.colorScheme.surface.luminance() < 0.5f` 解析晨雾/深海石板色阶，避免自定义深色画布背景或防漏色测试画布误翻转铬层极性。
+- **跨壳层与垂类外壳一致性**：软件底栏在工具箱、文件管理与设置根目的地启用晨雾玻璃铬层（`chromeFill` + `0.5dp` 顶边 `chromeHairline`），浏览器与首页保留中性画布；负一屏、快捷工具管理、数据清理、工具箱、文件首页与对话详情五页签均复用 `kiyoriMistBackdrop` 与 `KiyoriSettingsGroupCard`；共享底部拖动抽屉维持 `28dp` 顶圆角、`0.5dp` 顶边发丝线与 `36×4dp` 拉柄，侧抽屉使用 `24dp` 尾圆角与 `0.5dp` 尾边发丝线；AI 对话默认输入条采用 `28dp` 连续圆角（保留用户自定义壁纸、液态玻璃/水波纹开关与手势边界）。
+- **四种页面原型**：① **Hub 目录页**（搜索胶囊 + 外置标题分组 + 只读摘要，无副作用开关）；② **Form 标准配置页**（可选顶部 `KiyoriSettingsStatusBanner` + 若干 `KiyoriSettingsSection`，高频在前、高级折叠、破坏性操作沉底）；③ **Catalog + Editor 列表详情页**（列表页仅负责检索、总览、启停与新建，复杂表单一律进独立二级编辑页或底部抽屉）；④ **Workbench 工作台页**（顶部实时预览或图表 + 下方复用同一套设置分组原语）。
+- `KiyoriSettingsDesignContractTest` 守护已完成重构页面的组件合规，随分轮重构逐步覆盖全设置模块直至清理历史旧容器。
 
 ## 工具目录与工作台
 

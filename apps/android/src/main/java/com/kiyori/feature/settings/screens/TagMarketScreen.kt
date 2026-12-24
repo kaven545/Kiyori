@@ -39,6 +39,7 @@ import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.kiyoriIconColor
+import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.ui.components.settings.kiyoriSettingsOutlinedTextFieldColors
 import kotlinx.coroutines.CancellationException
@@ -197,12 +198,8 @@ fun TagMarketScreen(onBackPressed: () -> Unit) {
 @Composable
 private fun PresetTagCard(preset: PresetTagBilingual, context: android.content.Context, onUseClick: (PresetTagBilingual) -> Unit) {
     val settingsColors = LocalKiyoriSettingsColors.current
-    Card(
+    KiyoriSettingsGroupCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = KiyoriUiShapes.card,
-        colors = CardDefaults.cardColors(containerColor = settingsColors.cardBackground),
-        border = BorderStroke(0.6.dp, settingsColors.divider),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
@@ -251,10 +248,11 @@ private fun PresetTagCard(preset: PresetTagBilingual, context: android.content.C
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically(),
             ) {
+                val previewMist = com.kiyori.design.theme.kiyoriMistBackdropColors()
                 Surface(
                     shape = KiyoriUiShapes.control,
-                    color = settingsColors.pageBackground,
-                    border = BorderStroke(0.6.dp, settingsColors.divider),
+                    color = previewMist.sunkenFill,
+                    border = BorderStroke(com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth, previewMist.cardHairline),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     SelectionContainer {

@@ -1,6 +1,8 @@
 package com.kiyori.ui.components.settings
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,6 +50,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
@@ -60,9 +65,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.KiyoriSettingsTheme
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.kiyoriGlassCardEdge
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.ui.components.LocalKiyoriCompactTopBar
 
 internal enum class KiyoriSettingsNavigationIcon {
@@ -129,10 +138,12 @@ internal fun KiyoriCollapsingSettingsPage(
 ) {
     // 连续正文自己持有 ScrollState；固定顶栏槽位不再嵌套设置 LazyColumn，避免双重滚动与定位冲突。
     KiyoriSettingsTheme {
+        val mistColors = kiyoriMistBackdropColors()
         Column(
-            modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .background(LocalKiyoriSettingsColors.current.pageBackground),
+            modifier
+                .fillMaxSize()
+                .kiyoriMistBackdrop(mistColors)
+                .windowInsetsPadding(WindowInsets.safeDrawing),
         ) {
             KiyoriCollapsingSettingsHeader(
                 title = title,
@@ -142,6 +153,7 @@ internal fun KiyoriCollapsingSettingsPage(
                 headerActionWidth = headerActionWidth,
                 statusBarHeight = 0.dp,
                 frame = calculateKiyoriSettingsHeaderFrame(1f),
+                veilAlpha = 0f,
             )
             body()
         }
@@ -193,12 +205,13 @@ private fun KiyoriCollapsingSettingsPageContent(
     listState: LazyListState,
     content: LazyListScope.() -> Unit,
 ) {
-    val colors = LocalKiyoriSettingsColors.current
+    val mistColors = kiyoriMistBackdropColors()
     val density = LocalDensity.current
     val statusBarHeight = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
     val collapseDistancePx = with(density) {
         KIYORI_SETTINGS_HEADER_COLLAPSE_DISTANCE_DP.dp.toPx()
     }
+    val veilDistancePx = with(density) { 24.dp.toPx() }
     val collapseProgress =
         remember(listState, collapseDistancePx, collapseOnScroll) {
             derivedStateOf {
@@ -213,19 +226,29 @@ private fun KiyoriCollapsingSettingsPageContent(
                 }
             }
         }
+    val scrollVeilAlpha =
+        remember(listState, veilDistancePx) {
+            derivedStateOf {
+                if (listState.firstVisibleItemIndex > 0) {
+                    1f
+                } else {
+                    (listState.firstVisibleItemScrollOffset / veilDistancePx).coerceIn(0f, 1f)
+                }
+            }
+        }
     val expandedHeaderFrame = calculateKiyoriSettingsHeaderFrame(if (collapseOnScroll) 0f else 1f)
 
     Box(
         modifier =
             modifier
                 .fillMaxSize()
-                .background(colors.pageBackground),
+                .kiyoriMistBackdrop(mistColors),
     ) {
         LazyColumn(
             state = listState,
             // inset modifier 会扣除父宿主已消费的部分；Shell 页面也必须保护最后一项。
             modifier = Modifier.fillMaxSize().navigationBarsPadding().imePadding(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             item(key = "kiyori_settings_collapsing_header_space") {
                 Spacer(
@@ -250,6 +273,7 @@ private fun KiyoriCollapsingSettingsPageContent(
             headerActionWidth = headerActionWidth,
             statusBarHeight = statusBarHeight,
             progress = collapseProgress,
+            veilAlpha = scrollVeilAlpha,
             modifier = Modifier.zIndex(1f),
         )
         snackbarHostState?.let { host ->
@@ -273,12 +297,14 @@ private fun KiyoriScrollingSettingsHeader(
     headerActionWidth: Dp,
     statusBarHeight: Dp,
     progress: androidx.compose.runtime.State<Float>,
+    veilAlpha: androidx.compose.runtime.State<Float>,
     modifier: Modifier,
 ) {
     KiyoriCollapsingSettingsHeader(title = title, onBack = onBack,
         navigationIcon = navigationIcon, navigationIconVisible = navigationIconVisible,
         headerAction = headerAction, headerActionWidth = headerActionWidth,
-        statusBarHeight = statusBarHeight, frame = calculateKiyoriSettingsHeaderFrame(progress.value), modifier = modifier)
+        statusBarHeight = statusBarHeight, frame = calculateKiyoriSettingsHeaderFrame(progress.value),
+        veilAlpha = veilAlpha.value, modifier = modifier)
 }
 
 @Composable
@@ -286,12 +312,13 @@ internal fun KiyoriSettingsGroupCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val mistColors = kiyoriMistBackdropColors()
     Card(
-        modifier = modifier,
-        shape = KiyoriUiShapes.card,
+        modifier = modifier.kiyoriGlassCardEdge(cornerRadius = 20.dp, colors = mistColors),
+        shape = KiyoriUiShapes.groupCard,
         colors =
             CardDefaults.cardColors(
-                containerColor = LocalKiyoriSettingsColors.current.cardBackground,
+                containerColor = mistColors.cardFill,
             ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
@@ -311,14 +338,23 @@ internal fun KiyoriCollapsingSettingsHeader(
     frame: KiyoriCollapsingSettingsHeaderFrame,
     modifier: Modifier = Modifier,
     navigationIconVisible: Boolean = true,
+    veilAlpha: Float = 0f,
 ) {
     val colors = LocalKiyoriSettingsColors.current
+    val mistColors = kiyoriMistBackdropColors()
+    val clampedVeil = veilAlpha.coerceIn(0f, 1f)
     Box(
         modifier =
             modifier
                 .fillMaxWidth()
                 .height(statusBarHeight + frame.contentHeightDp.dp)
-                .background(MaterialTheme.colorScheme.surface)
+                .background(
+                    brush = Brush.verticalGradient(
+                        0f to mistColors.backdropTop.copy(alpha = clampedVeil * 0.96f),
+                        0.78f to mistColors.backdropTop.copy(alpha = clampedVeil * 0.86f),
+                        1f to Color.Transparent,
+                    ),
+                )
                 .clipToBounds()
                 // 顶栏必须是完整的命中层。仅设置 zIndex 只能覆盖绘制，空白处仍会把触摸
                 // 交给下方 LazyColumn，导致点击顶栏空白触发“我的账户”等设置行。
@@ -329,26 +365,40 @@ internal fun KiyoriCollapsingSettingsHeader(
                 onClick = onBack,
                 modifier =
                     Modifier
-                        .offset(x = 4.dp, y = statusBarHeight + KiyoriSearchGeometry.verticalPadding.dp)
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(colors.cardBackground),
+                        .offset(x = 8.dp, y = statusBarHeight + KiyoriSearchGeometry.verticalPadding.dp)
+                        .size(48.dp),
             ) {
-                Icon(
-                    imageVector =
-                        when (navigationIcon) {
-                            KiyoriSettingsNavigationIcon.BACK ->
-                                Icons.AutoMirrored.Filled.ArrowBack
-                            KiyoriSettingsNavigationIcon.MENU -> Icons.Default.Menu
-                        },
-                    contentDescription =
-                        when (navigationIcon) {
-                            KiyoriSettingsNavigationIcon.BACK -> "返回"
-                            KiyoriSettingsNavigationIcon.MENU -> "菜单"
-                        },
-                    tint = colors.primaryText,
-                    modifier = Modifier.size(KiyoriSearchGeometry.icon.dp),
-                )
+                Box(
+                    modifier =
+                        Modifier
+                            .size(40.dp)
+                            .shadow(
+                                elevation = 6.dp,
+                                shape = CircleShape,
+                                ambientColor = mistColors.chromeShadow,
+                                spotColor = mistColors.chromeShadow,
+                            )
+                            .clip(CircleShape)
+                            .background(mistColors.chromeFill)
+                            .border(KiyoriSurfaceTokens.outlineWidth, mistColors.chromeHairline, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector =
+                            when (navigationIcon) {
+                                KiyoriSettingsNavigationIcon.BACK ->
+                                    Icons.AutoMirrored.Filled.ArrowBack
+                                KiyoriSettingsNavigationIcon.MENU -> Icons.Default.Menu
+                            },
+                        contentDescription =
+                            when (navigationIcon) {
+                                KiyoriSettingsNavigationIcon.BACK -> "返回"
+                                KiyoriSettingsNavigationIcon.MENU -> "菜单"
+                            },
+                        tint = colors.primaryText,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
         }
         Text(
@@ -367,7 +417,7 @@ internal fun KiyoriCollapsingSettingsHeader(
                             if (navigationIconVisible) {
                                 frame.titleStartDp.dp
                             } else {
-                                16.dp
+                                20.dp
                             },
                         end =
                             calculateKiyoriSettingsHeaderTitleEndPadding(
@@ -389,8 +439,15 @@ internal fun KiyoriCollapsingSettingsHeader(
                         // 操作区按标题已预留的宽度测量，内部 fillMaxWidth 的按钮行不能覆盖左侧标题。
                         .width(headerActionWidth)
                         .height(48.dp)
+                        .shadow(
+                            elevation = 6.dp,
+                            shape = CircleShape,
+                            ambientColor = mistColors.chromeShadow,
+                            spotColor = mistColors.chromeShadow,
+                        )
                         .clip(CircleShape)
-                        .background(colors.cardBackground),
+                        .background(mistColors.chromeFill)
+                        .border(KiyoriSurfaceTokens.outlineWidth, mistColors.chromeHairline, CircleShape),
                 contentAlignment = Alignment.CenterEnd,
             ) {
                 CompositionLocalProvider(

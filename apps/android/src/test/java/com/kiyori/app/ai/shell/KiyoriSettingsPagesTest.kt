@@ -380,7 +380,7 @@ class KiyoriSettingsPagesTest {
         assertEquals(54, KIYORI_SETTINGS_HOME_ROW_HEIGHT_DP)
         assertTrue(settingsHomeSource.contains(".heightIn(min = KIYORI_SETTINGS_HOME_ROW_HEIGHT_DP.dp)"))
         assertTrue(settingsHomeSource.contains("top = 10.dp, bottom = 10.dp"))
-        assertTrue(settingsHomeSource.contains("KiyoriSettingsIconBadge(entry.icon)"))
+        assertTrue(settingsHomeSource.contains("KiyoriSettingsIconBadge(entry.icon, groupTone)"))
         val settingsBadgeSource = repositoryFile(
             "apps/android/src/main/java/com/kiyori/ui/components/KiyoriSettingsIconBadge.kt",
         ).readText()

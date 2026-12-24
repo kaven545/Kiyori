@@ -385,10 +385,11 @@ internal fun ThemeSettingsSchemesTab(
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.secondaryText,
                     )
+                    val applyMist = com.kiyori.design.theme.kiyoriMistBackdropColors()
                     Surface(
                         shape = KiyoriUiShapes.control,
-                        color = colors.pageBackground,
-                        border = BorderStroke(0.7.dp, colors.divider),
+                        color = applyMist.sunkenFill,
+                        border = BorderStroke(com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth, applyMist.cardHairline),
                     ) {
                         Row(
                             modifier = Modifier

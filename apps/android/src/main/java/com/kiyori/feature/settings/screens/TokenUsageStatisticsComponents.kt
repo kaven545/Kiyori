@@ -38,6 +38,7 @@ import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
+import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import com.kiyori.design.theme.resolveColors
 import java.util.Locale
 
@@ -163,10 +164,8 @@ internal fun UsageHeroDashboardCard(
     val uncachedInput = (totalInputTokens - totalCachedInputTokens).coerceAtLeast(0L)
     val totalSafe = totalTokens.coerceAtLeast(1L).toFloat()
 
-    Surface(
+    KiyoriSettingsGroupCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = KiyoriUiShapes.card,
-        color = settingsColors.cardBackground,
     ) {
         Column(
             modifier = Modifier
@@ -222,7 +221,7 @@ internal fun UsageHeroDashboardCard(
                 Surface(
                     shape = KiyoriUiShapes.control,
                     color = green.container.copy(alpha = 0.7f),
-                    border = BorderStroke(0.6.dp, green.icon.copy(alpha = 0.3f)),
+                    border = BorderStroke(com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth, green.icon.copy(alpha = 0.25f)),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -422,11 +421,8 @@ internal fun UsageDailyTrendChartCard(
     }
     val activePoint = selectedIndex?.let { points.getOrNull(it) }
 
-    Surface(
+    KiyoriSettingsGroupCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = KiyoriUiShapes.card,
-        color = settingsColors.cardBackground,
-        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
     ) {
         Column(
             modifier = Modifier
@@ -627,11 +623,8 @@ internal fun UsageShareBreakdownCard(
     val settingsColors = LocalKiyoriSettingsColors.current
     val reducedMotion = rememberKiyoriReducedMotion()
 
-    Surface(
+    KiyoriSettingsGroupCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = KiyoriUiShapes.card,
-        color = settingsColors.cardBackground,
-        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
     ) {
         Column(
             modifier = Modifier

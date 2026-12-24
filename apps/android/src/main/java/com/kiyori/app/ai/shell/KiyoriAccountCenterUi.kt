@@ -42,11 +42,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.platform.accounts.kiyori.AccountView
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
+import com.kiyori.ui.components.settings.KiyoriSettingsSection
 
 /** Shared visual components for the account directory and provider detail heroes; owns no account state. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -59,14 +62,11 @@ internal fun KiyoriAccountCompactIdentityCard(
 ) {
     val colors = LocalKiyoriSettingsColors.current
     val scheme = MaterialTheme.colorScheme
-    Surface(
+    KiyoriSettingsGroupCard(
         modifier = modifier
             .fillMaxWidth()
-            .clip(KiyoriUiShapes.card)
+            .clip(KiyoriUiShapes.groupCard)
             .clickable(role = Role.Button, onClick = onClick),
-        shape = KiyoriUiShapes.card,
-        color = colors.cardBackground,
-        contentColor = colors.primaryText,
     ) {
         if (view.uid != null) {
             val displayName = view.nickname?.takeIf { it.isNotBlank() }
@@ -173,34 +173,19 @@ internal fun KiyoriAccountDirectoryGroup(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val colors = LocalKiyoriSettingsColors.current
-    Column(modifier = modifier.fillMaxWidth()) {
-        if (title.isNotBlank()) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.accent,
-                modifier = Modifier
-                    .padding(start = 22.dp, end = 22.dp, top = 16.dp, bottom = 6.dp)
-                    .semantics { heading() },
-            )
-        }
-        KiyoriSettingsGroupCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            content = content,
-        )
-    }
+    KiyoriSettingsSection(
+        title = title.ifBlank { null },
+        modifier = modifier,
+        content = content,
+    )
 }
 
 @Composable
 internal fun KiyoriAccountDirectoryDivider() {
     HorizontalDivider(
         modifier = Modifier.padding(start = 68.dp, end = 16.dp),
-        color = LocalKiyoriSettingsColors.current.divider,
-        thickness = 0.6.dp,
+        color = kiyoriMistBackdropColors().rowDivider,
+        thickness = KiyoriSurfaceTokens.outlineWidth,
     )
 }
 
@@ -375,14 +360,11 @@ internal fun KiyoriAccountNavigationCard(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalKiyoriSettingsColors.current
-    Surface(
+    KiyoriSettingsGroupCard(
         modifier = modifier
             .fillMaxWidth()
-            .clip(KiyoriUiShapes.card)
+            .clip(KiyoriUiShapes.groupCard)
             .clickable(role = Role.Button, onClick = onClick),
-        shape = KiyoriUiShapes.card,
-        color = colors.cardBackground,
-        contentColor = colors.primaryText,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp),
@@ -516,11 +498,8 @@ private fun ConnectedAccountDetailHeroLayout(
     supportingContent: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = LocalKiyoriSettingsColors.current
-    Surface(
+    KiyoriSettingsGroupCard(
         modifier = modifier.fillMaxWidth(),
-        shape = KiyoriUiShapes.card,
-        color = colors.cardBackground,
-        contentColor = colors.primaryText,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(18.dp),

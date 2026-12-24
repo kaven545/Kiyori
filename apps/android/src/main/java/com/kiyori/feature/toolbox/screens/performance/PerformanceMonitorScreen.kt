@@ -458,13 +458,14 @@ private fun RibbonChip(
     activeContent: androidx.compose.ui.graphics.Color,
     onClick: () -> Unit,
 ) {
+    val mistColors = com.kiyori.design.theme.kiyoriMistBackdropColors()
     Surface(
         shape = KiyoriUiShapes.control,
-        color = if (active) activeContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        color = if (active) activeContainer else mistColors.sunkenFill,
         contentColor = if (active) activeContent else MaterialTheme.colorScheme.onSurfaceVariant,
         border = BorderStroke(
             KiyoriSurfaceTokens.outlineWidth,
-            if (active) activeContent.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+            if (active) activeContent.copy(alpha = 0.35f) else mistColors.cardHairline,
         ),
         modifier = Modifier
             .clip(KiyoriUiShapes.control)

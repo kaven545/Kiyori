@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -57,9 +58,12 @@ import com.kiyori.platform.storage.WorkspaceEnvironment
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSettingsHomeIconPalette
 import com.kiyori.design.theme.KiyoriSettingsTheme
+import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.resolveSettingsHomeIconColors
 import com.kiyori.feature.files.FileManagerScreen
 import com.kiyori.feature.files.models.FileManagerShortcutScope
@@ -331,18 +335,25 @@ internal fun KiyoriFileManagementPage(
         }
     }
     KiyoriSettingsTheme {
-        Surface(modifier.fillMaxSize(), color = if (page == "search") MaterialTheme.colorScheme.surface
-            else LocalKiyoriSettingsColors.current.pageBackground) {
+        val mistColors = kiyoriMistBackdropColors()
+        val managing = page in setOf("types", "quick", "storage", "ai_projects")
+        val browsingShortcut = page?.startsWith("files:") == true || page?.startsWith("quick-files:") == true
+        val statusBarHeight = with(androidx.compose.ui.platform.LocalDensity.current) {
+            WindowInsets.statusBars.getTop(this).toDp()
+        }
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .then(
+                    if (page == "search") Modifier.background(MaterialTheme.colorScheme.surface)
+                    else Modifier.kiyoriMistBackdrop(mistColors),
+                ),
+        ) {
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
             // 管理页自行绘制顶部安全区，避免外层先留出灰色状态栏；首页与搜索保留原 inset 契约。
-            val managing = page in setOf("types", "quick", "storage", "ai_projects")
-            val browsingShortcut = page?.startsWith("files:") == true || page?.startsWith("quick-files:") == true
             Column(Modifier.fillMaxSize().windowInsetsPadding(if (page == "search" || browsingShortcut) WindowInsets(0, 0, 0, 0) else if (managing)
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
                 else WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
-                if (!managing && !browsingShortcut && page != "search") {
-                    // 顶栏和系统栏属于同一白色表面，列表仍使用分组画布。
-                    com.kiyori.ui.components.KiyoriStatusBarSurface()
-                }
                 if (browsingShortcut) {
                     val entry = shortcuts.firstOrNull { it.id == page.substringAfter(':') }
                     val paths = entry?.let { if (it.application) it.directories else listOf(it.target) }.orEmpty()
@@ -389,14 +400,21 @@ internal fun KiyoriFileManagementPage(
                     }
                     else -> {
                         KiyoriCollapsingSettingsHeader("文件管理", {}, KiyoriSettingsNavigationIcon.BACK,
-                            headerAction = { Row {
-                                KiyoriTopBarIconButton({ onPage("search") }) { Icon(Icons.Outlined.Search, "搜索文件", tint = kiyoriIconColor(Icons.Outlined.Search)) }
-                                KiyoriTopBarIconButton(onOpenSettings) { Icon(Icons.Outlined.Settings, "文件管理器设置",
-                                    tint = KiyoriSettingsHomeIconPalette.AI_ASSISTANT.resolveSettingsHomeIconColors().icon) }
-                            } }, headerActionWidth = (KiyoriTopBarGeometry.action * 2).dp, statusBarHeight = 0.dp,
+                            headerAction = {
+                                KiyoriTopBarIconButton(onOpenSettings) {
+                                    Icon(Icons.Outlined.Settings, "文件管理器设置",
+                                        tint = MaterialTheme.colorScheme.onSurface)
+                                }
+                            }, headerActionWidth = KiyoriTopBarGeometry.action.dp, statusBarHeight = statusBarHeight,
                             frame = calculateKiyoriSettingsHeaderFrame(1f), navigationIconVisible = false)
-                        LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 96.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
+                        LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.weight(1f)) {
+                            item("file_home_search_capsule") {
+                                KiyoriHubSearchCapsule(
+                                    placeholder = "搜索文件",
+                                    onClick = { onPage("search") },
+                                )
+                            }
                             item("types") {
                                 FileHomeSection(
                                     title = "文件类型",
@@ -482,6 +500,7 @@ internal fun KiyoriFileManagementPage(
                         }
                     }
                 }
+            }
             }
         }
         menuTarget?.takeIf { active && page == null }?.let { targetKey ->
@@ -939,17 +958,25 @@ private fun FileHomeSection(
     val haptic = LocalHapticFeedback.current
     val entryById = remember(entries) { entries.associateBy { it.id } }
     val shown = settings.homeLayout(group).visible(entries.map { it.id }, limit).mapNotNull(entryById::get)
-    KiyoriSettingsGroupCard {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
-                    color = LocalKiyoriSettingsColors.current.accent,
-                    modifier = Modifier.weight(1f).semantics { heading() })
-                TextButton({ onPage(group) }, contentPadding = PaddingValues(start = 12.dp, end = 0.dp)) {
-                    Text("全部", style = MaterialTheme.typography.bodySmall)
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "管理$title", Modifier.size(18.dp))
-                }
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 8.dp, end = 2.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                title,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                color = LocalKiyoriSettingsColors.current.secondaryText,
+                modifier = Modifier.weight(1f).semantics { heading() },
+            )
+            TextButton({ onPage(group) }, contentPadding = PaddingValues(start = 12.dp, end = 4.dp)) {
+                Text("全部", style = MaterialTheme.typography.labelMedium)
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "管理$title", Modifier.size(16.dp))
             }
+        }
+        KiyoriSettingsGroupCard {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
             if (shown.isEmpty()) TextButton({ onPage(group) }, Modifier.fillMaxWidth()) { Text("添加或显示$title") }
             else if (listLayout) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 shown.forEach { entry ->
@@ -968,16 +995,17 @@ private fun FileHomeSection(
                                     onLongClick(entry)
                                 },
                             )
-                            .heightIn(min = 48.dp)
+                            .heightIn(min = 50.dp)
                             .padding(horizontal = 4.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        FileHomeEntryIcon(entry, 32.dp, 20.dp, customColorName = settings.homeItemColor(group, entry.id))
+                        FileHomeEntryIcon(entry, 32.dp, 18.dp, customColorName = settings.homeItemColor(group, entry.id))
                         Text(entry.title, Modifier.weight(1f).padding(start = 12.dp, end = 8.dp),
-                            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Normal,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (entry.detail.isNotEmpty()) Text(entry.detail, Modifier.widthIn(max = 152.dp).padding(end = 4.dp),
-                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelSmall),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 1, softWrap = false,
                             overflow = TextOverflow.Ellipsis)
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(18.dp),
@@ -1010,12 +1038,12 @@ private fun FileHomeSection(
                                 FileHomeEntryIcon(entry, 38.dp, 18.dp, customColorName = settings.homeItemColor(group, entry.id))
                                 Spacer(Modifier.height(5.dp))
                                 Text(entry.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                    style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
                                 if (entry.detail.isNotEmpty()) Text(
                                     entry.detail,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelSmall),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
@@ -1023,6 +1051,7 @@ private fun FileHomeSection(
                         repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
+            }
             }
         }
     }
@@ -1060,6 +1089,7 @@ internal fun FileHomeEntryIcon(
         null,
         containerSize = containerSize,
         iconSize = iconSize,
+        shape = CircleShape,
         toneIsAuthoritative = entry.id == KiyoriFileStorageKind.RECYCLE_BIN.name,
         colorsOverride = customColors,
     )

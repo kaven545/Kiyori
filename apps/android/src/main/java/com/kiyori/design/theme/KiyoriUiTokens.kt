@@ -55,6 +55,8 @@ object KiyoriUiShapes {
     val small = RoundedCornerShape(8.dp)
     /** 胶囊：仅用于明确的胶囊控件（标签、分段、计数），不用于普通导航入口。 */
     val pill = RoundedCornerShape(percent = 50)
+    /** 20dp：设置分组卡与大型玻璃容器（对齐 Mist Glass 大圆角语言）。 */
+    val groupCard = RoundedCornerShape(20.dp)
     val card = RoundedCornerShape(16.dp)
     val control = RoundedCornerShape(12.dp)
     val field = RoundedCornerShape(12.dp)
@@ -68,7 +70,9 @@ object KiyoriLayoutTokens {
     val sectionPadding = 12.dp
     val sectionGap = 12.dp
     val groupGap = 24.dp
+    val readingMaxWidth = 720.dp
     val formMaxWidth = 840.dp
+    val hairlineWidth = 0.5.dp
     val minimumTouchTarget = 48.dp
 }
 

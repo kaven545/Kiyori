@@ -3,6 +3,7 @@ package com.kiyori.feature.anime
 import com.kiyori.app.ai.navigation.LocalAccountWeb
 import com.kiyori.app.ai.navigation.AccountSite
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
@@ -104,16 +105,11 @@ import kotlinx.coroutines.*
 
 @Composable internal fun AnimeBangumiAccountCard(state: AnimeBangumiAccountState,onLogin: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Surface(
-            onClick = onLogin,
-            modifier = Modifier.fillMaxWidth(),
-            enabled = state.loaded,
-            shape = com.kiyori.design.theme.KiyoriUiShapes.card,
-            color = com.kiyori.design.theme.kiyoriSurfaceColors().card,
-            border = androidx.compose.foundation.BorderStroke(
-                com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth,
-                MaterialTheme.colorScheme.outlineVariant,
-            ),
+        com.kiyori.ui.components.settings.KiyoriSettingsGroupCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(com.kiyori.design.theme.KiyoriUiShapes.groupCard)
+                .clickable(enabled = state.loaded, onClick = onLogin),
         ) {
             Row(Modifier.padding(16.dp),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 val profile = state.profile

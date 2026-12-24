@@ -78,6 +78,7 @@ import com.kiyori.ui.components.KiyoriChoiceDialog
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.kiyoriIconColor
+import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import com.kiyori.ui.components.settings.SettingsTextField
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -922,14 +923,10 @@ fun ModelApiSettingsSection(
     }
 
     val settingsColors = LocalKiyoriSettingsColors.current
-    Card(
+    KiyoriSettingsGroupCard(
             modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 2.dp),
-            shape = KiyoriUiShapes.card,
-            colors = CardDefaults.cardColors(containerColor = settingsColors.cardBackground),
-            border = BorderStroke(0.6.dp, settingsColors.divider),
-            elevation = CardDefaults.cardElevation(defaultElevation = KiyoriSurfaceTokens.flatElevation)
+                    .padding(vertical = 4.dp),
     ) {
         Column(
                 modifier = Modifier.padding(16.dp),

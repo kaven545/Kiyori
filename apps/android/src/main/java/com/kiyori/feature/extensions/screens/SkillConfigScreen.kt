@@ -244,11 +244,8 @@ fun SkillConfigScreen(
                     Text(stringResource(R.string.pkg_details_retry))
                 }
             }
-            Surface(
+            com.kiyori.ui.components.settings.KiyoriSettingsGroupCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = KiyoriUiShapes.card,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
             ) {
                 Row(
                     modifier = Modifier
@@ -377,10 +374,13 @@ fun SkillConfigScreen(
                                 color = if (isDragging) {
                                     MaterialTheme.colorScheme.surfaceContainerHigh
                                 } else {
-                                    kiyoriSurfaceColors().card
+                                    com.kiyori.design.theme.kiyoriMistBackdropColors().cardFill
                                 },
-                                shape = KiyoriUiShapes.card,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                                shape = KiyoriUiShapes.groupCard,
+                                border = BorderStroke(
+                                    com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth,
+                                    com.kiyori.design.theme.kiyoriMistBackdropColors().cardHairline,
+                                )
                             ) {
                                 SkillListItem(
                                     skill = skill,

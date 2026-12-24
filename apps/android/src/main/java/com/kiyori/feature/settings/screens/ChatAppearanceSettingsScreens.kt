@@ -40,6 +40,7 @@ import com.kiyori.data.preferences.DisplayPreferencesManager
 import com.kiyori.data.preferences.ToolCollapseMode
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.settings.components.AssistantSections
 import com.kiyori.feature.settings.components.KiyoriSettingsChoiceChipsRow
 import com.kiyori.feature.settings.screens.theme.ThemeSettingsBackgroundTab
@@ -205,7 +206,7 @@ fun ChatStyleSettingsScreen(
 ) {
     val feedback = rememberKiyoriSnackbarFeedback()
     val (shared, onRequestReset) = rememberChatAppearanceShared(feedback::show)
-    val cardColors = CardDefaults.cardColors(containerColor = LocalKiyoriSettingsColors.current.cardBackground)
+    val cardColors = CardDefaults.cardColors(containerColor = kiyoriMistBackdropColors().cardFill)
     var selectedTab by rememberSaveable {
         mutableIntStateOf(if (initialAnchor == KiyoriSettingsAnchor.STYLE_SCHEMES) 1 else 0)
     }
@@ -249,6 +250,7 @@ fun ChatStyleSettingsScreen(
                         KiyoriHubSettingsSection(
                             title = "所有对话",
                             footer = "工具调用折叠策略对所有对话生效，不随角色卡单独隔离。",
+                            modifier = Modifier.padding(horizontal = 0.dp),
                         ) {
                             KiyoriSettingsChoiceChipsRow(
                                 title = stringResource(R.string.tool_collapse_mode_title),
@@ -287,7 +289,7 @@ fun ChatBackgroundSettingsScreen(
     val resources = LocalResources.current
     val feedback = rememberKiyoriSnackbarFeedback()
     val (shared, _) = rememberChatAppearanceShared(feedback::show)
-    val cardColors = CardDefaults.cardColors(containerColor = LocalKiyoriSettingsColors.current.cardBackground)
+    val cardColors = CardDefaults.cardColors(containerColor = kiyoriMistBackdropColors().cardFill)
     val scrollState = rememberScrollState()
     val showSaved = { feedback.show(resources.getString(R.string.theme_saved)) }
 
@@ -323,7 +325,7 @@ fun ChatChromeSettingsScreen(
 ) {
     val feedback = rememberKiyoriSnackbarFeedback()
     val (shared, _) = rememberChatAppearanceShared(feedback::show)
-    val cardColors = CardDefaults.cardColors(containerColor = LocalKiyoriSettingsColors.current.cardBackground)
+    val cardColors = CardDefaults.cardColors(containerColor = kiyoriMistBackdropColors().cardFill)
     var selectedTab by rememberSaveable {
         mutableIntStateOf(if (initialAnchor == KiyoriSettingsAnchor.CHROME_TOPBAR) 1 else 0)
     }

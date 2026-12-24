@@ -239,9 +239,13 @@ internal fun DocumentRecordRow(row: RecentDocument, selecting: Boolean, checked:
 @Composable
 private fun DocumentRecordCard(workspace: DocumentWorkspace, row: RecentDocument, selecting: Boolean, checked: Boolean,
     canOpen: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, onFavorite: () -> Unit, onLocation: () -> Unit) {
-    Surface(Modifier.padding(horizontal = 6.dp, vertical = 6.dp).semantics { selected = checked }, shape = KiyoriUiShapes.card,
-        color = if (checked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
-        border = BorderStroke(if (checked) 2.dp else 1.dp, if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)) {
+    val mistColors = com.kiyori.design.theme.kiyoriMistBackdropColors()
+    Surface(Modifier.padding(horizontal = 6.dp, vertical = 6.dp).semantics { selected = checked }, shape = KiyoriUiShapes.groupCard,
+        color = if (checked) MaterialTheme.colorScheme.secondaryContainer else mistColors.cardFill,
+        border = BorderStroke(
+            if (checked) 1.dp else com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth,
+            if (checked) MaterialTheme.colorScheme.primary else mistColors.cardHairline,
+        )) {
         Column(Modifier.combinedClickable(role = Role.Button, enabled = canOpen, onClick = onClick, onLongClick = onLongClick)) {
             Box {
                 DocumentFirstPage(workspace, row)

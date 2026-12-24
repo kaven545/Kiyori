@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAddCheck
 import androidx.compose.material.icons.filled.*
@@ -63,8 +62,10 @@ import com.kiyori.data.repository.MemoryRepository
 import com.kiyori.data.repository.UnboundWorkspaceDeletionResult
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSettingsTheme
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.settings.components.AssistantInlineBanner
 import com.kiyori.feature.settings.components.AssistantNoMatches
 import com.kiyori.feature.settings.components.AssistantSections
@@ -82,6 +83,7 @@ import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
+import com.kiyori.ui.components.settings.KiyoriSettingsRowDivider
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import java.io.File
 import java.util.*
@@ -1561,7 +1563,7 @@ private fun ChatHistoryBatchSelectorCard(
                             }
                         )
                         if (index < filteredHistories.lastIndex) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.surface, thickness = 1.dp)
+                            KiyoriSettingsRowDivider(hasLeadingIcon = false)
                         }
                     }
                 }
@@ -1570,8 +1572,11 @@ private fun ChatHistoryBatchSelectorCard(
             if (memoryRebuildProgress.status != ChatMemoryRebuildManager.Status.IDLE) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
+                    shape = KiyoriUiShapes.groupCard,
+                    border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, kiyoriMistBackdropColors().cardHairline),
+                    elevation = CardDefaults.cardElevation(defaultElevation = KiyoriSurfaceTokens.flatElevation),
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
                     ),
                 ) {
                     Column(

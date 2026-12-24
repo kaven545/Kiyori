@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import kotlin.math.roundToInt
@@ -500,7 +501,7 @@ fun OperationResultCard(
         modifier = Modifier.fillMaxWidth(),
         shape = KiyoriUiShapes.control,
         color = containerColor,
-        border = BorderStroke(1.dp, contentColor.copy(alpha = 0.28f)),
+        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, contentColor.copy(alpha = 0.28f)),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(12.dp),

@@ -86,8 +86,10 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.api.chat.AIForegroundService
 import com.kiyori.data.preferences.ExternalHttpApiPreferences
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.settings.components.AssistantInlineBanner
 import com.kiyori.feature.settings.components.AssistantScopeBanner
@@ -97,6 +99,7 @@ import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.settings.KiyoriSettingsSection
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.ui.components.settings.kiyoriSettingsOutlinedTextFieldColors
 import com.kiyori.ui.components.settings.kiyoriSettingsSwitchColors
@@ -1004,58 +1007,34 @@ adb shell am broadcast \
 private fun SettingsCard(
     title: String,
     subtitle: String?,
-    containerColor: Color,
-    borderColor: Color,
-    icon: @Composable () -> Unit,
+    @Suppress("UNUSED_PARAMETER") containerColor: Color,
+    @Suppress("UNUSED_PARAMETER") borderColor: Color,
+    @Suppress("UNUSED_PARAMETER") icon: @Composable () -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = KiyoriUiShapes.card,
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        border = androidx.compose.foundation.BorderStroke(1.dp, borderColor),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    KiyoriSettingsSection(
+        title = title,
+        footer = subtitle,
+        horizontalPadding = 0.dp,
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                CompositionLocalProvider(
-                    LocalContentColor provides MaterialTheme.colorScheme.primary
-                ) {
-                    icon()
-                }
-                Column {
-                    Text(text = title, style = MaterialTheme.typography.titleMedium)
-                    if (!subtitle.isNullOrBlank()) {
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-            HorizontalDivider()
-            content()
-        }
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            content = content,
+        )
     }
 }
 
 @Composable
 private fun ExampleBlock(
     text: String,
-    containerColor: Color
+    @Suppress("UNUSED_PARAMETER") containerColor: Color
 ) {
-    Card(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = KiyoriUiShapes.card,
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        shape = KiyoriUiShapes.control,
+        color = kiyoriMistBackdropColors().sunkenFill,
+        tonalElevation = 0.dp,
     ) {
         SelectionContainer {
             Text(
@@ -1063,7 +1042,7 @@ private fun ExampleBlock(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(12.dp),
-                style = MaterialTheme.typography.bodySmall
+                style = KiyoriTextStyles.mono(MaterialTheme.typography.bodySmall),
             )
         }
     }

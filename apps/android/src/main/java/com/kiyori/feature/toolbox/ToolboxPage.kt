@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -49,9 +50,12 @@ import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.KiyoriSettingsHomeIconPalette
 import com.kiyori.design.theme.KiyoriSettingsTheme
+import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveSettingsHomeIconColors
 import com.kiyori.platform.logging.KiyoriLogger
@@ -63,6 +67,7 @@ import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.ui.components.kiyoriIconColor
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsHeader
+import com.kiyori.ui.components.settings.KiyoriSearchCapsuleButton
 import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import com.kiyori.ui.components.settings.KiyoriSettingsNavigationIcon
 import com.kiyori.ui.components.settings.calculateKiyoriSettingsHeaderFrame
@@ -189,24 +194,23 @@ internal fun ToolboxPage(
     }
 
     KiyoriSettingsTheme {
-        Surface(modifier.fillMaxSize(), color = LocalKiyoriSettingsColors.current.pageBackground) {
+        val mistColors = kiyoriMistBackdropColors()
+        val statusBarHeight = with(androidx.compose.ui.platform.LocalDensity.current) {
+            WindowInsets.statusBars.getTop(this).toDp()
+        }
+        Box(modifier.fillMaxSize().kiyoriMistBackdrop(mistColors)) {
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
             // Shell 决定全屏呈现；搜索与 AI 来源不占用底栏留白。
-            // Shell 的底栏是覆盖层，自己消费安全区并绘制不透明背景。
-            // 这里不能再为旧的底栏实现预留 72dp，否则正文结束处会露出一条
-            // 与页面背景不同的横带；列表自身的尾部留白已足够避免最后一个胶囊被遮挡。
-            Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(
+            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(
                 WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)).imePadding()) {
-                // 白色 chrome 必须先绘制再消费顶部 inset，不能让分组画布露到系统栏。
-                com.kiyori.ui.components.KiyoriStatusBarSurface()
                 if (!searching) KiyoriCollapsingSettingsHeader(
                     title = stringResource(R.string.toolbox),
                     onBack = { onBack?.invoke() },
                     navigationIcon = KiyoriSettingsNavigationIcon.BACK,
                     navigationIconVisible = onBack != null,
-                    // 外层已消费安全区；复用设置首页的固定标题几何，避免二次状态栏留白。
-                    statusBarHeight = 0.dp,
+                    statusBarHeight = statusBarHeight,
                     frame = calculateKiyoriSettingsHeaderFrame(1f),
-                    headerActionWidth = (KiyoriTopBarGeometry.action * 3).dp,
+                    headerActionWidth = (KiyoriTopBarGeometry.action * 2).dp,
                     headerAction = {
                         Row {
                             val targetMode = when (display.viewMode) {
@@ -220,37 +224,37 @@ internal fun ToolboxPage(
                                 ToolboxViewMode.LIST -> R.string.toolbox_layout_list to Icons.AutoMirrored.Outlined.ViewList
                             }
                             val targetLabel = stringResource(labelRes)
-                            KiyoriTopBarIconButton(onClick = { onSearchChange(true) }) {
-                                Icon(Icons.Outlined.Search, searchLabel, tint = kiyoriIconColor(Icons.Outlined.Search))
-                            }
                             KiyoriTopBarIconButton(
                                 enabled = preferences.value != null && !preferences.saving,
                                 onClick = { scope.launch { preferences.save { setViewMode(targetMode) } } },
                             ) {
                                 Icon(layoutIcon,
-                                    stringResource(R.string.toolbox_switch_layout, targetLabel), tint = MaterialTheme.colorScheme.primary)
+                                    stringResource(R.string.toolbox_switch_layout, targetLabel), tint = MaterialTheme.colorScheme.onSurface)
                             }
                             KiyoriTopBarIconButton(onClick = onOpenSettings) {
                                 Icon(Icons.Outlined.Settings, stringResource(R.string.ktm_settings),
-                                    tint = KiyoriSettingsHomeIconPalette.AI_ASSISTANT.resolveSettingsHomeIconColors().icon)
+                                    tint = MaterialTheme.colorScheme.onSurface)
                             }
                         }
                     },
-                ) else KiyoriSearchTopBar(
-                    leading = { IconButton(onClick = { closeSearch() }, modifier = Modifier.size(KiyoriSearchGeometry.leadingAction.dp)) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.ktm_exit_search), Modifier.size(21.dp))
-                    } },
-                    trailing = {
-                        if (query.isNotEmpty()) IconButton(onClick = { query = ""; requester.requestFocus() }) {
-                            Icon(Icons.Outlined.Close, stringResource(R.string.ktm_clear), Modifier.size(21.dp))
-                        }
-                    },
-                ) {
-                    KiyoriSearchField(query, { query = it }, Modifier.weight(1f).focusRequester(requester)
-                        .semantics { contentDescription = searchLabel },
-                        placeholder = stringResource(R.string.ktm_search),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }))
+                ) else {
+                    Spacer(Modifier.height(statusBarHeight))
+                    KiyoriSearchTopBar(
+                        leading = { IconButton(onClick = { closeSearch() }, modifier = Modifier.size(KiyoriSearchGeometry.leadingAction.dp)) {
+                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.ktm_exit_search), Modifier.size(21.dp))
+                        } },
+                        trailing = {
+                            if (query.isNotEmpty()) IconButton(onClick = { query = ""; requester.requestFocus() }) {
+                                Icon(Icons.Outlined.Close, stringResource(R.string.ktm_clear), Modifier.size(21.dp))
+                            }
+                        },
+                    ) {
+                        KiyoriSearchField(query, { query = it }, Modifier.weight(1f).focusRequester(requester)
+                            .semantics { contentDescription = searchLabel },
+                            placeholder = stringResource(R.string.ktm_search),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }))
+                    }
                 }
                 if (preferences.value != null || preferences.error == null) {
                     ToolboxPreferenceNotice(preferences)
@@ -300,6 +304,12 @@ internal fun ToolboxPage(
                                 ToolboxToolCollection(matches, palette, display.viewMode, open, { showMenu(it, toolboxGroupId(it, display)) })
                             }
                         } else {
+                            item("toolbox_search_capsule") {
+                                KiyoriSearchCapsuleButton(
+                                    placeholder = searchLabel,
+                                    onClick = { onSearchChange(true) },
+                                )
+                            }
                             if (tools.isNotEmpty()) item("favorites") {
                                 ToolboxGroupCard {
                                     val favorites = orderedToolboxFavorites(tools, preferences.value?.favorites.orEmpty())
@@ -361,6 +371,7 @@ internal fun ToolboxPage(
                         )
                     }
                 } else Spacer(Modifier.weight(1f))
+            }
             }
         }
         tools.firstOrNull { it.id == movingId }?.takeIf { active }?.let { tool ->
@@ -481,9 +492,10 @@ private fun ToolboxSectionTitle(title: String, collapsed: Boolean, count: Int, e
         verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f, fill = false),
-                style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
-                color = LocalKiyoriSettingsColors.current.accent)
-            if (collapsed) Text("$count", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium,
+                color = LocalKiyoriSettingsColors.current.secondaryText)
+            if (collapsed) Text("$count", Modifier.padding(start = 8.dp),
+                style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelSmall),
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         // 箭头只表示状态；标题、空白和箭头共用父行唯一的点击与长按语义。
@@ -496,7 +508,7 @@ private fun ToolboxSectionTitle(title: String, collapsed: Boolean, count: Int, e
 @Composable
 internal fun ToolboxToolIcon(tool: ToolboxItem, palette: Map<String, String>, compact: Boolean = false) {
     val colors = toolboxColors(tool, palette)
-    Surface(shape = MaterialTheme.shapes.medium, color = colors.container) {
+    Surface(shape = CircleShape, color = colors.container) {
         Icon(tool.icon, null, Modifier.padding(if (compact) 7.dp else 10.dp).size(if (compact) 18.dp else 22.dp), tint = colors.icon)
     }
 }

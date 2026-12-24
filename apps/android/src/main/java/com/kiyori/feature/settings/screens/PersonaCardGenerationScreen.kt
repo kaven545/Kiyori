@@ -55,6 +55,7 @@ import com.kiyori.runtime.config.FunctionalPrompts
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
+import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.ui.components.settings.kiyoriSettingsOutlinedTextFieldColors
 import java.text.SimpleDateFormat
@@ -886,11 +887,8 @@ fun PersonaCardGenerationScreen(
         val filledFieldsCount = fields.count { it.isNotBlank() }
         val fieldProgress = if (fields.isNotEmpty()) filledFieldsCount.toFloat() / fields.size else 0f
         Column(modifier = Modifier.fillMaxSize()) {
-            Surface(
+            KiyoriSettingsGroupCard(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                shape = KiyoriUiShapes.card,
-                color = settingsColors.cardBackground,
-                border = BorderStroke(0.6.dp, settingsColors.divider),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(

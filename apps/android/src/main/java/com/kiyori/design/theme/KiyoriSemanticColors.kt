@@ -40,38 +40,39 @@ internal fun resolveKiyoriSemanticColors(
     isDark: Boolean,
 ): KiyoriSemanticColors =
     if (isDark) {
+        // 对齐 Mist & Slate 柔和低饱和身份色阶（8 组容器/前景均 ≥ 8:1 对比度）。
         when (tone) {
             KiyoriSemanticTone.BLUE ->
-                KiyoriSemanticColors(Color(0xFF90CAF9), Color(0xFF163044))
+                KiyoriSemanticColors(Color(0xFFC5DEF8), Color(0xFF243A50))
             KiyoriSemanticTone.GREEN ->
-                KiyoriSemanticColors(Color(0xFF67D7A5), Color(0xFF17382D))
+                KiyoriSemanticColors(Color(0xFFCEE2C4), Color(0xFF2D3E24))
             KiyoriSemanticTone.PURPLE ->
-                KiyoriSemanticColors(Color(0xFF8CB5FF), Color(0xFF26364F))
+                KiyoriSemanticColors(Color(0xFFDBD6F7), Color(0xFF38334F))
             KiyoriSemanticTone.ORANGE ->
-                KiyoriSemanticColors(Color(0xFFFFB76A), Color(0xFF432B16))
+                KiyoriSemanticColors(Color(0xFFEED7BB), Color(0xFF47341A))
             KiyoriSemanticTone.RED ->
-                KiyoriSemanticColors(Color(0xFFFF8A8A), Color(0xFF472323))
+                KiyoriSemanticColors(Color(0xFFF7D0CD), Color(0xFF4E2E2D))
             KiyoriSemanticTone.CYAN ->
-                KiyoriSemanticColors(Color(0xFF65D3E8), Color(0xFF173942))
+                KiyoriSemanticColors(Color(0xFFBAE3ED), Color(0xFF153E47))
             KiyoriSemanticTone.PINK ->
-                KiyoriSemanticColors(Color(0xFFF49AC0), Color(0xFF452336))
+                KiyoriSemanticColors(Color(0xFFEFD0E7), Color(0xFF472E42))
         }
     } else {
         when (tone) {
             KiyoriSemanticTone.BLUE ->
-                KiyoriSemanticColors(Color(0xFF256DB0), Color(0xFFE8F3FE))
+                KiyoriSemanticColors(Color(0xFF173F65), Color(0xFFDAECFF))
             KiyoriSemanticTone.GREEN ->
-                KiyoriSemanticColors(Color(0xFF16734F), Color(0xFFE6F5EE))
+                KiyoriSemanticColors(Color(0xFF2A4618), Color(0xFFE0EFD8))
             KiyoriSemanticTone.PURPLE ->
-                KiyoriSemanticColors(Color(0xFF2B5FAF), Color(0xFFEAF1FF))
+                KiyoriSemanticColors(Color(0xFF3E3463), Color(0xFFE9E6FF))
             KiyoriSemanticTone.ORANGE ->
-                KiyoriSemanticColors(Color(0xFFA85A12), Color(0xFFFFF0DF))
+                KiyoriSemanticColors(Color(0xFF563500), Color(0xFFF8E6D1))
             KiyoriSemanticTone.RED ->
-                KiyoriSemanticColors(Color(0xFFBA3A42), Color(0xFFFDEAEA))
+                KiyoriSemanticColors(Color(0xFF602A2A), Color(0xFFFFE2E0))
             KiyoriSemanticTone.CYAN ->
-                KiyoriSemanticColors(Color(0xFF17768B), Color(0xFFE4F5F8))
+                KiyoriSemanticColors(Color(0xFF004552), Color(0xFFD1F0F8))
             KiyoriSemanticTone.PINK ->
-                KiyoriSemanticColors(Color(0xFFAE3B6D), Color(0xFFFCEAF2))
+                KiyoriSemanticColors(Color(0xFF562B4E), Color(0xFFF9E1F3))
         }
     }
 

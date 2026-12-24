@@ -177,11 +177,8 @@ internal fun KiyoriAvatarSettingsPage(
         ) {
             item(key = "avatar_preview") {
                 val settingsColors = LocalKiyoriSettingsColors.current
-                Surface(
+                com.kiyori.ui.components.settings.KiyoriSettingsGroupCard(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                    color = settingsColors.cardBackground,
-                    border = BorderStroke(0.6.dp, settingsColors.divider),
-                    shape = KiyoriUiShapes.card,
                 ) {
                     Column {
                         Row(

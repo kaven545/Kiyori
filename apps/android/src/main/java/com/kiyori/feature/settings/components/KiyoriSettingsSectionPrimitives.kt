@@ -47,13 +47,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 
 /**
- * 与 Kiyori 全局设置页视觉完全一致的分组卡片容器。
+ * 统一到 Mist & Slate 外置分组标题规范的卡片容器：
+ * 组标题外置在 20dp 磨砂玻璃卡片上方，保留可选副标题、右侧操作与底部脚注。
  */
 @Composable
 internal fun KiyoriSettingsSectionCard(
@@ -67,61 +70,44 @@ internal fun KiyoriSettingsSectionCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = LocalKiyoriSettingsColors.current
-    Column(modifier = modifier.fillMaxWidth()) {
-        KiyoriSettingsGroupCard(modifier = Modifier.fillMaxWidth()) {
-            if (title.isNotBlank() || trailingHeader != null) {
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    icon?.let {
-                        KiyoriSemanticIconBadge(
-                            imageVector = it,
-                            tone = iconTone,
-                            contentDescription = null,
-                            containerSize = 32.dp,
-                            iconSize = 18.dp,
-                            toneIsAuthoritative = true,
+    Column(modifier = modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+        if (title.isNotBlank() || subtitle.isNotBlank() || trailingHeader != null) {
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    if (title.isNotBlank()) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = colors.secondaryText,
+                            modifier = Modifier.semantics { heading() },
                         )
-                        Spacer(modifier = Modifier.width(12.dp))
                     }
-                    Column(modifier = Modifier.weight(1f)) {
-                        if (title.isNotBlank()) {
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.accent,
-                                modifier = Modifier.semantics { heading() },
-                            )
-                        }
-                        if (subtitle.isNotBlank()) {
-                            Text(
-                                text = subtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.secondaryText,
-                                modifier = Modifier.padding(top = 2.dp),
-                            )
-                        }
+                    if (subtitle.isNotBlank()) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.secondaryText,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
                     }
-                    trailingHeader?.invoke()
                 }
-                HorizontalDivider(
-                    color = colors.divider,
-                    thickness = 0.6.dp,
-                )
+                trailingHeader?.invoke()
             }
-            content()
         }
+        KiyoriSettingsGroupCard(modifier = Modifier.fillMaxWidth(), content = content)
         if (footerNote.isNotBlank()) {
             Text(
                 text = footerNote,
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.secondaryText,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
             )
         }
     }
@@ -132,9 +118,9 @@ internal fun KiyoriSettingsSectionDivider(
     insetStart: Boolean = true,
 ) {
     HorizontalDivider(
-        modifier = if (insetStart) Modifier.padding(start = 16.dp) else Modifier,
-        color = LocalKiyoriSettingsColors.current.divider,
-        thickness = 0.6.dp,
+        modifier = if (insetStart) Modifier.padding(start = 16.dp, end = 16.dp) else Modifier,
+        color = kiyoriMistBackdropColors().rowDivider,
+        thickness = KiyoriSurfaceTokens.outlineWidth,
     )
 }
 
@@ -277,6 +263,7 @@ internal fun KiyoriSettingsColorChip(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalKiyoriSettingsColors.current
+    val mistColors = kiyoriMistBackdropColors()
     Surface(
         modifier =
             modifier
@@ -284,8 +271,11 @@ internal fun KiyoriSettingsColorChip(
                 .clip(KiyoriUiShapes.control)
                 .clickable(enabled = enabled, onClick = onClick),
         shape = KiyoriUiShapes.control,
-        color = colors.pageBackground,
-        border = BorderStroke(1.dp, if (isCustom) colors.accent.copy(alpha = 0.45f) else colors.divider),
+        color = mistColors.sunkenFill,
+        border = BorderStroke(
+            KiyoriSurfaceTokens.outlineWidth,
+            if (isCustom) colors.accent.copy(alpha = 0.45f) else mistColors.cardHairline,
+        ),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 8.dp),

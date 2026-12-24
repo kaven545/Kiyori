@@ -42,6 +42,8 @@ import com.kiyori.data.repository.ChatHistoryManager
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.kiyoriGlassCardEdge
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.settings.components.AssistantHeading
 import com.kiyori.feature.settings.components.AssistantNoMatches
@@ -1103,11 +1105,12 @@ private fun TokenUsageModelCard(
     val settingsColors = LocalKiyoriSettingsColors.current
     val green = KiyoriSemanticTone.GREEN.resolveColors()
 
+    val mistColors = kiyoriMistBackdropColors()
     Surface(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = KiyoriUiShapes.card,
-        color = settingsColors.cardBackground,
+        modifier = Modifier.fillMaxWidth().kiyoriGlassCardEdge(cornerRadius = 20.dp, colors = mistColors),
+        shape = KiyoriUiShapes.groupCard,
+        color = mistColors.cardFill,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(14.dp),

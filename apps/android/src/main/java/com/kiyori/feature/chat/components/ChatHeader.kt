@@ -32,7 +32,10 @@ import coil.compose.rememberAsyncImagePainter
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KIYORI_SECONDARY_BAR_CONTENT_HEIGHT_DP
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.resolveColors
 
 private const val CHAT_HEADER_CHARACTER_NAME_MAX_LENGTH = 12
@@ -100,7 +103,7 @@ fun ChatHeader(
                                         )
                                         Text(
                                                 text = runningTaskCount.toString(),
-                                                style = MaterialTheme.typography.labelMedium,
+                                                style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelMedium),
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = historyColors.content,
                                                 maxLines = 1
@@ -189,8 +192,8 @@ fun ChatHeader(
                                                 )
                                                 .border(
                                                         BorderStroke(
-                                                                width = 0.75.dp,
-                                                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                                                width = KiyoriSurfaceTokens.outlineWidth,
+                                                                color = kiyoriMistBackdropColors().cardHairline,
                                                         ),
                                                         CircleShape,
                                                 ),

@@ -59,6 +59,7 @@ import com.kiyori.runtime.config.FunctionalPrompts
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.KiyoriStateMessage
+import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
@@ -381,12 +382,8 @@ fun FunctionConfigCard(
     }
 
     val (fnIcon, fnTone) = functionTypeVisualMeta(functionType)
-    Card(
+    KiyoriSettingsGroupCard(
             modifier = Modifier.fillMaxWidth(),
-            shape = KiyoriUiShapes.card,
-            colors = CardDefaults.cardColors(containerColor = settingsColors.cardBackground),
-            border = BorderStroke(0.6.dp, settingsColors.divider),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             // 功能标题和描述

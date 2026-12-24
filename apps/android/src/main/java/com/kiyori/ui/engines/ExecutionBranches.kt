@@ -11,6 +11,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.ChatMessage
 import com.kiyori.integration.ai.engines.EngineAssembly
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.platform.engines.DefaultEnginePreference
 import kotlinx.coroutines.launch
 
@@ -52,7 +54,7 @@ internal fun BranchButton(execution: ConversationExecution, next: DefaultEngineP
     if (!show) return
     var mode by remember { mutableIntStateOf(0) }
     var draft by remember { mutableStateOf("") }
-    AlertDialog(onDismissRequest = { show = false }, title = { Text(label) }, text = {
+    KiyoriAlertDialog(onDismissRequest = { show = false }, title = { Text(label) }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.ex_branch_notice), style = MaterialTheme.typography.bodySmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -63,7 +65,7 @@ internal fun BranchButton(execution: ConversationExecution, next: DefaultEngineP
                     }, label = { Text(stringResource(id)) })
                 }
             }
-            OutlinedTextField(draft, { if (it.length <= 12000) draft = it },
+            KiyoriOutlinedTextField(draft, { if (it.length <= 12000) draft = it },
                 label = { Text(stringResource(R.string.ex_preview)) }, maxLines = 6)
         }
     }, confirmButton = {

@@ -32,10 +32,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.preferences.FileManagerPreferences
-import com.kiyori.app.ai.shell.KiyoriSettingsGroupSection
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.settings.components.AssistantHeading
 import com.kiyori.feature.settings.components.AssistantInlineBanner
 import com.kiyori.feature.settings.components.AssistantSections
@@ -47,6 +48,7 @@ import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriFolderIcon
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.settings.KiyoriSettingsSection
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -160,7 +162,10 @@ fun ArtifactStorageSettingsScreen(onBackPressed: () -> Unit) {
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 ) { platform = it }
                 if (platform == 0) {
-                    KiyoriSettingsGroupSection(stringResource(R.string.artifact_storage_android_label), stringResource(R.string.artifact_storage_android_help)) {
+                    KiyoriSettingsSection(
+                        title = stringResource(R.string.artifact_storage_android_label),
+                        footer = stringResource(R.string.artifact_storage_android_help),
+                    ) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             ArtifactPathField(androidRoot, { androidRoot = it; error = null; probeResult = null }, !busy, androidValidation.isFailure, R.string.artifact_storage_android_invalid)
                             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -224,7 +229,10 @@ fun ArtifactStorageSettingsScreen(onBackPressed: () -> Unit) {
                         }
                     }
                 } else {
-                    KiyoriSettingsGroupSection(stringResource(R.string.artifact_storage_linux_label), stringResource(R.string.artifact_storage_linux_help)) {
+                    KiyoriSettingsSection(
+                        title = stringResource(R.string.artifact_storage_linux_label),
+                        footer = stringResource(R.string.artifact_storage_linux_help),
+                    ) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             ArtifactPathField(linuxRoot, { linuxRoot = it; error = null }, !busy, linuxValidation.isFailure, R.string.artifact_storage_linux_invalid)
                             linuxValidation.getOrNull()?.let { ArtifactPathPreview("$it/code-runner/…\n$it/office/…/report.pdf") }
@@ -363,8 +371,8 @@ private fun ArtifactPathPreview(paths: String) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = KiyoriUiShapes.control,
-            color = settingsColors.pageBackground,
-            border = BorderStroke(0.6.dp, settingsColors.divider),
+            color = kiyoriMistBackdropColors().sunkenFill,
+            border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, kiyoriMistBackdropColors().cardHairline),
         ) {
             SelectionContainer {
                 Text(

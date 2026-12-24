@@ -1,6 +1,5 @@
 package com.kiyori.app.ai.shell
 
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -33,8 +32,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -64,8 +63,11 @@ import com.kiyori.capability.engines.CodexImageSourceMode
 import com.kiyori.capability.engines.CodexPermissionPreset
 import com.kiyori.capability.engines.RuntimeInstallState
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.integration.ai.engines.CodexConnectionPlugin
 import com.kiyori.integration.ai.engines.EngineAssembly
 import com.kiyori.platform.engines.DefaultEnginePreference
@@ -75,9 +77,15 @@ import com.kiyori.ui.common.copyPlainTextToClipboard
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
+import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
+import com.kiyori.ui.components.settings.KiyoriSettingsNavRow
+import com.kiyori.ui.components.settings.KiyoriSettingsRowDivider
+import com.kiyori.ui.components.settings.KiyoriSettingsSection
+import com.kiyori.ui.components.settings.KiyoriSettingsStatusBanner
 import com.kiyori.ui.engines.PermissionPolicyDrawer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -134,6 +142,7 @@ internal fun CodexSettingsPage(
     val context = LocalContext.current
     val colors = LocalKiyoriSettingsColors.current
     val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
 
     val assembly = remember(context) { EngineAssembly.getInstance(context) }
     val diagnostics = assembly.componentDiagnostics
@@ -207,7 +216,7 @@ internal fun CodexSettingsPage(
                 throw cancel
             } catch (_: Exception) {
                 saveFailed = true
-                Toast.makeText(context, "设置未保存，请重试", Toast.LENGTH_SHORT).show()
+                snackbarHostState.showSnackbar("设置未保存，请重试")
             }
         }
     }
@@ -224,7 +233,8 @@ internal fun CodexSettingsPage(
     }
     val launchSelfCheck: () -> Unit = {
         if (!diagnostics.beginSelfCheckLaunch()) {
-            Toast.makeText(context, R.string.codex_open_failed, Toast.LENGTH_SHORT).show()
+            val openFailedMsg = context.getString(R.string.codex_open_failed)
+            scope.launch { snackbarHostState.showSnackbar(openFailedMsg) }
         }
     }
 
@@ -232,9 +242,10 @@ internal fun CodexSettingsPage(
         title = "Codex",
         onBack = navigation.onClick,
         navigationIcon = navigation.icon,
+        snackbarHostState = snackbarHostState,
         modifier = modifier,
     ) {
-        // 1. Runtime Status Card
+        // 1. Runtime Status Card (mirrored with DSH / Antigravity status banner)
         item(key = "codex_status") {
             val statusSummary = when {
                 allReady -> probe.cliVersion?.let { "组件与账号已就绪 · Codex CLI $it" } ?: "配套组件与账号已就绪"
@@ -249,121 +260,102 @@ internal fun CodexSettingsPage(
                 models.isEmpty() -> "配套组件与账号已就绪 · 模型目录待刷新"
                 else -> "默认模型已不在目录中，请重新选择"
             }
+            val bannerTone = when {
+                allReady -> KiyoriSemanticTone.GREEN
+                probe.issue != null -> KiyoriSemanticTone.RED
+                else -> KiyoriSemanticTone.ORANGE
+            }
+            val badgeText = when {
+                allReady -> "已就绪"
+                probing || loadingCatalog -> "检测中"
+                probe.issue != null -> "异常"
+                probe.state == RuntimeInstallState.NOT_INSTALLED -> "未安装"
+                !hasManagedSource -> "未登录"
+                else -> "待检查"
+            }
 
-            Surface(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                shape = KiyoriUiShapes.card,
-                color = colors.cardBackground,
+            KiyoriSettingsStatusBanner(
+                title = "运行状态",
+                subtitle = statusSummary,
+                statusText = badgeText,
+                tone = bannerTone,
+                icon = if (allReady) Icons.Outlined.CheckCircle else Icons.Outlined.Terminal,
+                loading = probing || loadingCatalog,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
             ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                Text(
+                    text = proxySummary,
+                    style = KiyoriTextStyles.mono(MaterialTheme.typography.bodySmall),
+                    color = colors.secondaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (saveFailed) {
+                    Text(
+                        text = "部分更改未保存，请重新选择",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        KiyoriSemanticIconBadge(
-                            imageVector = if (allReady) Icons.Outlined.CheckCircle else Icons.Outlined.Terminal,
-                            tone = if (allReady) KiyoriSemanticTone.GREEN else KiyoriSemanticTone.ORANGE,
-                            contentDescription = null,
-                            containerSize = 40.dp,
-                            iconSize = 22.dp,
-                            toneIsAuthoritative = true,
-                        )
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = "运行状态",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                text = statusSummary,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (probe.issue != null) MaterialTheme.colorScheme.error else colors.secondaryText,
-                            )
-                            Text(
-                                text = proxySummary,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.secondaryText,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                    val installed = probe.state != RuntimeInstallState.NOT_INSTALLED &&
+                        probe.state != RuntimeInstallState.BINARY_NOT_BUNDLED
+                    if (allReady) {
+                        OutlinedButton(
+                            enabled = !probing && installed,
+                            onClick = if (probe.supportsSelfCheck) launchSelfCheck else triggerProbe,
+                            shape = KiyoriUiShapes.control,
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        ) {
+                            Icon(Icons.Outlined.PlayArrow, null, Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("组件自检")
                         }
-                    }
-
-                    if (saveFailed) {
-                        Text(
-                            text = "部分更改未保存，请重新选择",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                    if (probing || loadingCatalog) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        val installed = probe.state != RuntimeInstallState.NOT_INSTALLED &&
-                            probe.state != RuntimeInstallState.BINARY_NOT_BUNDLED
-                        if (allReady) {
-                            OutlinedButton(
-                                enabled = !probing && installed,
-                                onClick = if (probe.supportsSelfCheck) launchSelfCheck else triggerProbe,
-                                shape = KiyoriUiShapes.control,
-                                modifier = Modifier.weight(1f).heightIn(min = 42.dp),
-                            ) {
-                                Icon(Icons.Outlined.PlayArrow, null, Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("组件自检")
-                            }
-                            FilledTonalButton(
-                                enabled = !probing,
-                                onClick = triggerProbe,
-                                shape = KiyoriUiShapes.control,
-                                modifier = Modifier.weight(1f).heightIn(min = 42.dp),
-                            ) {
-                                Icon(Icons.Outlined.VerifiedUser, null, Modifier.size(15.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("重新校验")
-                            }
-                        } else if (!hasManagedSource && componentReady) {
-                            Button(
-                                onClick = onOpenAccounts,
-                                shape = KiyoriUiShapes.control,
-                                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
-                            ) { Text("前往登录账号") }
-                            OutlinedButton(
-                                enabled = !probing,
-                                onClick = triggerProbe,
-                                shape = KiyoriUiShapes.control,
-                                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
-                            ) { Text("校验组件") }
-                        } else {
-                            Button(
-                                enabled = !probing && installed,
-                                onClick = if (probe.supportsSelfCheck) launchSelfCheck else triggerProbe,
-                                shape = KiyoriUiShapes.control,
-                                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
-                            ) {
-                                Icon(Icons.Outlined.PlayArrow, null, Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(if (probe.supportsSelfCheck) "一键启动" else "检测组件")
-                            }
-                            OutlinedButton(
-                                enabled = !probing,
-                                onClick = triggerProbe,
-                                shape = KiyoriUiShapes.control,
-                                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
-                            ) {
-                                Icon(Icons.Outlined.VerifiedUser, null, Modifier.size(15.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("一键校验")
-                            }
+                        FilledTonalButton(
+                            enabled = !probing,
+                            onClick = triggerProbe,
+                            shape = KiyoriUiShapes.control,
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        ) {
+                            Icon(Icons.Outlined.VerifiedUser, null, Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("重新校验")
+                        }
+                    } else if (!hasManagedSource && componentReady) {
+                        Button(
+                            onClick = onOpenAccounts,
+                            shape = KiyoriUiShapes.control,
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        ) { Text("前往登录账号") }
+                        OutlinedButton(
+                            enabled = !probing,
+                            onClick = triggerProbe,
+                            shape = KiyoriUiShapes.control,
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        ) { Text("校验组件") }
+                    } else {
+                        Button(
+                            enabled = !probing && installed,
+                            onClick = if (probe.supportsSelfCheck) launchSelfCheck else triggerProbe,
+                            shape = KiyoriUiShapes.control,
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        ) {
+                            Icon(Icons.Outlined.PlayArrow, null, Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (probe.supportsSelfCheck) "一键启动" else "检测组件")
+                        }
+                        OutlinedButton(
+                            enabled = !probing,
+                            onClick = triggerProbe,
+                            shape = KiyoriUiShapes.control,
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        ) {
+                            Icon(Icons.Outlined.VerifiedUser, null, Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("一键校验")
                         }
                     }
                 }
@@ -372,16 +364,18 @@ internal fun CodexSettingsPage(
 
         // 2. Group 1: New Conversation Defaults
         item(key = "codex_group_defaults") {
-            CodexSettingsGroupHeader("新对话默认")
-            CodexSettingsGroupCard {
-                CodexSettingRow(
-                    label = "默认账号",
+            KiyoriSettingsSection(
+                title = "新对话默认",
+                footer = "以下默认配置仅作用于此后新建的 Codex 对话，不会改写已有会话绑定。",
+            ) {
+                KiyoriSettingsNavRow(
+                    title = "默认账号",
                     value = managedRec?.let { listOfNotNull(it.title, it.workspaceName).joinToString(" · ") } ?: "未设置",
                     onClick = onOpenAccounts,
                 )
-                CodexRowDivider()
-                CodexSettingRow(
-                    label = "默认模型",
+                KiyoriSettingsRowDivider()
+                KiyoriSettingsNavRow(
+                    title = "默认模型",
                     value = when {
                         !hasManagedSource -> "需先登录账号"
                         loadingCatalog -> "读取中…"
@@ -393,48 +387,41 @@ internal fun CodexSettingsPage(
                     onClick = { activeSheet = CodexActiveSheet.MODEL },
                 )
                 if (selectedModel != null && selectedModel.supportedEfforts.isNotEmpty()) {
-                    CodexRowDivider()
-                    CodexSettingRow(
-                        label = "思考强度",
+                    KiyoriSettingsRowDivider()
+                    KiyoriSettingsNavRow(
+                        title = "思考强度",
                         value = pref.effortId ?: "自动",
                         enabled = !loadingCatalog,
                         onClick = { activeSheet = CodexActiveSheet.EFFORT },
                     )
                 }
-                CodexRowDivider()
-                CodexSettingRow(
-                    label = "响应速度",
+                KiyoriSettingsRowDivider()
+                KiyoriSettingsNavRow(
+                    title = "响应速度",
                     value = if (pref.serviceTier == "fast" && selectedModel?.supportsPriorityTier == true) "快速" else "标准",
                     enabled = hasManagedSource && !loadingCatalog,
                     onClick = { activeSheet = CodexActiveSheet.SPEED },
                 )
             }
-            Text(
-                text = "以下默认配置仅作用于此后新建的 Codex 对话，不会改写已有会话绑定。",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.secondaryText,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
-            )
         }
 
         // 3. Group 2: Permissions & Capabilities
         item(key = "codex_group_capabilities") {
-            CodexSettingsGroupHeader("权限与能力")
-            CodexSettingsGroupCard {
-                CodexSettingRow(
-                    label = "默认权限",
+            KiyoriSettingsSection(title = "权限与能力") {
+                KiyoriSettingsNavRow(
+                    title = "默认权限",
                     value = when (currentPreset) {
                         CodexPermissionPreset.READ_ONLY -> "只读"
                         CodexPermissionPreset.ASK -> "按需询问"
                         CodexPermissionPreset.AUTO_REVIEW -> "自动审查"
                         CodexPermissionPreset.FULL_ACCESS -> "完全访问"
                     },
-                    warning = currentPreset == CodexPermissionPreset.FULL_ACCESS,
+                    valueTone = if (currentPreset == CodexPermissionPreset.FULL_ACCESS) KiyoriSemanticTone.RED else null,
                     onClick = { activeSheet = CodexActiveSheet.PERMISSION },
                 )
-                CodexRowDivider()
-                CodexSettingRow(
-                    label = "原生联网搜索",
+                KiyoriSettingsRowDivider()
+                KiyoriSettingsNavRow(
+                    title = "原生联网搜索",
                     value = when (pref.webSearch) {
                         "live" -> "实时搜索"
                         "cached" -> "缓存搜索"
@@ -442,9 +429,9 @@ internal fun CodexSettingsPage(
                     },
                     onClick = { activeSheet = CodexActiveSheet.WEB_SEARCH },
                 )
-                CodexRowDivider()
-                CodexSettingRow(
-                    label = "Codex 原生绘图",
+                KiyoriSettingsRowDivider()
+                KiyoriSettingsNavRow(
+                    title = "Codex 原生绘图",
                     value = when {
                         !hasManagedSource -> "需官方登录"
                         nativeImageOn -> "已开启"
@@ -452,16 +439,17 @@ internal fun CodexSettingsPage(
                     },
                     onClick = { activeSheet = CodexActiveSheet.NATIVE_IMAGE },
                 )
-                CodexRowDivider()
-                CodexSettingRow(
-                    label = "V8 代码执行",
+                KiyoriSettingsRowDivider()
+                KiyoriSettingsNavRow(
+                    title = "V8 代码执行",
                     value = if (pref.codeModeEnabled) "已开启" else "关闭",
                     onClick = { activeSheet = CodexActiveSheet.CODE_MODE },
                 )
-                CodexRowDivider()
-                CodexSettingRow(
-                    label = stringResource(R.string.codex_connection_title),
+                KiyoriSettingsRowDivider()
+                KiyoriSettingsNavRow(
+                    title = stringResource(R.string.codex_connection_title),
                     value = if (pref.connectionEnabled) "已启用 · $enabledGroupsCount 项" else "已暂停",
+                    tabularValue = pref.connectionEnabled,
                     onClick = onOpenEngineToolConnections,
                 )
             }
@@ -469,10 +457,9 @@ internal fun CodexSettingsPage(
 
         // 4. Group 3: Reply & Follow-up
         item(key = "codex_group_reply") {
-            CodexSettingsGroupHeader("回答与追问")
-            CodexSettingsGroupCard {
-                CodexSettingRow(
-                    label = "推理摘要",
+            KiyoriSettingsSection(title = "回答与追问") {
+                KiyoriSettingsNavRow(
+                    title = "推理摘要",
                     value = when (pref.reasoningSummary) {
                         "detailed" -> "详细"
                         "concise" -> "简洁"
@@ -481,9 +468,9 @@ internal fun CodexSettingsPage(
                     },
                     onClick = { activeSheet = CodexActiveSheet.REASONING_SUMMARY },
                 )
-                CodexRowDivider()
-                CodexSettingRow(
-                    label = "输出详细度",
+                KiyoriSettingsRowDivider()
+                KiyoriSettingsNavRow(
+                    title = "输出详细度",
                     value = when (pref.outputVerbosity) {
                         "high" -> "高"
                         "low" -> "低"
@@ -491,16 +478,17 @@ internal fun CodexSettingsPage(
                     },
                     onClick = { activeSheet = CodexActiveSheet.OUTPUT_VERBOSITY },
                 )
-                CodexRowDivider()
-                CodexSettingRow(
-                    label = "运行中追问方式",
+                KiyoriSettingsRowDivider()
+                KiyoriSettingsNavRow(
+                    title = "运行中追问方式",
                     value = if (pref.followUpMode == "queue") "排队等待" else "实时引导",
                     onClick = { activeSheet = CodexActiveSheet.FOLLOW_UP_MODE },
                 )
-                CodexRowDivider()
-                CodexSettingRow(
-                    label = "补充指令",
+                KiyoriSettingsRowDivider()
+                KiyoriSettingsNavRow(
+                    title = "补充指令",
                     value = if (pref.guidance.isBlank()) "未设置" else "${pref.guidance.length} 字符",
+                    tabularValue = pref.guidance.isNotBlank(),
                     onClick = { activeSheet = CodexActiveSheet.GUIDANCE },
                 )
             }
@@ -508,22 +496,21 @@ internal fun CodexSettingsPage(
 
         // 5. Group 4: Workspace & Diagnostics
         item(key = "codex_group_workspace") {
-            CodexSettingsGroupHeader("工作区与诊断")
-            CodexSettingsGroupCard {
-                CodexSettingRow(
-                    label = "默认工作区路径",
+            KiyoriSettingsSection(title = "工作区与诊断") {
+                KiyoriSettingsNavRow(
+                    title = "默认工作区路径",
                     value = pref.defaultWorkspaceDir.ifBlank { "跟随 Kiyori" },
                     onClick = { activeSheet = CodexActiveSheet.WORKSPACE_PATH },
                 )
-                CodexRowDivider()
-                CodexSettingRow(
-                    label = "新对话配置预览",
+                KiyoriSettingsRowDivider()
+                KiyoriSettingsNavRow(
+                    title = "新对话配置预览",
                     value = "TOML",
                     onClick = { activeSheet = CodexActiveSheet.CONFIG_PREVIEW },
                 )
-                CodexRowDivider()
-                CodexSettingRow(
-                    label = "全局工具权限",
+                KiyoriSettingsRowDivider()
+                KiyoriSettingsNavRow(
+                    title = "全局工具权限",
                     value = "管理",
                     onClick = onOpenToolPermissions,
                 )
@@ -816,87 +803,6 @@ internal fun CodexSettingsPage(
 }
 
 @Composable
-private fun CodexSettingsGroupHeader(title: String) {
-    val colors = LocalKiyoriSettingsColors.current
-    Text(
-        text = title,
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.SemiBold,
-        color = colors.secondaryText,
-        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 6.dp),
-    )
-}
-
-@Composable
-private fun CodexSettingsGroupCard(content: @Composable () -> Unit) {
-    val colors = LocalKiyoriSettingsColors.current
-    Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        shape = KiyoriUiShapes.card,
-        color = colors.cardBackground,
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-            content()
-        }
-    }
-}
-
-@Composable
-private fun CodexRowDivider() {
-    HorizontalDivider(
-        modifier = Modifier.padding(horizontal = 16.dp),
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-    )
-}
-
-@Composable
-private fun CodexSettingRow(
-    label: String,
-    value: String,
-    enabled: Boolean = true,
-    warning: Boolean = false,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text(
-            text = label,
-            modifier = Modifier.weight(0.45f),
-            style = MaterialTheme.typography.bodyLarge,
-            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = value,
-            modifier = Modifier.weight(0.55f),
-            style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.End,
-            color = when {
-                !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                warning -> MaterialTheme.colorScheme.error
-                else -> MaterialTheme.colorScheme.onSurfaceVariant
-            },
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Icon(
-            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-            contentDescription = null,
-            modifier = Modifier.size(20.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 0.85f else 0.35f),
-        )
-    }
-}
-
-@Composable
 private fun <T> CodexSingleChoiceBottomSheet(
     title: String,
     description: String?,
@@ -905,6 +811,7 @@ private fun <T> CodexSingleChoiceBottomSheet(
     onSelect: (T) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val mistColors = kiyoriMistBackdropColors()
     KiyoriModalBottomDrawer(onDismissRequest = onDismiss) { dismiss ->
         KiyoriDrawerScaffold(title = title, onClose = dismiss, compact = true) {
             if (!description.isNullOrBlank()) {
@@ -921,18 +828,18 @@ private fun <T> CodexSingleChoiceBottomSheet(
                 options.forEach { opt ->
                     val isSelected = selected == opt.value
                     Surface(
-                        shape = KiyoriUiShapes.control,
+                        shape = KiyoriUiShapes.card,
                         color = when {
-                            isSelected && opt.danger -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
-                            isSelected -> MaterialTheme.colorScheme.secondaryContainer
-                            else -> MaterialTheme.colorScheme.surface
+                            isSelected && opt.danger -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
+                            isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                            else -> mistColors.cardFill
                         },
                         border = BorderStroke(
-                            width = if (isSelected) 1.2.dp else 0.75.dp,
+                            width = KiyoriSurfaceTokens.outlineWidth,
                             color = when {
-                                isSelected && opt.danger -> MaterialTheme.colorScheme.error
-                                isSelected -> MaterialTheme.colorScheme.primary
-                                else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                                isSelected && opt.danger -> MaterialTheme.colorScheme.error.copy(alpha = 0.6f)
+                                isSelected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                                else -> mistColors.cardHairline
                             },
                         ),
                         modifier = Modifier
@@ -991,6 +898,7 @@ private fun CodexModelPickerSheet(
     onDismiss: () -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
+    val mistColors = kiyoriMistBackdropColors()
     KiyoriModalBottomDrawer(onDismissRequest = onDismiss) { dismiss ->
         KiyoriDrawerScaffold(
             title = "选择默认模型",
@@ -1045,11 +953,11 @@ private fun CodexModelPickerSheet(
                     visible.forEach { model ->
                         val checked = selectedSlug == model.slug
                         Surface(
-                            shape = KiyoriUiShapes.control,
-                            color = if (checked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+                            shape = KiyoriUiShapes.card,
+                            color = if (checked) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else mistColors.cardFill,
                             border = BorderStroke(
-                                width = if (checked) 1.2.dp else 0.75.dp,
-                                color = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                                width = KiyoriSurfaceTokens.outlineWidth,
+                                color = if (checked) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f) else mistColors.cardHairline,
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1115,7 +1023,7 @@ private fun CodexGuidanceEditorSheet(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            OutlinedTextField(
+            KiyoriOutlinedTextField(
                 value = draft,
                 onValueChange = { if (it.length <= 2000) draft = it },
                 label = { Text("新对话补充指令") },
@@ -1166,7 +1074,7 @@ private fun CodexWorkspacePathEditorSheet(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            OutlinedTextField(
+            KiyoriOutlinedTextField(
                 value = draft,
                 onValueChange = { if (it.length <= 512) draft = it },
                 label = { Text("工作区绝对路径") },

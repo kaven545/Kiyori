@@ -58,13 +58,12 @@ import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.entryK
 import com.kiyori.app.ai.shell.KiyoriCacheSweeper
 import com.kiyori.app.ai.shell.KiyoriCleanupCategory
 import com.kiyori.app.ai.shell.KiyoriCleanupOutcome
-import com.kiyori.app.ai.shell.KiyoriSettingsDivider
-import com.kiyori.app.ai.shell.KiyoriSettingsGroupSection
 import com.kiyori.app.ai.shell.kiyoriDefaultCleanupSelection
 import com.kiyori.app.ai.shell.summarizeKiyoriCleanup
 import com.kiyori.data.preferences.SettingsSearchHistoryStore
 import com.kiyori.design.theme.KiyoriIconRole
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.resolveKiyoriIconColors
@@ -77,6 +76,8 @@ import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
+import com.kiyori.ui.components.settings.KiyoriSettingsRowDivider
+import com.kiyori.ui.components.settings.KiyoriSettingsSection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.catch
@@ -252,20 +253,20 @@ internal fun KiyoriDataCleanupPage(
             )
         }
         lastOutcomes?.let { outcomes -> item {
-            KiyoriSettingsGroupSection("最近清理结果", summarizeKiyoriCleanup(outcomes)) {
+            KiyoriSettingsSection(title = "最近清理结果", footer = summarizeKiyoriCleanup(outcomes)) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     outcomes.forEach { outcome ->
                         Text("${outcome.category.title} · ${if (outcome.succeeded) "已清理" else "失败"}" +
                             outcome.detail?.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty(),
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = KiyoriTextStyles.tabular(MaterialTheme.typography.bodyMedium),
                             color = if (outcome.succeeded) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
                     }
                 }
             }
         } }
         item {
-            KiyoriSettingsGroupSection("存储空间", "保留下载文件、文档、对话与 5 分钟内仍在使用的临时文件；扩展运行缓存由各模块自行回收。") {
+            KiyoriSettingsSection(title = "存储空间", footer = "保留下载文件、文档、对话与 5 分钟内仍在使用的临时文件；扩展运行缓存由各模块自行回收。") {
                 KiyoriCleanupRow(
                     category = KiyoriCleanupCategory.CACHE,
                     icon = Icons.Rounded.CleaningServices,
@@ -279,7 +280,7 @@ internal fun KiyoriDataCleanupPage(
             }
         }
         item {
-            KiyoriSettingsGroupSection("浏览痕迹", "收藏、书签与下载记录不受影响。") {
+            KiyoriSettingsSection(title = "浏览痕迹", footer = "收藏、书签与下载记录不受影响。") {
                 KiyoriCleanupRow(
                     category = KiyoriCleanupCategory.WEB_HISTORY,
                     icon = Icons.Rounded.History,
@@ -290,7 +291,7 @@ internal fun KiyoriDataCleanupPage(
                     enabled = !running && available(KiyoriCleanupCategory.WEB_HISTORY),
                     onToggle = ::toggle,
                 )
-                KiyoriSettingsDivider()
+                KiyoriSettingsRowDivider(hasLeadingIcon = true)
                 KiyoriCleanupRow(
                     category = KiyoriCleanupCategory.MINI_APP_HISTORY,
                     icon = Icons.Rounded.Apps,
@@ -301,7 +302,7 @@ internal fun KiyoriDataCleanupPage(
                     enabled = !running && available(KiyoriCleanupCategory.MINI_APP_HISTORY),
                     onToggle = ::toggle,
                 )
-                KiyoriSettingsDivider()
+                KiyoriSettingsRowDivider(hasLeadingIcon = true)
                 KiyoriCleanupRow(
                     category = KiyoriCleanupCategory.SEARCH_HISTORY,
                     icon = Icons.AutoMirrored.Rounded.ManageSearch,
@@ -323,7 +324,7 @@ internal fun KiyoriDataCleanupPage(
             }
         }
         item {
-            KiyoriSettingsGroupSection("账号与登录", "清除后网站需要重新登录；密码删除后无法恢复。应用内的 GitHub、哔哩哔哩等产品账号不受影响。") {
+            KiyoriSettingsSection(title = "账号与登录", footer = "清除后网站需要重新登录；密码删除后无法恢复。应用内的 GitHub、哔哩哔哩等产品账号不受影响。") {
                 KiyoriCleanupRow(
                     category = KiyoriCleanupCategory.COOKIES,
                     icon = Icons.Rounded.Cookie,
@@ -334,7 +335,7 @@ internal fun KiyoriDataCleanupPage(
                     enabled = !running,
                     onToggle = ::toggle,
                 )
-                KiyoriSettingsDivider()
+                KiyoriSettingsRowDivider(hasLeadingIcon = true)
                 KiyoriCleanupRow(
                     category = KiyoriCleanupCategory.PASSWORDS,
                     icon = Icons.Rounded.Key,
@@ -389,19 +390,19 @@ private fun KiyoriCleanupSummaryCard(
     onClean: () -> Unit,
 ) {
     val colors = LocalKiyoriSettingsColors.current
-    KiyoriSettingsGroupSection(title = "", description = "") {
+    KiyoriSettingsSection {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 20.dp)) {
             Text("可释放缓存", style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText)
             Text(
                 cacheText,
-                style = MaterialTheme.typography.headlineMedium,
+                style = KiyoriTextStyles.tabular(MaterialTheme.typography.headlineMedium),
                 fontWeight = FontWeight.Bold,
                 color = colors.primaryText,
                 modifier = Modifier.padding(top = 4.dp),
             )
             Text(
                 if (selectedCount == 0) "未选择可清理的项目" else "已选择 $selectedCount 项",
-                style = MaterialTheme.typography.bodySmall,
+                style = KiyoriTextStyles.tabular(MaterialTheme.typography.bodySmall),
                 color = colors.secondaryText,
                 modifier = Modifier.padding(top = 4.dp),
             )
@@ -451,8 +452,9 @@ private fun KiyoriCleanupRow(
                 imageVector = icon,
                 tone = KiyoriSemanticTone.BLUE,
                 contentDescription = null,
-                containerSize = 36.dp,
-                iconSize = 20.dp,
+                containerSize = 34.dp,
+                iconSize = 18.dp,
+                shape = androidx.compose.foundation.shape.CircleShape,
                 colorsOverride = resolveKiyoriIconColors(role, MaterialTheme.colorScheme.background.luminance() < 0.5f),
             )
         }
@@ -474,7 +476,7 @@ private fun KiyoriCleanupRow(
             )
         }
         value?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = colors.secondaryText, modifier = Modifier.padding(start = 8.dp))
+            Text(it, style = KiyoriTextStyles.tabular(MaterialTheme.typography.bodySmall), color = colors.secondaryText, modifier = Modifier.padding(start = 8.dp))
         }
         Checkbox(
             checked = checked && enabled,

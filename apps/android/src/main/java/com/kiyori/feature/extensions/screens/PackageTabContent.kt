@@ -188,18 +188,16 @@ private fun ScriptCategoryGroupCard(
                 Text(
                     text = "$enabledCount/${entries.size}",
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = com.kiyori.design.theme.KiyoriTextStyles.tabular(MaterialTheme.typography.labelSmall),
                     fontWeight = FontWeight.Medium,
                     color = if (enabledCount > 0) categoryColors.icon else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
 
-        Surface(
+        val mistColors = com.kiyori.design.theme.kiyoriMistBackdropColors()
+        com.kiyori.ui.components.settings.KiyoriSettingsGroupCard(
             modifier = Modifier.fillMaxWidth(),
-            shape = KiyoriUiShapes.card,
-            color = kiyoriSurfaceColors().card,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 entries.forEachIndexed { index, entry ->
@@ -216,8 +214,8 @@ private fun ScriptCategoryGroupCard(
                     if (index != entries.lastIndex) {
                         HorizontalDivider(
                             modifier = Modifier.padding(start = 62.dp, end = 14.dp),
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                            thickness = com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth,
+                            color = mistColors.rowDivider
                         )
                     }
                 }

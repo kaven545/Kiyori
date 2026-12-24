@@ -329,7 +329,7 @@ internal fun AgentSettingsPage(
                 KiyoriHubSettingsSection(
                     title = stringResource(group.id.titleRes),
                 ) {
-                    group.entries.forEach { row ->
+                    group.entries.forEachIndexed { index, row ->
                         val (valueText, valueTone) = when (row.id) {
                             "models" -> modelsSummary to null
                             "tools" -> (permissionSummary?.first to permissionSummary?.second)
@@ -353,6 +353,9 @@ internal fun AgentSettingsPage(
                             valueTone = valueTone,
                             onClick = { onOpenDetail(row.detail, row.anchor) },
                         )
+                        if (index != group.entries.lastIndex) {
+                            KiyoriHubRowDivider(hasLeadingIcon = true)
+                        }
                     }
                     if (group.id == AgentSettingsGroupId.CHAT_APPEARANCE) {
                         KiyoriHubRowDivider(hasLeadingIcon = true)

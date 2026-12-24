@@ -1,5 +1,34 @@
 # 全软件 UI 风格统一优化
 
+## 2026-12-24 全软件 Mist Glass UI 规范与全设置体系极致重构
+
+用户对照 `dsh-Go` 真机截图指出初版存在白色实底顶栏割裂、平涂灰底缺光晕、16dp 实心白卡偏硬、首页多色方形图标杂乱等问题，并明确授权一次性完成全部设计优化与全设置/壳层对齐：
+
+- **晨雾玻璃视觉引擎（Mist Glass）**：新增 `KiyoriMistBackdropColors`、`Modifier.kiyoriMistBackdrop`（浅色 `#EBF1FE → #F6F7FC` + 右上雾蓝/左下暮紫双光晕；深色 `#1D222C → #1B1C23` 深海石板双光晕）与 `Modifier.kiyoriGlassCardEdge`（`20dp` `KiyoriUiShapes.groupCard` + `68%` 磨砂白/`5.5%` 烟灰玻璃 + `0.5dp` 冷墨/浅白发丝描边 + 45% 顶边高光），同步升级 `KiyoriSemanticColors` 为 7 组柔和低饱和水彩身份色阶（全组对比度 ≥ 8:1）。
+- **无实底透明顶栏与下沉搜索胶囊**：`KiyoriCollapsingSettingsPage` 与 `KiyoriSettingsWorkspacePage` 移除静止白色顶栏条，改为全屏连续晨雾背景 + 悬浮玻璃圆形返回钮/单色玻璃操作胶囊 + 滚动渐显羽化顶栏遮罩；`KiyoriHubSearchCapsule` 改为无描边下沉半透胶囊；`AssistantSections` 升级为磨砂胶囊分段条。
+- **全设置体系与壳层一次性收口**：
+  - `KiyoriSettingsHomePage` 增加顶部下沉「搜索设置」胶囊、单色玻璃顶栏操作与按组统一色相的 `CircleShape` 圆形图标（核心与智能-晴蓝 / 浏览与文件-麦黄 / 影音与净化-薰衣 / 外观与维护-苔绿）；
+  - 原位升级 `KiyoriSettingsGroupSection`、`KiyoriSettingsSectionCard`、`KiyoriSettingsRow`、`KiyoriAccountCenterUi`（身份卡/目录/详情 Hero），使全部 10+ 产品设置页（浏览器、下载、播放器、音乐、文件、广告拦截、工具箱、网络代理、界面定制、数据备份、更多功能、账号中心）自动统一至同一套 20dp 磨砂玻璃与外置标题语言；
+  - 重构智能体核心与重型设置页（`AgentSettingsPage`、`ToolPermissionSettingsScreen`、`DshRuntimePage`、`AntigravityAccountPage`、`AntigravitySettings`、`CodexSettingsPage`、`ExternalHttpChatSettingsScreen`、`ModelConfigScreen`、`FunctionalConfigScreen`、`ChatAppearanceSettingsScreens`、`TokenUsageStatistics*`、`CustomEmojiManagementScreen`、`LanguageSettingsScreen`、`MnnModelDownloadScreen`、`PersonaCardGenerationScreen`、`TagMarketScreen`、`UserPreferencesSettingsScreen`），并清零全仓剩余 6 处原生 `OutlinedTextField` 与 2 处原生 `AlertDialog`（`CodexSettingsPage`、`ConnectedServicePages`、`ProductAccountUi`、`EngineApprovalSheet`、`EngineModelPanel`、`ExecutionBranches`）；
+  - `KiyoriBottomNavigation` 在工具箱、文件管理与设置页切换为晨雾玻璃底栏 + `0.5dp` 顶部发丝线。
+
+### 2026-12-24 Wave 1–5 全应用剩余页面收口与实包验证
+
+- **Wave 1 设置与引擎页**：镜像对齐 `CodexSettingsPage`（切换 `KiyoriSettingsStatusBanner` / `KiyoriSettingsSection` / `KiyoriSettingsNavRow` / `KiyoriSettingsRowDivider` / `SnackbarHostState` 并清理 `Toast.makeText` 与本地重复原语）与 `KiyoriRuntimePage`（下沉胶囊分段轨道与 `tnum`）；收口 `ModelConfigScreen`、`AdvancedSettingsSection`、`ModelParametersSection`、`ModelApiSettingsSection`、`ModelPromptsSettingsScreen`、`ChatHistorySettingsScreen`、`ArtifactStorageSettingsScreen`、`KiyoriNetworkProxySettingsPage`、`BackupCards`、`BackupManagementCards`、`ThemeSettingsTabs`、`ThemeSchemesTab`、`AssistantWorkspace`、`CustomEmojiManagementScreen`、`TagMarketScreen`、`TokenUsageStatisticsComponents`、`KiyoriAssistantExperienceSettingsPages` 及 `KiyoriSettingsSectionPrimitives` 的残留手写 `Card`/`OutlinedCard`/硬边框与分隔线。
+- **Wave 2 核心壳层、工具箱与文件首页**：将下沉搜索胶囊提取至 `com.kiyori.ui.components.settings.KiyoriSearchCapsuleButton`（`KiyoriHubSearchCapsule` 委托），解除 `ToolboxPage` 对 `app.ai.shell` 的 `ARCH001` 跨层引用；`KiyoriPrimaryNavigation` 将晨雾玻璃底栏扩展至工具箱、文件管理与设置根目的地；统一 `KiyoriMinusOnePage`、`KiyoriMinusOneQuickToolsPage`、`KiyoriDataCleanupPage`、`ToolboxPage`、`ToolboxWorkbench`、`KiyoriFileHomePage` 的晨雾背景（并为 `Box` 宿主补齐 `LocalContentColor` 防深色黑字）、`20dp` 磨砂玻璃卡片、圆形身份徽章与 `tnum`；`KiyoriDraggableBottomDrawer` 保持 `28dp` 顶圆角并补齐 `0.5dp` 顶边发丝线与 `36×4dp` 拉柄，`KiyoriModalSideDrawer` 升级 `24dp` 尾圆角与 `0.5dp` 尾边发丝线。
+- **Wave 3 AI 对话壳层、详情与扩展市场**：`AgentChatInputSection` 默认输入条圆角收敛至 `28dp` 连续圆角（保留自定义壁纸、液态玻璃/水波纹开关与手势边界），`DrawerSectionCard` 切至 `KiyoriSettingsGroupCard`；`ChatHeader` 对齐 `0.5dp` 描边与 `tnum`；`RuntimeModelSheet` 统一 `KiyoriSettingsGroupCard`、下沉摘要条、圆形图标徽章与发丝分隔；`ConversationDetailsScreen` 五页签接入晨雾背景与玻璃铬层菜单；`KiyoriAiDrawer` 仅调整分组标题字阶（保持 `m04b-ai-drawer-runtime-imports.txt` 约束）；统一 `PackageItem`、`MarketManageComponents`、`MarketBrowseList`、`PackageTabContent`、`PluginTabContent`、`SkillConfigScreen`、`UnifiedMarketScreen`。
+- **Wave 4 垂类工作台外壳**：统一 `BiliHubScreen` 底栏玻璃铬层、`BiliLibraryScreen`、`BangumiScreen`、`AnimeMinePage`、`PerformanceMonitorScreen`、`QuestionBankManageTab`（面包屑与集合行卡）、`DocumentLibraryScreen` 与 `DocumentWindowsScreen` 卡片圆角及 `0.5dp` 发丝边，保持所有媒体、阅读、剪辑、图片、代码与终端专业内容原色与 owner。
+- **Wave 5 门禁与根因修复**：扩充 `KiyoriSettingsDesignContractTest` 锁定 Wave 1–4 页面；修复 `kiyoriMistBackdropColors()` 明暗极性判定（改为 `MaterialTheme.colorScheme.surface.luminance() < 0.5f`，避免测试品红画布或深色背景画布误翻转浅色铬层）；更新 `config/architecture/package-ownership.toml` 中 `kiyori-minus-one-quick-tools-page` 与 `kiyori-data-cleanup-page` 的纯视觉依赖登记。
+- **验证证据（2026-12-24）**：
+  - 定向单测：首轮 16 类 120 项（`task-284`）118 通过、2 失败（`ToolboxToolListLayoutTest` 旧平涂实底像素断言）；同步断言并修复 `surface.luminance()` 后复跑 `ToolboxToolListLayoutTest`、`KiyoriSurfaceTokensTest`、`KiyoriSettingsDesignContractTest` 共 3 类 32 项（`task-310`）全部通过（0 失败、0 错误、0 跳过）；
+  - 正式准备检查：`check_formal_readiness.py --repository . --require-main` 为 `PASS`；
+  - 架构边界复核：`ToolboxPage` 的 `ARCH001` 与两页新增 `ARCH005` 清零（剩余仅基线既有 `KiyoriDataCleanupPage` 3 条浏览器数据类型引用及基线 `KiyoriPrimaryNavigation` 2 个主题引用差异）；
+  - 标准串行 Debug 构建：`./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 成功（3 分 11 秒），通过 `:app:verifySingleDebugLauncher`、`:app:verifyDebugScriptProxyRuntimePackaging`、`:app:verifyDebugPlayerRuntimePackaging`；
+  - 实际 Debug APK：`build/android/app/outputs/apk/debug/app-debug.apk`，`583,863,038` 字节，SHA-256：`FD88973BF0382500C75F7CCA15731D222847E155559B36352BD3F8522C85F4B9`。
+  - 未操作真机/模拟器，设备像素、TalkBack、IME、系统栏、高刷动效与真实在线服务保持 `verification_pending`。
+
+不改版本号（`0.1.0 / 1`）、包名、持久化 Key、Room/ObjectBox Schema、路由 ID 或既有状态所有者；保留 `KiyoriBrowserLight/DarkColorScheme` 中性浏览器画布及 `KiyoriNeutralLight/DarkColorScheme` 经典灰白预设。真机像素、深浅色、大字号与系统栏表现保持 `verification_pending`。
+
 ## 2026-12-24 账号中心与网页登录
 
 基线 `main@8a00ac831` 包含尚未交付的 Antigravity 本地配套工作。按身份卡、详情页、登录方式和授权返回顺序优化。复用主题、共享浏览器和各账号现有凭据所有者。明确区分外部 OAuth、设备码和普通浏览模式导入。保留用户主动取消、敏感内容隔离和原有对话引擎边界。

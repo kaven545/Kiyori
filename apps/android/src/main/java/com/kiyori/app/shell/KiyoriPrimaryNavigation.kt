@@ -40,6 +40,8 @@ import com.kiyori.app.ai.shell.KiyoriSettingsHomePage
 import com.kiyori.capability.files.FileManagerCategory
 import com.kiyori.design.theme.KiyoriBottomNavigationSelectedFillColor
 import com.kiyori.design.theme.KiyoriBottomBarGeometry
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_CENTER_ICON_SIZE_DP
 import com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP
 import com.kiyori.feature.files.viewmodel.FileManagerViewModel
@@ -255,41 +257,56 @@ internal fun KiyoriBottomNavigation(
         mutableStateOf<PrimaryDestination?>(null)
     }
     var activationSequence by remember { mutableIntStateOf(0) }
+    val mistColors = kiyoriMistBackdropColors()
+    val useMistChrome =
+        selectedDestination == PrimaryDestination.MINI_APP_HOME ||
+            selectedDestination == PrimaryDestination.FILE_MANAGEMENT_HOME ||
+            selectedDestination == PrimaryDestination.SETTINGS_HOME
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.BottomCenter,
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth().graphicsLayer { this.alpha = alpha },
-            color = MaterialTheme.colorScheme.surface,
+            color = if (useMistChrome) mistColors.chromeFill else MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.onSurface,
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
         ) {
-            KiyoriBottomBarRow {
-                primaryDestinationVisuals.forEach { item ->
-                    val label = stringResource(item.labelResId)
-                    val selected = selectedDestination == item.destination
-                    KiyoriBottomBarItem(
-                        contentDescription = label,
-                        onClick = {
-                            lastActivatedDestination = item.destination
-                            activationSequence += 1
-                            onDestinationSelected(item.destination)
-                        },
-                        selected = selected,
-                        role = Role.Tab,
-                    ) {
-                        KiyoriBottomNavigationIcon(
-                            visual = item,
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (useMistChrome) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(KiyoriSurfaceTokens.outlineWidth)
+                            .background(mistColors.chromeHairline),
+                    )
+                }
+                KiyoriBottomBarRow {
+                    primaryDestinationVisuals.forEach { item ->
+                        val label = stringResource(item.labelResId)
+                        val selected = selectedDestination == item.destination
+                        KiyoriBottomBarItem(
+                            contentDescription = label,
+                            onClick = {
+                                lastActivatedDestination = item.destination
+                                activationSequence += 1
+                                onDestinationSelected(item.destination)
+                            },
                             selected = selected,
-                            activationSequence =
-                                if (lastActivatedDestination == item.destination) {
-                                    activationSequence
-                                } else {
-                                    0
-                                },
-                        )
+                            role = Role.Tab,
+                        ) {
+                            KiyoriBottomNavigationIcon(
+                                visual = item,
+                                selected = selected,
+                                activationSequence =
+                                    if (lastActivatedDestination == item.destination) {
+                                        activationSequence
+                                    } else {
+                                        0
+                                    },
+                            )
+                        }
                     }
                 }
             }

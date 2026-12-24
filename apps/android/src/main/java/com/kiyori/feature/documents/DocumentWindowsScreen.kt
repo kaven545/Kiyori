@@ -155,9 +155,14 @@ internal fun DocumentScopeTab(title: String, count: Int, selected: Boolean, onCl
 @Composable
 private fun WindowCard(workspace: DocumentWorkspace, row: RecentDocument, document: WorkspaceDocument?, number: Int, active: Boolean,
     label: String, enabled: Boolean, onClick: () -> Unit, onClose: () -> Unit, closeLabel: String = "关闭 ${row.name}") {
+    val mistColors = com.kiyori.design.theme.kiyoriMistBackdropColors()
     Surface(modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button, onClick = onClick),
-        shape = KiyoriUiShapes.card, color = if (active) MaterialTheme.colorScheme.primaryContainer.copy(alpha = .42f) else MaterialTheme.colorScheme.surface,
-        border = BorderStroke(if (active) 2.dp else 1.dp, if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)) {
+        shape = KiyoriUiShapes.groupCard,
+        color = if (active) MaterialTheme.colorScheme.primaryContainer.copy(alpha = .42f) else mistColors.cardFill,
+        border = BorderStroke(
+            if (active) 1.dp else com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth,
+            if (active) MaterialTheme.colorScheme.primary else mistColors.cardHairline,
+        )) {
         Column {
             Box {
                 DocumentFirstPage(workspace, row, opened = document)

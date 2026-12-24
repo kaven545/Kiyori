@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
@@ -52,9 +52,12 @@ import androidx.compose.ui.unit.dp
 import com.kiyori.capability.engines.EngineId
 import com.kiyori.capability.engines.ModelRowIconKind
 import com.kiyori.capability.engines.RuntimeProfiles
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.ui.components.KiyoriRuntimePillItem
 import com.kiyori.ui.components.KiyoriRuntimePillStrip
+import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import com.kiyori.ui.components.toSemanticTone
 import com.kiyori.design.theme.resolveColors
 
@@ -117,16 +120,14 @@ internal fun RuntimeSectionCard(
     trailingAction: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Surface(
+    val mistColors = kiyoriMistBackdropColors()
+    KiyoriSettingsGroupCard(
         modifier = modifier.fillMaxWidth(),
-        shape = KiyoriUiShapes.card,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.52f)),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
@@ -152,7 +153,7 @@ internal fun RuntimeSectionCard(
                 if (!badgeText.isNullOrBlank()) {
                     Surface(
                         shape = KiyoriUiShapes.pill,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        color = mistColors.sunkenFill,
                     ) {
                         Text(
                             text = badgeText,
@@ -178,11 +179,12 @@ internal fun RuntimeContextSummaryBar(
     onTrailingAction: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val mistColors = kiyoriMistBackdropColors()
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = KiyoriUiShapes.control,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(0.65.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+        color = mistColors.sunkenFill,
+        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mistColors.cardHairline),
     ) {
         Row(
             modifier = Modifier
@@ -279,21 +281,22 @@ internal fun UnifiedModelRowItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val mistColors = kiyoriMistBackdropColors()
     val accentColors = engineId?.let { RuntimeProfiles.forEngine(it).badgeAccent.toSemanticTone().resolveColors() }
     val primaryTint = accentColors?.icon ?: MaterialTheme.colorScheme.primary
     val containerColor = when {
         selected && accentColors != null -> accentColors.container.copy(alpha = 0.72f)
         selected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
-        else -> MaterialTheme.colorScheme.surface
+        else -> mistColors.cardFill
     }
     val borderColor = when {
-        selected -> primaryTint.copy(alpha = 0.48f)
-        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)
+        selected -> primaryTint.copy(alpha = 0.45f)
+        else -> mistColors.cardHairline
     }
     val badgeBg = if (selected) {
         MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
     } else {
-        MaterialTheme.colorScheme.surfaceContainerLow
+        mistColors.sunkenFill
     }
     val iconTint = when {
         iconKind == ModelRowIconKind.WARNING || unavailableReason != null -> MaterialTheme.colorScheme.error
@@ -307,13 +310,13 @@ internal fun UnifiedModelRowItem(
     }
 
     Surface(
-        shape = KiyoriUiShapes.control,
+        shape = KiyoriUiShapes.card,
         color = containerColor,
-        border = BorderStroke(if (selected) 1.dp else 0.65.dp, borderColor),
+        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, borderColor),
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 58.dp)
-            .clip(KiyoriUiShapes.control)
+            .clip(KiyoriUiShapes.card)
             .clickable(enabled = enabled, role = Role.RadioButton, onClick = onClick)
             .semantics {
                 this.selected = selected
@@ -330,7 +333,7 @@ internal fun UnifiedModelRowItem(
             Box(
                 modifier = Modifier
                     .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(CircleShape)
                     .background(badgeBg),
                 contentAlignment = Alignment.Center,
             ) {
@@ -392,16 +395,14 @@ internal fun InlinePickerReviewSubpage(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    val mistColors = kiyoriMistBackdropColors()
+    KiyoriSettingsGroupCard(
         modifier = modifier.fillMaxWidth(),
-        shape = KiyoriUiShapes.card,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
@@ -449,7 +450,10 @@ internal fun InlinePickerReviewSubpage(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                    HorizontalDivider(
+                        color = mistColors.rowDivider,
+                        thickness = KiyoriSurfaceTokens.outlineWidth,
+                    )
                 }
             }
 

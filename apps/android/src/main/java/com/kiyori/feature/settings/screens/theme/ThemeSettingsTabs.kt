@@ -163,17 +163,18 @@ private fun ThemeSettingsTabPill(
     rail: Boolean,
 ) {
     val colors = LocalKiyoriSettingsColors.current
+    val mistColors = com.kiyori.design.theme.kiyoriMistBackdropColors()
     val iconColors = tab.iconTone.resolveColors()
     Surface(
         modifier =
             Modifier
                 .then(if (rail) Modifier.fillMaxWidth() else Modifier)
                 .heightIn(min = 48.dp)
-                .clip(KiyoriUiShapes.control)
+                .clip(KiyoriUiShapes.pill)
                 .selectable(selected = selected, role = Role.Tab, onClick = onClick),
-        shape = KiyoriUiShapes.control,
-        color = if (selected) colors.accent else colors.cardBackground,
-        border = if (selected) null else BorderStroke(0.8.dp, colors.divider),
+        shape = KiyoriUiShapes.pill,
+        color = if (selected) colors.accent else mistColors.sunkenFill,
+        border = if (selected) null else BorderStroke(com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth, mistColors.cardHairline),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -205,7 +206,7 @@ internal fun ThemeSettingsFooter(
         onClick = onReset,
         shape = KiyoriUiShapes.control,
         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+        border = BorderStroke(com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
     ) {
         Icon(

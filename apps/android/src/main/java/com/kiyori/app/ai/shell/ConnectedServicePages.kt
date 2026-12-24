@@ -65,6 +65,7 @@ import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.integration.ai.accounts.DefaultConnectionDirectory
 import com.kiyori.platform.engines.HostCodexProxyRelay
 import com.kiyori.ui.components.KiyoriConfirmDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import com.kiyori.ui.components.settings.kiyoriSettingsOutlinedTextFieldColors
 import java.util.Locale
@@ -535,11 +536,10 @@ internal fun DeepSeekAccountDetailPage(
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.secondaryText,
                         )
-                        OutlinedTextField(
+                        KiyoriOutlinedTextField(
                             value = launchUrl,
                             onValueChange = { if (it.length <= 640) launchUrl = it },
                             enabled = !pending,
-                            shape = KiyoriUiShapes.field,
                             colors = kiyoriSettingsOutlinedTextFieldColors(),
                             supportingText = { Text("仅使用本机 dsh web 的完整链接，包含令牌，请勿分享。") },
                             modifier = Modifier.fillMaxWidth(),

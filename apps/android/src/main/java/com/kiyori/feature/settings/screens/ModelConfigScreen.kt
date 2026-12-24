@@ -46,6 +46,7 @@ import com.ai.assistance.operit.data.model.getModelList
 import com.ai.assistance.operit.data.preferences.FunctionalConfigManager
 import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.feature.settings.DebouncedModelConfigAutoSaveEffect
@@ -80,6 +81,7 @@ import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.kiyoriIconColor
+import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.ui.components.settings.SettingsTextField
 import com.kiyori.ui.components.settings.kiyoriSettingsOutlinedTextFieldColors
@@ -349,12 +351,12 @@ fun ModelConfigScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 8.dp),
-                        shape = KiyoriUiShapes.card,
+                        shape = KiyoriUiShapes.groupCard,
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.errorContainer
                         ),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = KiyoriSurfaceTokens.flatElevation)
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
@@ -419,10 +421,7 @@ fun ModelConfigScreen(
             }
 
             item(key = "config_selector") {
-                Surface(
-                    shape = KiyoriUiShapes.card,
-                    color = settingsColors.cardBackground,
-                    border = BorderStroke(0.6.dp, settingsColors.divider),
+                KiyoriSettingsGroupCard(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -688,10 +687,11 @@ fun ModelConfigScreen(
                         ) {
                             testResults?.let { results ->
                                 val passedCount = results.count { it.outcome == ModelConnectionTestOutcome.PASSED }
+                                val testMist = com.kiyori.design.theme.kiyoriMistBackdropColors()
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
-                                    color = settingsColors.pageBackground,
-                                    border = BorderStroke(0.6.dp, settingsColors.divider),
+                                    color = testMist.sunkenFill,
+                                    border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, testMist.cardHairline),
                                     shape = KiyoriUiShapes.control,
                                 ) {
                                     Column(modifier = Modifier.padding(12.dp)) {
@@ -1168,14 +1168,10 @@ private fun CustomHeadersSettingsSection(
     val configuredHeadersCount =
         readyHeadersState?.entries?.count { it.first.trim().isNotEmpty() }
 
-    Card(
+    KiyoriSettingsGroupCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 2.dp),
-        shape = KiyoriUiShapes.card,
-        colors = CardDefaults.cardColors(containerColor = settingsColors.cardBackground),
-        border = BorderStroke(0.6.dp, settingsColors.divider),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -1574,14 +1570,10 @@ private fun ContextSummarySettingsSection(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Card(
+        KiyoriSettingsGroupCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 2.dp),
-            shape = KiyoriUiShapes.card,
-            colors = CardDefaults.cardColors(containerColor = settingsColors.cardBackground),
-            border = BorderStroke(0.6.dp, settingsColors.divider),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -1662,14 +1654,10 @@ private fun ContextSummarySettingsSection(
             }
         }
 
-        Card(
+        KiyoriSettingsGroupCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 2.dp),
-            shape = KiyoriUiShapes.card,
-            colors = CardDefaults.cardColors(containerColor = settingsColors.cardBackground),
-            border = BorderStroke(0.6.dp, settingsColors.divider),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -1895,12 +1883,13 @@ private fun ModelConfigurationPicker(
                 items(matches, key = { it.id }) { config ->
                     val selected = config.id == currentId
                     val models = getModelList(config.modelName)
+                    val pickerMist = com.kiyori.design.theme.kiyoriMistBackdropColors()
                     Surface(
-                        shape = KiyoriUiShapes.control,
-                        color = if (selected) settingsColors.accent.copy(alpha = 0.10f) else settingsColors.cardBackground,
+                        shape = KiyoriUiShapes.card,
+                        color = if (selected) settingsColors.accent.copy(alpha = 0.10f) else pickerMist.cardFill,
                         border = BorderStroke(
-                            width = if (selected) 1.2.dp else 0.6.dp,
-                            color = if (selected) settingsColors.accent.copy(alpha = 0.55f) else settingsColors.divider,
+                            width = KiyoriSurfaceTokens.outlineWidth,
+                            color = if (selected) settingsColors.accent.copy(alpha = 0.50f) else pickerMist.cardHairline,
                         ),
                         modifier = Modifier
                             .fillMaxWidth()

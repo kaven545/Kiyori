@@ -39,16 +39,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.app.ai.components.LocalOpenKiyoriSystemPermissions
-import com.kiyori.app.ai.shell.KiyoriHubRowDivider
-import com.kiyori.app.ai.shell.KiyoriHubSettingsRow
-import com.kiyori.app.ai.shell.KiyoriHubSettingsSection
 import com.kiyori.capability.settings.navigation.KiyoriSettingsAnchor
 import com.kiyori.data.preferences.AndroidPermissionPreferences
 import com.kiyori.data.preferences.RootCommandExecutionMode
 import com.kiyori.data.preferences.androidPermissionPreferences
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.kiyoriGlassCardEdge
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.permissions.PermissionLevel
 import com.kiyori.feature.permissions.ToolPermissionSystem
@@ -60,12 +61,15 @@ import com.kiyori.feature.settings.components.AssistantSearch
 import com.kiyori.feature.settings.components.AssistantSections
 import com.kiyori.feature.settings.components.AssistantStatusPill
 import com.kiyori.feature.settings.components.KiyoriSettingsChoiceChipsRow
-import com.kiyori.feature.settings.components.KiyoriSettingsSectionCard
 import com.kiyori.runtime.tools.AIToolHandler
 import com.kiyori.runtime.tools.system.AndroidPermissionLevel
 import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriStateMessage
+import com.kiyori.ui.components.settings.KiyoriSettingsNavRow
+import com.kiyori.ui.components.settings.KiyoriSettingsRowDivider
+import com.kiyori.ui.components.settings.KiyoriSettingsSection
+import com.kiyori.ui.components.settings.KiyoriSettingsStatusBanner
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.ui.components.settings.kiyoriSettingsOutlinedTextFieldColors
 import java.util.Locale
@@ -199,29 +203,35 @@ fun ToolPermissionSettingsScreen(
             state = listState,
             modifier = Modifier.fillMaxSize().padding(paddingValues),
             contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "global") {
-                KiyoriSettingsSectionCard(
+                KiyoriSettingsStatusBanner(
                     title = stringResource(R.string.assistant_ws_policy),
                     subtitle = stringResource(R.string.assistant_ws_policy_note),
+                    statusText = permissionLabel(policy.master),
+                    tone = permissionTone(policy.master),
                     icon = Icons.Default.Security,
-                    iconTone = KiyoriSemanticTone.BLUE,
+                    loading = writing,
                 ) {
-                    Box(Modifier.padding(14.dp)) {
-                        CompactPermissionLevelSelector(policy.master, !writing) { level ->
-                            if (level == policy.master) return@CompactPermissionLevelSelector
-                            if (level == PermissionLevel.ALLOW) {
-                                confirmAllowMaster = true
-                            } else {
-                                writeRule { toolPermissionSystem.saveMasterSwitch(level) }
-                            }
+                    CompactPermissionLevelSelector(policy.master, !writing) { level ->
+                        if (level == policy.master) return@CompactPermissionLevelSelector
+                        if (level == PermissionLevel.ALLOW) {
+                            confirmAllowMaster = true
+                        } else {
+                            writeRule { toolPermissionSystem.saveMasterSwitch(level) }
                         }
                     }
                 }
             }
             item(key = "tools") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = stringResource(R.string.assistant_ws_exceptions),
+                        style = KiyoriTextStyles.eyebrow(MaterialTheme.typography.labelLarge),
+                        color = settingsColors.secondaryText,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
                     AssistantSearch(query, stringResource(R.string.assistant_ws_rule_search)) {
                         query = it
                         editing = null
@@ -233,7 +243,6 @@ fun ToolPermissionSettingsScreen(
                         ) + levels.map { level -> permissionLabel(level) + " · " + groups[level].orEmpty().size },
                         selected = filter,
                     ) { filter = it; editing = null }
-                    if (writing) LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
             }
             if (visible.isEmpty()) {
@@ -244,17 +253,23 @@ fun ToolPermissionSettingsScreen(
                 val effective = policy.effective.getValue(name)
                 val isEditing = editing == name
                 val effectiveTone = permissionTone(effective)
+                val mistColors = kiyoriMistBackdropColors()
                 Surface(
-                    shape = KiyoriUiShapes.card,
-                    color = settingsColors.cardBackground,
-                    border = BorderStroke(
-                        width = if (isEditing || explicit != null) 1.dp else 0.6.dp,
-                        color = when {
-                            isEditing -> settingsColors.accent.copy(alpha = 0.55f)
-                            explicit != null -> effectiveTone.resolveColors().icon.copy(alpha = 0.35f)
-                            else -> settingsColors.divider
-                        },
-                    ),
+                    modifier = Modifier.kiyoriGlassCardEdge(cornerRadius = 20.dp, colors = mistColors),
+                    shape = KiyoriUiShapes.groupCard,
+                    color = mistColors.cardFill,
+                    border = if (isEditing || explicit != null) {
+                        BorderStroke(
+                            width = 1.dp,
+                            color = if (isEditing) {
+                                settingsColors.accent.copy(alpha = 0.55f)
+                            } else {
+                                effectiveTone.resolveColors().icon.copy(alpha = 0.35f)
+                            },
+                        )
+                    } else {
+                        null
+                    },
                 ) {
                     Column(Modifier.fillMaxWidth()) {
                         Row(
@@ -298,7 +313,7 @@ fun ToolPermissionSettingsScreen(
                                     .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                HorizontalDivider(color = settingsColors.divider, thickness = 0.6.dp)
+                                HorizontalDivider(color = settingsColors.divider, thickness = KiyoriSurfaceTokens.outlineWidth)
                                 Spacer(Modifier.height(2.dp))
                                 CompactPermissionLevelSelector(explicit, !writing) { level ->
                                     writeRule { toolPermissionSystem.saveToolPermission(name, level) }
@@ -325,21 +340,21 @@ fun ToolPermissionSettingsScreen(
             }
 
             item(key = "device_and_execution") {
-                Spacer(Modifier.height(6.dp))
-                KiyoriHubSettingsSection(
+                Spacer(Modifier.height(8.dp))
+                KiyoriSettingsSection(
                     title = "设备与执行",
                     footer = "系统权限、控屏与 Root 执行均独立于 AI 工具默认放行策略，不会因放行工具而自动提权。",
-                    modifier = Modifier.padding(horizontal = 0.dp),
+                    horizontalPadding = 0.dp,
                 ) {
-                    KiyoriHubSettingsRow(
+                    KiyoriSettingsNavRow(
                         title = "系统权限管理",
                         subtitle = "查看并授权通知、存储、无障碍、Shizuku 与 Root",
                         icon = Icons.Outlined.AdminPanelSettings,
                         tinted = false,
                         onClick = openSystemPermissions,
                     )
-                    KiyoriHubRowDivider(hasLeadingIcon = true)
-                    KiyoriHubSettingsRow(
+                    KiyoriSettingsRowDivider(hasLeadingIcon = true)
+                    KiyoriSettingsNavRow(
                         title = stringResource(R.string.agent_row_screen_control),
                         subtitle = "查看主屏与小窗接管条件及识图配置",
                         icon = Icons.Outlined.TouchApp,
@@ -347,7 +362,7 @@ fun ToolPermissionSettingsScreen(
                         onClick = onOpenScreenControl,
                     )
                     if (preferredPermissionLevel == AndroidPermissionLevel.ROOT) {
-                        KiyoriHubRowDivider(hasLeadingIcon = true)
+                        KiyoriSettingsRowDivider(hasLeadingIcon = true)
                         KiyoriSettingsChoiceChipsRow(
                             title = stringResource(id = R.string.root_execution_mode_title),
                             description = stringResource(id = R.string.root_execution_mode_description),

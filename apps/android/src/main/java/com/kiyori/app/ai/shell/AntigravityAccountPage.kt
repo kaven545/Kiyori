@@ -3,21 +3,16 @@ package com.kiyori.app.ai.shell
 import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ExpandLess
-import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.RocketLaunch
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -32,6 +27,7 @@ import com.kiyori.app.ai.navigation.LoginBrowserPicker
 import com.kiyori.app.ai.navigation.copyLoginSecret
 import com.kiyori.capability.engines.EngineId
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.engine.ipc.antigravity.*
@@ -42,7 +38,12 @@ import com.kiyori.integration.ai.engines.EngineAssembly
 import com.kiyori.ui.common.copyPlainTextToClipboard
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriConfirmDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
+import com.kiyori.ui.components.settings.KiyoriSettingsExpandableRow
+import com.kiyori.ui.components.settings.KiyoriSettingsNavRow
+import com.kiyori.ui.components.settings.KiyoriSettingsRowDivider
+import com.kiyori.ui.components.settings.KiyoriSettingsSection
 import com.kiyori.ui.components.settings.kiyoriSettingsOutlinedTextFieldColors
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -223,17 +224,16 @@ internal fun AntigravityAccountPage(onTools: () -> Unit = {}) {
 
         if (state.hasValidSessionIdentity) {
             item(key = "antigravity_settings") {
-                Surface(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                    shape = KiyoriUiShapes.card, color = colors.cardBackground,
+                KiyoriSettingsSection(
+                    title = "新对话默认设置",
+                    footer = "选择 Antigravity 时优先显示默认模型，已有对话保持原设置。原生搜索和生图由 Antigravity 提供。",
                 ) {
                     com.kiyori.ui.engines.AntigravitySettings(assembly, state, onTools)
                 }
             }
             item(key = "antigravity_quota") {
-                Surface(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                    shape = KiyoriUiShapes.card, color = colors.cardBackground,
+                KiyoriSettingsSection(
+                    title = "账号剩余额度",
                 ) {
                     com.kiyori.ui.engines.AntigravityQuotaPanel(owner, state.registrationId, state.grantEpoch, hasActiveAntigravityTurn)
                 }
@@ -241,214 +241,153 @@ internal fun AntigravityAccountPage(onTools: () -> Unit = {}) {
         }
 
         item(key = "antigravity_diagnostics") {
-            Surface(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                shape = KiyoriUiShapes.card,
-                color = colors.cardBackground,
+            val checkBadge = when {
+                report.busy -> "检查中"
+                passedCount == Step.entries.size -> "${Step.entries.size}/${Step.entries.size} 通过"
+                persistencePendingOnly -> "3 项通过 · 冷启动待复查"
+                state.failed -> "$passedCount/${Step.entries.size} · 需检查"
+                else -> "$passedCount/${Step.entries.size}"
+            }
+            val checkTone = when {
+                passedCount == Step.entries.size -> KiyoriSemanticTone.BLUE
+                state.failed -> KiyoriSemanticTone.RED
+                else -> null
+            }
+            val obs = state.proxyObservation
+            val networkTone = when {
+                obs.hasSuccess && !obs.hasFailure -> KiyoriSemanticTone.BLUE
+                !obs.hasSuccess && obs.hasFailure -> KiyoriSemanticTone.RED
+                else -> null
+            }
+            KiyoriSettingsSection(
+                title = "诊断与网络",
             ) {
-                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                    // Row 1: Account & Component Checks (collapsed by default on pass, auto-expanded on fail)
+                KiyoriSettingsExpandableRow(
+                    title = "账号与组件检查",
+                    summary = checkBadge,
+                    summaryTone = checkTone,
+                    expanded = checksExpanded,
+                    onToggle = { checksExpanded = !checksExpanded },
+                    expandContentDescription = "展开检查详情",
+                    collapseContentDescription = "收起检查详情",
+                ) {
+                    Text(
+                        text = state.component,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.secondaryText,
+                    )
+                    for (step in Step.entries) {
+                        val check = report[step]
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(step.label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                            Text(
+                                text = check.result.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = when (check.result) {
+                                    Result.FAILED -> MaterialTheme.colorScheme.error
+                                    Result.PASSED -> MaterialTheme.colorScheme.primary
+                                    else -> colors.secondaryText
+                                },
+                            )
+                        }
+                        if (check.detail.isNotBlank()) {
+                            Text(
+                                text = check.detail,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (check.result == Result.FAILED) MaterialTheme.colorScheme.error else colors.secondaryText,
+                            )
+                        }
+                    }
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 52.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { checksExpanded = !checksExpanded }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        Text("对话会话服务", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                         Text(
-                            text = "账号与组件检查",
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.weight(1f),
-                        )
-                        val checkBadge = when {
-                            report.busy -> "检查中"
-                            passedCount == Step.entries.size -> "${Step.entries.size}/${Step.entries.size} 通过"
-                            persistencePendingOnly -> "3 项通过 · 冷启动待复查"
-                            state.failed -> "$passedCount/${Step.entries.size} · 需检查"
-                            else -> "$passedCount/${Step.entries.size}"
-                        }
-                        Text(
-                            text = checkBadge,
+                            text = if (state.sessionServiceSupported) "已支持" else "需更新配套组件",
                             style = MaterialTheme.typography.labelLarge,
-                            color = when {
-                                passedCount == Step.entries.size -> MaterialTheme.colorScheme.primary
-                                state.failed -> MaterialTheme.colorScheme.error
-                                else -> colors.secondaryText
-                            },
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Icon(
-                            imageVector = if (checksExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                            contentDescription = if (checksExpanded) "收起检查详情" else "展开检查详情",
-                            tint = colors.secondaryText,
-                            modifier = Modifier.size(20.dp),
+                            color = if (state.sessionServiceSupported) MaterialTheme.colorScheme.primary else colors.secondaryText,
                         )
                     }
+                }
 
-                    if (checksExpanded) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = state.component,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.secondaryText,
-                            )
-                            for (step in Step.entries) {
-                                val check = report[step]
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(step.label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                                    Text(
-                                        text = check.result.label,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = when (check.result) {
-                                            Result.FAILED -> MaterialTheme.colorScheme.error
-                                            Result.PASSED -> MaterialTheme.colorScheme.primary
-                                            else -> colors.secondaryText
-                                        },
-                                    )
-                                }
-                                if (check.detail.isNotBlank()) {
-                                    Text(
-                                        text = check.detail,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (check.result == Result.FAILED) MaterialTheme.colorScheme.error else colors.secondaryText,
-                                    )
-                                }
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text("对话会话服务", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                                Text(
-                                    text = if (state.sessionServiceSupported) "已支持" else "需更新配套组件",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (state.sessionServiceSupported) MaterialTheme.colorScheme.primary else colors.secondaryText,
-                                )
-                            }
-                        }
-                    }
+                KiyoriSettingsRowDivider()
 
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                KiyoriSettingsExpandableRow(
+                    title = "网络路径",
+                    summary = obs.statusBadge,
+                    summaryTone = networkTone,
+                    expanded = networkExpanded,
+                    onToggle = { networkExpanded = !networkExpanded },
+                    expandContentDescription = "展开网络详情",
+                    collapseContentDescription = "收起网络详情",
+                ) {
+                    Text(
+                        text = "网络策略：跟随内置浏览器",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.secondaryText,
                     )
-
-                    // Row 2: Structured Network Path Diagnostics
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 52.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { networkExpanded = !networkExpanded }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "网络路径",
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.weight(1f),
-                        )
-                        val obs = state.proxyObservation
-                        Text(
-                            text = obs.statusBadge,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = when {
-                                obs.hasSuccess && !obs.hasFailure -> MaterialTheme.colorScheme.primary
-                                !obs.hasSuccess && obs.hasFailure -> MaterialTheme.colorScheme.error
-                                else -> colors.secondaryText
-                            },
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Icon(
-                            imageVector = if (networkExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                            contentDescription = if (networkExpanded) "收起网络详情" else "展开网络详情",
-                            tint = colors.secondaryText,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-
-                    if (networkExpanded) {
-                        val obs = state.proxyObservation
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(
-                                text = "网络策略：跟随内置浏览器",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.secondaryText,
-                            )
-                            Text(
-                                text = obs.formatSummary(),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            obs.formatDetailLines().forEach { line ->
-                                Text(
-                                    text = line,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.secondaryText,
-                                )
-                            }
-                            Text(
-                                text = "Google 授权网页使用所选浏览器的网络；CLI 凭据交换与会话遵循 Kiyori 内置浏览器路由。",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.secondaryText,
-                            )
-                        }
-                    }
-
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                    Text(
+                        text = obs.formatSummary(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
-
-                    // Let diagnostics wrap instead of squeezing the timestamp to a single glyph.
-                    FlowRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
-                        itemVerticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val checkedLabel = state.checkedAtMillis?.let { ts ->
-                            "上次检查 ${timeFormatter.format(Date(ts))}"
-                        } ?: "尚未检查"
+                    obs.formatDetailLines().forEach { line ->
                         Text(
-                            text = checkedLabel,
+                            text = line,
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.secondaryText,
-                            modifier = Modifier.padding(end = 8.dp),
                         )
-                        if (checksExpanded || networkExpanded) {
-                            TextButton(
-                                onClick = {
-                                    context.copyPlainTextToClipboard("Antigravity", state.diagnostic())
-                                    copied = true
-                                },
-                            ) {
-                                Text(if (copied) "已复制" else "复制诊断")
-                            }
-                        }
-                        if (state.hasValidSessionIdentity && !report.busy && !state.catalogLoading) {
-                            TextButton(enabled = !hasActiveAntigravityTurn, onClick = { owner.refreshCatalog(forceRefresh = true) }) {
-                                Text("刷新模型")
-                            }
-                        }
+                    }
+                    Text(
+                        text = "Google 授权网页使用所选浏览器的网络；CLI 凭据交换与会话遵循 Kiyori 内置浏览器路由。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.secondaryText,
+                    )
+                }
+
+                KiyoriSettingsRowDivider()
+
+                // Let diagnostics wrap instead of squeezing the timestamp to a single glyph.
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val checkedLabel = state.checkedAtMillis?.let { ts ->
+                        "上次检查 ${timeFormatter.format(Date(ts))}"
+                    } ?: "尚未检查"
+                    Text(
+                        text = checkedLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.secondaryText,
+                        modifier = Modifier.padding(end = 8.dp),
+                    )
+                    if (checksExpanded || networkExpanded) {
                         TextButton(
-                            enabled = !report.busy && !hasActiveAntigravityTurn,
-                            onClick = { owner.start(Operation.CHECK) },
+                            onClick = {
+                                context.copyPlainTextToClipboard("Antigravity", state.diagnostic())
+                                copied = true
+                            },
                         ) {
-                            Text("重新检查")
+                            Text(if (copied) "已复制" else "复制诊断")
                         }
+                    }
+                    if (state.hasValidSessionIdentity && !report.busy && !state.catalogLoading) {
+                        TextButton(enabled = !hasActiveAntigravityTurn, onClick = { owner.refreshCatalog(forceRefresh = true) }) {
+                            Text("刷新模型")
+                        }
+                    }
+                    TextButton(
+                        enabled = !report.busy && !hasActiveAntigravityTurn,
+                        onClick = { owner.start(Operation.CHECK) },
+                    ) {
+                        Text("重新检查")
                     }
                 }
             }
@@ -456,22 +395,14 @@ internal fun AntigravityAccountPage(onTools: () -> Unit = {}) {
 
         if (state.connected && !report.busy) {
             item(key = "antigravity_account_actions") {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = "账号操作",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = colors.secondaryText,
-                    )
-                    TextButton(
+                KiyoriSettingsSection(title = "账号操作") {
+                    KiyoriSettingsNavRow(
+                        title = "退出登录",
+                        danger = true,
+                        chevron = false,
                         enabled = !hasActiveAntigravityTurn && !state.catalogLoading,
                         onClick = { confirmLogout = true },
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
-                    ) {
-                        Text("退出登录", color = MaterialTheme.colorScheme.error)
-                    }
+                    )
                 }
             }
         }
@@ -525,7 +456,7 @@ private fun AuthorizationDialog(link: String, owner: AntigravityAccountOwner, mi
                     style = MaterialTheme.typography.bodySmall,
                 )
                 message?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = code,
                     onValueChange = { code = it.trim().take(4096) },
                     modifier = Modifier.fillMaxWidth(),

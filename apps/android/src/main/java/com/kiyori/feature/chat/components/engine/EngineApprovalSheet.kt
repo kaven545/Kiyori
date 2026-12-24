@@ -43,6 +43,7 @@ import com.kiyori.capability.engines.PendingRequestRef
 import com.kiyori.capability.engines.UserDecision
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 
 /**
  * Typed interactive bottom sheet for Codex protocol approvals, permissions, user-input questions,
@@ -283,7 +284,7 @@ fun EngineApprovalSheet(
                                     }
                                 }
                                 if (q.allowFreeText) {
-                                    OutlinedTextField(
+                                    KiyoriOutlinedTextField(
                                         value = freeTextByQ[q.id].orEmpty(),
                                         onValueChange = { freeTextByQ[q.id] = it },
                                         enabled = !submitted,
@@ -385,7 +386,7 @@ fun EngineApprovalSheet(
                                     }
                                 }
                                 else -> {
-                                    OutlinedTextField(
+                                    KiyoriOutlinedTextField(
                                         value = fieldValues[field.name].orEmpty(),
                                         onValueChange = { fieldValues[field.name] = it },
                                         enabled = !submitted,

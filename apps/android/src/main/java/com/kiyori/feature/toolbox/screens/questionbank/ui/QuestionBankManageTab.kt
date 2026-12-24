@@ -917,6 +917,7 @@ private fun ManageFolderBreadcrumb(
     onNavigate: (String) -> Unit,
 ) {
     val segments = currentPath.split('/').filter { it.isNotBlank() }
+    val mistColors = com.kiyori.design.theme.kiyoriMistBackdropColors()
     Row(
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         verticalAlignment = Alignment.CenterVertically,
@@ -924,11 +925,11 @@ private fun ManageFolderBreadcrumb(
     ) {
         Surface(
             onClick = { onNavigate("") },
-            shape = KiyoriUiShapes.small,
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+            shape = KiyoriUiShapes.pill,
+            color = mistColors.sunkenFill,
+            border = BorderStroke(com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth, mistColors.cardHairline),
         ) {
-            Text("全部题库", modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Text("全部题库", modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
         }
         var acc = ""
         segments.forEachIndexed { idx, seg ->
@@ -937,13 +938,13 @@ private fun ManageFolderBreadcrumb(
             Icon(Icons.Outlined.ChevronRight, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Surface(
                 onClick = { onNavigate(target) },
-                shape = KiyoriUiShapes.small,
-                color = if (idx == segments.lastIndex) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-                border = if (idx == segments.lastIndex) null else BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                shape = KiyoriUiShapes.pill,
+                color = if (idx == segments.lastIndex) MaterialTheme.colorScheme.primaryContainer else mistColors.sunkenFill,
+                border = if (idx == segments.lastIndex) null else BorderStroke(com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth, mistColors.cardHairline),
             ) {
                 Text(
                     seg,
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                     style = MaterialTheme.typography.labelMedium,
                     color = if (idx == segments.lastIndex) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                     fontWeight = if (idx == segments.lastIndex) FontWeight.SemiBold else FontWeight.Normal,
@@ -964,13 +965,14 @@ private fun ManageCollectionRowCard(
     onDelete: () -> Unit,
 ) {
     val colors = LocalKiyoriSettingsColors.current
+    val mistColors = com.kiyori.design.theme.kiyoriMistBackdropColors()
     Surface(
         onClick = onClick,
-        shape = KiyoriUiShapes.card,
-        color = MaterialTheme.colorScheme.surface,
+        shape = KiyoriUiShapes.groupCard,
+        color = if (checked) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f) else mistColors.cardFill,
         border = BorderStroke(
-            if (checked) 1.2.dp else 0.7.dp,
-            if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+            com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth,
+            if (checked) MaterialTheme.colorScheme.primary.copy(alpha = 0.50f) else mistColors.cardHairline,
         ),
     ) {
         Row(

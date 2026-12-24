@@ -2,6 +2,7 @@ package com.kiyori.feature.extensions.components
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material3.*
@@ -15,6 +16,7 @@ import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
+import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 
 @Composable
 fun PackageItem(
@@ -25,12 +27,8 @@ fun PackageItem(
         onToggleImport: (Boolean) -> Unit
 ) {
     val colors = KiyoriSemanticTone.PURPLE.resolveColors()
-    Card(
+    KiyoriSettingsGroupCard(
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick),
-        shape = KiyoriUiShapes.card,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
     ) {
                 Row(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -43,7 +41,7 @@ fun PackageItem(
                 contentDescription = null,
                 containerSize = 36.dp,
                 iconSize = 20.dp,
-                shape = KiyoriUiShapes.control,
+                shape = CircleShape,
             )
             
             Spacer(modifier = Modifier.width(8.dp))

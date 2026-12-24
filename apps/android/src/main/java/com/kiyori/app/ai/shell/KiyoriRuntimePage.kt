@@ -51,8 +51,10 @@ import com.kiyori.app.ai.components.LocalKiyoriEmbeddedSettingsNavigation
 import com.kiyori.capability.settings.navigation.KiyoriSettingsAnchor
 import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.integration.ai.accounts.DefaultConnectionDirectory
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
@@ -190,6 +192,7 @@ internal fun KiyoriRuntimePage(
         }
 
         item(key = "kiyori_limits") {
+            val mistColors = kiyoriMistBackdropColors()
             KiyoriHubSettingsSection(
                 title = "执行限制",
                 footer = stringResource(R.string.kiyori_request_limit_note),
@@ -198,7 +201,7 @@ internal fun KiyoriRuntimePage(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(
-                            if (highlightLimit) colors.accent.copy(alpha = 0.08f) else colors.cardBackground,
+                            if (highlightLimit) colors.accent.copy(alpha = 0.08f) else androidx.compose.ui.graphics.Color.Transparent,
                         )
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -211,20 +214,25 @@ internal fun KiyoriRuntimePage(
                         Text(
                             text = stringResource(R.string.kiyori_request_limit_title),
                             style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.Normal,
                             color = colors.primaryText,
                         )
                         requestLimit?.let { current ->
                             Text(
                                 text = stringResource(R.string.kiyori_request_limit_times, current),
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = KiyoriTextStyles.tabular(MaterialTheme.typography.bodyMedium),
                                 color = colors.secondaryText,
                             )
                         }
                     }
                     Row(
-                        modifier = Modifier.fillMaxWidth().selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(KiyoriUiShapes.pill)
+                            .background(mistColors.sunkenFill)
+                            .padding(3.dp)
+                            .selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         ApiPreferences.CHAT_REQUEST_LIMITS.forEach { limit ->
                             val selected = requestLimit == limit
@@ -232,9 +240,9 @@ internal fun KiyoriRuntimePage(
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
-                                    .clip(KiyoriUiShapes.control)
+                                    .clip(KiyoriUiShapes.pill)
                                     .background(
-                                        if (selected) colors.accent else colors.pageBackground,
+                                        if (selected) colors.cardBackground else androidx.compose.ui.graphics.Color.Transparent,
                                     )
                                     .selectable(
                                         selected = selected,
@@ -260,9 +268,9 @@ internal fun KiyoriRuntimePage(
                             ) {
                                 Text(
                                     text = limit.toString(),
-                                    style = MaterialTheme.typography.labelLarge,
+                                    style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelLarge),
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                    color = if (selected) colors.accentContent else colors.primaryText,
+                                    color = if (selected) colors.primaryText else colors.secondaryText,
                                 )
                             }
                         }

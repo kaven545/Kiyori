@@ -1,8 +1,9 @@
 package com.kiyori.app.ai.shell
 
 import androidx.annotation.StringRes
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
-import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
+import com.kiyori.ui.components.settings.KiyoriSettingsSection
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
@@ -68,12 +68,14 @@ import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.data.preferences.UserPreferencesManager
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSettingsHomeIconPalette
 import com.kiyori.design.theme.KiyoriIconRole
 import com.kiyori.design.theme.resolveKiyoriIconColors
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.resolveKiyoriSettingsThemeShortcutIconColor
 import com.kiyori.design.theme.resolveSettingsHomeIconColors
 import com.kiyori.ui.common.icons.KiyoriActionIcons
@@ -228,6 +230,22 @@ internal val kiyoriSettingsHomeGroups =
         ),
     )
 
+private val kiyoriSettingsHomeGroupTitles =
+    listOf(
+        "核心与智能",
+        "浏览与文件",
+        "影音与净化",
+        "外观与维护",
+    )
+
+private val kiyoriSettingsHomeGroupTones =
+    listOf(
+        KiyoriSemanticTone.BLUE,
+        KiyoriSemanticTone.ORANGE,
+        KiyoriSemanticTone.PURPLE,
+        KiyoriSemanticTone.GREEN,
+    )
+
 @Composable
 internal fun KiyoriSettingsHomePage(
     onOpenSearch: () -> Unit,
@@ -320,8 +338,18 @@ internal fun KiyoriSettingsHomePage(
             },
             modifier = modifier,
         ) {
-            itemsIndexed(kiyoriSettingsHomeGroups) { _, group ->
+            item(key = "settings_home_search_capsule") {
+                Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)) {
+                    KiyoriHubSearchCapsule(
+                        placeholder = "搜索设置",
+                        onClick = onOpenSearch,
+                    )
+                }
+            }
+            itemsIndexed(kiyoriSettingsHomeGroups) { groupIndex, group ->
                 KiyoriSettingsHomeGroupCard(
+                    title = kiyoriSettingsHomeGroupTitles.getOrNull(groupIndex),
+                    groupTone = kiyoriSettingsHomeGroupTones.getOrNull(groupIndex) ?: KiyoriSemanticTone.BLUE,
                     entries = group,
                     onOpenAccountConnections = onOpenAccountConnections,
                     onOpenAiAssistant = onOpenAiAssistant,
@@ -386,7 +414,7 @@ private fun KiyoriSettingsThemeShortcut(
     onSelect: (KiyoriSettingsQuickTheme) -> Unit,
 ) {
     val colors = LocalKiyoriSettingsColors.current
-    val shortcutColor = resolveKiyoriSettingsThemeShortcutIconColor(effectiveDarkTheme)
+    val shortcutColor = colors.primaryText
     Box {
         Box(
             modifier =
@@ -494,7 +522,7 @@ private fun KiyoriSettingsHeaderAction(
         Icon(
             painter = painterResource(iconResId),
             contentDescription = contentDescription,
-            tint = resolveKiyoriIconColors(role, MaterialTheme.colorScheme.background.luminance() < 0.5f).icon,
+            tint = LocalKiyoriSettingsColors.current.primaryText,
             modifier = Modifier.size(KiyoriTopBarGeometry.icon.dp),
         )
     }
@@ -502,6 +530,8 @@ private fun KiyoriSettingsHeaderAction(
 
 @Composable
 private fun KiyoriSettingsHomeGroupCard(
+    title: String?,
+    groupTone: KiyoriSemanticTone,
     entries: List<KiyoriSettingsHomeEntry>,
     onOpenAccountConnections: () -> Unit,
     onOpenAiAssistant: () -> Unit,
@@ -516,12 +546,14 @@ private fun KiyoriSettingsHomeGroupCard(
     onOpenDataSettings: () -> Unit,
     onOpenMoreFeatures: () -> Unit,
 ) {
-    KiyoriSettingsGroupCard(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+    val mistColors = kiyoriMistBackdropColors()
+    KiyoriSettingsSection(
+        title = title,
     ) {
         entries.forEachIndexed { index, entry ->
             KiyoriSettingsHomeRow(
                 entry = entry,
+                groupTone = groupTone,
                 onOpenAccountConnections = onOpenAccountConnections,
                 onOpenAiAssistant = onOpenAiAssistant,
                 onOpenMiniAppSettings = onOpenMiniAppSettings,
@@ -540,8 +572,9 @@ private fun KiyoriSettingsHomeGroupCard(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .height(0.6.dp)
-                            .background(LocalKiyoriSettingsColors.current.divider),
+                            .padding(start = 63.dp, end = 16.dp)
+                            .height(KiyoriSurfaceTokens.outlineWidth)
+                            .background(mistColors.rowDivider),
                 )
             }
         }
@@ -551,6 +584,7 @@ private fun KiyoriSettingsHomeGroupCard(
 @Composable
 private fun KiyoriSettingsHomeRow(
     entry: KiyoriSettingsHomeEntry,
+    groupTone: KiyoriSemanticTone,
     onOpenAccountConnections: () -> Unit,
     onOpenAiAssistant: () -> Unit,
     onOpenMiniAppSettings: () -> Unit,
@@ -600,12 +634,12 @@ private fun KiyoriSettingsHomeRow(
                 .padding(start = 16.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        com.kiyori.ui.components.KiyoriSettingsIconBadge(entry.icon)
+        com.kiyori.ui.components.KiyoriSettingsIconBadge(entry.icon, groupTone)
         Spacer(modifier = Modifier.width(13.dp))
         Text(
             text = entry.titleRes?.let { stringResource(it) } ?: entry.title,
             style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.Medium,
+            fontWeight = FontWeight.Normal,
             color = colors.primaryText,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,

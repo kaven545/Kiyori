@@ -27,6 +27,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -36,6 +38,7 @@ import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import kotlinx.coroutines.flow.collect
 
@@ -114,13 +117,25 @@ internal fun KiyoriModalSideDrawer(
                     )
                     .zIndex(1f),
         ) {
+            val mistColors = kiyoriMistBackdropColors()
             Surface(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawWithContent {
+                        drawContent()
+                        val strokePx = KiyoriSurfaceTokens.outlineWidth.toPx().coerceAtLeast(0.5.dp.toPx())
+                        drawLine(
+                            color = mistColors.chromeHairline,
+                            start = Offset(size.width - strokePx / 2f, 24.dp.toPx()),
+                            end = Offset(size.width - strokePx / 2f, size.height - 24.dp.toPx()),
+                            strokeWidth = strokePx,
+                        )
+                    },
                 shape =
                     RoundedCornerShape(
                         topStart = 0.dp,
-                        topEnd = 16.dp,
-                        bottomEnd = 16.dp,
+                        topEnd = 24.dp,
+                        bottomEnd = 24.dp,
                         bottomStart = 0.dp,
                     ),
                 color = MaterialTheme.colorScheme.surface,

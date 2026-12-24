@@ -694,11 +694,8 @@ private fun MarketNotificationsPane(onNavigateToDetail: (MarketV2Entry) -> Unit)
 
 @Composable
 private fun MarketNotificationCard(notification: MarketV2Notification, onClick: () -> Unit) {
-    Card(
+    com.kiyori.ui.components.settings.KiyoriSettingsGroupCard(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = kiyoriSurfaceColors().card),
-        elevation = CardDefaults.cardElevation(defaultElevation = KiyoriSurfaceTokens.flatElevation),
-        shape = KiyoriUiShapes.control
     ) {
         Row(
             modifier = Modifier.padding(14.dp),

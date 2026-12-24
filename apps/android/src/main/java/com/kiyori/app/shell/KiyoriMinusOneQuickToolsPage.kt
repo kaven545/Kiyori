@@ -1,11 +1,14 @@
 package com.kiyori.app.shell
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.MoreVert
@@ -14,6 +17,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -35,9 +40,15 @@ import com.kiyori.data.preferences.MinusOneQuickToolMove
 import com.kiyori.data.preferences.moveMinusOneQuickToolTo
 import com.kiyori.data.preferences.projectMinusOnePinnedTools
 import com.kiyori.design.theme.KiyoriSettingsTheme
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriTextStyles
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriSearchField
+import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -82,32 +93,60 @@ internal fun KiyoriMinusOneQuickToolsPage(
     BackHandler(enabled = dragging || preferences.saving) { /* 拖拽/事务完成后才允许离开。 */ }
 
     KiyoriSettingsTheme {
-        Surface(modifier.fillMaxSize(), color = LocalKiyoriSettingsColors.current.pageBackground) {
-            Column {
-                Surface(color = MaterialTheme.colorScheme.surface) {
-                    Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                        .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onBack, enabled = !dragging && !preferences.saving) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回负一屏") }
-                        Text("快捷工具", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        val mistColors = kiyoriMistBackdropColors()
+        Box(modifier.fillMaxSize().kiyoriMistBackdrop(mistColors)) {
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+            Column(Modifier.fillMaxSize()) {
+                Row(
+                    Modifier.fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .heightIn(min = 52.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    IconButton(onBack, enabled = !dragging && !preferences.saving, modifier = Modifier.size(48.dp)) {
+                        Box(
+                            Modifier.size(40.dp)
+                                .shadow(6.dp, CircleShape, ambientColor = mistColors.chromeShadow, spotColor = mistColors.chromeShadow)
+                                .clip(CircleShape)
+                                .background(mistColors.chromeFill)
+                                .border(KiyoriSurfaceTokens.outlineWidth, mistColors.chromeHairline, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回负一屏", Modifier.size(20.dp))
+                        }
+                    }
+                    Text("快捷工具", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    Surface(
+                        shape = CircleShape,
+                        color = mistColors.chromeFill,
+                        border = androidx.compose.foundation.BorderStroke(KiyoriSurfaceTokens.outlineWidth, mistColors.chromeHairline),
+                        shadowElevation = 0.dp,
+                    ) {
                         TextButton({ preferences.clearTransientError(); reset = true }, enabled = enabled) { Text("重置") }
                     }
                 }
-                KiyoriSearchField(query, { query = it }, Modifier.fillMaxWidth().padding(12.dp),
+                KiyoriSearchField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                     enabled = !dragging && !preferences.saving, singleLine = true, label = "搜索快捷入口")
                 MinusOneQuickToolsPreferenceNotice(preferences)
                 if (preferences.value != null) LazyColumn(state = listState,
                     modifier = Modifier.weight(1f).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     item("pinned-heading") { QuickToolsHeading("已在负一屏显示（${pinnedTools.size}）") }
                     if (words.isEmpty() && pinnedTools.size > 1) item("drag-hint") {
-                        Text("长按条目拖动排序，松手自动保存；点击条目可直接打开。", Modifier.padding(4.dp),
+                        Text("长按条目拖动排序，松手自动保存；点击条目可直接打开。", Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     items(shownPinned, key = { it.id }) { tool ->
                         val index = ordered.indexOf(tool)
                         ReorderableItem(reorderState, key = tool.id) { isDragging ->
-                            Surface(shape = MaterialTheme.shapes.medium, color = if (isDragging) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
-                                shadowElevation = if (isDragging) 4.dp else 0.dp) {
+                            Surface(
+                                shape = KiyoriUiShapes.groupCard,
+                                color = if (isDragging) MaterialTheme.colorScheme.secondaryContainer else mistColors.cardFill,
+                                border = androidx.compose.foundation.BorderStroke(KiyoriSurfaceTokens.outlineWidth, mistColors.cardHairline),
+                                shadowElevation = if (isDragging) 4.dp else 0.dp,
+                            ) {
                                 QuickToolManagerRow(tool, preferences.value?.colors?.get(tool.id), true, enabled,
                                     Modifier.longPressDraggableHandle(enabled = words.isEmpty() && pinnedTools.size > 1 && !preferences.saving && !preferences.loadFailed,
                                         onDragStarted = {
@@ -133,9 +172,12 @@ internal fun KiyoriMinusOneQuickToolsPage(
                     KiyoriMinusOneQuickToolSource.entries.forEach { source ->
                         val tools = available.filter { it.source == source }
                         if (tools.isNotEmpty()) {
-                            item("source-${source.name}") { Text(source.label, Modifier.padding(start = 4.dp, top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge) }
+                            item("source-${source.name}") {
+                                Text(source.label, Modifier.padding(start = 8.dp, top = 10.dp, bottom = 4.dp),
+                                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                             items(tools, key = { it.id }) { tool ->
-                                Surface(shape = MaterialTheme.shapes.medium) {
+                                KiyoriSettingsGroupCard(modifier = Modifier.fillMaxWidth()) {
                                     QuickToolManagerRow(tool, preferences.value?.colors?.get(tool.id), false, enabled,
                                         onOpen = { onOpen(tool) }, onToggle = { scope.launch { preferences.save { addShortcut(tool.id) } } },
                                         onColor = { preferences.clearTransientError(); coloringId = tool.id })
@@ -147,6 +189,7 @@ internal fun KiyoriMinusOneQuickToolsPage(
                         Text("未找到匹配的快捷入口", Modifier.fillMaxWidth().padding(20.dp))
                     }
                 }
+            }
             }
         }
         if (reset) KiyoriAlertDialog(onDismissRequest = { if (!preferences.saving) reset = false },
@@ -166,7 +209,13 @@ internal fun KiyoriMinusOneQuickToolsPage(
 
 @Composable
 private fun QuickToolsHeading(title: String) {
-    Text(title, Modifier.padding(start = 4.dp, top = 8.dp, bottom = 8.dp), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+    Text(
+        title,
+        Modifier.padding(start = 8.dp, top = 12.dp, bottom = 4.dp),
+        style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelMedium),
+        fontWeight = FontWeight.Medium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable

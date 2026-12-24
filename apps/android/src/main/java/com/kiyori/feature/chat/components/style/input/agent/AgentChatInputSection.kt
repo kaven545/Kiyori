@@ -835,9 +835,9 @@ fun AgentChatInputSection(
 
             val inputCardShape =
                 if (chatInputFloating) {
-                    RoundedCornerShape(22.dp)
+                    RoundedCornerShape(28.dp)
                 } else {
-                    RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+                    RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
                 }
             val inputLiquidGlassEnabled =
                 chatInputTransparent && chatInputLiquidGlass && !chatInputWaterGlass && isLiquidGlassSupported()
@@ -2459,9 +2459,7 @@ private fun DrawerSectionCard(
     trailing: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Surface(
-        shape = KiyoriUiShapes.control,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    com.kiyori.ui.components.settings.KiyoriSettingsGroupCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(

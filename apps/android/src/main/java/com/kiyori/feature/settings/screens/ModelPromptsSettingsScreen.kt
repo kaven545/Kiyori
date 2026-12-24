@@ -76,7 +76,9 @@ import com.kiyori.data.preferences.CharacterGroupCardManager
 import com.kiyori.data.preferences.PromptTagManager
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.settings.components.AssistantNoMatches
@@ -91,6 +93,7 @@ import com.kiyori.platform.util.FileUtils
 import com.kiyori.ui.common.rememberLocal
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.ui.components.settings.kiyoriSettingsOutlinedTextFieldColors
 import com.kiyori.ui.components.settings.rememberPromptEditorState
@@ -1507,10 +1510,14 @@ fun ModelPromptsSettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedCard(
+                        val exportMist = kiyoriMistBackdropColors()
+                        Surface(
                             modifier = Modifier.fillMaxWidth(),
+                            shape = KiyoriUiShapes.card,
+                            color = exportMist.cardFill,
+                            border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, exportMist.cardHairline),
                             onClick = {
-                                if (exportCharacterCardId.isBlank() || isExportGenerating) return@OutlinedCard
+                                if (exportCharacterCardId.isBlank() || isExportGenerating) return@Surface
                                 showExportModeDialog = false
                                 scope.launch {
                                     try {
@@ -1548,14 +1555,18 @@ fun ModelPromptsSettingsScreen(
                             ListItem(
                                 headlineContent = { Text(stringResource(R.string.tavern_json)) },
                                 supportingContent = { Text(stringResource(R.string.export_tavern_json_desc)) },
-                                leadingContent = { Icon(Icons.Default.DataObject, contentDescription = null) }
+                                leadingContent = { Icon(Icons.Default.DataObject, contentDescription = null) },
+                                colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                             )
                         }
 
-                        OutlinedCard(
+                        Surface(
                             modifier = Modifier.fillMaxWidth(),
+                            shape = KiyoriUiShapes.card,
+                            color = exportMist.cardFill,
+                            border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, exportMist.cardHairline),
                             onClick = {
-                                if (exportCharacterCardId.isBlank() || isExportGenerating) return@OutlinedCard
+                                if (exportCharacterCardId.isBlank() || isExportGenerating) return@Surface
                                 showExportModeDialog = false
                                 scope.launch {
                                     try {
@@ -1625,14 +1636,18 @@ fun ModelPromptsSettingsScreen(
                             ListItem(
                                 headlineContent = { Text(stringResource(R.string.tavern_png)) },
                                 supportingContent = { Text(stringResource(R.string.export_tavern_png_desc)) },
-                                leadingContent = { Icon(Icons.Default.Image, contentDescription = null) }
+                                leadingContent = { Icon(Icons.Default.Image, contentDescription = null) },
+                                colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                             )
                         }
 
-                        OutlinedCard(
+                        Surface(
                             modifier = Modifier.fillMaxWidth(),
+                            shape = KiyoriUiShapes.card,
+                            color = exportMist.cardFill,
+                            border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, exportMist.cardHairline),
                             onClick = {
-                                if (exportCharacterCardId.isBlank()) return@OutlinedCard
+                                if (exportCharacterCardId.isBlank()) return@Surface
                                 exportMode = ExportMode.COLOR_QR
                                 exportTavernJson = ""
                                 exportColorCount = 8
@@ -1646,7 +1661,8 @@ fun ModelPromptsSettingsScreen(
                             ListItem(
                                 headlineContent = { Text(stringResource(R.string.color_qr_code)) },
                                 supportingContent = { Text(stringResource(R.string.export_color_qr_desc)) },
-                                leadingContent = { Icon(Icons.Default.QrCode2, contentDescription = null) }
+                                leadingContent = { Icon(Icons.Default.QrCode2, contentDescription = null) },
+                                colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                             )
                         }
                     }
@@ -2142,19 +2158,11 @@ fun CharacterCardItem(
         userPreferencesManager.getAiAvatarForCharacterCardFlow(characterCard.id)
     }.collectAsState(initial = null)
 
-    Card(
+    KiyoriSettingsGroupCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = KiyoriUiShapes.small,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-        border = BorderStroke(
-            width = 0.5.dp,
-            color = MaterialTheme.colorScheme.outlineVariant
-        )
     ) {
         Column(
-            modifier = Modifier.padding(12.dp)
+            modifier = Modifier.padding(14.dp)
         ) {
             // 标题和操作按钮
             Row(
@@ -2611,23 +2619,11 @@ private fun GroupCardItem(
         userPreferencesManager.getAiAvatarForCharacterGroupFlow(group.id)
     }.collectAsState(initial = null)
 
-    Card(
+    KiyoriSettingsGroupCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = KiyoriUiShapes.small,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-        border = BorderStroke(
-            width = 0.5.dp,
-            color = if (isActive) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-            } else {
-                MaterialTheme.colorScheme.outlineVariant
-            }
-        )
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
@@ -2848,8 +2844,8 @@ private fun GroupCardDialog(
                 containerColor = kiyoriSurfaceColors().popup
             ),
             border = BorderStroke(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant
+                width = KiyoriSurfaceTokens.outlineWidth,
+                color = kiyoriMistBackdropColors().cardHairline
             )
         ) {
             Column(
@@ -3000,12 +2996,11 @@ private fun GroupCardDialog(
                             members.forEachIndexed { index, member ->
                                 val cardName = allCharacterCards.firstOrNull { it.id == member.characterCardId }?.name
                                     ?: member.characterCardId
-                                Card(
+                                val memberMist = kiyoriMistBackdropColors()
+                                Surface(
                                     modifier = Modifier.fillMaxWidth(),
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-                                    ),
-                                    shape = KiyoriUiShapes.small
+                                    color = memberMist.sunkenFill,
+                                    shape = KiyoriUiShapes.control
                                 ) {
                                     Row(
                                         modifier = Modifier
@@ -3093,17 +3088,13 @@ fun TagItem(
     onEdit: () -> Unit,
     onDelete: () -> Unit
                                         ) {
-                                            Card(
+                                            KiyoriSettingsGroupCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = KiyoriUiShapes.small,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        )
     ) {
-                                                        Row(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(10.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {

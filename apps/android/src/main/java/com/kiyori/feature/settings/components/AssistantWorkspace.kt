@@ -61,8 +61,10 @@ import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.ui.components.KiyoriSearchField
@@ -102,11 +104,11 @@ internal fun AssistantSections(
             }
         }
     }
+    val mistColors = kiyoriMistBackdropColors()
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = KiyoriUiShapes.control,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(0.6.dp, settingsColors.divider),
+        shape = KiyoriUiShapes.pill,
+        color = mistColors.sunkenFill,
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(4.dp)) {
             val trackMaxWidthPx = constraints.maxWidth
@@ -120,23 +122,24 @@ internal fun AssistantSections(
                     titles.forEachIndexed { index, title ->
                         val active = selected == index
                         val containerColor by animateColorAsState(
-                            targetValue = if (active) MaterialTheme.colorScheme.primary else Color.Transparent,
+                            targetValue = if (active) mistColors.chromeFill else Color.Transparent,
                             animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
                             label = "assistantSectionContainer",
                         )
                         val contentColor by animateColorAsState(
                             targetValue = if (active) {
-                                MaterialTheme.colorScheme.onPrimary
+                                settingsColors.primaryText
                             } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
+                                settingsColors.secondaryText
                             },
                             animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
                             label = "assistantSectionContent",
                         )
                         Surface(
-                            shape = KiyoriUiShapes.small,
+                            shape = KiyoriUiShapes.pill,
                             color = containerColor,
                             contentColor = contentColor,
+                            border = if (active) BorderStroke(KiyoriSurfaceTokens.outlineWidth, mistColors.chromeHairline) else null,
                             modifier = Modifier
                                 .onGloballyPositioned {
                                     if (active) center = it.positionInParent().x.toInt() + it.size.width / 2
@@ -437,7 +440,7 @@ internal fun AssistantInlineBanner(
         modifier = modifier.fillMaxWidth(),
         shape = KiyoriUiShapes.control,
         color = containerColor,
-        border = BorderStroke(0.6.dp, borderColor),
+        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, borderColor),
     ) {
         Row(
             modifier = Modifier

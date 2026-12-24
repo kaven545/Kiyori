@@ -120,8 +120,11 @@ import com.kiyori.data.audit.searchFields
 import com.kiyori.data.repository.ChatHistoryManager
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSettingsTheme
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.platform.util.AppLogger
@@ -336,11 +339,11 @@ fun ConversationDetailsScreen(
             DropdownMenu(
                 expanded = auditMenuOpen,
                 onDismissRequest = { auditMenuOpen = false },
-                shape = RoundedCornerShape(16.dp),
+                shape = KiyoriUiShapes.card,
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                tonalElevation = 3.dp,
+                tonalElevation = 0.dp,
                 shadowElevation = 6.dp,
-                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, kiyoriMistBackdropColors().chromeHairline),
                 modifier = Modifier.widthIn(min = 236.dp, max = 280.dp),
             ) {
                 AuditOverflowMenuItem(
@@ -476,13 +479,16 @@ fun ConversationDetailsScreen(
     }
 
     KiyoriSettingsTheme {
-        val surfaces = kiyoriSurfaceColors()
-        Surface(modifier = modifier.fillMaxSize(), color = surfaces.groupedPage) {
+        val mistColors = kiyoriMistBackdropColors()
+        Box(modifier = modifier.fillMaxSize().kiyoriMistBackdrop(mistColors)) {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+            ) {
             Column(
                 modifier = Modifier.fillMaxSize().imePadding(),
             ) {
                 // 顶部五等分固定导航栏：「工作台 / 变更 / 编队 / 消息 / 审计」
-                Surface(color = MaterialTheme.colorScheme.surface) {
+                Surface(color = mistColors.chromeFill, tonalElevation = 0.dp, shadowElevation = 0.dp) {
                     Column(
                         modifier =
                             Modifier
@@ -727,6 +733,7 @@ fun ConversationDetailsScreen(
                         }
                     }
                 }
+            }
             }
         }
     }

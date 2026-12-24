@@ -178,18 +178,18 @@ fun PluginTabContent(
                                         Modifier
                                     }
                                 ),
-                            shape = KiyoriUiShapes.card,
+                            shape = KiyoriUiShapes.groupCard,
                             color = if (isDragging) {
                                 MaterialTheme.colorScheme.surfaceContainerHigh
                             } else {
-                                kiyoriSurfaceColors().card
+                                com.kiyori.design.theme.kiyoriMistBackdropColors().cardFill
                             },
                             border = BorderStroke(
-                                width = 1.dp,
+                                width = com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth,
                                 color = if (isEnabled) {
                                     pluginColors.icon.copy(alpha = 0.28f)
                                 } else {
-                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                    com.kiyori.design.theme.kiyoriMistBackdropColors().cardHairline
                                 }
                             )
                         ) {

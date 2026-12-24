@@ -59,6 +59,7 @@ import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.ui.components.kiyoriIconColor
+import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.ui.components.settings.kiyoriSettingsOutlinedTextFieldColors
 import kotlinx.coroutines.launch
@@ -172,11 +173,8 @@ fun CustomEmojiManagementScreen(
             item(span = { GridItemSpan(maxLineSpan) }) {
                 val settingsColors = LocalKiyoriSettingsColors.current
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Surface(
+                    KiyoriSettingsGroupCard(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = KiyoriUiShapes.card,
-                        color = settingsColors.cardBackground,
-                        border = BorderStroke(0.6.dp, settingsColors.divider),
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -236,11 +234,8 @@ fun CustomEmojiManagementScreen(
                     if (isLoading) {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                     } else if (emojis.isEmpty()) {
-                        Surface(
+                        KiyoriSettingsGroupCard(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = KiyoriUiShapes.card,
-                            color = settingsColors.cardBackground,
-                            border = BorderStroke(0.6.dp, settingsColors.divider),
                         ) {
                             KiyoriStateMessage(
                                 title = stringResource(
@@ -401,6 +396,7 @@ private fun CategorySelector(
     modifier: Modifier = Modifier
 ) {
     val settingsColors = LocalKiyoriSettingsColors.current
+    val mistColors = com.kiyori.design.theme.kiyoriMistBackdropColors()
     var pickerOpen by remember { mutableStateOf(false) }
 
     Surface(
@@ -409,8 +405,8 @@ private fun CategorySelector(
             .clip(KiyoriUiShapes.control)
             .clickable { pickerOpen = true },
         shape = KiyoriUiShapes.control,
-        color = settingsColors.pageBackground,
-        border = BorderStroke(0.6.dp, settingsColors.divider),
+        color = mistColors.sunkenFill,
+        border = BorderStroke(com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth, mistColors.cardHairline),
     ) {
         Row(
             modifier = Modifier

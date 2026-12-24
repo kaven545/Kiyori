@@ -2892,13 +2892,14 @@ private fun NetworkProxyNodeCard(
             MihomoNodeTestStatus.UNTESTED -> null
         }
     val latencyColors = latencyTone?.resolveColors()
+    val mistColors = com.kiyori.design.theme.kiyoriMistBackdropColors()
     Surface(
         modifier = modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.42f),
-        shape = KiyoriUiShapes.card,
-        color = if (selected) colors.accent.copy(alpha = 0.10f) else colors.cardBackground,
+        shape = KiyoriUiShapes.groupCard,
+        color = if (selected) colors.accent.copy(alpha = 0.10f) else mistColors.cardFill,
         border = BorderStroke(
-            width = if (selected) 1.dp else 0.5.dp,
-            color = if (selected) colors.accent.copy(alpha = 0.65f) else colors.divider,
+            width = com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth,
+            color = if (selected) colors.accent.copy(alpha = 0.55f) else mistColors.cardHairline,
         ),
     ) {
         Row(

@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -30,6 +31,8 @@ import androidx.compose.ui.zIndex
 import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 
 internal const val KIYORI_SETTINGS_WORKSPACE_TOP_BAR_HEIGHT_DP = 56
 internal const val KIYORI_SETTINGS_WORKSPACE_HORIZONTAL_PADDING_DP = 16
@@ -68,6 +71,7 @@ internal fun KiyoriSettingsWorkspacePage(
 ) {
     KiyoriSettingsTheme {
         val colors = LocalKiyoriSettingsColors.current
+        val mistColors = kiyoriMistBackdropColors()
         val density = LocalDensity.current
         val statusBarHeight = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
         val collapseDistancePx = with(density) {
@@ -121,7 +125,7 @@ internal fun KiyoriSettingsWorkspacePage(
             modifier =
                 modifier
                     .fillMaxSize()
-                    .background(colors.pageBackground)
+                    .kiyoriMistBackdrop(mistColors)
                     .navigationBarsPadding()
                     .imePadding()
                     .nestedScroll(nestedScrollConnection),
@@ -137,7 +141,7 @@ internal fun KiyoriSettingsWorkspacePage(
                 floatingActionButton = {
                     floatingActionButton?.invoke()
                 },
-                containerColor = colors.pageBackground,
+                containerColor = Color.Transparent,
                 contentColor = colors.primaryText,
                 // AppContent 已通过 inset modifier 消费导航栏和 IME。这里不能再把
                 // safeDrawing（包含 IME）转成未消费的普通 padding，制造第二块空白。
@@ -158,6 +162,7 @@ internal fun KiyoriSettingsWorkspacePage(
                 headerActionWidth = headerActionWidth,
                 statusBarHeight = statusBarHeight,
                 frame = headerFrame,
+                veilAlpha = (collapseProgress * 1.4f).coerceIn(0f, 1f),
                 modifier = Modifier.zIndex(1f),
             )
         }

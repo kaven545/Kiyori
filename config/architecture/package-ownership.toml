@@ -91,9 +91,15 @@ allowed_import_roots = [
   "com.kiyori.data.preferences.moveMinusOneQuickToolTo",
   "com.kiyori.data.preferences.projectMinusOnePinnedTools",
   "com.kiyori.design.theme.KiyoriSettingsTheme",
+  "com.kiyori.design.theme.KiyoriSurfaceTokens",
+  "com.kiyori.design.theme.KiyoriTextStyles",
+  "com.kiyori.design.theme.KiyoriUiShapes",
   "com.kiyori.design.theme.LocalKiyoriSettingsColors",
+  "com.kiyori.design.theme.kiyoriMistBackdrop",
+  "com.kiyori.design.theme.kiyoriMistBackdropColors",
   "com.kiyori.ui.components.KiyoriAlertDialog",
   "com.kiyori.ui.components.KiyoriSearchField",
+  "com.kiyori.ui.components.settings.KiyoriSettingsGroupCard",
 ]
 forbidden_import_roots = ["com.kiyori.feature", "com.kiyori.runtime", "com.kiyori.integration"]
 forbid_inherited_runtime = false
@@ -456,13 +462,12 @@ allowed_import_roots = [
   "com.kiyori.app.ai.shell.KiyoriCacheSweeper",
   "com.kiyori.app.ai.shell.KiyoriCleanupCategory",
   "com.kiyori.app.ai.shell.KiyoriCleanupOutcome",
-  "com.kiyori.app.ai.shell.KiyoriSettingsDivider",
-  "com.kiyori.app.ai.shell.KiyoriSettingsGroupSection",
   "com.kiyori.app.ai.shell.kiyoriDefaultCleanupSelection",
   "com.kiyori.app.ai.shell.summarizeKiyoriCleanup",
   "com.kiyori.data.preferences.SettingsSearchHistoryStore",
   "com.kiyori.design.theme.KiyoriIconRole",
   "com.kiyori.design.theme.KiyoriSemanticTone",
+  "com.kiyori.design.theme.KiyoriTextStyles",
   "com.kiyori.design.theme.KiyoriUiShapes",
   "com.kiyori.design.theme.LocalKiyoriSettingsColors",
   "com.kiyori.design.theme.resolveKiyoriIconColors",
@@ -475,6 +480,8 @@ allowed_import_roots = [
   "com.kiyori.ui.components.KiyoriSemanticIconBadge",
   "com.kiyori.ui.components.rememberKiyoriSnackbarFeedback",
   "com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage",
+  "com.kiyori.ui.components.settings.KiyoriSettingsRowDivider",
+  "com.kiyori.ui.components.settings.KiyoriSettingsSection",
 ]
 forbidden_import_roots = []
 forbid_inherited_runtime = false

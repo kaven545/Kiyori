@@ -21,7 +21,9 @@ import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.integration.ai.accounts.DefaultConnectionDirectory
 import com.kiyori.integration.ai.engines.EngineAssembly
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriConfirmDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.settings.kiyoriSettingsOutlinedTextFieldColors
 import kotlinx.coroutines.CancellationException
 
@@ -108,16 +110,14 @@ internal fun AccountLabelDialog(
     onSave: (String) -> Unit,
 ) {
     var label by remember(initial) { mutableStateOf(initial) }
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
-        shape = KiyoriUiShapes.dialog,
         title = { Text(title) },
         text = {
-            OutlinedTextField(
+            KiyoriOutlinedTextField(
                 value = label,
                 onValueChange = { label = it.take(40) },
                 singleLine = true,
-                shape = KiyoriUiShapes.field,
                 colors = kiyoriSettingsOutlinedTextFieldColors(),
                 label = { Text("本机备注") },
                 supportingText = { Text("仅在本机显示，请勿填写密码或密钥") },
