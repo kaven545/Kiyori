@@ -130,6 +130,8 @@ import com.kiyori.design.theme.KiyoriIconRole
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.agreement.screens.KiyoriAgreementDocumentScreen
@@ -503,11 +505,15 @@ internal fun KiyoriOnboardingScreen(
 
     KiyoriOnboardingPresentation(reviewing = onExitReview != null, onBack = handleBack) {
         KiyoriOnboardingTheme {
+            val onboardingMist = kiyoriMistBackdropColors()
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+            ) {
             Box(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background)
+                        .kiyoriMistBackdrop(onboardingMist)
                         .windowInsetsPadding(WindowInsets.safeDrawing),
             ) {
             Column(
@@ -802,6 +808,7 @@ internal fun KiyoriOnboardingScreen(
                     },
                     onDismiss = { showAgreementExitConfirmation = false },
                 )
+            }
             }
             }
         }

@@ -13,7 +13,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -154,6 +153,8 @@ import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.isLiquidGlassSupported
 import com.kiyori.design.theme.isWaterGlassSupported
+import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.liquidGlass
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
@@ -558,6 +559,7 @@ fun AgentChatInputSection(
     }
 
     val isDarkTheme = MaterialTheme.colorScheme.onSurface.luminance() > 0.5f
+    val mist = kiyoriMistBackdropColors()
     val darkModeInputColor =
         lerp(
             MaterialTheme.colorScheme.surface,
@@ -568,10 +570,8 @@ fun AgentChatInputSection(
     val inputContainerColor =
         when {
             chatInputTransparent -> Color.Transparent
-            isDarkTheme && hasBackgroundImage -> darkModeInputColor.copy(alpha = 0.82f)
-            isDarkTheme -> darkModeInputColor
-            hasBackgroundImage -> MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
-            else -> MaterialTheme.colorScheme.surface
+            hasBackgroundImage -> mist.chromeFill
+            else -> mist.chromeFallbackFill
         }
     val popupContainerColor = kiyoriSurfaceColors().popup
     val queueContainerColor =
@@ -708,12 +708,12 @@ fun AgentChatInputSection(
             replyToMessage?.let { message ->
                 Surface(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    color = mist.pillFill,
+                    border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.pillHairline),
                     shape = KiyoriUiShapes.control,
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp).fillMaxWidth(),
+                        modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp).fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
@@ -749,12 +749,12 @@ fun AgentChatInputSection(
                             modifier = Modifier.weight(1f),
                         )
 
-                        IconButton(onClick = { onClearReply?.invoke() }, modifier = Modifier.size(36.dp)) {
+                        IconButton(onClick = { onClearReply?.invoke() }, modifier = Modifier.size(48.dp)) {
                             Icon(
                                 imageVector = Icons.Outlined.Close,
                                 contentDescription = localizedResources.getString(R.string.cancel_reply),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(18.dp),
                             )
                         }
                     }
@@ -787,8 +787,8 @@ fun AgentChatInputSection(
                     ) {
                         Surface(
                             shape = KiyoriUiShapes.pill,
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                            color = mist.pillFill,
+                            border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.pillHairline),
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -927,7 +927,7 @@ fun AgentChatInputSection(
                         trailingIcon = {
                             IconButton(
                                 onClick = { showFullscreenInput.value = true },
-                                modifier = Modifier.size(44.dp).clip(CircleShape),
+                                modifier = Modifier.size(48.dp).clip(CircleShape),
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Fullscreen,
@@ -947,7 +947,7 @@ fun AgentChatInputSection(
                             when {
                                 showModelSelectorPopup.value -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
                                 inputLiquidGlassEnabled || inputWaterGlassEnabled -> Color.Transparent
-                                else -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.42f)
+                                else -> mist.pillFill
                             },
                         animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
                         label = "agentModelChipBg",
@@ -957,7 +957,7 @@ fun AgentChatInputSection(
                             when {
                                 showModelSelectorPopup.value -> MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
                                 enableThinkingMode -> MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
-                                else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                                else -> mist.pillHairline
                             },
                         animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
                         label = "agentModelChipBorder",
@@ -977,20 +977,26 @@ fun AgentChatInputSection(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             val thinkingModeDesc = stringResource(R.string.thinking_type_mode)
+                            val modelChipInteraction = remember { MutableInteractionSource() }
                             Surface(
                                 shape = KiyoriUiShapes.pill,
                                 color = modelChipBg,
                                 modifier =
                                     Modifier
                                         .widthIn(min = 0.dp)
-                                        .heightIn(min = 36.dp)
+                                        .heightIn(min = 40.dp)
+                                        .kiyoriPressScale(modelChipInteraction)
                                         .border(
-                                            width = 0.75.dp,
+                                            width = KiyoriSurfaceTokens.outlineWidth,
                                             color = modelChipBorder,
                                             shape = KiyoriUiShapes.pill,
                                         )
                                         .clip(KiyoriUiShapes.pill)
-                                        .clickable(onClick = onModelSelectorClick),
+                                        .clickable(
+                                            interactionSource = modelChipInteraction,
+                                            indication = androidx.compose.material3.ripple(),
+                                            onClick = onModelSelectorClick,
+                                        ),
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),

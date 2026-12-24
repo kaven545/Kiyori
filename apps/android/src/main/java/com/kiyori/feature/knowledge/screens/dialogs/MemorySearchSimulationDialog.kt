@@ -26,9 +26,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,6 +49,8 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.components.KiyoriCompactTextField
 import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import com.kiyori.ui.components.KiyoriSegmentedOption
+import com.kiyori.ui.components.KiyoriSegmentedPill
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -141,18 +140,15 @@ fun MemorySearchSimulationDialog(
 
                 if (result != null) {
                     item(key = "tabs", contentType = "tabs") {
-                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                            listOf(R.string.library_sim_tab_scores, R.string.library_sim_tab_payload).forEachIndexed { idx, labelRes ->
-                                SegmentedButton(
-                                    selected = activeTab == idx,
-                                    onClick = { activeTab = idx },
-                                    shape = SegmentedButtonDefaults.itemShape(idx, 2),
-                                    icon = {},
-                                ) {
-                                    Text(stringResource(labelRes), style = MaterialTheme.typography.labelMedium)
-                                }
-                            }
-                        }
+                        KiyoriSegmentedPill(
+                            options = listOf(
+                                KiyoriSegmentedOption(0, stringResource(R.string.library_sim_tab_scores)),
+                                KiyoriSegmentedOption(1, stringResource(R.string.library_sim_tab_payload)),
+                            ),
+                            selectedValue = activeTab,
+                            onSelect = { activeTab = it },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
 
                     if (activeTab == 0) {

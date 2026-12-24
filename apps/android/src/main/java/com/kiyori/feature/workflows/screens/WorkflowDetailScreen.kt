@@ -53,6 +53,8 @@ import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.workflows.components.ConnectionMenuDialog
@@ -141,7 +143,11 @@ fun WorkflowDetailScreen(
     val latestExecutionRecord = viewModel.latestExecutionRecord
     val isWorkflowRunning = runningWorkflowIds.contains(workflowId)
 
+    val mist = kiyoriMistBackdropColors()
     CustomScaffold(
+        modifier = Modifier.kiyoriMistBackdrop(mist),
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         floatingActionButton = {
             if (workflow != null) {
                 Column(
@@ -277,16 +283,17 @@ fun WorkflowDetailScreen(
                     ) {
                         // 网格画布
                         if (workflow.nodes.isEmpty()) {
-                            Card(
+                            Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(1f)
                                     .padding(horizontal = 16.dp, vertical = 8.dp),
-                                elevation = CardDefaults.cardElevation(defaultElevation = KiyoriSurfaceTokens.flatElevation),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                                color = mist.cardFill,
+                                border = androidx.compose.foundation.BorderStroke(
+                                    KiyoriSurfaceTokens.outlineWidth,
+                                    mist.cardHairline,
                                 ),
-                                shape = KiyoriUiShapes.card,
+                                shape = KiyoriUiShapes.groupCard,
                             ) {
                                 Box(
                                     modifier = Modifier.fillMaxSize(),

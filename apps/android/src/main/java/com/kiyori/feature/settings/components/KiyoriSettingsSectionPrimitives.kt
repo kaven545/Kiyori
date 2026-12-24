@@ -139,7 +139,7 @@ internal fun KiyoriSettingsRadioRow(
         modifier =
             modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp)
+                .heightIn(min = 52.dp)
                 .alpha(if (enabled) 1f else 0.45f)
                 .selectable(
                     selected = selected,
@@ -147,7 +147,7 @@ internal fun KiyoriSettingsRadioRow(
                     role = Role.RadioButton,
                     onClick = onClick,
                 )
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(

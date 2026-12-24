@@ -176,11 +176,12 @@ internal object KiyoriWebToAppChrome : WebToAppChrome {
         modifier: Modifier,
         content: @Composable RowScope.() -> Unit,
     ) {
-        Surface(modifier, color = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+        val mist = com.kiyori.design.theme.kiyoriMistBackdropColors()
+        Surface(modifier, color = mist.chromeFill, tonalElevation = 0.dp) {
             Column(Modifier.fillMaxWidth()) {
                 HorizontalDivider(
-                    thickness = 0.5.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                    thickness = com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth,
+                    color = mist.chromeHairline,
                 )
                 KiyoriBottomBarRow(content = content)
             }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
@@ -387,28 +388,35 @@ fun QuestionBankScreen(
                         }
 
                         if (showBottomBar) {
-                            Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
-                                KiyoriBottomBarRow {
-                                    QuestionBankTab.entries.forEach { tab ->
-                                        val selected = selectedTab == tab
-                                        KiyoriBottomBarItem(
-                                            contentDescription = tab.label,
-                                            onClick = { switchToTab(tab) },
-                                            label = tab.label,
-                                            selected = selected,
-                                            role = Role.Tab,
-                                            contentColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        ) { modifier ->
-                                            Icon(
-                                                imageVector = when (tab) {
-                                                    QuestionBankTab.LIBRARY -> Icons.AutoMirrored.Outlined.MenuBook
-                                                    QuestionBankTab.SEARCH -> Icons.Outlined.Search
-                                                    QuestionBankTab.AI -> Icons.Outlined.AutoAwesome
-                                                    QuestionBankTab.SETTINGS -> Icons.Outlined.Settings
-                                                },
-                                                contentDescription = null,
-                                                modifier = modifier,
-                                            )
+                            val qbMist = com.kiyori.design.theme.kiyoriMistBackdropColors()
+                            Surface(color = qbMist.chromeFill, tonalElevation = 0.dp) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    androidx.compose.material3.HorizontalDivider(
+                                        thickness = com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth,
+                                        color = qbMist.chromeHairline,
+                                    )
+                                    KiyoriBottomBarRow {
+                                        QuestionBankTab.entries.forEach { tab ->
+                                            val selected = selectedTab == tab
+                                            KiyoriBottomBarItem(
+                                                contentDescription = tab.label,
+                                                onClick = { switchToTab(tab) },
+                                                label = tab.label,
+                                                selected = selected,
+                                                role = Role.Tab,
+                                                contentColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            ) { modifier ->
+                                                Icon(
+                                                    imageVector = when (tab) {
+                                                        QuestionBankTab.LIBRARY -> Icons.AutoMirrored.Outlined.MenuBook
+                                                        QuestionBankTab.SEARCH -> Icons.Outlined.Search
+                                                        QuestionBankTab.AI -> Icons.Outlined.AutoAwesome
+                                                        QuestionBankTab.SETTINGS -> Icons.Outlined.Settings
+                                                    },
+                                                    contentDescription = null,
+                                                    modifier = modifier,
+                                                )
+                                            }
                                         }
                                     }
                                 }

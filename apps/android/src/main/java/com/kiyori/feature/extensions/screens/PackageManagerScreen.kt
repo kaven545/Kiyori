@@ -58,7 +58,10 @@ import com.kiyori.ui.components.settings.KiyoriSettingsSliderRow
 import kotlin.math.roundToInt
 import com.kiyori.data.skill.SkillRepository
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.extensions.components.EmptyState
 import com.kiyori.feature.extensions.components.PackageTab
@@ -773,7 +776,11 @@ fun PackageManagerScreen(
         }
     }
 
+    val mist = kiyoriMistBackdropColors()
     CustomScaffold(
+        modifier = Modifier.kiyoriMistBackdrop(mist),
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         snackbarHost = {
             SnackbarHost(snackbarHostState) { data ->
                 Snackbar(
@@ -800,12 +807,12 @@ fun PackageManagerScreen(
 
             PrimaryTabRow(
                 selectedTabIndex = selectedTabIndex,
-                modifier = Modifier.fillMaxWidth().height(44.dp),
-                containerColor = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                containerColor = androidx.compose.ui.graphics.Color.Transparent,
                 divider = {
                     HorizontalDivider(
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                        thickness = KiyoriSurfaceTokens.outlineWidth,
+                        color = mist.chromeHairline
                     )
                 },
                 indicator = {
@@ -823,7 +830,7 @@ fun PackageManagerScreen(
                 Tab(
                     selected = selectedTab == PackageTab.PACKAGES,
                     onClick = { switchToTab(PackageTab.PACKAGES) },
-                    modifier = Modifier.height(44.dp)
+                    modifier = Modifier.height(48.dp)
                 ) {
                     PackageManagerTabLabel(
                         tab = PackageTab.PACKAGES,
@@ -837,7 +844,7 @@ fun PackageManagerScreen(
                 Tab(
                     selected = selectedTab == PackageTab.PLUGINS,
                     onClick = { switchToTab(PackageTab.PLUGINS) },
-                    modifier = Modifier.height(44.dp)
+                    modifier = Modifier.height(48.dp)
                 ) {
                     PackageManagerTabLabel(
                         tab = PackageTab.PLUGINS,
@@ -851,7 +858,7 @@ fun PackageManagerScreen(
                 Tab(
                     selected = selectedTab == PackageTab.SKILLS,
                     onClick = { switchToTab(PackageTab.SKILLS) },
-                    modifier = Modifier.height(44.dp)
+                    modifier = Modifier.height(48.dp)
                 ) {
                     PackageManagerTabLabel(
                         tab = PackageTab.SKILLS,
@@ -865,7 +872,7 @@ fun PackageManagerScreen(
                 Tab(
                     selected = selectedTab == PackageTab.MCP,
                     onClick = { switchToTab(PackageTab.MCP) },
-                    modifier = Modifier.height(44.dp)
+                    modifier = Modifier.height(48.dp)
                 ) {
                     PackageManagerTabLabel(
                         tab = PackageTab.MCP,

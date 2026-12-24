@@ -3,21 +3,15 @@ package com.kiyori.design.theme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 
-/** Keeps browser chrome neutral while the surrounding AI and app shell use the accent palette. */
+/**
+ * 全应用主题统一由「设置 - 界面定制」全局接管：
+ * 浏览器不再覆盖独立灰白配色方案，直接继承宿主当前全局 ColorScheme 与字体体系，保持全软件视觉一致。
+ */
 @Composable
 fun KiyoriBrowserTheme(content: @Composable () -> Unit) {
-    val parentColorScheme = MaterialTheme.colorScheme
-    val parentTypography = MaterialTheme.typography
-    val browserColorScheme =
-        if (resolveKiyoriIsDarkSurface(parentColorScheme)) {
-            KiyoriBrowserDarkColorScheme
-        } else {
-            KiyoriBrowserLightColorScheme
-        }
-
     MaterialTheme(
-        colorScheme = browserColorScheme,
-        typography = parentTypography,
+        colorScheme = MaterialTheme.colorScheme,
+        typography = MaterialTheme.typography,
         shapes = KiyoriMaterialShapes,
         content = content,
     )

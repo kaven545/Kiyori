@@ -136,17 +136,18 @@ internal fun MusicQuickTabStrip(
             Surface(
                 shape = KiyoriUiShapes.pill,
                 color = if (selected) MaterialTheme.colorScheme.primary else mistColors.pillFill,
-                border = if (selected) null else BorderStroke(com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth, mistColors.cardHairline),
-                modifier = Modifier.clip(KiyoriUiShapes.pill).clickable { onSelectTab(tabId) },
+                border = if (selected) null else BorderStroke(com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth, mistColors.pillHairline),
+                modifier = Modifier.heightIn(min = 38.dp).clip(KiyoriUiShapes.pill).clickable { onSelectTab(tabId) },
             ) {
-                Text(
-                    text = label,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }

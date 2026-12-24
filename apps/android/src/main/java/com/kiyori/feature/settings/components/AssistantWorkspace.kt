@@ -68,6 +68,7 @@ import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.ui.components.KiyoriSearchField
+import com.kiyori.ui.components.KiyoriSegmentedPill
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.KiyoriStateMessage
 import kotlin.math.roundToInt
@@ -89,8 +90,21 @@ internal fun AssistantSections(
     onSelect: (Int) -> Unit,
 ) {
     if (titles.isEmpty()) return
-    val scroll = rememberScrollState()
     val focus = LocalFocusManager.current
+    if (titles.size in 2..3) {
+        KiyoriSegmentedPill(
+            segments = titles.mapIndexed { index, title -> index to title },
+            selected = selected.coerceIn(0, titles.lastIndex),
+            enabled = enabled,
+            onSelect = { index ->
+                focus.clearFocus()
+                onSelect(index)
+            },
+            modifier = modifier,
+        )
+        return
+    }
+    val scroll = rememberScrollState()
     val settingsColors = LocalKiyoriSettingsColors.current
     val reducedMotion = rememberKiyoriReducedMotion()
     var center by remember(selected) { mutableIntStateOf(-1) }

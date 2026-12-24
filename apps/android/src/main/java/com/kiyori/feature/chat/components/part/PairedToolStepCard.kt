@@ -2,10 +2,12 @@ package com.kiyori.feature.chat.components.part
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -37,7 +39,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.kiyoriSemanticAccentColor
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.runtime.extensions.plugins.visualanswer.ToolPreview
@@ -103,6 +108,8 @@ internal fun PairedToolStepCard(
         }
 
     val resultPreviewLine = listOfNotNull(note, preview.takeIf { it.isNotBlank() }).joinToString(" · ")
+    val mist = kiyoriMistBackdropColors()
+    val cardInteraction = remember { MutableInteractionSource() }
     Column(
         modifier = modifier.fillMaxWidth().padding(vertical = 3.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -111,30 +118,37 @@ internal fun PairedToolStepCard(
             modifier =
                 Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .kiyoriPressScale(cardInteraction, enabled = enableDialogs)
                     .clip(KiyoriUiShapes.control)
-                    .clickable(enabled = enableDialogs, role = Role.Button) {
+                    .clickable(
+                        interactionSource = cardInteraction,
+                        indication = androidx.compose.material3.ripple(),
+                        enabled = enableDialogs,
+                        role = Role.Button,
+                    ) {
                         showInspector = true
                     },
             shape = KiyoriUiShapes.control,
             color =
                 if (indicator == ToolStepStatus.FAILED) {
-                    colorScheme.errorContainer.copy(alpha = 0.22f)
+                    colorScheme.errorContainer.copy(alpha = 0.24f)
                 } else {
-                    colorScheme.surfaceContainerLowest
+                    mist.cardFill
                 },
             border =
                 BorderStroke(
-                    width = 0.75.dp,
+                    width = KiyoriSurfaceTokens.outlineWidth,
                     color =
                         if (indicator == ToolStepStatus.FAILED) {
-                            colorScheme.error.copy(alpha = 0.40f)
+                            colorScheme.error.copy(alpha = 0.45f)
                         } else {
-                            colorScheme.outlineVariant.copy(alpha = 0.45f)
+                            mist.cardHairline
                         },
                 ),
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 9.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Row(

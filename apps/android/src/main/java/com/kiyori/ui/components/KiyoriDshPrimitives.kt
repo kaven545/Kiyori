@@ -1,20 +1,30 @@
 package com.kiyori.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
@@ -24,17 +34,30 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSurfaceTokens
@@ -43,6 +66,7 @@ import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
+import kotlin.math.roundToInt
 
 /** Only the overview row is an action. Detail content may contain independently clickable children. */
 @Composable
@@ -101,7 +125,34 @@ internal fun KiyoriPageHero(
     }
 }
 
-/** Short mutually exclusive choices. The selected value always comes from the caller. */
+internal data class KiyoriSegmentedOption<T>(
+    val value: T,
+    val label: String,
+)
+
+@Composable
+internal fun <T> KiyoriSegmentedPill(
+    options: List<KiyoriSegmentedOption<T>>,
+    selectedValue: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    KiyoriSegmentedPill(
+        segments = options.map { it.value to it.label },
+        selected = selectedValue,
+        enabled = enabled,
+        onSelect = onSelect,
+        modifier = modifier,
+    )
+}
+
+/**
+ * 胶囊分段控件（对标 dsh-Go `SegmentedPill`）：
+ * - 统一 3dp 同心内边距 + 平滑滑动胶囊滑块（支持点按与水平拖拽吸附，RTL 安全）
+ * - 48dp 最小触控高度，随系统大字号自然增高，避免裁切
+ * - 选中值始终由调用方拥有，组件本身不复制业务状态
+ */
 @Composable
 internal fun <T> KiyoriSegmentedPill(
     segments: List<Pair<T, String>>,
@@ -110,34 +161,250 @@ internal fun <T> KiyoriSegmentedPill(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (segments.isEmpty()) return
     val mist = kiyoriMistBackdropColors()
     val reducedMotion = rememberKiyoriReducedMotion()
     val scheme = MaterialTheme.colorScheme
-    Surface(modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.5f), shape = KiyoriUiShapes.pill, color = mist.sunkenFill) {
-        Row(Modifier.fillMaxWidth().selectableGroup().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            segments.forEach { (value, label) ->
-                val active = value == selected
-                val fill by animateColorAsState(
-                    if (active) scheme.surfaceContainerLowest else Color.Transparent,
-                    animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
-                    label = "segmentFill",
-                )
-                Surface(
-                    modifier = Modifier.weight(1f).clip(KiyoriUiShapes.pill)
-                        .selectable(selected = active, enabled = enabled, role = Role.RadioButton) {
-                            if (!active) onSelect(value)
+    val isDark = scheme.surface.luminance() < 0.5f
+    val inset = 3.dp
+    val rawSelectedIndex = segments.indexOfFirst { it.first == selected }
+    val selectedIndex = rawSelectedIndex.coerceAtLeast(0)
+    val thumbFill = if (isDark) Color.White.copy(alpha = 0.20f) else Color.White
+    val layoutDirection = LocalLayoutDirection.current
+    val density = LocalDensity.current
+
+    var dragOffsetPx by remember(segments.size) { mutableStateOf<Float?>(null) }
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .alpha(if (enabled) 1f else 0.5f),
+        shape = KiyoriUiShapes.pill,
+        color = mist.sunkenFill,
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(inset)
+                .heightIn(min = 48.dp)
+                .pointerInput(enabled, segments, selectedIndex, layoutDirection) {
+                    if (!enabled || segments.size < 2) return@pointerInput
+                    val segWidthPx = size.width.toFloat() / segments.size
+                    detectHorizontalDragGestures(
+                        onDragStart = {
+                            dragOffsetPx = selectedIndex * segWidthPx
                         },
-                    shape = KiyoriUiShapes.pill,
-                    color = fill,
-                    border = if (active) BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.pillHairline) else null,
+                        onDragCancel = {
+                            dragOffsetPx = null
+                        },
+                        onDragEnd = {
+                            val currentPx = dragOffsetPx
+                            dragOffsetPx = null
+                            if (currentPx != null && segWidthPx > 0f) {
+                                val targetIndex = (currentPx / segWidthPx)
+                                    .roundToInt()
+                                    .coerceIn(0, segments.lastIndex)
+                                val targetValue = segments[targetIndex].first
+                                if (targetValue != selected) {
+                                    onSelect(targetValue)
+                                }
+                            }
+                        },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            val signedDelta = if (layoutDirection == LayoutDirection.Rtl) -dragAmount else dragAmount
+                            val maxOffset = (segments.size - 1) * segWidthPx
+                            val base = dragOffsetPx ?: (selectedIndex * segWidthPx)
+                            dragOffsetPx = (base + signedDelta).coerceIn(0f, maxOffset)
+                        },
+                    )
+                },
+        ) {
+            val count = segments.size
+            val segmentWidth = maxWidth / count
+            val segWidthPx = with(density) { segmentWidth.toPx() }
+            val activeIndex = dragOffsetPx?.let { px ->
+                if (segWidthPx > 0f) (px / segWidthPx).roundToInt().coerceIn(0, count - 1) else selectedIndex
+            } ?: selectedIndex
+
+            val targetOffsetDp = dragOffsetPx?.let { px ->
+                with(density) { px.toDp() }
+            } ?: (segmentWidth * selectedIndex)
+
+            val animatedOffset by animateDpAsState(
+                targetValue = targetOffsetDp,
+                animationSpec = if (dragOffsetPx != null) {
+                    snap()
+                } else {
+                    KiyoriMotion.standardEffectsSpec(reducedMotion)
+                },
+                label = "segmentedPillThumbOffset",
+            )
+
+            // 滑动胶囊滑块
+            if (rawSelectedIndex >= 0 || dragOffsetPx != null) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize(),
                 ) {
-                    Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
-                        Text(label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center,
-                            color = if (active) scheme.onSurface else scheme.onSurfaceVariant,
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
+                    Surface(
+                        modifier = Modifier
+                            .offset(x = animatedOffset)
+                            .width(segmentWidth)
+                            .fillMaxHeight()
+                            .then(
+                                if (!isDark) {
+                                    Modifier.shadow(
+                                        elevation = 2.dp,
+                                        shape = KiyoriUiShapes.pill,
+                                        ambientColor = mist.chromeShadow,
+                                        spotColor = mist.chromeShadow,
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                        shape = KiyoriUiShapes.pill,
+                        color = thumbFill,
+                        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.pillHairline),
+                    ) {}
+                }
+            }
+
+            // 文本与可访问性交互槽（每个槽位保持 48dp 最小触控高度）
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectableGroup(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                segments.forEachIndexed { index, (value, label) ->
+                    val isCurrent = (rawSelectedIndex >= 0 || dragOffsetPx != null) && index == activeIndex
+                    val textColor by animateColorAsState(
+                        targetValue = if (isCurrent) scheme.onSurface else scheme.onSurfaceVariant,
+                        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+                        label = "segmentedPillLabelColor",
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .clip(KiyoriUiShapes.pill)
+                            .selectable(
+                                selected = value == selected,
+                                enabled = enabled,
+                                role = Role.RadioButton,
+                            ) {
+                                if (value != selected) onSelect(value)
+                            }
+                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            color = textColor,
+                            fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
+                        )
                     }
                 }
             }
         }
     }
+}
+
+/**
+ * 悬浮玻璃圆形顶栏按钮（对标 dsh-Go `GlassIconButton`）：
+ * 44dp 视觉圆钮包裹在 48dp 最小触控目标内，带晨雾发丝描边、微投影与 90ms 按压缩放。
+ */
+@Composable
+internal fun KiyoriGlassIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    iconSize: Dp = 20.dp,
+    badge: (@Composable () -> Unit)? = null,
+) {
+    val mist = kiyoriMistBackdropColors()
+    val source = remember { MutableInteractionSource() }
+    Box(
+        modifier = modifier
+            .size(48.dp)
+            .kiyoriPressScale(source)
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = source,
+                indication = ripple(bounded = true),
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            modifier = Modifier
+                .size(40.dp)
+                .shadow(
+                    elevation = 2.dp,
+                    shape = CircleShape,
+                    ambientColor = mist.chromeShadow,
+                    spotColor = mist.chromeShadow,
+                ),
+            shape = CircleShape,
+            color = mist.chromeFill,
+            border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.chromeHairline),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(iconSize),
+                    tint = if (enabled) tint else tint.copy(alpha = 0.38f),
+                )
+            }
+        }
+        if (badge != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 4.dp, end = 4.dp),
+            ) {
+                badge()
+            }
+        }
+    }
+}
+
+/**
+ * 顶缘羽化晨雾遮罩（对标 dsh-Go `BackdropVeil.top`）：
+ * 滚动内容经过透明悬浮顶栏时柔和遮蔽正文，避免悬浮标题与正文文字叠在一起。
+ */
+@Composable
+internal fun KiyoriEdgeFadeVeil(
+    alpha: Float,
+    height: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val clamped = alpha.coerceIn(0f, 1f)
+    if (clamped <= 0.005f) return
+    val mist = kiyoriMistBackdropColors()
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+            .background(
+                Brush.verticalGradient(
+                    0.0f to mist.backdropTop.copy(alpha = 0.94f * clamped),
+                    0.72f to mist.backdropTop.copy(alpha = 0.78f * clamped),
+                    1.0f to Color.Transparent,
+                ),
+            ),
+    )
 }

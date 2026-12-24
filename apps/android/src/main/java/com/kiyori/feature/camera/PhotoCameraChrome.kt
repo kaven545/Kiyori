@@ -110,6 +110,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 
@@ -119,9 +120,10 @@ internal object PhotoTokens {
     val ConfirmInner = Color(0xFF5660F6)
     /** 拍照问 AI 提问页的实心确认圆（参考图取色 RGB 41,85,236）。 */
     val AskConfirm = Color(0xFF2955EC)
-    val Capsule = Color(0xFF232323)
-    val Divider = Color(0xFF444444)
-    val Scrim = Color.Black.copy(alpha = .6f)
+    val Capsule = Color(0xCC1E212B)
+    val GlassBorder = Color.White.copy(alpha = 0.22f)
+    val Divider = Color.White.copy(alpha = 0.24f)
+    val Scrim = Color(0xB8141720)
     val TabIdle = Color(0xFF999999)
     val ShutterInner = Color(0xFF353535)
     val ChipIdle = Color.White.copy(alpha = .55f)
@@ -416,16 +418,33 @@ private fun PhotoTitleBar(tool: PhotoTool, onClose: () -> Unit) {
             }
         }
         val closeOnly = tool == PhotoTool.COUNT
-        Box(Modifier.align(Alignment.CenterEnd).padding(end = 20.dp).size(if (closeOnly) 36.dp else 73.dp, 32.dp)
-            .background(PhotoTokens.Capsule, RoundedCornerShape(10.dp))) {
+        Box(
+            Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 16.dp)
+                .size(if (closeOnly) 48.dp else 96.dp, 48.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier
+                    .size(if (closeOnly) 36.dp else 76.dp, 34.dp)
+                    .background(PhotoTokens.Capsule, KiyoriUiShapes.pill)
+                    .border(KiyoriSurfaceTokens.outlineWidth, PhotoTokens.GlassBorder, KiyoriUiShapes.pill),
+            )
             if (!closeOnly) {
-                Box(Modifier.centerAt(18.dp, 16.dp).size(32.dp).plainClick("扫一扫") {}, contentAlignment = Alignment.Center) {
+                Box(Modifier.align(Alignment.CenterStart).size(48.dp).plainClick("扫一扫") {}, contentAlignment = Alignment.Center) {
                     PhotoGlyphIcon(PhotoGlyph.SCAN_FRAME, Modifier.size(16.dp))
                 }
-                Box(Modifier.centerAt(36.dp, 16.dp).size(1.dp, 13.dp).background(PhotoTokens.Divider))
+                Box(Modifier.align(Alignment.Center).size(KiyoriSurfaceTokens.outlineWidth, 14.dp).background(PhotoTokens.Divider))
             }
-            Box(Modifier.centerAt(if (closeOnly) 18.dp else 55.dp, 16.dp).size(32.dp).plainClick("关闭相机", onClick = onClose), contentAlignment = Alignment.Center) {
-                PhotoGlyphIcon(PhotoGlyph.CLOSE, Modifier.size(9.6.dp), strokeWidth = 2.2.dp)
+            Box(
+                Modifier
+                    .align(if (closeOnly) Alignment.Center else Alignment.CenterEnd)
+                    .size(48.dp)
+                    .plainClick("关闭相机", onClick = onClose),
+                contentAlignment = Alignment.Center,
+            ) {
+                PhotoGlyphIcon(PhotoGlyph.CLOSE, Modifier.size(10.dp), strokeWidth = 2.2.dp)
             }
         }
     }
@@ -434,16 +453,27 @@ private fun PhotoTitleBar(tool: PhotoTool, onClose: () -> Unit) {
 @Composable
 private fun BoxScope.PhotoSegmentBar(items: List<String>, selected: Int, onSelect: (Int) -> Unit, width: Dp) {
     val four = items.size > 2
-    val itemWidth = if (four) 47.7.dp else 58.dp
-    val itemHeight = if (four) 28.3.dp else 31.5.dp
+    val itemWidth = if (four) 48.dp else 60.dp
+    val itemHeight = if (four) 30.dp else 32.dp
     val centerY = if (four) 16.dp + 36.5.dp / 2 else 20.3.dp + 39.5.dp / 2
-    Row(Modifier.centerAt(width / 2, centerY).background(PhotoTokens.Scrim, RoundedCornerShape(10.dp))
-        .padding(horizontal = if (four) 3.4.dp else 4.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(if (four) 0.dp else 2.dp)) {
+    Row(
+        Modifier
+            .centerAt(width / 2, centerY)
+            .background(PhotoTokens.Scrim, KiyoriUiShapes.pill)
+            .border(KiyoriSurfaceTokens.outlineWidth, PhotoTokens.GlassBorder, KiyoriUiShapes.pill)
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (four) 0.dp else 2.dp),
+    ) {
         items.forEachIndexed { index, label ->
             val active = index == selected
-            Box(Modifier.size(itemWidth, itemHeight).background(if (active) PhotoTokens.Blue else Color.Transparent, RoundedCornerShape(6.dp))
-                .semantics { this.selected = active }.plainClick(label, Role.Tab) { onSelect(index) }, contentAlignment = Alignment.Center) {
+            Box(
+                Modifier
+                    .size(itemWidth, itemHeight)
+                    .background(if (active) PhotoTokens.Blue else Color.Transparent, KiyoriUiShapes.pill)
+                    .semantics { this.selected = active }
+                    .plainClick(label, Role.Tab) { onSelect(index) },
+                contentAlignment = Alignment.Center,
+            ) {
                 Text(label, color = Color.White, fontSize = if (four) 12.sp else 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
@@ -452,8 +482,15 @@ private fun BoxScope.PhotoSegmentBar(items: List<String>, selected: Int, onSelec
 
 @Composable
 private fun PhotoIdSpecCapsule(modifier: Modifier) {
-    Row(modifier.size(216.dp, 30.dp).background(PhotoTokens.Scrim, CircleShape).plainClick("证件照规格") {}
-        .padding(start = 14.dp, end = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        modifier
+            .size(220.dp, 34.dp)
+            .background(PhotoTokens.Scrim, CircleShape)
+            .border(KiyoriSurfaceTokens.outlineWidth, PhotoTokens.GlassBorder, CircleShape)
+            .plainClick("证件照规格") {}
+            .padding(start = 14.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text("一寸照 25x35mm", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         Box(Modifier.padding(horizontal = 9.dp).size(1.dp, 13.dp).background(Color.White.copy(alpha = .4f)))
         Text("全部规格", Modifier.weight(1f), color = Color.White, fontSize = 14.sp, maxLines = 1)
@@ -467,20 +504,33 @@ private fun PhotoIdSpecCapsule(modifier: Modifier) {
 private fun BoxScope.PhotoSideColumn(actions: List<PhotoAction>, expanded: Boolean, onToggle: () -> Unit, onAction: (PhotoAction) -> Unit, torchOn: Boolean, width: Dp) {
     val x = width - 38.dp
     val labelStyle = TextStyle(color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, shadow = LabelShadow)
-    Box(Modifier.centerAt(x, 35.5.dp).size(24.dp).background(PhotoTokens.Scrim, CircleShape)
-        .plainClick(if (expanded) "收起工具" else "展开全部工具", onClick = onToggle), contentAlignment = Alignment.Center) {
-        PhotoGlyphIcon(if (expanded) PhotoGlyph.CHEVRON_UP else PhotoGlyph.CHEVRON_DOWN, Modifier.size(9.6.dp, 6.1.dp), strokeWidth = 1.6.dp)
+    Box(
+        Modifier
+            .centerAt(x, 35.5.dp)
+            .size(48.dp)
+            .plainClick(if (expanded) "收起工具" else "展开全部工具", onClick = onToggle),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .size(28.dp)
+                .background(PhotoTokens.Scrim, CircleShape)
+                .border(KiyoriSurfaceTokens.outlineWidth, PhotoTokens.GlassBorder, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            PhotoGlyphIcon(if (expanded) PhotoGlyph.CHEVRON_UP else PhotoGlyph.CHEVRON_DOWN, Modifier.size(9.6.dp, 6.1.dp), strokeWidth = 1.6.dp)
+        }
     }
     if (!expanded) {
-        Text("展开全部", Modifier.centerAt(x, 59.dp).plainClick("展开全部工具", onClick = onToggle), style = labelStyle)
+        Text("展开全部", Modifier.centerAt(x, 60.dp).plainClick("展开全部工具", onClick = onToggle), style = labelStyle)
         return
     }
     actions.forEachIndexed { index, action ->
-        val iconY = (71 + 55 * index).dp
-        Box(Modifier.centerAt(x, iconY).size(24.dp).plainClick(action.label) { onAction(action) }, contentAlignment = Alignment.Center) {
+        val iconY = (76 + 56 * index).dp
+        Box(Modifier.centerAt(x, iconY).size(48.dp).plainClick(action.label) { onAction(action) }, contentAlignment = Alignment.Center) {
             PhotoActionIcon(action, Modifier.size(22.dp), torchOn)
         }
-        Text(action.label, Modifier.centerAt(x, iconY + 20.dp), style = labelStyle, maxLines = 1)
+        Text(action.label, Modifier.centerAt(x, iconY + 21.dp), style = labelStyle, maxLines = 1)
     }
 }
 
@@ -519,7 +569,7 @@ private fun PhotoBottomArea(tool: PhotoTool, spec: PhotoModeSpec, onToolSelected
         val rightX = if (spec.right.size >= 2) listOf(272f, 332f) else listOf(312.5f)
         (spec.left.zip(leftX) + spec.right.zip(rightX)).forEach { (action, x) ->
             val cx = scale * x
-            Box(Modifier.centerAt(cx, 107.7.dp).size(44.dp).plainClick(action.label) { onAction(action) }, contentAlignment = Alignment.Center) {
+            Box(Modifier.centerAt(cx, 107.7.dp).size(48.dp).plainClick(action.label) { onAction(action) }, contentAlignment = Alignment.Center) {
                 PhotoActionIcon(action, Modifier.size(24.dp))
             }
             Text(action.label, Modifier.centerAt(cx, 133.9.dp), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)

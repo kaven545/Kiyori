@@ -1,5 +1,26 @@
 # 全软件 UI 风格统一优化
 
+## 2026-12-25 全应用 dsh-Go UI 全面重构、全局主题接管与测试构建验收
+
+- **基线 SHA**：`26275c09273ad6fc1846b69c27df45310c36419c`（分支 `main`，不改版本号 `0.1.0 / 1`、包名、持久化 Key、子模块及根 README）。
+- **对照标准**：`D:\10_Project\dsh-Go`（`da15c4d81`）晨雾玻璃表面、滑动胶囊分段控件、无实底透明顶栏、羽化滚顶遮罩、`20dp`/`14dp`/`28dp`/胶囊圆角、`0.5dp` 发丝描边、`48dp` 触控区、等宽数字 `tnum` 及 `KiyoriMotion` / `kiyoriPressScale` 动效契约。
+- **全局主题唯一所有权（设置 → 界面定制）**：
+  - **阅读进程（`:reader`）**：扩展 `ReaderDesign` 与 `ReaderDesignOwner.accept(intent)` 接收主进程全局外观快照（深浅模式、字体、字号缩放、状态栏显示），`KiyoriApplication` 切换至 `resolveKiyoriColorScheme(darkTheme)` 与 `createCustomTypography`，`ReaderLauncher` 透传全局外观，`BaseComposeActivity`/`BaseActivity`/`AppTheme`/`ThemeComponents`/`AppDensity` 全部消费宿主外观；删除阅读内冲突的「显示与文字」设置分组（`ThemeConfigScreen`）与嵌入式本地日/夜快捷切换芯片（`GlobalThemePage`），同步更新 `ConfigNavScreen` 副标题与 `KiyoriReaderChrome` 晨雾底栏。
+  - **图片生成（`:nightmare`）**：通过 `tools/nightmare_mobile/ui_adaptation.py` 删除生成端冲突的「全局外观」卡片，升级 `KiyoriImageGenerationChrome` 为晨雾背景与轻量化顶栏并清理冲突文案。
+  - **浏览器与对话主题方案**：`KiyoriBrowserTheme` 直接继承全局 `MaterialTheme.colorScheme`（保留 `KiyoriBrowserLight/DarkColorScheme` 声明兼容既有单测）；`ThemeSchemesTab` 删除「同时应用全局明暗与字号」开关，固定 `applyGlobalThemeAndFont = false`（同步 `ThemeApplicationScopeTest`）。
+- **共享原语与分批覆盖（A1–F 全批次代码重构）**：
+  - **共享原语**：升级 `KiyoriSegmentedPill` 为 dsh-Go 滑动同心胶囊滑块并支持水平拖拽吸附与 RTL，补齐 `48dp` 最小触控高度与未匹配旧值不误显滑块保护，新增 `KiyoriSegmentedOption`、`KiyoriGlassIconButton` 与 `KiyoriEdgeFadeVeil`；清零全仓剩余全部 `SingleChoiceSegmentedButtonRow`（替换至 `KiyoriSegmentedPill`）；`KiyoriAppearanceSettingsPage` 接入滑动分段主题切换；`KiyoriCollapsingSettingsPage` 补齐 `LocalContentColor`。
+  - **A1 聊天、审批与智能体详情**：重构 `ChatScreenHeader`、`ChatHeader`、`ChatScreenContent`（羽化顶遮罩与玻璃多选底栏）、`AgentChatInputSection`、`ClassicChatInputSection`、`EngineApprovalSheet`、`PairedToolStepCard`、`ChatPlanProgressCapsule`、`CodexPermissionDrawer`、`PhoneAutomationChatCards`、`ConversationChangesTab`、`ConversationSquadTab`、`WorkspaceComponents`。
+  - **A2 软件首页与主壳**：重构 `KiyoriSoftwareHome`、`KiyoriPrimaryNavigation`（首页底栏统一晨雾玻璃与发丝线）、`KiyoriBrowserSearch`、`KiyoriAgreementScreen`、`KiyoriOnboardingDesign` / `KiyoriOnboardingScreen`。
+  - **B–C 设置与工具箱**：重构 `KiyoriSettingsSearchPage`、`BackupDialogs`、`KiyoriSettingsSectionPrimitives`、`AssistantWorkspace`、`SpeechUiComponents`、`ToolboxWorkbench`、`ToolboxGroupManager`、`ToolboxToolList`。
+  - **D1–D5 全工具链**：重构 `SplicedColumnGroup`（阅读）、`MusicPlaybackUi` / `MusicDiscoveryUi`、`WeatherSettingsScreen` / `WeatherCityManageScreen`、`StudioHubView`（剪辑）、`QuestionBankScreen`、`EditorExportSheet` / `EditorToolPanels`（图片编辑）、`TtsWorkbenchScreen`、`SpeechToTextScreen`、`LogConsoleScreen`、`SqlViewerScreen`、`ToolTesterScreen`、`ProcessLimitRemoverScreen`、`KiyoriWebToAppChrome`、`MemoryScreen` / `MemoryLibraryContent` / `MemoryInsightsSheet` / `MemoryReviewSheet` / `MemoryLibrarySettingsSheet` / `MemorySearchSimulationDialog`、`ToolPkgComposeDslScreen`（6 项内置扩展共享宿主）。
+  - **E–F 浏览器、文件、播放器、扩展、工作流与独立宿主**：重构 `WebSessionUserscriptEditor`、`BrowserConsoleSheet`、`WebSessionSheetDecor`（全部浏览器抽屉共享壳层）、`KiyoriFileSearchPage`、`FileManagerChrome`、`PlayerOverlayTheme` / `PlayerPanels`、`ArtifactPublishScreen`、`UnifiedMarketScreen`、`PackageManagerScreen`、`WorkflowListScreen`、`WorkflowDetailScreen`、`PhotoCameraChrome`、`AboutScreen`、`HelpScreen`。
+- **验证证据（2026-12-25）**：
+  - `./gradlew.bat :app:testDebugUnitTest --no-daemon --console=plain` 通过（耗时 8 分 6 秒）：1,155 个测试套件共 7,378 项，**7,364 通过、14 跳过、0 失败、0 错误**。首轮暴露并修复 2 处编译问题（`KiyoriSegmentedOption` 重载与 `StudioHubView` 残留 `surfaceColors`）及 6 项单测失败（补齐 `KiyoriSegmentedPill` `48dp` 触控高度与旧值未匹配保护、移除 `KiyoriApplicationSettingsPages` 硬编码中文页脚、恢复 `BrowserConsoleSheet` 日志标签与 `ChatHeader` 锚点注释、同步 `ToolboxToolListLayoutTest` 首页晨雾底栏与 `KiyoriStartupExperienceSurfaceTest` `CardRadius = 20` 断言）。
+  - `./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 通过（耗时 2 分 55 秒），通过 `:app:verifySingleDebugLauncher`、`:app:verifyDebugScriptProxyRuntimePackaging`、`:app:verifyDebugPlayerRuntimePackaging`；产物 `build/android/app/outputs/apk/debug/app-debug.apk` 大小 `575,500,528` 字节，SHA-256 为 `41068A42E7B005F3B724012131998DDB0B2CDEFFB88A4CAF96462EA6742FA815`。
+  - `python -B ci/script/check_formal_readiness.py --repository . --require-main` 为 `PASS`，`git diff --check` 无格式问题。
+- **尚未验证（`verification_pending`）**：真机与多窗口场景下的 IME 联动、手势返回、TalkBack、高刷动效、跨进程 `:reader` / `:nightmare` / `:webtoapp` 实时外观切换及远端 CI。
+
 ## 2026-12-25 设计基线补丁验收
 
 从 `57a277a25` 接收 87 项修改，按 `dsh-Go` 本地参考版本 `da15c4d81` 核对。工作范围包括共享控件、现有页面消费端、相应测试与现行规范。

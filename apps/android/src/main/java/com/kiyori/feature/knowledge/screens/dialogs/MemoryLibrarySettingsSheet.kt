@@ -29,9 +29,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -76,6 +73,8 @@ import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import com.kiyori.ui.components.KiyoriSegmentedOption
+import com.kiyori.ui.components.KiyoriSegmentedPill
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -271,17 +270,14 @@ fun MemoryLibrarySettingsSheet(
                 }
             },
         ) {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-                SettingsPage.entries.forEachIndexed { index, page ->
-                    SegmentedButton(
-                        selected = section == page,
-                        onClick = { section = page },
-                        enabled = !isSaving,
-                        shape = SegmentedButtonDefaults.itemShape(index, SettingsPage.entries.size),
-                        icon = {},
-                    ) { Text(stringResource(page.title)) }
-                }
-            }
+            KiyoriSegmentedPill(
+                options = SettingsPage.entries.map { page ->
+                    KiyoriSegmentedOption(value = page, label = stringResource(page.title))
+                },
+                selectedValue = section,
+                onSelect = { if (!isSaving) section = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            )
             key(section) {
                 Column(
                     modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
@@ -330,28 +326,16 @@ fun MemoryLibrarySettingsSheet(
                                         text = stringResource(R.string.library_score_mode_title),
                                         style = MaterialTheme.typography.titleSmall,
                                     )
-                                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                        val modes = listOf(
-                                            MemoryScoreMode.BALANCED to R.string.library_score_mode_balanced,
-                                            MemoryScoreMode.KEYWORD_FIRST to R.string.library_score_mode_keyword,
-                                            MemoryScoreMode.SEMANTIC_FIRST to R.string.library_score_mode_semantic,
-                                        )
-                                        modes.forEachIndexed { index, (modeValue, labelRes) ->
-                                            SegmentedButton(
-                                                selected = scoreMode == modeValue,
-                                                onClick = { scoreMode = modeValue },
-                                                shape = SegmentedButtonDefaults.itemShape(index, modes.size),
-                                                icon = {},
-                                            ) {
-                                                Text(
-                                                    text = stringResource(labelRes),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                            }
-                                        }
-                                    }
+                                    KiyoriSegmentedPill(
+                                        options = listOf(
+                                            KiyoriSegmentedOption(MemoryScoreMode.BALANCED, stringResource(R.string.library_score_mode_balanced)),
+                                            KiyoriSegmentedOption(MemoryScoreMode.KEYWORD_FIRST, stringResource(R.string.library_score_mode_keyword)),
+                                            KiyoriSegmentedOption(MemoryScoreMode.SEMANTIC_FIRST, stringResource(R.string.library_score_mode_semantic)),
+                                        ),
+                                        selectedValue = scoreMode,
+                                        onSelect = { scoreMode = it },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
                                     SliderSettingItem(
                                         title = stringResource(R.string.memory_search_keyword_weight),
                                         hint = stringResource(R.string.memory_weight_keyword_hint),
@@ -486,27 +470,15 @@ fun MemoryLibrarySettingsSheet(
                                     text = stringResource(R.string.library_extract_review_mode_title),
                                     style = MaterialTheme.typography.titleSmall,
                                 )
-                                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                    val reviewOptions = listOf(
-                                        MemorySearchSettingsPreferences.REVIEW_MODE_REVIEW_FIRST to R.string.library_extract_review_first,
-                                        MemorySearchSettingsPreferences.REVIEW_MODE_DIRECT_NEW_ONLY to R.string.library_extract_direct_new,
-                                    )
-                                    reviewOptions.forEachIndexed { idx, (modeKey, labelRes) ->
-                                        SegmentedButton(
-                                            selected = editedReviewMode == modeKey,
-                                            onClick = { editedReviewMode = modeKey },
-                                            shape = SegmentedButtonDefaults.itemShape(idx, reviewOptions.size),
-                                            icon = {},
-                                        ) {
-                                            Text(
-                                                text = stringResource(labelRes),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                    }
-                                }
+                                KiyoriSegmentedPill(
+                                    options = listOf(
+                                        KiyoriSegmentedOption(MemorySearchSettingsPreferences.REVIEW_MODE_REVIEW_FIRST, stringResource(R.string.library_extract_review_first)),
+                                        KiyoriSegmentedOption(MemorySearchSettingsPreferences.REVIEW_MODE_DIRECT_NEW_ONLY, stringResource(R.string.library_extract_direct_new)),
+                                    ),
+                                    selectedValue = editedReviewMode,
+                                    onSelect = { editedReviewMode = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
                                 Text(
                                     text = stringResource(
                                         if (editedReviewMode == MemorySearchSettingsPreferences.REVIEW_MODE_REVIEW_FIRST)
@@ -520,29 +492,17 @@ fun MemoryLibrarySettingsSheet(
                                     text = stringResource(R.string.library_startup_view_title),
                                     style = MaterialTheme.typography.titleSmall,
                                 )
-                                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                    val startupOptions = listOf(
-                                        com.ai.assistance.operit.data.model.MemoryLibraryPolicy.ALL to R.string.library_all,
-                                        com.ai.assistance.operit.data.model.MemoryLibraryPolicy.MEMORY to R.string.library_memories,
-                                        com.ai.assistance.operit.data.model.MemoryLibraryPolicy.DIARY to R.string.library_diaries,
-                                        com.ai.assistance.operit.data.model.MemoryLibraryPolicy.KNOWLEDGE to R.string.library_knowledge,
-                                    )
-                                    startupOptions.forEachIndexed { idx, (kindKey, labelRes) ->
-                                        SegmentedButton(
-                                            selected = editedStartupKind == kindKey,
-                                            onClick = { editedStartupKind = kindKey },
-                                            shape = SegmentedButtonDefaults.itemShape(idx, startupOptions.size),
-                                            icon = {},
-                                        ) {
-                                            Text(
-                                                text = stringResource(labelRes),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                    }
-                                }
+                                KiyoriSegmentedPill(
+                                    options = listOf(
+                                        KiyoriSegmentedOption(com.ai.assistance.operit.data.model.MemoryLibraryPolicy.ALL, stringResource(R.string.library_all)),
+                                        KiyoriSegmentedOption(com.ai.assistance.operit.data.model.MemoryLibraryPolicy.MEMORY, stringResource(R.string.library_memories)),
+                                        KiyoriSegmentedOption(com.ai.assistance.operit.data.model.MemoryLibraryPolicy.DIARY, stringResource(R.string.library_diaries)),
+                                        KiyoriSegmentedOption(com.ai.assistance.operit.data.model.MemoryLibraryPolicy.KNOWLEDGE, stringResource(R.string.library_knowledge)),
+                                    ),
+                                    selectedValue = editedStartupKind,
+                                    onSelect = { editedStartupKind = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
                             }
                         }
                         SettingsPage.CLOUD -> {

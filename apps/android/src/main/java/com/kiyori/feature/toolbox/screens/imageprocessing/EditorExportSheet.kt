@@ -24,9 +24,14 @@ import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.data.imageprocessing.*
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.ui.components.KiyoriCompactTextField
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import com.kiyori.ui.components.KiyoriSegmentedOption
+import com.kiyori.ui.components.KiyoriSegmentedPill
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 
 private sealed interface DeferredExportAction {
@@ -166,9 +171,14 @@ internal fun EditorExportSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // 尺寸摘要卡（同时准确呈现自然尺寸与实际导出尺寸，F07）
-            Surface(shape = KiyoriUiShapes.card, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            val mist = kiyoriMistBackdropColors()
+            Surface(
+                shape = KiyoriUiShapes.groupCard,
+                color = mist.cardFill,
+                border = androidx.compose.foundation.BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
+            ) {
                 Row(
-                    Modifier.fillMaxWidth().padding(12.dp),
+                    Modifier.fillMaxWidth().padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -180,13 +190,13 @@ internal fun EditorExportSheet(
                         )
                         Text(
                             sizeLine,
-                            style = MaterialTheme.typography.titleSmall,
+                            style = KiyoriTextStyles.tabular(MaterialTheme.typography.titleSmall),
                             color = if (resolvedSize.isSuccess) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
                         )
                         val modeDesc = if (settings.explicitResize) "已指定重采样尺寸" else "跟随自然裁剪像素"
                         Text(
                             "画布自然尺寸 ${naturalSize.width} × ${naturalSize.height} · $modeDesc · 修订 #${doc.revision}",
-                            style = MaterialTheme.typography.bodySmall,
+                            style = KiyoriTextStyles.tabular(MaterialTheme.typography.bodySmall),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -208,18 +218,14 @@ internal fun EditorExportSheet(
             )
 
             Text("输出格式", style = MaterialTheme.typography.labelLarge)
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                ImageOutputFormat.entries.forEachIndexed { idx, fmt ->
-                    SegmentedButton(
-                        selected = settings.format == fmt,
-                        onClick = { onUpdateExport { it.copy(format = fmt) } },
-                        shape = SegmentedButtonDefaults.itemShape(idx, ImageOutputFormat.entries.size),
-                        enabled = !busy,
-                    ) {
-                        Text(fmt.title)
-                    }
-                }
-            }
+            KiyoriSegmentedPill(
+                options = ImageOutputFormat.entries.map { fmt ->
+                    KiyoriSegmentedOption(value = fmt, label = fmt.title)
+                },
+                selectedValue = settings.format,
+                onSelect = { fmt -> if (!busy) onUpdateExport { it.copy(format = fmt) } },
+                modifier = Modifier.fillMaxWidth(),
+            )
 
             if (settings.format == ImageOutputFormat.PNG) {
                 Text(

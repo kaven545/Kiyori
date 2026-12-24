@@ -1,6 +1,8 @@
 package com.kiyori.feature.knowledge.screens.dialogs
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,8 +31,6 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -37,15 +38,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,9 +56,15 @@ import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.Memory
 import com.kiyori.data.repository.MemorySpaceInsights
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import com.kiyori.ui.components.KiyoriSegmentedOption
+import com.kiyori.ui.components.KiyoriSegmentedPill
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -84,6 +89,11 @@ internal fun MemoryInsightsSheet(
         R.string.library_insights_backup,
     )
 
+    val mist = kiyoriMistBackdropColors()
+    val tabOptions = tabs.mapIndexed { index, labelRes ->
+        KiyoriSegmentedOption(value = index, label = stringResource(labelRes))
+    }
+
     KiyoriModalBottomDrawer(onDismissRequest = onDismiss) { dismissDrawer ->
         KiyoriDrawerScaffold(
             title = stringResource(R.string.library_insights_title),
@@ -95,33 +105,24 @@ internal fun MemoryInsightsSheet(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Button(onClick = dismissDrawer) {
+                    Button(
+                        onClick = dismissDrawer,
+                        shape = KiyoriUiShapes.control,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
                         Text(stringResource(R.string.library_done))
                     }
                 }
             },
         ) {
-            SingleChoiceSegmentedButtonRow(
+            KiyoriSegmentedPill(
+                options = tabOptions,
+                selectedValue = activeTab,
+                onSelect = { activeTab = it },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 4.dp),
-            ) {
-                tabs.forEachIndexed { index, labelRes ->
-                    SegmentedButton(
-                        selected = activeTab == index,
-                        onClick = { activeTab = index },
-                        shape = SegmentedButtonDefaults.itemShape(index, tabs.size),
-                        icon = {},
-                    ) {
-                        Text(
-                            text = stringResource(labelRes),
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            )
 
             if (isLoading) {
                 Box(
@@ -192,10 +193,11 @@ internal fun MemoryInsightsSheet(
                             val totalExpired = insights.expiredMemories.size + insights.supersededMemories.size
                             if (insights.governanceAlertCount == 0 && insights.staleMemories.isEmpty()) {
                                 item {
-                                    Card(
+                                    Surface(
                                         modifier = Modifier.fillMaxWidth(),
-                                        shape = KiyoriUiShapes.card,
-                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                        shape = KiyoriUiShapes.groupCard,
+                                        color = mist.cardFill,
+                                        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
                                     ) {
                                         Row(
                                             Modifier.padding(16.dp),
@@ -248,10 +250,11 @@ internal fun MemoryInsightsSheet(
                                     )
                                 }
                                 items(insights.duplicateGroups, key = { "dup:${it.normalizedKey}" }) { group ->
-                                    Card(
+                                    Surface(
                                         modifier = Modifier.fillMaxWidth(),
-                                        shape = KiyoriUiShapes.card,
-                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                        shape = KiyoriUiShapes.groupCard,
+                                        color = mist.cardFill,
+                                        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
                                     ) {
                                         Column(
                                             Modifier.padding(14.dp),
@@ -303,10 +306,11 @@ internal fun MemoryInsightsSheet(
                                     )
                                 }
                                 items(insights.conflictAlerts, key = { "conflict:${it.linkId}" }) { alert ->
-                                    Card(
+                                    Surface(
                                         modifier = Modifier.fillMaxWidth(),
-                                        shape = KiyoriUiShapes.card,
-                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)),
+                                        shape = KiyoriUiShapes.groupCard,
+                                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.28f),
+                                        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, MaterialTheme.colorScheme.error.copy(alpha = 0.28f)),
                                     ) {
                                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                             Text(
@@ -375,10 +379,11 @@ internal fun MemoryInsightsSheet(
 
                         3 -> {
                             item {
-                                Card(
+                                Surface(
                                     modifier = Modifier.fillMaxWidth(),
-                                    shape = KiyoriUiShapes.card,
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                    shape = KiyoriUiShapes.groupCard,
+                                    color = mist.cardFill,
+                                    border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
                                 ) {
                                     Column(
                                         Modifier.padding(16.dp),
@@ -398,11 +403,12 @@ internal fun MemoryInsightsSheet(
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
-                                        HorizontalDivider()
+                                        HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.rowDivider)
                                         Button(
                                             onClick = { dismissDrawer(); onExportJson() },
                                             enabled = !isSaving,
-                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = KiyoriUiShapes.control,
+                                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                                         ) {
                                             Icon(Icons.Outlined.Upload, null, Modifier.size(18.dp))
                                             Spacer(Modifier.width(8.dp))
@@ -411,7 +417,8 @@ internal fun MemoryInsightsSheet(
                                         OutlinedButton(
                                             onClick = { dismissDrawer(); onImportJson() },
                                             enabled = !isSaving,
-                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = KiyoriUiShapes.control,
+                                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                                         ) {
                                             Icon(Icons.Outlined.Download, null, Modifier.size(18.dp))
                                             Spacer(Modifier.width(8.dp))
@@ -431,15 +438,17 @@ internal fun MemoryInsightsSheet(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HealthHeroCard(insights: MemorySpaceInsights) {
+    val mist = kiyoriMistBackdropColors()
     val healthColor = when {
         insights.healthScore >= 85 -> MaterialTheme.colorScheme.primary
         insights.healthScore >= 60 -> MaterialTheme.colorScheme.tertiary
         else -> MaterialTheme.colorScheme.error
     }
-    Card(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = KiyoriUiShapes.card,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = KiyoriUiShapes.groupCard,
+        color = mist.cardFill,
+        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
     ) {
         Column(
             Modifier.padding(16.dp),
@@ -452,7 +461,7 @@ private fun HealthHeroCard(insights: MemorySpaceInsights) {
             ) {
                 Text(
                     text = stringResource(R.string.library_insights_health, insights.healthScore),
-                    style = MaterialTheme.typography.titleLarge,
+                    style = KiyoriTextStyles.tabular(MaterialTheme.typography.titleLarge),
                     fontWeight = FontWeight.SemiBold,
                     color = healthColor,
                 )
@@ -467,7 +476,7 @@ private fun HealthHeroCard(insights: MemorySpaceInsights) {
                         } else {
                             stringResource(R.string.library_insights_healthy)
                         },
-                        style = MaterialTheme.typography.labelMedium,
+                        style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelMedium),
                         color = if (insights.governanceAlertCount > 0) MaterialTheme.colorScheme.onErrorContainer
                         else MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -496,7 +505,7 @@ private fun HealthHeroCard(insights: MemorySpaceInsights) {
                     insights.totalLinks,
                     (insights.averageActivation * 100f).roundToInt(),
                 ),
-                style = MaterialTheme.typography.labelSmall,
+                style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelSmall),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -505,14 +514,16 @@ private fun HealthHeroCard(insights: MemorySpaceInsights) {
 
 @Composable
 private fun MetricPill(text: String) {
+    val mist = kiyoriMistBackdropColors()
     Surface(
-        shape = KiyoriUiShapes.small,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = KiyoriUiShapes.pill,
+        color = mist.sunkenFill,
+        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.pillHairline),
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelMedium),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
         )
     }
 }
@@ -540,17 +551,24 @@ private fun InsightMemoryRow(
     onClick: () -> Unit,
     onTrailingAction: (() -> Unit)? = null,
 ) {
-    Card(
+    val mist = kiyoriMistBackdropColors()
+    val interactionSource = remember { MutableInteractionSource() }
+    Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.fillMaxWidth(),
+        interactionSource = interactionSource,
+        modifier = Modifier
+            .fillMaxWidth()
+            .kiyoriPressScale(interactionSource, enabled = enabled),
         shape = KiyoriUiShapes.control,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        color = mist.cardFill,
+        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
     ) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -570,17 +588,21 @@ private fun InsightMemoryRow(
                 )
             }
             if (!badgeText.isNullOrBlank()) {
-                Surface(shape = KiyoriUiShapes.small, color = MaterialTheme.colorScheme.primaryContainer) {
+                Surface(shape = KiyoriUiShapes.pill, color = MaterialTheme.colorScheme.primaryContainer) {
                     Text(
                         text = badgeText,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelSmall),
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     )
                 }
             }
             if (trailingActionLabel != null && onTrailingAction != null) {
-                TextButton(onClick = onTrailingAction, enabled = enabled) {
+                TextButton(
+                    onClick = onTrailingAction,
+                    enabled = enabled,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
                     Text(trailingActionLabel, style = MaterialTheme.typography.labelSmall)
                 }
             }

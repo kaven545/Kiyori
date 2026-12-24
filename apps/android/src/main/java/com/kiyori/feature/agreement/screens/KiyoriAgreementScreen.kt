@@ -76,6 +76,8 @@ import com.kiyori.data.preferences.AgreementPreferences
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.ui.common.copyPlainTextToClipboard
 import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
@@ -126,31 +128,36 @@ internal fun KiyoriAgreementConfirmationScreen(
     }
 
     val document = selectedDocument
-    Box(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .windowInsetsPadding(WindowInsets.safeDrawing),
+    val mist = kiyoriMistBackdropColors()
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface,
     ) {
-        if (document != null) {
-            KiyoriAgreementDocumentScreen(
-                document = document,
-                onBack = { selectedDocument = null },
-            )
-        } else {
-            KiyoriAgreementSummary(
-                checked = checked,
-                onCheckedChange = { checked = it },
-                onOpenUserAgreement = {
-                    selectedDocument = KiyoriLegalDocument.USER_AGREEMENT
-                },
-                onOpenPrivacyPolicy = {
-                    selectedDocument = KiyoriLegalDocument.PRIVACY_POLICY
-                },
-                onDecline = onDeclined,
-                onAccept = onAccepted,
-            )
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .kiyoriMistBackdrop(mist)
+                    .windowInsetsPadding(WindowInsets.safeDrawing),
+        ) {
+            if (document != null) {
+                KiyoriAgreementDocumentScreen(
+                    document = document,
+                    onBack = { selectedDocument = null },
+                )
+            } else {
+                KiyoriAgreementSummary(
+                    checked = checked,
+                    onCheckedChange = { checked = it },
+                    onOpenUserAgreement = {
+                        selectedDocument = KiyoriLegalDocument.USER_AGREEMENT
+                    },
+                    onOpenPrivacyPolicy = {
+                        selectedDocument = KiyoriLegalDocument.PRIVACY_POLICY
+                    },
+                    onDecline = onDeclined,
+                    onAccept = onAccepted,
+                )
+            }
         }
     }
 }

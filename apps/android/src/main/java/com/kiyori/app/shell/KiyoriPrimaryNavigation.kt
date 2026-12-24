@@ -258,10 +258,7 @@ internal fun KiyoriBottomNavigation(
     }
     var activationSequence by remember { mutableIntStateOf(0) }
     val mistColors = kiyoriMistBackdropColors()
-    val useMistChrome =
-        selectedDestination == PrimaryDestination.MINI_APP_HOME ||
-            selectedDestination == PrimaryDestination.FILE_MANAGEMENT_HOME ||
-            selectedDestination == PrimaryDestination.SETTINGS_HOME
+    val useMistChrome = selectedDestination != PrimaryDestination.BROWSER_HOME
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.BottomCenter,

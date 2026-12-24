@@ -134,18 +134,20 @@ fun GlobalThemePage(
             .padding(bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // 1. 快捷状态条：夜间/日间 · 护眼 · 共用布局 · 页边距（全部带文字标签，一目了然）
+        // 1. 快捷状态条：嵌入 Kiyori 时主题明暗由「设置 - 界面定制」统一接管，仅保留阅读专属快捷项。
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            QuickModeChip(
-                icon = if (isNightTheme) Icons.Default.DarkMode else Icons.Default.LightMode,
-                label = if (isNightTheme) "夜间" else "日间",
-                selected = isNightTheme,
-                onClick = onToggleDayNight,
-                modifier = Modifier.weight(1f),
-            )
+            if (!embeddedKiyori) {
+                QuickModeChip(
+                    icon = if (isNightTheme) Icons.Default.DarkMode else Icons.Default.LightMode,
+                    label = if (isNightTheme) "夜间" else "日间",
+                    selected = isNightTheme,
+                    onClick = onToggleDayNight,
+                    modifier = Modifier.weight(1f),
+                )
+            }
             QuickModeChip(
                 icon = Icons.Default.Visibility,
                 label = "护眼",

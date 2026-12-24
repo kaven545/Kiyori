@@ -32,7 +32,7 @@ internal object KiyoriOnboardingMetrics {
     const val ProgressGap = 6
     const val MapHeight = 104
     const val MapRadius = 20
-    const val CardRadius = 14
+    const val CardRadius = 20
     const val CardMinHeight = 122
     const val CardPadding = 12
     const val GridGap = 10

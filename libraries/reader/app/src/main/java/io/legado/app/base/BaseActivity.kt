@@ -109,6 +109,7 @@ abstract class BaseActivity<VB : ViewBinding>(
 
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        io.legado.app.embedded.ReaderDesignOwner.accept(intent)
         initTheme()
         window.decorView.disableAutoFill()
         AppContextWrapper.applyFont(this)
@@ -160,10 +161,15 @@ abstract class BaseActivity<VB : ViewBinding>(
             true,
             fullScreen
         )
-        val isDarkTheme = when (shellGateway.currentSettings.themeMode) {
-            "1" -> false
-            "2" -> true
-            else -> sysConfiguration.isNightMode
+        val hostAppearance = io.legado.app.embedded.ReaderDesignOwner.appearance
+        val isDarkTheme = if (io.legado.app.embedded.ReaderDesignOwner.design != null && hostAppearance != null) {
+            hostAppearance.resolveDarkTheme(sysConfiguration.isNightMode)
+        } else {
+            when (shellGateway.currentSettings.themeMode) {
+                "1" -> false
+                "2" -> true
+                else -> sysConfiguration.isNightMode
+            }
         }
         WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = !isDarkTheme
     }

@@ -34,19 +34,21 @@ internal fun ToolboxForm(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val mistColors = kiyoriMistBackdropColors()
-    androidx.compose.foundation.layout.Box(
-        modifier = modifier
-            .fillMaxSize()
-            .kiyoriMistBackdrop(mistColors)
-            .verticalScroll(androidx.compose.foundation.rememberScrollState()),
-        contentAlignment = androidx.compose.ui.Alignment.TopCenter,
-    ) {
-        Column(
-            Modifier.widthIn(max = KiyoriLayoutTokens.formMaxWidth).fillMaxWidth()
-                .padding(KiyoriLayoutTokens.pagePadding),
-            verticalArrangement = Arrangement.spacedBy(KiyoriLayoutTokens.sectionGap),
-            content = content,
-        )
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        androidx.compose.foundation.layout.Box(
+            modifier = modifier
+                .fillMaxSize()
+                .kiyoriMistBackdrop(mistColors)
+                .verticalScroll(androidx.compose.foundation.rememberScrollState()),
+            contentAlignment = androidx.compose.ui.Alignment.TopCenter,
+        ) {
+            Column(
+                Modifier.widthIn(max = KiyoriLayoutTokens.formMaxWidth).fillMaxWidth()
+                    .padding(KiyoriLayoutTokens.pagePadding),
+                verticalArrangement = Arrangement.spacedBy(KiyoriLayoutTokens.sectionGap),
+                content = content,
+            )
+        }
     }
 }
 

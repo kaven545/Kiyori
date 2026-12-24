@@ -46,7 +46,10 @@ import com.kiyori.design.theme.KiyoriBottomBarGeometry
 import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSettingsTheme
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.browser.WebSessionBrowserMenuTone
 import com.kiyori.feature.documents.DocumentSearchCategory
 import com.kiyori.feature.documents.documentSearchFiles
@@ -209,13 +212,15 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
         else -> FileManagerCategory.valueOf(value).label
     }
     val formatLabel = fileHomeSearchFormatLabel(filter)
+    val mist = kiyoriMistBackdropColors()
     if (foreground) KiyoriStatusBarAppearanceOverride(darkIcons = MaterialTheme.colorScheme.background.luminance() > 0.5f)
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+    Box(Modifier.fillMaxSize().kiyoriMistBackdrop(mist)
         .then(if (consumeInsets) Modifier.safeDrawingPadding().imePadding() else Modifier)) {
         Column(Modifier.fillMaxSize()) {
             if (selecting) FileManagerCategorySelectionTopBar(selected.size, ::selectAll, ::leaveSelection, canSelectAll = canSelect,
-                containerColor = MaterialTheme.colorScheme.background,
-                contentColor = MaterialTheme.colorScheme.onBackground)
+                containerColor = mist.chromeFill,
+                contentColor = MaterialTheme.colorScheme.onSurface)
             else KiyoriFileSearchTopBar(onBack = ::close,
                 backLabel = if (documentSearch) "返回文档工作台" else "返回文件管理",
                 trailingAction = {
@@ -325,6 +330,7 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (selecting) KiyoriBottomBarGeometry.contentHeight.dp else 0.dp))
     }
+    }
     if (foreground) {
         FileManagerContentHost(manager, onBrowser, imageActions = GallerySourceActions(
             settings = onSettings, tools = { showToolbox = true },
@@ -411,13 +417,14 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
 internal fun KiyoriFileSearchTopBar(onBack: () -> Unit, backLabel: String, backEnabled: Boolean = true,
     trailingAction: @Composable () -> Unit, searchContent: @Composable () -> Unit) {
     KiyoriSettingsTheme {
+        val mist = kiyoriMistBackdropColors()
         KiyoriSearchTopBar(leading = {
             IconButton(onBack, enabled = backEnabled, modifier = Modifier.size(KiyoriSearchGeometry.leadingAction.dp)) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, backLabel, Modifier.size(KiyoriSearchGeometry.icon.dp))
             }
         }, trailing = trailingAction) {
-            Surface(Modifier.weight(1f), shape = KiyoriUiShapes.field, color = MaterialTheme.colorScheme.background,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), content = searchContent)
+            Surface(Modifier.weight(1f), shape = KiyoriUiShapes.pill, color = mist.cardFill,
+                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline), content = searchContent)
         }
     }
 }

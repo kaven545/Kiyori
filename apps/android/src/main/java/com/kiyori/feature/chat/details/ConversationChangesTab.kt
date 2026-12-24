@@ -258,10 +258,10 @@ internal fun ConversationChangesTab(
         if (sortDescending) sorted.asReversed() else sorted
     }
 
-    val surfaces = kiyoriSurfaceColors()
     val listState = rememberLazyListState()
 
-    Box(modifier = Modifier.fillMaxSize().background(surfaces.groupedPage)) {
+    // 继承宿主 ConversationDetailsScreen 的全屏晨雾玻璃背景，不再二次铺平底色。
+    Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),

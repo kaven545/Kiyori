@@ -201,12 +201,8 @@ def adapt(path: Path, text: str) -> str:
     elif name == "SettingsScreen.kt":
         start = text.index('                StudioCard {\n                    SectionHeading(stringResource(R.string.theme_title))')
         end = text.index('                // ⭐ The views', start)
-        text = text[:start] + """                StudioCard {
-                    Text("外观与字体", style = MaterialTheme.typography.titleSmall)
-                    Text("颜色主题、深浅模式与字体缩放统一跟随 Kiyori 全局外观设置，无需重复配置。", style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-""" + text[end:]
+        # 彻底移除图片生成内与「设置 - 界面定制」冲突的局部主题卡片，全局外观完全由宿主接管。
+        text = text[:start] + text[end:]
         text = text.replace("HorizontalDivider(color = MaterialTheme.colorScheme.outline)",
                             "HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))")
         text = once(text, 'detail = "Android/data/com.abrah.nightmare/files",',
@@ -293,7 +289,6 @@ def adapt_reliability(path: Path, text: str) -> str:
         text = once(text, 'modifier.fillMaxSize(),', 'modifier.fillMaxSize().imePadding(),')
         text = once(text, 'import androidx.compose.foundation.layout.size',
                     'import androidx.compose.foundation.layout.size\nimport androidx.compose.foundation.layout.imePadding')
-        text = once(text, '                    Text("外观与字体",', '                    Text("全局外观",')
         anchor = '                // ⭐ The views (2026-10-08):'
         text = once(text, anchor, '                AppLanguageCard()\n' + anchor)
         text = once(text, '    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) return\n', '')

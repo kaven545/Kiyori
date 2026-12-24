@@ -85,10 +85,11 @@ internal fun ToolboxGroupManager(tools: List<ToolboxItem>, preferences: ToolboxP
                     val canSort = enabled && items.size > 1
                     val isCustom = group.id.startsWith("custom:")
                     val isCollapsed = group.id in display.collapsed
+                    val mist = com.kiyori.design.theme.kiyoriMistBackdropColors()
                     Surface(
-                        shape = KiyoriUiShapes.card,
-                        color = settingsColors.cardBackground,
-                        border = BorderStroke(0.6.dp, settingsColors.divider),
+                        shape = KiyoriUiShapes.groupCard,
+                        color = mist.cardFill,
+                        border = BorderStroke(com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(

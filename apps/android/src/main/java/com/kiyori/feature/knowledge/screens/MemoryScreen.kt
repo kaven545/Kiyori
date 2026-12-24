@@ -63,6 +63,10 @@ import com.kiyori.feature.knowledge.screens.dialogs.MemorySearchSimulationDialog
 import androidx.compose.ui.platform.LocalConfiguration
 import com.kiyori.feature.knowledge.viewmodel.MemoryViewModel
 import com.kiyori.feature.knowledge.viewmodel.MemoryViewModelFactory
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
@@ -209,10 +213,12 @@ fun MemoryScreen() {
         }
     )
 
+    val mist = kiyoriMistBackdropColors()
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .kiyoriMistBackdrop(mist),
     ) {
         MemoryLibraryContent(
             state = uiState,
@@ -650,5 +656,6 @@ fun MemoryScreen() {
                 )
             }
         }
+    }
     }
 }

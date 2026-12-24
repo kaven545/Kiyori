@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -100,7 +101,7 @@ internal fun ChatPlanProgressCapsule(
     val scope = rememberCoroutineScope()
 
     Column(modifier = modifier.fillMaxWidth()) {
-        // 归档对话顶部柔和提示条（支持 1 键还原回「最近」及原项目）
+        // 归档对话顶部柔和提示条（支持 1 键还原回「最近」及原项目，对齐 0.5dp 发丝边与 48dp 触控区）
         AnimatedVisibility(
             visible = isArchived && !chatId.isNullOrBlank(),
             enter = expandVertically() + fadeIn(),
@@ -110,15 +111,15 @@ internal fun ChatPlanProgressCapsule(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                shape = CircleShape,
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                shape = KiyoriUiShapes.pill,
                 color = orange.container.copy(alpha = 0.9f),
-                border = BorderStroke(1.dp, orange.icon.copy(alpha = 0.35f)),
+                border = BorderStroke(com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth, orange.icon.copy(alpha = 0.35f)),
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                        .padding(start = 14.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -140,7 +141,8 @@ internal fun ChatPlanProgressCapsule(
                     if (onRestoreArchived != null) {
                         TextButton(
                             onClick = onRestoreArchived,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Unarchive,

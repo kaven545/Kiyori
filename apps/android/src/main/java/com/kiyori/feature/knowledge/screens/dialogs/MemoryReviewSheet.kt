@@ -48,9 +48,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -78,6 +75,8 @@ import com.kiyori.data.repository.memory.MemoryActivityEvent
 import com.kiyori.data.repository.memory.MemoryActivityType
 import com.kiyori.data.repository.memory.MemoryProposal
 import com.kiyori.data.repository.memory.MemoryProposalAction
+import com.kiyori.ui.components.KiyoriSegmentedOption
+import com.kiyori.ui.components.KiyoriSegmentedPill
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.knowledge.screens.memoryCategoryLabel
 import com.kiyori.feature.knowledge.screens.memoryOriginLabel
@@ -151,38 +150,17 @@ internal fun MemoryReviewSheet(
                 }
             },
         ) {
-            SingleChoiceSegmentedButtonRow(
+            KiyoriSegmentedPill(
+                options = listOf(
+                    KiyoriSegmentedOption(value = 0, label = stringResource(R.string.library_review_tab_pending, pendingProposals.size)),
+                    KiyoriSegmentedOption(value = 1, label = stringResource(R.string.library_review_tab_activity)),
+                ),
+                selectedValue = activeTab,
+                onSelect = { activeTab = it },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 4.dp),
-            ) {
-                SegmentedButton(
-                    selected = activeTab == 0,
-                    onClick = { activeTab = 0 },
-                    shape = SegmentedButtonDefaults.itemShape(0, 2),
-                    icon = {},
-                ) {
-                    Text(
-                        text = stringResource(R.string.library_review_tab_pending, pendingProposals.size),
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                SegmentedButton(
-                    selected = activeTab == 1,
-                    onClick = { activeTab = 1 },
-                    shape = SegmentedButtonDefaults.itemShape(1, 2),
-                    icon = {},
-                ) {
-                    Text(
-                        text = stringResource(R.string.library_review_tab_activity),
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            )
 
             if (!error.isNullOrBlank()) {
                 Surface(

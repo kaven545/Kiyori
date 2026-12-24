@@ -25,6 +25,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.token.webview.WebViewConfig
 import com.kiyori.platform.util.RenderProcessSafeWebViewClient
@@ -102,6 +104,7 @@ fun HelpScreen(onBackPressed: () -> Unit = {}) {
         }
     }
 
+    val mist = kiyoriMistBackdropColors()
     Box(modifier = Modifier.fillMaxSize()) {
         // WebView
         AndroidView(
@@ -117,10 +120,11 @@ fun HelpScreen(onBackPressed: () -> Unit = {}) {
             enter = KiyoriMotion.panelEnter(reducedMotion),
             exit = KiyoriMotion.panelExit(reducedMotion),
         ) {
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background),
+                    .kiyoriMistBackdrop(mist),
                 contentAlignment = Alignment.Center,
             ) {
                 KiyoriStateMessage(
@@ -135,11 +139,13 @@ fun HelpScreen(onBackPressed: () -> Unit = {}) {
                                 webView.reload()
                             },
                             shape = KiyoriUiShapes.control,
+                            modifier = Modifier.heightIn(min = 48.dp),
                         ) {
                             Text(stringResource(R.string.toolbox_retry))
                         }
                     },
                 )
+            }
             }
         }
         

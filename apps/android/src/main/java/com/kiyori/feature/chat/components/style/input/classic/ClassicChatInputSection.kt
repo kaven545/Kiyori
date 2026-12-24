@@ -355,18 +355,23 @@ fun ClassicChatInputSection(
                 ),
     ) {
         Column {
-            // Reply preview section
+            // Reply preview section（对齐 dsh-Go 晨雾胶囊 + 0.5dp 发丝边 + 48dp 取消触控区）
             replyToMessage?.let { message ->
+                val replyMist = com.kiyori.design.theme.kiyoriMistBackdropColors()
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 4.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    shape = KiyoriUiShapes.control
+                    color = replyMist.pillFill,
+                    border = androidx.compose.foundation.BorderStroke(
+                        com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth,
+                        replyMist.pillHairline,
+                    ),
+                    shape = KiyoriUiShapes.control,
                 ) {
                     Row(
                         modifier = Modifier
-                            .padding(8.dp)
+                            .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
                             .fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -376,9 +381,9 @@ fun ClassicChatInputSection(
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(16.dp)
                         )
-                        
+
                         Spacer(modifier = Modifier.width(8.dp))
-                        
+
                         val previewText =
                             com.kiyori.feature.chat.components.cleanMessageContentForReplyPreview(
                                 content = message.content,
@@ -392,16 +397,16 @@ fun ClassicChatInputSection(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
-                        
+
                         IconButton(
                             onClick = { onClearReply?.invoke() },
-                            modifier = Modifier.size(40.dp)
+                            modifier = Modifier.size(48.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Close,
                                 contentDescription = localizedResources.getString(R.string.cancel_reply),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }

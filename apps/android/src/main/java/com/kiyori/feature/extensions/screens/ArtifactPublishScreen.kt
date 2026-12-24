@@ -1,5 +1,6 @@
 package com.kiyori.feature.extensions.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,16 +26,15 @@ import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -63,10 +64,16 @@ import com.ai.assistance.operit.ui.features.packages.market.effectiveToolPkgApiV
 import com.ai.assistance.operit.ui.features.packages.market.isOperit2VersionAllowed
 import com.kiyori.app.ai.navigation.RegisterRouteBackGuard
 import com.kiyori.capability.extensions.market.sameArtifactRuntimePackageId
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.extensions.market.GitHubForgePublishService
 import com.kiyori.feature.extensions.screens.artifact.viewmodel.ArtifactMarketViewModel
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.KiyoriSegmentedOption
+import com.kiyori.ui.components.KiyoriSegmentedPill
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import kotlinx.coroutines.CancellationException
 
@@ -329,10 +336,12 @@ fun ArtifactPublishScreen(
             }
         }
 
+    val mist = kiyoriMistBackdropColors()
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .kiyoriMistBackdrop(mist)
             .verticalScroll(scrollState)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -347,10 +356,11 @@ fun ArtifactPublishScreen(
         if (manifestLoadError != null) {
             TextButton(onClick = { manifestReload++ }, enabled = !isPublishing) { Text(stringResource(R.string.mcp_retry)) }
         }
-        Card(
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-            )
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = KiyoriUiShapes.groupCard,
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.30f),
+            border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -379,8 +389,11 @@ fun ArtifactPublishScreen(
         }
 
         if (isEditMode && initialInfo != null) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = KiyoriUiShapes.groupCard,
+                color = mist.cardFill,
+                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -572,30 +585,21 @@ fun ArtifactPublishScreen(
                     text = stringResource(R.string.artifact_publish_asset_source_title),
                     style = MaterialTheme.typography.titleSmall
                 )
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    SegmentedButton(
-                        enabled = !isFormLocked,
-                        selected = !useGitHubReleaseAsset,
-                        onClick = {
+                KiyoriSegmentedPill(
+                    options = listOf(
+                        KiyoriSegmentedOption(false, stringResource(R.string.artifact_publish_asset_source_upload)),
+                        KiyoriSegmentedOption(true, stringResource(R.string.artifact_publish_asset_source_github_release)),
+                    ),
+                    selectedValue = useGitHubReleaseAsset,
+                    onSelect = { next ->
+                        if (!isFormLocked) {
                             viewModel.clearPendingMarketRegistrationRetry()
                             hasEdits = true
-                            useGitHubReleaseAsset = false
-                        },
-                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                        label = { Text(stringResource(R.string.artifact_publish_asset_source_upload)) }
-                    )
-                    SegmentedButton(
-                        enabled = !isFormLocked,
-                        selected = useGitHubReleaseAsset,
-                        onClick = {
-                            viewModel.clearPendingMarketRegistrationRetry()
-                            hasEdits = true
-                            useGitHubReleaseAsset = true
-                        },
-                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                        label = { Text(stringResource(R.string.artifact_publish_asset_source_github_release)) }
-                    )
-                }
+                            useGitHubReleaseAsset = next
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 if (useGitHubReleaseAsset) {
                     KiyoriOutlinedTextField(
                         enabled = !isFormLocked,
@@ -1316,6 +1320,7 @@ viewModel.clearPendingMarketRegistrationRetry()
             }
         )
     }
+    }
 }
 
 @Composable
@@ -1324,8 +1329,9 @@ private fun ArtifactPublishErrorCard(
     message: String
 ) {
     Surface(
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.92f)
+        shape = KiyoriUiShapes.groupCard,
+        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.88f),
+        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, MaterialTheme.colorScheme.error.copy(alpha = 0.30f)),
     ) {
         Column(
             modifier = Modifier

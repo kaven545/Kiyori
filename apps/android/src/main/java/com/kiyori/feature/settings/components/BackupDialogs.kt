@@ -56,6 +56,9 @@ import com.ai.assistance.operit.data.converter.ExportFormat
 import com.ai.assistance.operit.data.model.ChatHistory
 import com.ai.assistance.operit.data.model.ImportStrategy
 import com.ai.assistance.operit.data.model.MemorySpace
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.ui.components.KiyoriAlertDialog
 
 @Composable
@@ -144,23 +147,28 @@ fun StrategyOption(
     selected: Boolean,
     onClick: () -> Unit
 ) {
+    val mist = kiyoriMistBackdropColors()
     Card(
-        modifier = Modifier.fillMaxWidth().selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
+        shape = KiyoriUiShapes.control,
         colors = CardDefaults.cardColors(
             containerColor = if (selected)
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
             else
-                MaterialTheme.colorScheme.surface
+                mist.cardFill
         ),
         border = if (selected)
-            BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+            BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
         else
-            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             RadioButton(
@@ -172,7 +180,7 @@ fun StrategyOption(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                 )
                 Text(
                     text = description,
@@ -197,43 +205,47 @@ fun ProfileSelectionDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
+            val mist = kiyoriMistBackdropColors()
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 360.dp)
             ) {
                 items(profiles, key = { it.id }) { profile ->
+                    val isSelected = selectedProfileId == profile.id
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 52.dp)
                             .padding(vertical = 4.dp)
-                            .selectable(selected = selectedProfileId == profile.id, role = Role.RadioButton, onClick = { onProfileSelected(profile.id) }),
+                            .selectable(selected = isSelected, role = Role.RadioButton, onClick = { onProfileSelected(profile.id) }),
+                        shape = KiyoriUiShapes.control,
                         colors = CardDefaults.cardColors(
-                            containerColor = if (selectedProfileId == profile.id)
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+                            containerColor = if (isSelected)
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
                             else
-                                MaterialTheme.colorScheme.surface
+                                mist.cardFill
                         ),
-                        border = if (selectedProfileId == profile.id)
-                            BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+                        border = if (isSelected)
+                            BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
                         else
-                            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline)
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(12.dp),
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             RadioButton(
-                                selected = selectedProfileId == profile.id,
+                                selected = isSelected,
                                 onClick = null
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = profile.name,
                                 style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = if (selectedProfileId == profile.id) FontWeight.Bold else FontWeight.Normal
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
                             )
                         }
                     }

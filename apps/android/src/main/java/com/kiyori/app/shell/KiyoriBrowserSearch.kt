@@ -23,6 +23,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.capability.browser.presentation.KiyoriBrowserSearchSource
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.browser.WebSessionBrowserSearchScreen
 import com.kiyori.runtime.browser.browser.WebSessionHistoryStore
 import com.kiyori.runtime.browser.browser.WebSessionProfile
@@ -64,11 +66,15 @@ internal fun KiyoriFullScreenWebSearchPage(
         }
     }
 
+    val mist = kiyoriMistBackdropColors()
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+    ) {
     Box(
         modifier =
             modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background),
+                .kiyoriMistBackdrop(mist),
         contentAlignment = Alignment.TopCenter,
     ) {
         WebSessionBrowserSearchScreen(
@@ -142,6 +148,7 @@ internal fun KiyoriFullScreenWebSearchPage(
             profileFeedback = profileFeedback,
             modifier = Modifier.fillMaxHeight().widthIn(max = 920.dp).fillMaxWidth(),
         )
+    }
     }
 }
 

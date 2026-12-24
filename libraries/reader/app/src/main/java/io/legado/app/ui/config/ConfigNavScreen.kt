@@ -70,7 +70,7 @@ fun ConfigNavScreen(
             SplicedColumnGroup(title = "外观与显示") {
                 ClickableSettingItem(
                     title = "界面与交互",
-                    description = "深浅模式、字体缩放、导航栏与详情页外观",
+                    description = "导航栏、分栏布局与详情页外观",
                     imageVector = Icons.Outlined.Palette,
                     onClick = onNavigateToTheme,
                 )

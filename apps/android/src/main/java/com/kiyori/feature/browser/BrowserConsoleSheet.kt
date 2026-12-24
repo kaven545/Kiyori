@@ -35,12 +35,17 @@ import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriBrowserTheme
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.runtime.browser.browser.BrowserConsoleEntry
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.KiyoriSegmentedOption
+import com.kiyori.ui.components.KiyoriSegmentedPill
 import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import java.util.UUID
@@ -186,6 +191,7 @@ internal fun BrowserConsoleContent(tools: BrowserPageTools, webView: WebView, do
     val errorLogCount = logs.count { it.level == "error" }
     val warnLogCount = logs.count { it.level in listOf("warning", "warn") }
     val infoLogCount = logs.size - errorLogCount - warnLogCount
+    val mist = kiyoriMistBackdropColors()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val compact = maxHeight < 420.dp * LocalDensity.current.fontScale
         Column(Modifier.fillMaxSize()) {
@@ -201,26 +207,20 @@ internal fun BrowserConsoleContent(tools: BrowserPageTools, webView: WebView, do
                 })
             if (!compact && tools.url.isNotBlank()) Text(tools.url, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), maxLines = 1,
                 overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            SecondaryTabRow(selectedTabIndex = tab) {
-                Tab(selected = tab == 0, onClick = { tab = 0 }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(if (runs.isEmpty()) "执行" else "执行 (${runs.size})", Modifier.padding(vertical = 8.dp), maxLines = 1, style = MaterialTheme.typography.labelLarge)
-                }
-                Tab(selected = tab == 1, onClick = { tab = 1 }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(vertical = 8.dp)) {
-                        Text(if (logs.isEmpty()) "日志" else "日志 (${logs.size})", maxLines = 1, style = MaterialTheme.typography.labelLarge)
-                        if (errorLogCount > 0) {
-                            val errColors = KiyoriSemanticTone.RED.resolveColors()
-                            Text("$errorLogCount", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = errColors.content,
-                                modifier = Modifier.background(errColors.container, KiyoriUiShapes.small).padding(horizontal = 5.dp, vertical = 1.dp))
-                        }
-                    }
-                }
-            }
+            KiyoriSegmentedPill(
+                options = listOf(
+                    KiyoriSegmentedOption(0, if (runs.isEmpty()) "执行" else "执行 (${runs.size})"),
+                    KiyoriSegmentedOption(1, if (logs.isEmpty()) "日志" else "日志 (${logs.size})"),
+                ),
+                selectedValue = tab,
+                onSelect = { tab = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+            )
             if (tab == 0) {
                 LaunchedEffect(runs.lastOrNull()?.id, busy) {
                     if (runs.isNotEmpty()) runListState.scrollToItem(runs.lastIndex)
                 }
-                LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = runListState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = runListState, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (runs.isEmpty()) item {
                         if (compact) Text("输入 JavaScript 后点击运行", style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -229,16 +229,20 @@ internal fun BrowserConsoleContent(tools: BrowserPageTools, webView: WebView, do
                     }
                     items(runs, key = { it.id }) { record ->
                         Surface(
-                            color = if (record.error) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f) else MaterialTheme.colorScheme.surfaceContainerLow,
+                            color = if (record.error) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f) else mist.cardFill,
                             contentColor = if (record.error) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
                             shape = KiyoriUiShapes.control,
+                            border = androidx.compose.foundation.BorderStroke(
+                                KiyoriSurfaceTokens.outlineWidth,
+                                if (record.error) MaterialTheme.colorScheme.error.copy(alpha = 0.30f) else mist.cardHairline,
+                            ),
                         ) {
-                            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("#${record.id}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("#${record.id}", style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelSmall), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(record.type, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium,
                                         color = if (record.error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
-                                    Text("${record.elapsed}ms", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("${record.elapsed}ms", style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelSmall), color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Spacer(Modifier.weight(1f))
                                     IconButton(onClick = { copyText("控制台结果", record.text) }, modifier = Modifier.size(48.dp)) {
                                         Icon(Icons.Outlined.ContentCopy, "复制结果", Modifier.size(16.dp))
@@ -252,7 +256,7 @@ internal fun BrowserConsoleContent(tools: BrowserPageTools, webView: WebView, do
                                     Text("> ${record.source}", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 4, overflow = TextOverflow.Ellipsis)
                                 }
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                                HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.rowDivider)
                                 SelectionContainer {
                                     Text(record.text, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
                                 }

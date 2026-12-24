@@ -1,19 +1,18 @@
 package io.legado.app.ui.config.themeConfig
 
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import io.legado.app.R
 import io.legado.app.ui.widget.components.ReaderSettingsPage
 import io.legado.app.ui.widget.components.SplicedColumnGroup
-import io.legado.app.ui.widget.components.FontFolderState
-import io.legado.app.ui.widget.components.FontSelectSheet
 import io.legado.app.ui.widget.components.settingItem.*
 
-/** Kiyori 界面设置仅暴露实际生效的选项；正文排版与护眼统一在「正文阅读」中维护。 */
+/**
+ * 阅读界面与交互设置。
+ * 全局主题、深浅模式、字体、字号缩放与状态栏显示统一由 Kiyori「设置 - 界面定制」接管，
+ * 此处仅保留阅读专属的导航、分栏与书籍详情外观，不再提供冲突的局部主题设置。
+ */
 @Composable
 fun ThemeConfigScreen(
     state: ThemeConfigUiState,
@@ -23,37 +22,6 @@ fun ThemeConfigScreen(
     val appShell = state.appShell
     val theme = state.theme
     ReaderSettingsPage(title = "界面与交互", onBack = onBackClick) {
-        SplicedColumnGroup(title = "显示与文字") {
-            DropdownListSettingItem(
-                title = stringResource(R.string.theme_mode),
-                selectedValue = appShell.themeMode,
-                displayEntries = stringArrayResource(R.array.theme_mode),
-                entryValues = stringArrayResource(R.array.theme_mode_v),
-                onValueChange = { onIntent(ThemeConfigIntent.SetThemeMode(it)) },
-            )
-            ClickableSettingItem(
-                title = stringResource(R.string.font_setting),
-                description = theme.appFontPath?.takeIf { it.isNotBlank() }
-                    ?.substringAfterLast('/')
-                    ?: "跟随系统默认字体",
-                onClick = { onIntent(ThemeConfigIntent.ShowSheet(ThemeConfigSheet.Font)) },
-            )
-            SliderSettingItem(
-                title = stringResource(R.string.font_scale),
-                value = appShell.fontScale.toFloat(),
-                defaultValue = 10f,
-                valueRange = 8f..16f,
-                steps = 7,
-                valueLabel = { "${(it * 10).toInt()}%" },
-                onValueChange = { onIntent(ThemeConfigIntent.SetFontScale(it.toInt())) },
-            )
-            SwitchSettingItem(
-                title = stringResource(R.string.show_status),
-                description = "在阅读主界面与设置页保留顶部系统状态栏",
-                checked = appShell.showStatusBar,
-                onCheckedChange = { onIntent(ThemeConfigIntent.SetShowStatusBar(it)) },
-            )
-        }
         SplicedColumnGroup(title = "布局与转场") {
             ClickableSettingItem(
                 title = stringResource(R.string.main_navigation_settings),
@@ -134,26 +102,5 @@ fun ThemeConfigScreen(
         onRequestNavigationIcon = { onIntent(ThemeConfigIntent.RequestNavigationIcon(it)) },
         onClearNavigationIcon = { onIntent(ThemeConfigIntent.SelectNavigationIcon(it, "")) },
         onSetLabelVisibilityMode = { onIntent(ThemeConfigIntent.SetLabelVisibilityMode(it)) },
-    )
-    val folderState = remember(state.fontFolder) {
-        FontFolderState.Loaded(state.fontFolder.takeIf(String::isNotEmpty)?.let(android.net.Uri::parse))
-    }
-    FontSelectSheet(
-        show = state.activeSheet == ThemeConfigSheet.Font,
-        title = stringResource(R.string.font_setting),
-        folderState = folderState,
-        selectedFontPath = theme.appFontPath,
-        onDismissRequest = { onIntent(ThemeConfigIntent.DismissSheet) },
-        onSelectFont = { onIntent(ThemeConfigIntent.SelectAppFont(it)) },
-        onOpenFolderPicker = { onIntent(ThemeConfigIntent.RequestFontFolder) },
-        startAction = {
-            TextButton(onClick = {
-                onIntent(ThemeConfigIntent.ClearAppFont)
-                onIntent(ThemeConfigIntent.DismissSheet)
-            }) {
-                Text(stringResource(R.string.legado_md3_clear))
-            }
-        },
-        emptyText = stringResource(R.string.theme_config_no_font_files),
     )
 }

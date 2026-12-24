@@ -86,7 +86,11 @@ import com.ai.assistance.operit.R
 import com.kiyori.app.ai.AiHomeQuickAction
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.design.theme.resolveKiyoriIsDarkSurface
 import com.kiyori.feature.browser.chrome.WebSessionBrowserWindowCountIcon
@@ -108,12 +112,16 @@ internal fun KiyoriSoftwareHomePage(
     onWindowsClick: () -> Unit,
 ) {
     var selectedMode by rememberSaveable { mutableStateOf(KiyoriSoftwareHomeMode.SEARCH) }
+    val mist = kiyoriMistBackdropColors()
 
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+    ) {
     BoxWithConstraints(
         modifier =
             Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+                .kiyoriMistBackdrop(mist)
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .padding(bottom = 58.dp),
@@ -215,6 +223,7 @@ internal fun KiyoriSoftwareHomePage(
                         vertical = topActionsVerticalPadding,
                     ),
         )
+    }
     }
 }
 
@@ -381,10 +390,13 @@ private fun KiyoriHomeSearchFrame(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val mist = kiyoriMistBackdropColors()
     Box(
         modifier =
             modifier
                 .height(frameHeight)
+                .clip(KiyoriUiShapes.groupCard)
+                .background(mist.chromeFill)
                 .kiyoriGradientSearchFrame(),
     ) {
         Column(
@@ -472,14 +484,15 @@ private fun KiyoriSearchAiSegment(
     onModeSelected: (KiyoriSoftwareHomeMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val mist = kiyoriMistBackdropColors()
     Surface(
         modifier =
             modifier
                 .widthIn(min = KIYORI_HOME_MODE_SEGMENT_WIDTH_DP.dp)
                 .height(KIYORI_HOME_MODE_SEGMENT_HEIGHT_DP.dp),
-        shape = KiyoriUiShapes.control,
-        color = Color.Transparent,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+        shape = KiyoriUiShapes.pill,
+        color = mist.sunkenFill,
+        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.pillHairline),
     ) {
         // 仅撑满高度而非 fillMaxSize，防止在未限宽 Row 内向父级申请全部横向空间。
         Row(
@@ -544,7 +557,7 @@ private fun KiyoriSearchAiSegmentOption(
             modifier
                 .fillMaxHeight()
                 .padding(2.dp)
-                .clip(KiyoriUiShapes.small)
+                .clip(KiyoriUiShapes.pill)
                 .background(backgroundColor)
                 .selectable(
                     selected = selected,
@@ -636,21 +649,28 @@ private fun KiyoriWeatherButton(
                 stringResource(R.string.kiyori_home_weather_permission)
             is WeatherHomeSummary.Unavailable -> stringResource(R.string.kiyori_home_weather_retry)
         }
+    val mist = kiyoriMistBackdropColors()
+    val weatherSource = remember { MutableInteractionSource() }
     Surface(
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp)
-            .height(48.dp)
+            .height(44.dp)
+            .kiyoriPressScale(weatherSource)
+            .clip(KiyoriUiShapes.pill)
             .combinedClickable(
+                interactionSource = weatherSource,
+                indication = androidx.compose.material3.ripple(),
                 onClick = onClick,
                 onLongClick = onLongClick,
                 onLongClickLabel = "管理天气城市",
             ),
-        shape = KiyoriUiShapes.small,
-        color = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onBackground,
+        shape = KiyoriUiShapes.pill,
+        color = mist.chromeFill,
+        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.chromeHairline),
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 6.dp),
+            modifier = Modifier.padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -725,17 +745,22 @@ private fun KiyoriBrowserWindowsButton(
             windowCount,
             windowCount,
         )
+    val mist = kiyoriMistBackdropColors()
+    val windowsSource = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
+        interactionSource = windowsSource,
         modifier =
             Modifier
-                .size(48.dp)
+                .size(44.dp)
+                .kiyoriPressScale(windowsSource)
                 .semantics(mergeDescendants = true) {
                     contentDescription = windowDescription
                 },
         shape = CircleShape,
-        color = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onBackground,
+        color = mist.chromeFill,
+        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.chromeHairline),
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Box(contentAlignment = Alignment.Center) {
             WebSessionBrowserWindowCountIcon(
@@ -749,7 +774,7 @@ private fun Modifier.kiyoriGradientSearchFrame(): Modifier =
     drawWithCache {
         val strokeWidth = KIYORI_HOME_SEARCH_FRAME_STROKE_WIDTH_DP.dp.toPx()
         val frameInset = strokeWidth / 2f
-        val cornerRadius = 18.dp.toPx() - frameInset
+        val cornerRadius = 20.dp.toPx() - frameInset
         val frameSize =
             Size(
                 width = size.width - frameInset * 2f,

@@ -139,12 +139,18 @@ internal fun MusicBottomBar(session: PlayerSession, onOpen: () -> Unit, onQueue:
         }
     }
 
+    val mist = com.kiyori.design.theme.kiyoriMistBackdropColors()
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 2.dp,
+        color = mist.chromeFill,
+        tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         modifier = Modifier.fillMaxWidth(),
     ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            HorizontalDivider(
+                thickness = com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth,
+                color = mist.chromeHairline,
+            )
         Box {
             CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 48.dp) {
                 Row(
@@ -247,6 +253,7 @@ internal fun MusicBottomBar(session: PlayerSession, onOpen: () -> Unit, onQueue:
                     drawStopIndicator = {},
                 )
             }
+        }
         }
     }
 }

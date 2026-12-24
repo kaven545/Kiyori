@@ -31,9 +31,12 @@ import com.abrah.nightmare.embedded.ImageGenerationChrome
 import com.abrah.nightmare.ui.ShellLoad
 import com.kiyori.design.theme.KIYORI_DRAWER_HEADER_TOP_SPACING_DP
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriTheme
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.createCustomTypography
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.rememberKiyoriUiTokens
 import com.kiyori.design.theme.resolveKiyoriColorScheme
 import com.kiyori.ui.components.KiyoriAlertDialog
@@ -234,10 +237,11 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
             keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }))
     }
 
-    /** 首页和三个管理页共用导航槽、文字基线与动作槽；安全区归各页面宿主。 */
+    /** 首页和三个管理页共用导航槽、文字基线与动作槽；采用透明晨雾铬层。 */
     @Composable override fun TopBar(title: String, onMenu: () -> Unit, modifier: Modifier,
         actions: @Composable () -> Unit) {
-        Row(modifier.fillMaxWidth().heightIn(min = 56.dp).background(MaterialTheme.colorScheme.surface)
+        val mist = kiyoriMistBackdropColors()
+        Row(modifier.fillMaxWidth().heightIn(min = 56.dp).background(mist.chromeFill)
             .padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             KiyoriTopBarIconButton(onClick = onMenu, modifier = Modifier.onGloballyPositioned { coordinates ->
                 val p = coordinates.positionOnScreen()
@@ -338,9 +342,11 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
                     }
                 }
                 if (fixedHeader) {
-                    // 管理列表固定标题与内容起点，不订阅嵌套滚动；避免列表滑动带动大标题收缩。
-                    Scaffold(Modifier.fillMaxSize().navigationBarsPadding().imePadding(),
-                        containerColor = MaterialTheme.colorScheme.background,
+                    // 管理列表固定标题与内容起点，统一晨雾玻璃背景，不订阅嵌套滚动。
+                    val mist = kiyoriMistBackdropColors()
+                    Scaffold(Modifier.fillMaxSize().kiyoriMistBackdrop(mist).navigationBarsPadding().imePadding(),
+                        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
                         contentWindowInsets = WindowInsets(0, 0, 0, 0),
                         topBar = {
                             if (onMenu != null) Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(
@@ -357,12 +363,12 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
                                     } },
                                     actions = { KiyoriTopBarActions { headerAction?.invoke() } },
                                     colors = TopAppBarDefaults.topAppBarColors(
-                                        containerColor = MaterialTheme.colorScheme.surface))
+                                        containerColor = androidx.compose.ui.graphics.Color.Transparent))
                             }
                         },
                         content = { padding ->
                             Box(Modifier.fillMaxSize().windowInsetsPadding(
-                                WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) { pageContent(padding) }
+                                WindowInsetsSides.Horizontal.let { WindowInsets.safeDrawing.only(it) })) { pageContent(padding) }
                         })
                 } else KiyoriSettingsWorkspacePage(title = page.title ?: title, onBack = back,
                     headerAction = headerAction, content = pageContent)
@@ -403,7 +409,7 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
                     val icons = listOf(Icons.Outlined.Palette, Icons.Outlined.Translate, Icons.Outlined.ViewInAr,
                         Icons.Outlined.Speed, Icons.Outlined.Tune)
                     val descriptions = listOf(
-                        "全局外观说明、独立语言与默认视图",
+                        "独立语言与默认视图（主题由界面定制全局接管）",
                         "提示词补全、词典与自动翻译",
                         "存储位置、下载源与 LoRA 扩展",
                         "内存管理、生成加速与完成提醒",

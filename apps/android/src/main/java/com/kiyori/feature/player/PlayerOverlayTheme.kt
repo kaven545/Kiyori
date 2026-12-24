@@ -9,11 +9,12 @@ import androidx.compose.ui.unit.sp
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.resolveKiyoriSemanticColors
 
-internal val PlayerPopupBackground = Color(0xF21B1E27)
+internal val PlayerPopupBackground = Color(0xEA141720)
+internal val PlayerPopupBorder = Color(0x28FFFFFF)
 internal val PlayerPopupText = Color(0xFFF7F8FC)
 internal val PlayerPopupMutedText = Color(0xFFAEB5C5)
 
-/** 视频覆盖层使用稳定的暗色对比；字体和触控继续遵循应用设置与公共规范。 */
+/** 视频覆盖层使用稳定的暗色磨砂对比；字体和触控继续遵循应用设置与公共规范。 */
 @Composable
 internal fun PlayerCompactTheme(overlay: Boolean = false, content: @Composable () -> Unit) {
     val colors = if (overlay) darkColorScheme(
@@ -26,8 +27,8 @@ internal fun PlayerCompactTheme(overlay: Boolean = false, content: @Composable (
         background = PlayerPopupBackground, surface = PlayerPopupBackground,
         onSurface = PlayerPopupText, onBackground = PlayerPopupText,
         onSurfaceVariant = PlayerPopupMutedText,
-        surfaceContainerLow = Color(0xFF232733), surfaceContainerHigh = Color(0xFF2B303D),
-        outlineVariant = Color(0xFF3A4151),
+        surfaceContainerLow = Color(0x1EFFFFFF), surfaceContainerHigh = Color(0x2AFFFFFF),
+        outlineVariant = Color(0x2EFFFFFF),
     ) else MaterialTheme.colorScheme
     MaterialTheme(colorScheme = colors) {
         CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 48.dp, content = content)

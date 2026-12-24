@@ -71,6 +71,7 @@ import com.kiyori.integration.ai.KiyoriBangumiAccountRow
 import com.kiyori.integration.ai.KiyoriGitHubAccountRow
 import com.kiyori.platform.accounts.kiyori.KiyoriAccountRepository
 import com.kiyori.platform.util.LocaleUtils
+import com.kiyori.ui.components.KiyoriSegmentedPill
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import java.text.SimpleDateFormat
@@ -239,52 +240,33 @@ internal fun KiyoriAppearanceSettingsPage(
             KiyoriHubSettingsSection(
                 title = stringResource(R.string.appearance_group_theme),
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    AppearanceThemePreviewOption(
-                        label = stringResource(R.string.kiyori_appearance_summary_follow_system),
-                        icon = Icons.Outlined.BrightnessAuto,
-                        swatchTop = Color(0xFFF3F4F6),
-                        swatchBottom = Color(0xFF1C1F26),
-                        selected = selectedQuick == 0,
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            scope.launch { preferencesManager.saveThemeSettings(useSystemTheme = true) }
-                        },
-                    )
-                    AppearanceThemePreviewOption(
-                        label = stringResource(R.string.kiyori_appearance_summary_light),
-                        icon = Icons.Outlined.LightMode,
-                        swatchTop = Color(0xFFFFFFFF),
-                        swatchBottom = Color(0xFFE9EEF6),
-                        selected = selectedQuick == 1,
-                        modifier = Modifier.weight(1f),
-                        onClick = {
+                    KiyoriSegmentedPill(
+                        segments = listOf(
+                            0 to stringResource(R.string.kiyori_appearance_summary_follow_system),
+                            1 to stringResource(R.string.kiyori_appearance_summary_light),
+                            2 to stringResource(R.string.kiyori_appearance_summary_dark),
+                        ),
+                        selected = selectedQuick,
+                        enabled = true,
+                        onSelect = { choice ->
                             scope.launch {
-                                preferencesManager.saveThemeSettings(
-                                    themeMode = UserPreferencesManager.THEME_MODE_LIGHT,
-                                    useSystemTheme = false,
-                                )
-                            }
-                        },
-                    )
-                    AppearanceThemePreviewOption(
-                        label = stringResource(R.string.kiyori_appearance_summary_dark),
-                        icon = Icons.Outlined.DarkMode,
-                        swatchTop = Color(0xFF181B22),
-                        swatchBottom = Color(0xFF282E3A),
-                        selected = selectedQuick == 2,
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            scope.launch {
-                                preferencesManager.saveThemeSettings(
-                                    themeMode = UserPreferencesManager.THEME_MODE_DARK,
-                                    useSystemTheme = false,
-                                )
+                                when (choice) {
+                                    0 -> preferencesManager.saveThemeSettings(useSystemTheme = true)
+                                    1 -> preferencesManager.saveThemeSettings(
+                                        themeMode = UserPreferencesManager.THEME_MODE_LIGHT,
+                                        useSystemTheme = false,
+                                    )
+                                    2 -> preferencesManager.saveThemeSettings(
+                                        themeMode = UserPreferencesManager.THEME_MODE_DARK,
+                                        useSystemTheme = false,
+                                    )
+                                }
                             }
                         },
                     )
@@ -363,66 +345,6 @@ internal fun KiyoriAppearanceSettingsPage(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun AppearanceThemePreviewOption(
-    label: String,
-    icon: ImageVector,
-    swatchTop: Color,
-    swatchBottom: Color,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = LocalKiyoriSettingsColors.current
-    Surface(
-        modifier = modifier
-            .clip(KiyoriUiShapes.control)
-            .clickable(role = Role.RadioButton, onClick = onClick),
-        shape = KiyoriUiShapes.control,
-        color = if (selected) colors.accent.copy(alpha = 0.12f) else colors.pageBackground,
-        border = BorderStroke(
-            width = if (selected) 1.5.dp else 0.7.dp,
-            color = if (selected) colors.accent else colors.divider,
-        ),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(28.dp)
-                    .clip(KiyoriUiShapes.small)
-                    .background(swatchTop),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(14.dp)
-                        .align(Alignment.BottomCenter)
-                        .background(swatchBottom),
-                )
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = if (selected) colors.accent else colors.secondaryText,
-                    modifier = Modifier.size(16.dp).align(Alignment.Center),
-                )
-            }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (selected) colors.accent else colors.primaryText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }

@@ -186,7 +186,8 @@ internal fun ToolboxToolList(
                     }
                     if (index < rows.lastIndex) HorizontalDivider(
                         Modifier.padding(start = if (columns == 1) 42.dp else 0.dp),
-                        thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                        thickness = com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth,
+                        color = com.kiyori.design.theme.kiyoriMistBackdropColors().rowDivider,
                     )
                 }
             }

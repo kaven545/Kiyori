@@ -80,9 +80,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriGlassCardEdge
+import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.resolveColors
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriScrollStateHandle
 import com.kiyori.ui.components.KiyoriSearchField
@@ -137,29 +143,34 @@ internal fun WorkspaceHeading(
     }
 }
 
-/** 分组页面上的现代化圆角卡片：浅色为白色卡片衬于浅灰画布，深色为提亮表面并带精致微描边。 */
+/** 对齐 dsh-Go 晨雾玻璃分组卡：20dp 连续圆角 + 62%/5% 磨砂底 + 0.5dp 发丝边与顶缘高光 + 90ms 按压缩放。 */
 @Composable
 internal fun WorkspaceSectionCard(
     modifier: Modifier = Modifier,
-    containerColor: Color = MaterialTheme.colorScheme.surface,
+    containerColor: Color = Color.Unspecified,
     accentBorder: Boolean = false,
     onClick: (() -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val border =
-        BorderStroke(
-            width = if (accentBorder) 1.dp else 0.5.dp,
-            color = if (accentBorder) colors.primary.copy(alpha = 0.45f) else colors.outlineVariant.copy(alpha = 0.65f),
-        )
+    val mist = kiyoriMistBackdropColors()
+    val resolvedFill = if (containerColor == Color.Unspecified) mist.cardFill else containerColor
+    val cornerRadius = 20.dp
     if (onClick != null) {
+        val source = remember { MutableInteractionSource() }
         Surface(
             onClick = onClick,
-            modifier = modifier.fillMaxWidth(),
-            shape = KiyoriUiShapes.card,
-            color = containerColor,
-            border = border,
+            interactionSource = source,
+            modifier = modifier
+                .fillMaxWidth()
+                .kiyoriPressScale(source)
+                .then(if (accentBorder) Modifier else Modifier.kiyoriGlassCardEdge(cornerRadius, mist)),
+            shape = KiyoriUiShapes.groupCard,
+            color = resolvedFill,
+            border = if (accentBorder) BorderStroke(1.dp, colors.primary.copy(alpha = 0.5f)) else null,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(contentPadding),
@@ -169,10 +180,14 @@ internal fun WorkspaceSectionCard(
         }
     } else {
         Surface(
-            modifier = modifier.fillMaxWidth(),
-            shape = KiyoriUiShapes.card,
-            color = containerColor,
-            border = border,
+            modifier = modifier
+                .fillMaxWidth()
+                .then(if (accentBorder) Modifier else Modifier.kiyoriGlassCardEdge(cornerRadius, mist)),
+            shape = KiyoriUiShapes.groupCard,
+            color = resolvedFill,
+            border = if (accentBorder) BorderStroke(1.dp, colors.primary.copy(alpha = 0.5f)) else null,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(contentPadding),
@@ -183,7 +198,7 @@ internal fun WorkspaceSectionCard(
     }
 }
 
-/** 概览与项目页的紧凑指标瓦片。 */
+/** 概览与项目页的紧凑指标瓦片（下沉槽底 + tabular 等宽数字）。 */
 @Composable
 internal fun WorkspaceMetricTile(
     label: String,
@@ -195,6 +210,7 @@ internal fun WorkspaceMetricTile(
     onClick: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
+    val mist = kiyoriMistBackdropColors()
     val toneColors = tone.resolveColors()
     val body: @Composable () -> Unit = {
         Column(
@@ -221,7 +237,7 @@ internal fun WorkspaceMetricTile(
             }
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleMedium,
+                style = KiyoriTextStyles.tabular(MaterialTheme.typography.titleMedium),
                 fontWeight = FontWeight.SemiBold,
                 color = colors.onSurface,
                 maxLines = 1,
@@ -239,17 +255,21 @@ internal fun WorkspaceMetricTile(
         }
     }
     if (onClick != null) {
+        val source = remember { MutableInteractionSource() }
         Surface(
             onClick = onClick,
-            modifier = modifier,
+            interactionSource = source,
+            modifier = modifier.kiyoriPressScale(source),
             shape = KiyoriUiShapes.control,
-            color = colors.surfaceContainerLow,
+            color = mist.sunkenFill,
+            border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.pillHairline),
         ) { body() }
     } else {
         Surface(
             modifier = modifier,
             shape = KiyoriUiShapes.control,
-            color = colors.surfaceContainerLow,
+            color = mist.sunkenFill,
+            border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.pillHairline),
         ) { body() }
     }
 }

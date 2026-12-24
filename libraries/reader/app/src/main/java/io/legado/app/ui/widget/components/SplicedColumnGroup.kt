@@ -55,13 +55,13 @@ fun SplicedColumnGroup(
     val themeSettings = LocalAppUiConfiguration.current.theme
     val enableItemDivider = embeddedKiyori || themeSettings.enableItemDivider
     val cornerRadius = when {
-        embeddedKiyori -> 16.dp
+        embeddedKiyori -> 20.dp
         themeSettings.disableSplicedColumnGroupCornerRadius -> 0.dp
         themeSettings.overrideBaseCardCornerRadius -> themeSettings.baseCardCornerRadius.dp
         else -> 16.dp
     }
     val border = if (embeddedKiyori) {
-        BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+        BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
     } else if (themeSettings.overrideBaseCardBorder) {
         val configuredColor = if (LegadoTheme.isDark) {
             themeSettings.baseCardBorderColorNight
@@ -88,14 +88,14 @@ fun SplicedColumnGroup(
         )
     }
 
-    Column(modifier = modifier.padding(top = 6.dp, bottom = 6.dp)) {
+    Column(modifier = modifier.padding(top = 8.dp, bottom = 8.dp)) {
         if (title.isNotEmpty()) {
             Text(
                 text = title,
-                color = LegadoTheme.colorScheme.primary,
-                style = LegadoTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(start = 14.dp, bottom = 6.dp).semantics { heading() },
+                color = if (embeddedKiyori) MaterialTheme.colorScheme.onSurfaceVariant else LegadoTheme.colorScheme.primary,
+                style = if (embeddedKiyori) MaterialTheme.typography.labelLarge else LegadoTheme.typography.titleSmall,
+                fontWeight = if (embeddedKiyori) FontWeight.Medium else FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 16.dp, bottom = 8.dp).semantics { heading() },
             )
         }
 

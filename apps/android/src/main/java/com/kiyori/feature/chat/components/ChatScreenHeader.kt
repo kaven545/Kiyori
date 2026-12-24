@@ -259,11 +259,8 @@ fun ChatScreenHeader(
             modifier =
                     modifier
                             .fillMaxWidth()
-                            .background(
-                                    if (chatHeaderTransparent) Color.Transparent
-                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f)
-                            )
-                            // 整行按钮统一对齐 KIYORI_SECONDARY_BAR_CONTENT_HEIGHT_DP（32dp），紧凑排布不挤占消息区。
+                            .background(Color.Transparent)
+                            // 对齐 dsh-Go 悬浮玻璃顶栏：无整条实底色带，靠悬浮胶囊与滚动顶缘羽化表达层级。
                             .padding(horizontal = 16.dp, vertical = KIYORI_SECONDARY_BAR_VERTICAL_PADDING_DP.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)

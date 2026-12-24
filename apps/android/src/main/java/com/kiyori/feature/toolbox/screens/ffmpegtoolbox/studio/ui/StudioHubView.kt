@@ -74,6 +74,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.CorruptedProjectInfo
@@ -125,18 +127,21 @@ internal fun StudioHubView(
     var batchMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(emptySet<String>()) }
     var showBatchDeleteConfirm by remember { mutableStateOf(false) }
-    val surfaceColors = kiyoriSurfaceColors()
+    val mist = kiyoriMistBackdropColors()
 
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+    ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(surfaceColors.groupedPage)
+            .kiyoriMistBackdrop(mist)
             .navigationBarsPadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         KiyoriStatusBarSurface()
         Surface(
-            color = MaterialTheme.colorScheme.surface,
+            color = androidx.compose.ui.graphics.Color.Transparent,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column {
@@ -180,12 +185,12 @@ internal fun StudioHubView(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // 现代 Material 3 主创作卡片（实色 surface 卡片 + 语义色图标徽标，与图片编辑首页视觉统一）
+            // 晨雾玻璃主创作卡片
             item {
                 Surface(
-                    shape = KiyoriUiShapes.card,
-                    color = surfaceColors.card,
-                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                    shape = KiyoriUiShapes.groupCard,
+                    color = mist.cardFill,
+                    border = BorderStroke(com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -341,9 +346,9 @@ internal fun StudioHubView(
             if (state.projects.isEmpty()) {
                 item {
                     Surface(
-                        shape = KiyoriUiShapes.card,
-                        color = surfaceColors.card,
-                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                        shape = KiyoriUiShapes.groupCard,
+                        color = mist.cardFill,
+                        border = BorderStroke(com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         KiyoriStateMessage(
@@ -424,6 +429,7 @@ internal fun StudioHubView(
                 showBatchDeleteConfirm = false
             },
         )
+    }
     }
 }
 

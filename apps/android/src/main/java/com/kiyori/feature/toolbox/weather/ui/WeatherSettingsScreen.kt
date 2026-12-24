@@ -56,8 +56,11 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriSettingsTheme
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.toolbox.weather.data.WeatherRepository
 import com.kiyori.feature.toolbox.weather.data.provider.QWeatherHostPolicy
 import com.kiyori.feature.toolbox.weather.domain.PressureUnit
@@ -106,9 +109,14 @@ internal fun WeatherSettingsScreen(
     val hostError = hostInput.isNotBlank() && normalizedHost == null
 
     KiyoriSettingsTheme {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = LocalKiyoriSettingsColors.current.pageBackground,
+        val mist = kiyoriMistBackdropColors()
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+        ) {
+        androidx.compose.foundation.layout.Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .kiyoriMistBackdrop(mist),
         ) {
             Column(
                 modifier = Modifier
@@ -121,24 +129,22 @@ internal fun WeatherSettingsScreen(
                     .imePadding(),
             ) {
                 KiyoriStatusBarSurface()
-                Surface(color = MaterialTheme.colorScheme.surface) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp)
-                            .padding(horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回天气")
-                        }
-                        Text(
-                            text = "天气设置与数据源",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f).padding(start = 4.dp),
-                        )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回天气")
                     }
+                    Text(
+                        text = "天气设置与数据源",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f).padding(start = 4.dp),
+                    )
                 }
 
                 LazyColumn(
@@ -440,6 +446,7 @@ internal fun WeatherSettingsScreen(
                     }
                 }
             }
+        }
         }
     }
 

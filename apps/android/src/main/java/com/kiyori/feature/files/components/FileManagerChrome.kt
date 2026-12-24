@@ -52,8 +52,11 @@ import com.kiyori.design.theme.KIYORI_SECONDARY_BAR_CONTENT_HEIGHT_DP
 import com.kiyori.design.theme.KIYORI_SECONDARY_BAR_VERTICAL_PADDING_DP
 import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.rememberKiyoriUiTokens
 import com.kiyori.design.theme.resolveColors
@@ -85,6 +88,7 @@ fun FileManagerTopBar(
 ) {
     // 文件工具继承产品画布和强调色；状态栏消费仍由原文件宿主持有。
     KiyoriContentTheme {
+        val mist = kiyoriMistBackdropColors()
         Column(Modifier.fillMaxWidth()) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val title = "文件管理"
@@ -120,16 +124,16 @@ fun FileManagerTopBar(
                         },
                         actions = { if (!stackedActions) toolbarActions() },
                         colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = MaterialTheme.colorScheme.background,
-                            scrolledContainerColor = MaterialTheme.colorScheme.background,
-                            titleContentColor = MaterialTheme.colorScheme.onBackground,
-                            navigationIconContentColor = MaterialTheme.colorScheme.onBackground,
-                            actionIconContentColor = MaterialTheme.colorScheme.onBackground,
+                            containerColor = mist.chromeFill,
+                            scrolledContainerColor = mist.chromeFill,
+                            titleContentColor = MaterialTheme.colorScheme.onSurface,
+                            navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+                            actionIconContentColor = MaterialTheme.colorScheme.onSurface,
                         ),
                     )
                     if (stackedActions) {
                         Row(
-                            Modifier.fillMaxWidth().height(actionSize).background(MaterialTheme.colorScheme.background)
+                            Modifier.fillMaxWidth().height(actionSize).background(mist.chromeFill)
                                 .padding(end = (KiyoriTopBarGeometry.endPadding - KiyoriTopBarGeometry.materialEndPadding).dp),
                             horizontalArrangement = Arrangement.End,
                         ) {
@@ -138,11 +142,10 @@ fun FileManagerTopBar(
                     }
                 }
             }
-            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
-            // 与 AI 第二栏一致：浅灰半透明层叠在白底上，36dp 内容加上下各 2dp。
-            Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxWidth()) {
+            HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
+            // 与 AI 第二栏一致：晨雾凹槽条，36dp 内容加上下各 2dp。
+            Surface(color = mist.sunkenFill, modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f))
                     .padding(vertical = KIYORI_SECONDARY_BAR_VERTICAL_PADDING_DP.dp)
                     .heightIn(min = KIYORI_SECONDARY_BAR_CONTENT_HEIGHT_DP.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onOpenStorageDrawer, modifier = Modifier.padding(start = 4.dp).requiredSize(KIYORI_SECONDARY_BAR_CONTENT_HEIGHT_DP.dp)) {
@@ -161,11 +164,12 @@ fun FileManagerTopBar(
                                 if (storageLabel.isNotBlank()) append(" $storageLabel")
                             },
                             modifier = Modifier.fillMaxWidth(),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelSmall),
                         )
                     }
                 }
             }
+            HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
         }
     }
 }
@@ -183,8 +187,11 @@ fun FileManagerBottomBar(
     onMoreSelection: () -> Unit = {},
 ) {
     KiyoriContentTheme {
-        Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onSurface) {
-            KiyoriBottomBarRow {
+        val mist = kiyoriMistBackdropColors()
+        Column(Modifier.fillMaxWidth()) {
+            HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
+            Surface(color = mist.chromeFill, contentColor = MaterialTheme.colorScheme.onSurface) {
+                KiyoriBottomBarRow {
                 if (selectionMode) {
                     BrowserBottomBarSlot(if (allSelected) "已全选" else "全选", onSelectAll) {
                         Icon(
@@ -226,6 +233,7 @@ fun FileManagerBottomBar(
                     }
                     BrowserBottomBarAction(R.drawable.ic_kiyori_tool_toolbox, "菜单", onOpenMenu)
                 }
+            }
             }
         }
     }

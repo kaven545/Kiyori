@@ -177,20 +177,21 @@ fun PhoneAutomationChatHeaderSection(
                                     item.controlState == ControlState.PAUSED -> MaterialTheme.colorScheme.secondary
                                     else -> MaterialTheme.colorScheme.primary
                                 }
+                                val chipMist = com.kiyori.design.theme.kiyoriMistBackdropColors()
                                 Surface(
                                     onClick = { selectedActiveRunId = item.runId },
                                     shape = KiyoriUiShapes.pill,
                                     color = if (isCurrent) {
                                         MaterialTheme.colorScheme.primaryContainer
                                     } else {
-                                        MaterialTheme.colorScheme.surfaceContainerLowest
+                                        chipMist.pillFill
                                     },
                                     border = BorderStroke(
-                                        width = 0.75.dp,
+                                        width = com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth,
                                         color = if (isCurrent) {
-                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
                                         } else {
-                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+                                            chipMist.pillHairline
                                         },
                                     ),
                                 ) {

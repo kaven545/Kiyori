@@ -68,6 +68,7 @@ abstract class BaseComposeActivity(
     protected abstract fun Content()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        io.legado.app.embedded.ReaderDesignOwner.accept(intent)
         io.legado.app.embedded.ReaderDesignOwner.design?.legacyTheme?.takeIf { it != 0 }?.let(::setTheme)
         window.decorView.disableAutoFill()
         AppContextWrapper.applyFont(this)
@@ -123,6 +124,13 @@ abstract class BaseComposeActivity(
         traceConfiguration("onCreate")
     }
 
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        io.legado.app.embedded.ReaderDesignOwner.accept(intent)
+        setupSystemBar()
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         appUiConfigurationGateway.synchronizeSystemDarkTheme(newConfig.isNightMode)
         io.legado.app.embedded.ReaderLocale.apply(newConfig)
@@ -157,7 +165,13 @@ abstract class BaseComposeActivity(
             true
         )
 
-        toggleSystemBar(appUiConfigurationGateway.currentConfiguration.appShell.showStatusBar)
+        val hostAppearance = io.legado.app.embedded.ReaderDesignOwner.appearance
+        val showStatusBar = if (io.legado.app.embedded.ReaderDesignOwner.design != null && hostAppearance != null) {
+            !hostAppearance.statusBarHidden
+        } else {
+            appUiConfigurationGateway.currentConfiguration.appShell.showStatusBar
+        }
+        toggleSystemBar(showStatusBar)
     }
 
     open fun upBackgroundImage() {

@@ -62,7 +62,10 @@ import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_ACTION_SIZE_DP
 import com.kiyori.feature.chat.webview.workspace.editor.CodeEditor
@@ -114,10 +117,13 @@ internal fun WebSessionUserscriptEditorPage(
         onPersistDraft(draftId, null)
     }
 
-    Surface(
-        modifier = modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.surface,
+    val mist = kiyoriMistBackdropColors()
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface,
     ) {
+        Box(
+            modifier = modifier.fillMaxSize().kiyoriMistBackdrop(mist),
+        ) {
         Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
             UserscriptEditorHeader(
                 title =
@@ -246,6 +252,7 @@ internal fun WebSessionUserscriptEditorPage(
                 }
             }
         }
+        }
     }
 
     if (
@@ -298,16 +305,18 @@ private fun UserscriptEditorHeader(
     onMetadata: () -> Unit,
     onReview: () -> Unit,
 ) {
+    val mist = kiyoriMistBackdropColors()
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp,
+        color = mist.chromeFill,
+        tonalElevation = 0.dp,
     ) {
+        Column {
         Row(
-            modifier = Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 2.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
+            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = stringResource(R.string.back),
@@ -338,7 +347,7 @@ private fun UserscriptEditorHeader(
                     )
                 }
             }
-            IconButton(onClick = onSearch, modifier = Modifier.size(44.dp)) {
+            IconButton(onClick = onSearch, modifier = Modifier.size(48.dp)) {
                 Icon(
                     imageVector = Icons.Outlined.Search,
                     contentDescription = stringResource(R.string.web_session_userscript_editor_find),
@@ -347,7 +356,7 @@ private fun UserscriptEditorHeader(
             IconButton(
                 onClick = onUndo,
                 enabled = editingEnabled,
-                modifier = Modifier.size(44.dp),
+                modifier = Modifier.size(48.dp),
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.Undo,
@@ -357,7 +366,7 @@ private fun UserscriptEditorHeader(
             IconButton(
                 onClick = onRedo,
                 enabled = editingEnabled,
-                modifier = Modifier.size(44.dp),
+                modifier = Modifier.size(48.dp),
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.Redo,
@@ -368,7 +377,7 @@ private fun UserscriptEditorHeader(
                 IconButton(
                     onClick = { onOverflowExpandedChange(true) },
                     enabled = editingEnabled,
-                    modifier = Modifier.size(44.dp),
+                    modifier = Modifier.size(48.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.MoreVert,
@@ -379,7 +388,7 @@ private fun UserscriptEditorHeader(
                     expanded = overflowExpanded,
                     onDismissRequest = { onOverflowExpandedChange(false) },
                     shape = WebSessionBrowserPopupShape,
-                    containerColor = MaterialTheme.colorScheme.surface,
+                    containerColor = mist.sheetFill,
                     shadowElevation = WebSessionBrowserPopupElevation,
                 ) {
                     WebSessionBrowserDropdownItem(
@@ -411,6 +420,11 @@ private fun UserscriptEditorHeader(
                 }
             }
         }
+        androidx.compose.material3.HorizontalDivider(
+            thickness = KiyoriSurfaceTokens.outlineWidth,
+            color = mist.chromeHairline,
+        )
+        }
     }
 }
 
@@ -426,12 +440,13 @@ private fun UserscriptEditorSearchBar(
     onReplaceAll: () -> Unit,
     replacementEnabled: Boolean,
 ) {
+    val mist = kiyoriMistBackdropColors()
     Column(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surfaceContainer)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .background(mist.sunkenFill)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(
@@ -450,7 +465,7 @@ private fun UserscriptEditorSearchBar(
                 onClick = onFindNext,
                 enabled = query.isNotEmpty(),
             )
-            IconButton(onClick = onClose, modifier = Modifier.size(40.dp)) {
+            IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
                 Icon(
                     imageVector = Icons.Outlined.Close,
                     contentDescription = stringResource(R.string.close),

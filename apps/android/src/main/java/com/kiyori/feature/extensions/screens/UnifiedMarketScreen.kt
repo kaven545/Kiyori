@@ -101,6 +101,8 @@ import com.ai.assistance.operit.ui.features.packages.market.PublishArtifactType
 import com.kiyori.data.preferences.MarketAgreementPreferences
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.feature.extensions.market.BindMarketSearchToTopBar
 import com.kiyori.feature.extensions.market.MarketBrowseSection
@@ -213,7 +215,11 @@ fun UnifiedMarketScreen(
 
     val openEntry: (MarketV2Entry) -> Unit = onNavigateToDetail
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    val mist = kiyoriMistBackdropColors()
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+    ) {
+    Column(modifier = Modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
         Box(modifier = Modifier.weight(1f)) {
             when (selectedTab) {
                 MarketHomeTab.ALL -> MarketTypedListPane(
@@ -245,7 +251,11 @@ fun UnifiedMarketScreen(
             }
         }
 
-        Surface(color = MaterialTheme.colorScheme.surface) {
+        androidx.compose.material3.HorizontalDivider(
+            thickness = KiyoriSurfaceTokens.outlineWidth,
+            color = mist.chromeHairline,
+        )
+        Surface(color = mist.chromeFill, contentColor = MaterialTheme.colorScheme.onSurface) {
             KiyoriBottomBarRow {
                 MarketHomeTab.entries.forEach { tab ->
                     KiyoriBottomBarItem(
@@ -268,6 +278,7 @@ fun UnifiedMarketScreen(
                 }
             }
         }
+    }
     }
 
     if (showMarketAgreementDialog && isCurrentScreen) {

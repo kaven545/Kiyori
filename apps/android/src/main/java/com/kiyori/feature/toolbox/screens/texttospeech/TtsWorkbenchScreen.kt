@@ -42,6 +42,8 @@ import com.kiyori.runtime.api.voice.relay.KiyoriTtsRelayConfig
 import com.kiyori.runtime.api.voice.relay.TtsRelayLogEntry
 import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.KiyoriSegmentedOption
+import com.kiyori.ui.components.KiyoriSegmentedPill
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
@@ -185,37 +187,18 @@ internal fun TtsWorkbenchScreen(onSettings: () -> Unit, onBack: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // 顶部双模式分段切换：TTS 中转器 / 文本与文件合成
-            SingleChoiceSegmentedButtonRow(
+            KiyoriSegmentedPill(
+                options = listOf(
+                    KiyoriSegmentedOption(value = 0, label = "TTS 中转器"),
+                    KiyoriSegmentedOption(value = 1, label = "文本 / 文件合成"),
+                ),
+                selectedValue = selectedTab,
+                onSelect = { selectedTab = it },
                 modifier = Modifier
                     .widthIn(max = 840.dp)
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 10.dp),
-            ) {
-                SegmentedButton(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                    icon = {
-                        SegmentedButtonDefaults.Icon(active = selectedTab == 0) {
-                            Icon(Icons.Outlined.Hub, contentDescription = null, modifier = Modifier.size(18.dp))
-                        }
-                    },
-                ) {
-                    Text("TTS 中转器", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                SegmentedButton(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                    icon = {
-                        SegmentedButtonDefaults.Icon(active = selectedTab == 1) {
-                            Icon(Icons.AutoMirrored.Outlined.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
-                        }
-                    },
-                ) {
-                    Text("文本 / 文件合成", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
+            )
 
             Column(
                 modifier = Modifier

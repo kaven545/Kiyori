@@ -158,16 +158,25 @@ class KiyoriApplication :
             io.legado.app.embedded.LegadoReaderRuntime.initialize(
                 this, processName,
                 io.legado.app.embedded.ReaderDesign(
-                    // 阅读进程的 Compose 和传统 View 共用中性色板，正文纸色仍由阅读器持有。
+                    // 全应用主题统一由「设置 - 界面定制」全局接管，阅读界面使用同一套 Kiyori 晨雾色板与自定义字体，正文纸色仍由阅读器持有。
                     colorScheme = { darkTheme ->
-                        if (darkTheme) com.kiyori.design.theme.KiyoriNeutralDarkColorScheme
-                        else com.kiyori.design.theme.KiyoriNeutralLightColorScheme
+                        com.kiyori.design.theme.resolveKiyoriColorScheme(darkTheme)
                     },
                     typography = com.kiyori.design.theme.KiyoriTypography,
                     shapes = com.kiyori.design.theme.KiyoriMaterialShapes,
                     legacyTheme = R.style.KiyoriReaderTheme,
                     chrome = com.kiyori.integration.reading.KiyoriReaderChrome,
                     legacySheetTheme = R.style.KiyoriReaderBottomSheetDialog,
+                    typographyFactory = { ctx, appearance ->
+                        com.kiyori.design.theme.createCustomTypography(
+                            context = ctx,
+                            useCustomFont = appearance.useCustomFont,
+                            fontType = appearance.fontType,
+                            systemFontName = appearance.systemFontName,
+                            customFontPath = appearance.customFontPath,
+                            fontScale = appearance.fontScale,
+                        )
+                    },
                 ),
             )
             return

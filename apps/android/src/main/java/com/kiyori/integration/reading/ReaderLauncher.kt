@@ -30,6 +30,8 @@ internal object ReaderLauncher {
     private fun launchWithoutSlide(context: Context, intent: Intent) {
         // 阅读是工具箱直接进入的工作区，与图片生成等独立进程工具保持一致，不触发系统右进左出侧滑。
         intent.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
+        // 同步主进程「设置 - 界面定制」最新全局外观快照，确保阅读进程与全应用主题完全一致。
+        com.kiyori.integration.imagegeneration.KiyoriImageGenerationAppearance.applyTo(intent)
         context.startActivity(intent)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             context.findHostActivity()?.let { activity ->

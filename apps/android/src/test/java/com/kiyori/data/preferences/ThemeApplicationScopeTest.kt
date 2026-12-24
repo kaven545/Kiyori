@@ -20,13 +20,11 @@ class ThemeApplicationScopeTest {
     }
 
     @Test
-    fun `ThemeSchemesTab defaults apply confirmation scope to chat-only`() {
+    fun `ThemeSchemesTab always scopes apply confirmation to chat-only`() {
         val source = repositoryFile(
             "apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSchemesTab.kt",
         ).readText()
-        assertTrue(source.contains("var applyIncludeGlobalThemeAndFont by remember { mutableStateOf(false) }"))
-        assertTrue(source.contains("applyIncludeGlobalThemeAndFont = false"))
-        assertTrue(source.contains("applyGlobalThemeAndFont = applyGlobalThemeAndFont"))
+        assertTrue(source.contains("applyGlobalThemeAndFont = false"))
     }
 
     private fun repositoryFile(relativePath: String): File {

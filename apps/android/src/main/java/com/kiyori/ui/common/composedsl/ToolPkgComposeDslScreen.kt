@@ -169,8 +169,11 @@ import com.kiyori.app.ai.components.LocalSetScreenSoftInputMode
 import com.kiyori.app.ai.components.LocalSetUseScreenImePadding
 import com.kiyori.app.ai.navigation.LocalTopBarTitleContent
 import com.kiyori.app.ai.navigation.TopBarTitleContent
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.getSystemFontFamily
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.loadCustomFontFamily
 import com.kiyori.feature.token.webview.WebViewConfig
 import com.kiyori.platform.util.AppLogger
@@ -1555,7 +1558,12 @@ private fun ToolPkgComposeDslPage(
         }
     }
 
-    CustomScaffold { paddingValues ->
+    val mist = kiyoriMistBackdropColors()
+    CustomScaffold(
+        modifier = Modifier.kiyoriMistBackdrop(mist),
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) { paddingValues ->
         val rootNode = renderResult?.tree
         val rootOnLoadActionId =
             remember(rootNode) {
@@ -2442,6 +2450,7 @@ internal fun RenderComposeDslDialogNode(
     val finishAction = rememberComposeDslDialogFinishAction(dismissHost)
     val onDismissRequestActionId =
         ToolPkgComposeDslParser.extractActionId(props["onDismissRequest"])
+    val mist = kiyoriMistBackdropColors()
     androidx.compose.ui.window.Dialog(
         onDismissRequest = {
             finishAction(onDismissRequestActionId, props.bool("closeOnDismissRequest", true))
@@ -2451,8 +2460,9 @@ internal fun RenderComposeDslDialogNode(
         androidx.compose.material3.Surface(
             modifier = applyScopedCommonModifier(Modifier, props, modifierResolver),
             shape = props.shapeOrNull() ?: KiyoriUiShapes.dialog,
-            color = props.colorOrNull("containerColor") ?: MaterialTheme.colorScheme.surface,
-            tonalElevation = props.dp("tonalElevation", 6.dp)
+            color = props.colorOrNull("containerColor") ?: mist.sheetFill,
+            border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
+            tonalElevation = props.dp("tonalElevation", 0.dp)
         ) {
             val contentNodes =
                 node.slots["content"]

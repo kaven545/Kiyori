@@ -31,9 +31,9 @@ fun resolveAppFontScale(fontScaleSetting: Int): Float =
 fun rememberAppDensity(): Density {
     val platformDensity = LocalDensity.current
     val setting = LocalAppUiConfiguration.current.appShell.fontScale
-    val fontScale = if (LocalReaderDesign.current != null) resolveReaderFontScale(setting,
-        android.content.res.Resources.getSystem().configuration.fontScale)
-        else resolveAppFontScale(setting)
+    val fontScale = if (LocalReaderDesign.current != null) {
+        android.content.res.Resources.getSystem().configuration.fontScale
+    } else resolveAppFontScale(setting)
     return remember(platformDensity.density, fontScale) {
         Density(platformDensity.density, fontScale)
     }

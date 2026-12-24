@@ -36,7 +36,10 @@ import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.resolveColors
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.remember
 
 private const val CHAT_HEADER_CHARACTER_NAME_MAX_LENGTH = 12
 private val CHAT_HEADER_ICON_SIZE = 18.dp
@@ -60,6 +63,7 @@ fun ChatHeader(
         onCharacterClick: () -> Unit
 ) {
         val displayCharacterName = activeCharacterName.toChatHeaderName()
+        val mist = kiyoriMistBackdropColors()
         val historyColors = KiyoriSemanticTone.BLUE.resolveColors()
         val floatingColors = KiyoriSemanticTone.CYAN.resolveColors()
         val characterColors = KiyoriSemanticTone.BLUE.resolveColors()
@@ -74,24 +78,25 @@ fun ChatHeader(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = modifier
         ) {
-                // 会话列表与小窗是这一行的固定功能入口，与右侧 SubagentHeaderCapsule 统一采用
-                // KIYORI_SECONDARY_BAR_CONTENT_HEIGHT_DP (32dp) + KiyoriUiShapes.control + 18dp Outlined 细描边。
-                // 保持语义色常亮：灰色只用于禁用，不用来表达“当前未展开”。
+                // 对齐 dsh-Go 悬浮玻璃顶栏件：采用胶囊/圆钮晨雾底 + 0.5dp 发丝描边 + 90ms 按压反馈。
+                val historySource = remember { MutableInteractionSource() }
                 if (runningTaskCount >= 2) {
                         Surface(
                                 onClick = onToggleChatHistorySelector,
+                                interactionSource = historySource,
                                 modifier =
-                                        Modifier.height(barHeight).semantics {
+                                        Modifier.heightIn(min = barHeight).kiyoriPressScale(historySource).semantics {
                                                 contentDescription = historyDescription
                                                 role = Role.Button
                                         },
-                                shape = KiyoriUiShapes.control,
-                                color = historyColors.container.copy(alpha = if (showChatHistorySelector) 0.92f else 0.78f),
+                                shape = KiyoriUiShapes.pill,
+                                color = historyColors.container.copy(alpha = if (showChatHistorySelector) 0.92f else 0.80f),
+                                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.chromeHairline),
                                 tonalElevation = 0.dp,
                                 shadowElevation = 0.dp
                         ) {
                                 Row(
-                                        modifier = Modifier.height(barHeight).padding(start = 7.dp, end = 9.dp),
+                                        modifier = Modifier.height(barHeight).padding(start = 8.dp, end = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
@@ -113,18 +118,20 @@ fun ChatHeader(
                 } else {
                         Surface(
                                 onClick = onToggleChatHistorySelector,
+                                interactionSource = historySource,
                                 modifier =
-                                        Modifier.requiredSize(barHeight).semantics {
+                                        Modifier.requiredSize(barHeight).kiyoriPressScale(historySource).semantics {
                                                 contentDescription = historyDescription
                                                 role = Role.Button
                                         },
-                                shape = KiyoriUiShapes.control,
+                                shape = CircleShape,
                                 color =
                                         if (showChatHistorySelector) {
-                                                historyColors.container.copy(alpha = 0.82f)
+                                                historyColors.container.copy(alpha = 0.84f)
                                         } else {
-                                                Color.Transparent
+                                                mist.chromeFill
                                         },
+                                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.chromeHairline),
                                 tonalElevation = 0.dp,
                                 shadowElevation = 0.dp
                         ) {
@@ -139,20 +146,23 @@ fun ChatHeader(
                         }
                 }
 
+                val pipSource = remember { MutableInteractionSource() }
                 Surface(
                         onClick = onLaunchFloatingWindow,
+                        interactionSource = pipSource,
                         modifier =
-                                Modifier.requiredSize(barHeight).semantics {
+                                Modifier.requiredSize(barHeight).kiyoriPressScale(pipSource).semantics {
                                         contentDescription = pipDescription
                                         role = Role.Button
                                 },
-                        shape = KiyoriUiShapes.control,
+                        shape = CircleShape,
                         color =
                                 if (isFloatingMode) {
-                                        floatingColors.container.copy(alpha = 0.82f)
+                                        floatingColors.container.copy(alpha = 0.84f)
                                 } else {
-                                        Color.Transparent
+                                        mist.chromeFill
                                 },
+                        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.chromeHairline),
                         tonalElevation = 0.dp,
                         shadowElevation = 0.dp
                 ) {
@@ -166,70 +176,80 @@ fun ChatHeader(
                         }
                 }
 
-                // 角色切换入口：自适应宽度防挤压，外圈 0.75dp 轻描边 + 尾部轻量下拉箭头暗示可切换
-                Row(
+                // 角色切换入口：自适应宽度防挤压，晨雾玻璃底 + 0.5dp 发丝边 + 轻下拉箭头暗示可切换
+                val characterSource = remember { MutableInteractionSource() }
+                Surface(
+                        onClick = onCharacterClick,
+                        interactionSource = characterSource,
                         modifier =
                                 Modifier
                                         .weight(1f, fill = false)
                                         .height(barHeight)
-                                        .clip(KiyoriUiShapes.control)
-                                        .clickable(onClick = onCharacterClick)
-                                        .padding(horizontal = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        .kiyoriPressScale(characterSource),
+                        shape = KiyoriUiShapes.pill,
+                        color = mist.chromeFill,
+                        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.chromeHairline),
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
                 ) {
-                        Box(
-                                modifier =
-                                        Modifier
-                                                .size(22.dp)
-                                                .clip(CircleShape)
-                                                .background(
-                                                        if (activeCharacterAvatarUri == null) {
-                                                                characterColors.container.copy(alpha = 0.82f)
-                                                        } else {
-                                                                Color.Transparent
-                                                        }
-                                                )
-                                                .border(
-                                                        BorderStroke(
-                                                                width = KiyoriSurfaceTokens.outlineWidth,
-                                                                color = kiyoriMistBackdropColors().cardHairline,
-                                                        ),
-                                                        CircleShape,
-                                                ),
-                                contentAlignment = Alignment.Center
+                        Row(
+                                modifier = Modifier.padding(start = 5.dp, end = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                                if (activeCharacterAvatarUri != null) {
-                                        Image(
-                                                painter = rememberAsyncImagePainter(model = Uri.parse(activeCharacterAvatarUri)),
-                                                contentDescription = "Character Avatar",
-                                                modifier = Modifier.fillMaxSize(),
-                                                contentScale = ContentScale.Crop
-                                        )
-                                } else {
-                                        Icon(
-                                                imageVector = Icons.Outlined.PersonOutline,
-                                                contentDescription = "Character Avatar",
-                                                modifier = Modifier.size(14.dp),
-                                                tint = characterColors.icon,
-                                        )
+                                Box(
+                                        modifier =
+                                                Modifier
+                                                        .size(22.dp)
+                                                        .clip(CircleShape)
+                                                        .background(
+                                                                if (activeCharacterAvatarUri == null) {
+                                                                        characterColors.container.copy(alpha = 0.82f)
+                                                                } else {
+                                                                        Color.Transparent
+                                                                }
+                                                        )
+                                                        .border(
+                                                                BorderStroke(
+                                                                        width = KiyoriSurfaceTokens.outlineWidth,
+                                                                        color = mist.cardHairline,
+                                                                ),
+                                                                CircleShape,
+                                                        ),
+                                        contentAlignment = Alignment.Center
+                                ) {
+                                        if (activeCharacterAvatarUri != null) {
+                                                Image(
+                                                        painter = rememberAsyncImagePainter(model = Uri.parse(activeCharacterAvatarUri)),
+                                                        contentDescription = "Character Avatar",
+                                                        modifier = Modifier.fillMaxSize(),
+                                                        contentScale = ContentScale.Crop
+                                                )
+                                        } else {
+                                                Icon(
+                                                        imageVector = Icons.Outlined.PersonOutline,
+                                                        contentDescription = "Character Avatar",
+                                                        modifier = Modifier.size(14.dp),
+                                                        tint = characterColors.icon,
+                                                )
+                                        }
                                 }
+                                Text(
+                                        text = displayCharacterName,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                )
+                                Icon(
+                                        imageVector = Icons.Outlined.KeyboardArrowDown,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                        modifier = Modifier.size(14.dp),
+                                )
                         }
-                        Text(
-                                text = displayCharacterName,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                        )
-                        Icon(
-                                imageVector = Icons.Outlined.KeyboardArrowDown,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                                modifier = Modifier.size(14.dp),
-                        )
                 }
         }
 }

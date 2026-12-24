@@ -33,7 +33,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.core.player.*
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.runtime.player.*
 import com.kiyori.runtime.player.Anime4KMode
 import com.kiyori.runtime.player.PlayerDecoderBackend
@@ -483,15 +486,28 @@ internal fun PlayerPanelNotice(text: String, error: Boolean = false) {
 @Composable
 internal fun PlayerPanelAction(title: String, description: String, icon: ImageVector, selected: Boolean = false,
     modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
-    Surface(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth(), shape = KiyoriUiShapes.control,
-        color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceContainerLow) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp).heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Icon(icon, null, Modifier.size(20.dp), tint = Color.White)
+    val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        interactionSource = interactionSource,
+        modifier = modifier
+            .fillMaxWidth()
+            .kiyoriPressScale(interactionSource, enabled = enabled),
+        shape = KiyoriUiShapes.control,
+        color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(
+            KiyoriSurfaceTokens.outlineWidth,
+            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f) else PlayerPopupBorder,
+        ),
+    ) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp).heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(icon, null, Modifier.size(20.dp), tint = if (selected) MaterialTheme.colorScheme.primary else Color.White)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (description.isNotBlank()) Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            if (selected) Icon(Icons.Outlined.Check, "已选择", Modifier.size(20.dp))
+            if (selected) Icon(Icons.Outlined.Check, "已选择", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
         }
     }
 }
@@ -521,7 +537,7 @@ internal fun PlayerValueSlider(title: String, value: Int, range: IntRange, unit:
     Column {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.bodyMedium)
-            Text("${draft.roundToInt()}$unit", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+            Text("${draft.roundToInt()}$unit", color = MaterialTheme.colorScheme.primary, style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelLarge))
         }
         Slider(
             value = draft,
@@ -536,9 +552,9 @@ internal fun PlayerValueSlider(title: String, value: Int, range: IntRange, unit:
 private fun PlayerDelayControl(value: Double, limit: Double = 600.0, onChange: (Double) -> Unit) {
     PlayerSectionLabel("同步调整", "正值延后，负值提前；仅作用于当前视频")
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        OutlinedButton({ onChange((value - 0.5).coerceAtLeast(-limit)) }, enabled = value > -limit) { Text("−0.5 秒") }
-        Text(String.format(Locale.ROOT, "%+.1f 秒", value), style = MaterialTheme.typography.titleMedium)
-        OutlinedButton({ onChange((value + 0.5).coerceAtMost(limit)) }, enabled = value < limit) { Text("+0.5 秒") }
+        OutlinedButton({ onChange((value - 0.5).coerceAtLeast(-limit)) }, enabled = value > -limit, shape = KiyoriUiShapes.control, modifier = Modifier.heightIn(min = 48.dp)) { Text("−0.5 秒") }
+        Text(String.format(Locale.ROOT, "%+.1f 秒", value), style = KiyoriTextStyles.tabular(MaterialTheme.typography.titleMedium))
+        OutlinedButton({ onChange((value + 0.5).coerceAtMost(limit)) }, enabled = value < limit, shape = KiyoriUiShapes.control, modifier = Modifier.heightIn(min = 48.dp)) { Text("+0.5 秒") }
     }
     TextButton({ onChange(0.0) }, Modifier.fillMaxWidth(), enabled = value != 0.0) { Text("重置同步") }
 }

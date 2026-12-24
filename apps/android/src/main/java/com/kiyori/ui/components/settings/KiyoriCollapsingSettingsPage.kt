@@ -37,6 +37,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -139,23 +140,25 @@ internal fun KiyoriCollapsingSettingsPage(
     // 连续正文自己持有 ScrollState；固定顶栏槽位不再嵌套设置 LazyColumn，避免双重滚动与定位冲突。
     KiyoriSettingsTheme {
         val mistColors = kiyoriMistBackdropColors()
-        Column(
-            modifier
-                .fillMaxSize()
-                .kiyoriMistBackdrop(mistColors)
-                .windowInsetsPadding(WindowInsets.safeDrawing),
-        ) {
-            KiyoriCollapsingSettingsHeader(
-                title = title,
-                onBack = onBack,
-                navigationIcon = KiyoriSettingsNavigationIcon.BACK,
-                headerAction = headerAction,
-                headerActionWidth = headerActionWidth,
-                statusBarHeight = 0.dp,
-                frame = calculateKiyoriSettingsHeaderFrame(1f),
-                veilAlpha = 0f,
-            )
-            body()
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+            Column(
+                modifier
+                    .fillMaxSize()
+                    .kiyoriMistBackdrop(mistColors)
+                    .windowInsetsPadding(WindowInsets.safeDrawing),
+            ) {
+                KiyoriCollapsingSettingsHeader(
+                    title = title,
+                    onBack = onBack,
+                    navigationIcon = KiyoriSettingsNavigationIcon.BACK,
+                    headerAction = headerAction,
+                    headerActionWidth = headerActionWidth,
+                    statusBarHeight = 0.dp,
+                    frame = calculateKiyoriSettingsHeaderFrame(1f),
+                    veilAlpha = 0f,
+                )
+                body()
+            }
         }
     }
 }
@@ -238,12 +241,13 @@ private fun KiyoriCollapsingSettingsPageContent(
         }
     val expandedHeaderFrame = calculateKiyoriSettingsHeaderFrame(if (collapseOnScroll) 0f else 1f)
 
-    Box(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .kiyoriMistBackdrop(mistColors),
-    ) {
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        Box(
+            modifier =
+                modifier
+                    .fillMaxSize()
+                    .kiyoriMistBackdrop(mistColors),
+        ) {
         LazyColumn(
             state = listState,
             // inset modifier 会扣除父宿主已消费的部分；Shell 页面也必须保护最后一项。
@@ -282,6 +286,7 @@ private fun KiyoriCollapsingSettingsPageContent(
                 Modifier.align(Alignment.BottomCenter).zIndex(2f).navigationBarsPadding().imePadding()
                     .padding(horizontal = 16.dp, vertical = 12.dp),
             )
+        }
         }
     }
 }

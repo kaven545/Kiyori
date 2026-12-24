@@ -24,6 +24,8 @@ import androidx.navigation.NavController
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.runtime.tools.system.AndroidShellExecutor
 import com.kiyori.ui.components.KiyoriConfirmDialog
@@ -64,7 +66,9 @@ fun ProcessLimitRemoverScreen(navController: NavController? = null) {
         raw == "2147483647" -> stringResource(R.string.process_limit_status_removed, raw)
         else -> stringResource(R.string.process_limit_status_limited, raw)
     }
-    Box(Modifier.fillMaxSize()) {
+    val mist = kiyoriMistBackdropColors()
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+    Box(Modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
     LazyColumn(Modifier.fillMaxSize().wrapContentWidth(Alignment.CenterHorizontally)
         .widthIn(max = com.kiyori.design.theme.KiyoriLayoutTokens.formMaxWidth),
         contentPadding = PaddingValues(com.kiyori.design.theme.KiyoriLayoutTokens.pagePadding),
@@ -92,13 +96,13 @@ fun ProcessLimitRemoverScreen(navController: NavController? = null) {
                 Text(stringResource(R.string.process_limit_subtitle), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { pending = ProcessLimitAction.REMOVE }, enabled = !model.busy, shape = KiyoriUiShapes.control) {
+                    Button(onClick = { pending = ProcessLimitAction.REMOVE }, enabled = !model.busy, shape = KiyoriUiShapes.control, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.process_limit_action_remove))
                     }
-                    OutlinedButton(onClick = { pending = ProcessLimitAction.RESTORE }, enabled = !model.busy, shape = KiyoriUiShapes.control) {
+                    OutlinedButton(onClick = { pending = ProcessLimitAction.RESTORE }, enabled = !model.busy, shape = KiyoriUiShapes.control, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.process_limit_action_restore))
                     }
-                    TextButton(onClick = model::refresh, enabled = !model.busy) {
+                    TextButton(onClick = model::refresh, enabled = !model.busy, modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Outlined.Refresh, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.refresh))
@@ -166,6 +170,7 @@ fun ProcessLimitRemoverScreen(navController: NavController? = null) {
         hostState = feedback.hostState,
         modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
     )
+    }
     }
     if (active && pending != null) KiyoriConfirmDialog(
         title = stringResource(if (pending == ProcessLimitAction.REMOVE) R.string.process_limit_action_remove else R.string.process_limit_action_restore),

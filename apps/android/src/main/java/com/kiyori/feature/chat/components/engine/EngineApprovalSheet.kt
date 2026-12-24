@@ -2,6 +2,7 @@ package com.kiyori.feature.chat.components.engine
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,11 +10,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -41,7 +46,12 @@ import com.kiyori.capability.engines.InteractionAnswer
 import com.kiyori.capability.engines.InteractionPayload
 import com.kiyori.capability.engines.PendingRequestRef
 import com.kiyori.capability.engines.UserDecision
+import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.resolveColors
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 
@@ -99,34 +109,51 @@ fun EngineApprovalSheet(
         visible = true,
         onDismissRequest = onDismiss,
     ) {
+        val mist = kiyoriMistBackdropColors()
+        val attentionTone = KiyoriSemanticTone.ORANGE.resolveColors()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp, vertical = 14.dp),
+                .padding(horizontal = 20.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                Surface(
+                    shape = KiyoriUiShapes.control,
+                    color = attentionTone.container,
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.Shield,
+                            contentDescription = null,
+                            tint = attentionTone.icon,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
                 Text(
                     text = titleText,
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
                 )
                 if (queueTotal > 1) {
                     Surface(
-                        shape = KiyoriUiShapes.small,
-                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = KiyoriUiShapes.pill,
+                        color = mist.pillFill,
+                        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.pillHairline),
                     ) {
                         Text(
                             text = "$queueIndex/$queueTotal",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelMedium),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         )
                     }
                 }
@@ -140,11 +167,12 @@ fun EngineApprovalSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Surface(
-                        shape = KiyoriUiShapes.small,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = KiyoriUiShapes.groupCard,
+                        color = mist.sunkenFill,
+                        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, attentionTone.icon.copy(alpha = 0.35f)),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(payload.command, style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace)
                             payload.cwd?.let {
                                 Text("作用目录：$it", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -170,11 +198,12 @@ fun EngineApprovalSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Surface(
-                        shape = KiyoriUiShapes.small,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = KiyoriUiShapes.groupCard,
+                        color = mist.sunkenFill,
+                        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, attentionTone.icon.copy(alpha = 0.35f)),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(payload.summary, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                             if (payload.paths.isEmpty()) {
                                 Text("未提供文件清单", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -206,11 +235,12 @@ fun EngineApprovalSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Surface(
-                        shape = KiyoriUiShapes.small,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = KiyoriUiShapes.groupCard,
+                        color = mist.sunkenFill,
+                        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             if (payload.requestedPermissions.isEmpty()) {
                                 Text("未列出具体权限项", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             } else {
@@ -219,6 +249,7 @@ fun EngineApprovalSheet(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
                                             .clickable(enabled = !submitted) { checkedKeys[opt.key] = !selected }
                                             .padding(vertical = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically,

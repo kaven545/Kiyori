@@ -332,10 +332,10 @@ internal fun ConversationSquadTab(
         }
     }
 
-    val surfaces = kiyoriSurfaceColors()
     val listState = rememberLazyListState()
 
-    Box(modifier = modifier.fillMaxSize().background(surfaces.groupedPage)) {
+    // 继承宿主 ConversationDetailsScreen 的全屏晨雾玻璃背景，不再二次铺平底色。
+    Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -407,20 +407,21 @@ internal fun ConversationSquadTab(
                             if (snapshot.activeCount > 0) {
                                 TextButton(
                                     onClick = { confirmStopAll = true },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                 ) {
                                     Text("全部中止", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
                                 }
                             }
                             IconButton(
                                 onClick = { showSettings = true },
-                                modifier = Modifier.size(32.dp),
+                                modifier = Modifier.size(48.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Tune,
                                     contentDescription = "编队规则设置",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
                         }

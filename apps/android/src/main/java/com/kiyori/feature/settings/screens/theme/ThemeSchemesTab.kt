@@ -110,7 +110,6 @@ internal fun ThemeSettingsSchemesTab(
     var renameDraft by rememberSaveable { mutableStateOf("") }
     var deletingSchemeId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingApplyScheme by remember { mutableStateOf<PortableThemeScheme?>(null) }
-    var applyIncludeGlobalThemeAndFont by remember { mutableStateOf(false) }
     var showImportDialog by rememberSaveable { mutableStateOf(false) }
     var importJsonDraft by rememberSaveable { mutableStateOf("") }
     var importError by remember { mutableStateOf<String?>(null) }
@@ -140,20 +139,20 @@ internal fun ThemeSettingsSchemesTab(
 
     fun requestApplyScheme(scheme: PortableThemeScheme) {
         if (busy) return
-        applyIncludeGlobalThemeAndFont = false
         pendingApplyScheme = scheme
     }
 
-    fun applyScheme(scheme: PortableThemeScheme, applyGlobalThemeAndFont: Boolean) {
+    fun applyScheme(scheme: PortableThemeScheme) {
         if (busy) return
         busy = true
         val title = displayTitle(scheme)
         shared.scope.launch {
             try {
+                // 全局主题与字体缩放统一由「设置 - 界面定制」接管，对话方案仅作用于对话样式。
                 shared.saveThemeSettingsWithCharacterCard {
                     shared.preferencesManager.applyPortableThemeScheme(
                         scheme = scheme,
-                        applyGlobalThemeAndFont = applyGlobalThemeAndFont,
+                        applyGlobalThemeAndFont = false,
                     )
                 }
                 shared.onFeedback(resources.getString(R.string.ki_theme_schemes_applied, title))
@@ -363,77 +362,26 @@ internal fun ThemeSettingsSchemesTab(
         }
     }
 
-    // 应用方案作用范围确认（默认仅应用对话样式，不覆盖全局明暗与字号）
+    // 应用方案确认（仅应用对话样式，不覆盖「设置 - 界面定制」的全局明暗与字号）
     pendingApplyScheme?.let { scheme ->
-        val safe = remember(scheme) { scheme.sanitized() }
-        val modeLabel = when {
-            safe.useSystemTheme -> stringResource(R.string.kiyori_appearance_summary_follow_system)
-            safe.themeMode == UserPreferencesManager.THEME_MODE_DARK ->
-                stringResource(R.string.kiyori_appearance_summary_dark)
-            else -> stringResource(R.string.kiyori_appearance_summary_light)
-        }
-        val fontPercent = (safe.fontScale * 100f).roundToInt()
         KiyoriAlertDialog(
             onDismissRequest = { if (!busy) pendingApplyScheme = null },
             title = {
                 Text(stringResource(R.string.theme_scheme_apply_dialog_title, displayTitle(scheme)))
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        text = stringResource(R.string.theme_scheme_apply_dialog_desc),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.secondaryText,
-                    )
-                    val applyMist = com.kiyori.design.theme.kiyoriMistBackdropColors()
-                    Surface(
-                        shape = KiyoriUiShapes.control,
-                        color = applyMist.sunkenFill,
-                        border = BorderStroke(com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth, applyMist.cardHairline),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.theme_scheme_apply_include_global),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium,
-                                    color = colors.primaryText,
-                                )
-                                Text(
-                                    text = stringResource(
-                                        R.string.theme_scheme_apply_global_diff,
-                                        modeLabel,
-                                        fontPercent,
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.secondaryText,
-                                )
-                            }
-                            Switch(
-                                checked = applyIncludeGlobalThemeAndFont,
-                                onCheckedChange = { applyIncludeGlobalThemeAndFont = it },
-                                enabled = !busy,
-                            )
-                        }
-                    }
-                }
+                Text(
+                    text = stringResource(R.string.theme_scheme_apply_dialog_desc),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.secondaryText,
+                )
             },
             confirmButton = {
                 Button(
                     enabled = !busy,
                     onClick = {
-                        val includeGlobal = applyIncludeGlobalThemeAndFont
                         pendingApplyScheme = null
-                        applyScheme(scheme, applyGlobalThemeAndFont = includeGlobal)
+                        applyScheme(scheme)
                     },
                     shape = KiyoriUiShapes.control,
                 ) {

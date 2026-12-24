@@ -33,6 +33,10 @@ import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.data.preferences.SettingsSearchHistoryStore
 import com.kiyori.design.theme.KiyoriSettingsTheme
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriTextStyles
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.ui.components.KiyoriSearchHistoryHeader
 import com.kiyori.ui.components.SearchHistoryClearConfirmationDialog
 import com.kiyori.ui.components.SearchHistoryTag
@@ -40,6 +44,7 @@ import com.kiyori.platform.logging.KiyoriLogger
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.KiyoriSearchTopBar
 import com.kiyori.ui.components.KiyoriStateMessage
+import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -135,8 +140,10 @@ internal fun KiyoriSettingsSearchPage(
     }
     BackHandler(onBack = ::closeSearch)
     KiyoriSettingsTheme {
-        // Shell overlay 从物理顶边开始；背景铺满屏幕，交互内容只消费一次系统安全区。
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        val mist = kiyoriMistBackdropColors()
+        // Shell overlay 从物理顶边开始；铺设晨雾玻璃背景，交互内容只消费一次系统安全区。
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        Box(Modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
             Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).imePadding()
                 .widthIn(max = 920.dp).fillMaxSize().align(Alignment.TopCenter)) {
                 KiyoriSearchTopBar(
@@ -215,27 +222,45 @@ internal fun KiyoriSettingsSearchPage(
                             item("result_count") {
                                 Text(
                                     "${results.size} 项相关设置",
-                                    Modifier.padding(top = 12.dp, bottom = 2.dp),
-                                    style = MaterialTheme.typography.labelMedium,
+                                    Modifier.padding(start = 6.dp, top = 12.dp, bottom = 4.dp),
+                                    style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelMedium),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                        }
-                        items(results, key = { "result:${it.id}" }) { entry ->
-                            Column(Modifier.fillMaxWidth().clickable(enabled = !saving) {
-                                hideKeyboard()
-                                if (historyReady) updateHistory({ store.record(query) }) { onOpen(entry.target) }
-                                else onOpen(entry.target)
-                            }.padding(horizontal = 8.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                Text(entry.title, style = MaterialTheme.typography.titleSmall)
-                                Text(entry.path, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                                Text(entry.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            item("results_group") {
+                                KiyoriSettingsGroupCard(modifier = Modifier.fillMaxWidth()) {
+                                    results.forEachIndexed { index, entry ->
+                                        if (index > 0) {
+                                            HorizontalDivider(
+                                                modifier = Modifier.padding(horizontal = 16.dp),
+                                                thickness = KiyoriSurfaceTokens.outlineWidth,
+                                                color = mist.rowDivider,
+                                            )
+                                        }
+                                        Column(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 64.dp)
+                                                .clickable(enabled = !saving) {
+                                                    hideKeyboard()
+                                                    if (historyReady) updateHistory({ store.record(query) }) { onOpen(entry.target) }
+                                                    else onOpen(entry.target)
+                                                }
+                                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            Text(entry.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                            Text(entry.path, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                            Text(entry.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                }
                             }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
                     }
                 }
             }
+        }
         }
         if (confirmClear && historyReady && editing) SearchHistoryClearConfirmationDialog(onDismiss = { if (!saving) confirmClear = false }, onConfirm = {
             confirmClear = false

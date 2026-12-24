@@ -110,7 +110,9 @@ import com.ai.assistance.operit.data.model.MemoryCognitivePolicy
 import com.ai.assistance.operit.data.model.MemoryLibraryPolicy
 import com.ai.assistance.operit.ui.features.memory.screens.FolderCreateDialog
 import com.kiyori.app.ai.navigation.LocalTopBarActions
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.knowledge.viewmodel.MemoryFolderBrowsePolicy
 import com.kiyori.feature.knowledge.viewmodel.MemoryUiState
 import com.kiyori.feature.knowledge.viewmodel.MemoryViewModel
@@ -232,6 +234,7 @@ internal fun MemoryLibraryContent(
         viewModel.selectFolder(MemoryFolderBrowsePolicy.parentOf(state.selectedFolderPath))
     }
 
+    val mist = kiyoriMistBackdropColors()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val isExpandedLayout = maxWidth >= EXPANDED_MASTER_DETAIL_BREAKPOINT_DP.dp && !state.showGraph
 
@@ -258,8 +261,8 @@ internal fun MemoryLibraryContent(
                                 onClick = onFolders,
                                 enabled = !busy,
                                 shape = KiyoriUiShapes.pill,
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                                color = mist.pillFill,
+                                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.pillHairline),
                             ) {
                                 Row(
                                     modifier = Modifier.heightIn(min = 40.dp).padding(horizontal = 12.dp, vertical = 7.dp),
@@ -464,9 +467,9 @@ internal fun MemoryLibraryContent(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 4.dp),
-                                shape = KiyoriUiShapes.card,
-                                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.25f)),
+                                shape = KiyoriUiShapes.groupCard,
+                                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.52f),
+                                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.28f)),
                             ) {
                                 Row(
                                     modifier = Modifier

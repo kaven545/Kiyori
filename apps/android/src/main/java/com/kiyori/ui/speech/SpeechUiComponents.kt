@@ -80,6 +80,7 @@ internal fun SpeechProfileDropdown(
     )
     LaunchedEffect(enabled) { if (!enabled) expanded = false }
     val description = stringResource(if (expanded) R.string.ki_voice_expanded else R.string.ki_voice_collapsed)
+    val mist = com.kiyori.design.theme.kiyoriMistBackdropColors()
     Box {
         Surface(
             onClick = { expanded = true },
@@ -89,10 +90,10 @@ internal fun SpeechProfileDropdown(
                 .semantics { stateDescription = description },
             shape = KiyoriUiShapes.field,
             border = BorderStroke(
-                1.dp,
-                if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                if (expanded) 1.dp else com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth,
+                if (expanded) MaterialTheme.colorScheme.primary else mist.cardHairline
             ),
-            color = MaterialTheme.colorScheme.surface,
+            color = mist.cardFill,
             tonalElevation = 0.dp,
         ) {
             Row(

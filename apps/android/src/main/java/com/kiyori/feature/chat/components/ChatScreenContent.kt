@@ -69,14 +69,17 @@ import com.kiyori.app.ai.AiHomeQuickAction
 import com.kiyori.app.ai.PendingAiHomeActionHandler
 import com.kiyori.app.ai.components.LocalKiyoriAiHostSystemBackEnabled
 import com.kiyori.data.preferences.UserPreferencesManager
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.calculateKiyoriDrawerWidthDp
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.chat.components.MessageEditor
 import com.kiyori.feature.chat.components.style.bubble.BubbleImageStyleConfig
 import com.kiyori.feature.chat.viewmodel.ChatHistoryDisplayMode
 import com.kiyori.feature.chat.viewmodel.ChatViewModel
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriEdgeFadeVeil
 import java.io.File
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
@@ -424,9 +427,22 @@ fun ChatScreenContent(
         Row(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
         if (chatHeaderOverlayMode && chatHeaderTransparent) {
-            // 覆盖模式：Header + 进度胶囊浮动在ChatArea之上
+            // 覆盖模式：Header + 进度胶囊浮动在 ChatArea 之上，滚动时通过顶缘羽化遮罩柔和挡住正文。
+            val veilDistancePx = with(density) { 24.dp.toPx() }
+            val scrollVeilAlpha by remember(scrollState, veilDistancePx) {
+                derivedStateOf {
+                    if (veilDistancePx <= 0f) 0f else (scrollState.value / veilDistancePx).coerceIn(0f, 1f)
+                }
+            }
             Box(modifier = Modifier.fillMaxSize()) {
                 renderChatArea(headerHeight)
+                if (!hasBackgroundImage && headerHeight > 0.dp) {
+                    KiyoriEdgeFadeVeil(
+                        alpha = scrollVeilAlpha,
+                        height = headerHeight + 16.dp,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
+                }
                 Column(
                     modifier =
                         Modifier
@@ -509,7 +525,7 @@ fun ChatScreenContent(
             }
         }
 
-        // 多选模式底部操作栏
+        // 多选模式底部操作栏（对齐 dsh-Go 晨雾玻璃底栏 + 0.5dp 发丝描边 + 48dp 触控区）
         AnimatedVisibility(
             visible = isMultiSelectMode,
             enter = fadeIn() + slideInVertically(initialOffsetY = { it }),
@@ -518,38 +534,40 @@ fun ChatScreenContent(
                 .align(Alignment.BottomCenter)
                 .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = bottomInset + 16.dp)
         ) {
+            val selectMist = kiyoriMistBackdropColors()
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = KiyoriUiShapes.control,
-                tonalElevation = 2.dp,
+                shape = KiyoriUiShapes.groupCard,
+                tonalElevation = 0.dp,
                 shadowElevation = 4.dp,
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f)
+                color = selectMist.chromeFallbackFill,
+                border = androidx.compose.foundation.BorderStroke(KiyoriSurfaceTokens.outlineWidth, selectMist.chromeHairline),
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // 显示选中数量
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        // 取消按钮移到左侧
+                        // 取消按钮移到左侧，保证 48dp 最小触控区
                         IconButton(
                             onClick = {
                                 isMultiSelectMode = false
                                 selectedMessageTimestamps = emptySet()
                             },
-                            modifier = Modifier.size(40.dp)
+                            modifier = Modifier.size(48.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Close,
                                 contentDescription = stringResource(R.string.exit_multi_select),
                                 tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                         

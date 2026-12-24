@@ -42,7 +42,11 @@ import com.ai.assistance.operit.data.model.ExecutionStatus
 import com.ai.assistance.operit.data.model.Workflow
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.workflows.viewmodel.WorkflowViewModel
@@ -88,7 +92,11 @@ fun WorkflowListScreen(
     val selectedCount = selectedWorkflowIds.size
     val listError = viewModel.workflowListError
 
+    val mist = kiyoriMistBackdropColors()
     CustomScaffold(
+        modifier = Modifier.kiyoriMistBackdrop(mist),
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
             Column(
@@ -210,7 +218,7 @@ fun WorkflowListScreen(
                 else -> {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 92.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 92.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         if (listError != null) {
@@ -415,28 +423,30 @@ private fun WorkflowSelectionBar(
     onClearSelection: () -> Unit
 ) {
     val colors = KiyoriSemanticTone.ORANGE.resolveColors()
-    Card(
-        colors = CardDefaults.cardColors(containerColor = colors.container),
-        border = BorderStroke(1.dp, colors.icon.copy(alpha = 0.22f)),
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = KiyoriUiShapes.control,
+        color = colors.container,
+        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, colors.icon.copy(alpha = 0.28f)),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = stringResource(R.string.workflow_selected_count, selectedCount),
-                style = MaterialTheme.typography.labelLarge,
+                style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelLarge),
                 modifier = Modifier.weight(1f)
             )
             if (selectedCount < totalCount) {
-                TextButton(onClick = onSelectAll) {
+                TextButton(onClick = onSelectAll, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(stringResource(R.string.select_all_current_list))
                 }
             }
             if (selectedCount > 0) {
-                TextButton(onClick = onClearSelection) {
+                TextButton(onClick = onClearSelection, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(stringResource(R.string.clear_selection))
                 }
             }
@@ -640,30 +650,26 @@ fun WorkflowCard(
     isSelected: Boolean = false,
     onSelectionChange: (Boolean) -> Unit = {}
 ) {
+    val mist = kiyoriMistBackdropColors()
     val workflowColors = KiyoriSemanticTone.ORANGE.resolveColors()
-    Card(
+    val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Surface(
+        onClick = onClick,
+        interactionSource = interactionSource,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) {
-                workflowColors.container
-            } else {
-                MaterialTheme.colorScheme.surface
-            }
+            .kiyoriPressScale(interactionSource, enabled = true),
+        shape = KiyoriUiShapes.groupCard,
+        color = if (isSelected) workflowColors.container else mist.cardFill,
+        border = BorderStroke(
+            KiyoriSurfaceTokens.outlineWidth,
+            if (isSelected) workflowColors.icon.copy(alpha = 0.36f) else mist.cardHairline,
         ),
-        border =
-            if (isSelected) {
-                BorderStroke(1.dp, workflowColors.icon.copy(alpha = 0.28f))
-            } else {
-                CardDefaults.outlinedCardBorder()
-            }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(18.dp)
+                .padding(16.dp)
         ) {
             // 标题行
             Row(

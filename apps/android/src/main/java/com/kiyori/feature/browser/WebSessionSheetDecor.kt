@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -50,7 +52,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
@@ -168,30 +173,35 @@ internal fun WebSessionHeaderOutlinedActionButton(
     tone: KiyoriSemanticTone? = null,
     onClick: () -> Unit,
 ) {
+    val mist = kiyoriMistBackdropColors()
     val toneColor = tone?.resolveColors()?.icon
+    val interactionSource = remember { MutableInteractionSource() }
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
+        interactionSource = interactionSource,
         shape = KiyoriUiShapes.control,
         border =
             BorderStroke(
-                1.dp,
+                KiyoriSurfaceTokens.outlineWidth,
                 when {
-                    !enabled -> MaterialTheme.colorScheme.outlineVariant
-                    toneColor != null -> toneColor.copy(alpha = 0.55f)
-                    else -> MaterialTheme.colorScheme.outlineVariant
+                    !enabled -> mist.pillHairline
+                    toneColor != null -> toneColor.copy(alpha = 0.50f)
+                    else -> mist.pillHairline
                 },
             ),
         colors =
             ButtonDefaults.outlinedButtonColors(
-                containerColor = MaterialTheme.colorScheme.surface,
+                containerColor = mist.pillFill,
                 contentColor = toneColor ?: MaterialTheme.colorScheme.onSurface,
-                disabledContainerColor = MaterialTheme.colorScheme.surface,
+                disabledContainerColor = mist.pillFill.copy(alpha = 0.5f),
                 disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
             ),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
         // 只缩窄可见描边，不关闭 Material 的最小交互面积；大字体允许内容自然增高。
-        modifier = modifier.defaultMinSize(minWidth = 48.dp, minHeight = WEB_SESSION_DRAWER_ACTION_MIN_HEIGHT_DP.dp),
+        modifier = modifier
+            .kiyoriPressScale(interactionSource, enabled = enabled)
+            .defaultMinSize(minWidth = 48.dp, minHeight = WEB_SESSION_DRAWER_ACTION_MIN_HEIGHT_DP.dp),
     ) {
         Text(text = title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -298,21 +308,22 @@ private fun WebSessionFilterChipContent(
     onClick: () -> Unit,
     modifier: Modifier,
 ) {
+    val mist = kiyoriMistBackdropColors()
     androidx.compose.material3.FilterChip(
         selected = selected,
         onClick = onClick,
         modifier = modifier,
-        shape = KiyoriUiShapes.control,
+        shape = KiyoriUiShapes.pill,
         colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = mist.pillFill,
             labelColor = MaterialTheme.colorScheme.onSurface,
             selectedContainerColor = containerColor,
             selectedLabelColor = iconColor,
         ),
         border =
             BorderStroke(
-                1.dp,
-                if (selected) iconColor else MaterialTheme.colorScheme.outlineVariant,
+                KiyoriSurfaceTokens.outlineWidth,
+                if (selected) iconColor.copy(alpha = 0.55f) else mist.pillHairline,
             ),
         label = {
             Text(
@@ -458,14 +469,22 @@ private fun WebSessionItemCardContent(
     modifier: Modifier,
     content: @Composable () -> Unit,
 ) {
-    val shape = KiyoriUiShapes.field
+    val mist = kiyoriMistBackdropColors()
+    val shape = KiyoriUiShapes.control
+    val interactionSource = remember { MutableInteractionSource() }
     Surface(
         modifier =
             modifier
                 .fillMaxWidth()
                 .then(
                     if (onClick != null) {
-                        Modifier.clickable(onClick = onClick)
+                        Modifier
+                            .kiyoriPressScale(interactionSource, enabled = true)
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = androidx.compose.material3.ripple(),
+                                onClick = onClick,
+                            )
                     } else {
                         Modifier
                     }
@@ -475,22 +494,17 @@ private fun WebSessionItemCardContent(
             if (highlighted) {
                 highlightContainerColor
             } else {
-                MaterialTheme.colorScheme.surface
+                mist.cardFill
             },
-        contentColor =
-            if (highlighted) {
-                MaterialTheme.colorScheme.onSurface
-            } else {
-                MaterialTheme.colorScheme.onSurface
-            },
+        contentColor = MaterialTheme.colorScheme.onSurface,
         border =
             BorderStroke(
-                width = 1.dp,
+                width = KiyoriSurfaceTokens.outlineWidth,
                 color =
                     if (highlighted) {
-                        highlightIconColor.copy(alpha = 0.24f)
+                        highlightIconColor.copy(alpha = 0.30f)
                     } else {
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                        mist.cardHairline
                     }
             ),
         tonalElevation = 0.dp,
@@ -557,14 +571,15 @@ private fun WebSessionEmptyStateContent(
     modifier: Modifier,
     badge: @Composable () -> Unit,
 ) {
+    val mist = kiyoriMistBackdropColors()
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = KiyoriUiShapes.card,
-        color = MaterialTheme.colorScheme.surface,
+        shape = KiyoriUiShapes.groupCard,
+        color = mist.cardFill,
         border =
             BorderStroke(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                width = KiyoriSurfaceTokens.outlineWidth,
+                color = mist.cardHairline
             ),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp

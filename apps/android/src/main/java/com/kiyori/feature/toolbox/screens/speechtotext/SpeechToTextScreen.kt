@@ -65,9 +65,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -111,6 +108,8 @@ import com.kiyori.runtime.api.speech.SherpaSttModels
 import com.kiyori.runtime.api.speech.SpeechPcmAudio
 import com.kiyori.runtime.api.speech.SpeechServiceFactory.SpeechServiceType
 import com.kiyori.ui.components.KiyoriConfirmDialog
+import com.kiyori.ui.components.KiyoriSegmentedOption
+import com.kiyori.ui.components.KiyoriSegmentedPill
 import com.kiyori.ui.components.KiyoriStatusBadge
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
@@ -286,38 +285,15 @@ internal fun SpeechToTextScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 // 模式分段切换（录音听写 / 文件转写）
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    SegmentedButton(
-                        selected = !fileMode,
-                        onClick = { fileMode = false },
-                        enabled = !state.busy,
-                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                        icon = {
-                            Icon(
-                                imageVector = Icons.Outlined.Mic,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    ) {
-                        Text(stringResource(R.string.speech_stt_record_tab))
-                    }
-                    SegmentedButton(
-                        selected = fileMode,
-                        onClick = { fileMode = true },
-                        enabled = !state.busy,
-                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                        icon = {
-                            Icon(
-                                imageVector = Icons.Outlined.AudioFile,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    ) {
-                        Text(stringResource(R.string.speech_stt_file_tab))
-                    }
-                }
+                KiyoriSegmentedPill(
+                    options = listOf(
+                        KiyoriSegmentedOption(value = false, label = stringResource(R.string.speech_stt_record_tab)),
+                        KiyoriSegmentedOption(value = true, label = stringResource(R.string.speech_stt_file_tab)),
+                    ),
+                    selectedValue = fileMode,
+                    onSelect = { if (!state.busy) fileMode = it },
+                    modifier = Modifier.fillMaxWidth(),
+                )
 
                 // 识别配置卡片
                 SpeechConfigCard {

@@ -276,8 +276,15 @@ fun MaterialThemeWrapper(
     val colorScheme = themeColors.colorScheme
     
     val hostDesign = LocalReaderDesign.current
-    val materialTypography = remember(customFontFamily, hostDesign) {
-        val base = hostDesign?.typography ?: Typography()
+    val hostAppearance = io.legado.app.embedded.ReaderDesignOwner.appearance
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val materialTypography = remember(customFontFamily, hostDesign, hostAppearance, context) {
+        val base = when {
+            hostDesign?.typographyFactory != null && hostAppearance != null ->
+                hostDesign.typographyFactory.invoke(context, hostAppearance)
+            hostDesign != null -> hostDesign.typography
+            else -> Typography()
+        }
         if (customFontFamily != null) {
             base.copy(
                 headlineLarge = base.headlineLarge.copy(fontFamily = customFontFamily),

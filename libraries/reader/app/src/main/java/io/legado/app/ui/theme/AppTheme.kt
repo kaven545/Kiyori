@@ -1,5 +1,6 @@
 package io.legado.app.ui.theme
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -15,6 +16,7 @@ import com.materialkolor.PaletteStyle
 import io.legado.app.domain.model.settings.AppUiConfiguration
 import io.legado.app.domain.model.settings.customColors
 import io.legado.app.embedded.LocalReaderDesign
+import io.legado.app.embedded.ReaderDesignOwner
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -92,9 +94,16 @@ private fun AppThemeActual(
     val themeSettings = configuration.theme
     val context = LocalContext.current
     
-    // 1. 获取基础配置
+    // 1. 获取基础配置（嵌入 Kiyori 时明暗模式与字体缩放统一由「设置 - 界面定制」全局接管）
     val appThemeMode = ThemeResolver.resolveThemeMode(themeSettings.appTheme)
-    val effectiveDarkTheme = darkTheme
+    val hostDesign = LocalReaderDesign.current
+    val hostAppearance = ReaderDesignOwner.appearance
+    val systemDark = isSystemInDarkTheme()
+    val effectiveDarkTheme = if (hostDesign != null && hostAppearance != null) {
+        hostAppearance.resolveDarkTheme(systemDark)
+    } else {
+        darkTheme
+    }
     val isPureBlack = themeSettings.isPureBlack
     val paletteStyleValue = themeSettings.paletteStyle
     val materialVersion = themeSettings.materialVersion
@@ -102,11 +111,11 @@ private fun AppThemeActual(
     val composeEngine = appShellSettings.composeEngine
     val customPrimary = themeSettings.customPrimary
     val customNightPrimary = themeSettings.customNightPrimary
-    val appFontPath = themeSettings.appFontPath
+    val appFontPath = if (hostDesign != null) null else themeSettings.appFontPath
     val currentDensity = LocalDensity.current
-    val hostDesign = LocalReaderDesign.current
     val fontScale = if (hostDesign != null) {
-        resolveReaderFontScale(appShellSettings.fontScale, android.content.res.Resources.getSystem().configuration.fontScale)
+        // 自定义字体缩放已在 hostDesign.typographyFactory 精确应用，保持系统无障碍字号基准，避免重复缩放。
+        android.content.res.Resources.getSystem().configuration.fontScale
     } else resolveAppFontScale(appShellSettings.fontScale)
     val appDensity = remember(currentDensity.density, fontScale) {
         Density(currentDensity.density, fontScale)

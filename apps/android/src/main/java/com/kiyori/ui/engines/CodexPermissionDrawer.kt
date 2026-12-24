@@ -160,6 +160,7 @@ internal fun PermissionPolicyDrawer(
                 Triple(CodexPermissionPreset.FULL_ACCESS, "完全访问" to Icons.Outlined.WarningAmber, "减少操作前询问（需二次确认）"),
             )
 
+            val mist = com.kiyori.design.theme.kiyoriMistBackdropColors()
             Column(
                 modifier = Modifier.fillMaxWidth().selectableGroup(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -170,18 +171,18 @@ internal fun PermissionPolicyDrawer(
                     val enabled = editable && (forDefaults || canAuto || preset != CodexPermissionPreset.AUTO_REVIEW)
                     val isFull = preset == CodexPermissionPreset.FULL_ACCESS
                     Surface(
-                        shape = KiyoriUiShapes.control,
+                        shape = KiyoriUiShapes.groupCard,
                         color = when {
                             selected && isFull -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
-                            selected -> MaterialTheme.colorScheme.secondaryContainer
-                            else -> MaterialTheme.colorScheme.surface
+                            selected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                            else -> mist.cardFill
                         },
                         border = BorderStroke(
-                            width = if (selected) 1.2.dp else 0.75.dp,
+                            width = if (selected) 1.dp else com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth,
                             color = when {
                                 selected && isFull -> MaterialTheme.colorScheme.error
                                 selected -> MaterialTheme.colorScheme.primary
-                                else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+                                else -> mist.cardHairline
                             },
                         ),
                         modifier = Modifier

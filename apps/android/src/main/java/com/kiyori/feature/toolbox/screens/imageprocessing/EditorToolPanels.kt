@@ -48,6 +48,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.data.imageprocessing.*
+import com.kiyori.ui.components.KiyoriSegmentedOption
+import com.kiyori.ui.components.KiyoriSegmentedPill
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.components.KiyoriCompactTextField
@@ -678,13 +680,15 @@ private fun CurveAndHslPanel(doc: ImageEditorDocument, histogram: ImageHistogram
     var channel by rememberSaveable { mutableStateOf("RGB") }
     var hslBandIndex by rememberSaveable { mutableIntStateOf(0) }
 
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        listOf("RGB 曲线与直方图", "HSL 分色").forEachIndexed { idx, title ->
-            SegmentedButton(selected = tab == idx, onClick = { tab = idx }, shape = SegmentedButtonDefaults.itemShape(idx, 2)) {
-                Text(title)
-            }
-        }
-    }
+    KiyoriSegmentedPill(
+        options = listOf(
+            KiyoriSegmentedOption(0, "RGB 曲线与直方图"),
+            KiyoriSegmentedOption(1, "HSL 分色"),
+        ),
+        selectedValue = tab,
+        onSelect = { tab = it },
+        modifier = Modifier.fillMaxWidth(),
+    )
 
     if (tab == 0) {
         if (histogram != null) {
@@ -1051,13 +1055,14 @@ private fun PrivacyMosaicPanel(
     doc: ImageEditorDocument?,
     busy: Boolean,
 ) {
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        PrivacyEffectMode.entries.forEachIndexed { idx, mode ->
-            SegmentedButton(selected = config.mode == mode, enabled = !busy, onClick = { onChange(config.copy(mode = mode)) }, shape = SegmentedButtonDefaults.itemShape(idx, PrivacyEffectMode.entries.size)) {
-                Text(mode.title)
-            }
-        }
-    }
+    KiyoriSegmentedPill(
+        options = PrivacyEffectMode.entries.map { mode ->
+            KiyoriSegmentedOption(mode, mode.title)
+        },
+        selectedValue = config.mode,
+        onSelect = { mode -> if (!busy) onChange(config.copy(mode = mode)) },
+        modifier = Modifier.fillMaxWidth(),
+    )
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf(PrivacyMaskShapeKind.BRUSH to "笔刷", PrivacyMaskShapeKind.RECT to "矩形", PrivacyMaskShapeKind.OVAL to "椭圆").forEach { (k, label) ->
             FilterChip(selected = config.shapeKind == k, enabled = !busy, onClick = { onChange(config.copy(shapeKind = k)) }, label = { Text(label) })
@@ -1314,13 +1319,15 @@ private fun WatermarkPanel(
         Switch(checked = wm.enabled, enabled = !busy, onCheckedChange = { v -> vm.updateToolDraft { it.copy(watermark = wm.copy(enabled = v)) } })
     }
     if (wm.enabled) {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            listOf(WatermarkMode.TEXT to "文字水印", WatermarkMode.IMAGE to "图片水印").forEachIndexed { idx, (mode, label) ->
-                SegmentedButton(selected = wm.mode == mode, enabled = !busy, onClick = { vm.updateToolDraft { it.copy(watermark = wm.copy(mode = mode)) } }, shape = SegmentedButtonDefaults.itemShape(idx, 2)) {
-                    Text(label)
-                }
-            }
-        }
+        KiyoriSegmentedPill(
+            options = listOf(
+                KiyoriSegmentedOption(WatermarkMode.TEXT, "文字水印"),
+                KiyoriSegmentedOption(WatermarkMode.IMAGE, "图片水印"),
+            ),
+            selectedValue = wm.mode,
+            onSelect = { mode -> if (!busy) vm.updateToolDraft { it.copy(watermark = wm.copy(mode = mode)) } },
+            modifier = Modifier.fillMaxWidth(),
+        )
         if (wm.mode == WatermarkMode.TEXT) {
             KiyoriCompactTextField(
                 value = wm.text,
@@ -1419,13 +1426,16 @@ private fun CollageToolPanel(
         return
     }
     val collage = doc.collage
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        listOf(CollageMode.LONG_VERTICAL to "纵向长图", CollageMode.LONG_HORIZONTAL to "横向拼接", CollageMode.GRID to "网格拼图").forEachIndexed { idx, (mode, label) ->
-            SegmentedButton(selected = collage.mode == mode, enabled = !busy, onClick = { vm.updateCollageSpec { it.copy(mode = mode) } }, shape = SegmentedButtonDefaults.itemShape(idx, 3)) {
-                Text(label)
-            }
-        }
-    }
+    KiyoriSegmentedPill(
+        options = listOf(
+            KiyoriSegmentedOption(CollageMode.LONG_VERTICAL, "纵向长图"),
+            KiyoriSegmentedOption(CollageMode.LONG_HORIZONTAL, "横向拼接"),
+            KiyoriSegmentedOption(CollageMode.GRID, "网格拼图"),
+        ),
+        selectedValue = collage.mode,
+        onSelect = { mode -> if (!busy) vm.updateCollageSpec { it.copy(mode = mode) } },
+        modifier = Modifier.fillMaxWidth(),
+    )
     if (collage.mode == CollageMode.GRID) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             CollageGridTemplate.entries.forEach { tpl ->
@@ -1510,18 +1520,14 @@ private fun ResizeCompressPanel(doc: ImageEditorDocument, vm: ImageEditorViewMod
         color = if (resolved.isSuccess) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
     )
 
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        ImageResizeMode.entries.forEachIndexed { idx, mode ->
-            SegmentedButton(
-                selected = settings.resizeMode == mode,
-                enabled = !busy,
-                onClick = { vm.updateExportSettings { it.copy(resizeMode = mode) } },
-                shape = SegmentedButtonDefaults.itemShape(idx, 2),
-            ) {
-                Text(mode.title)
-            }
-        }
-    }
+    KiyoriSegmentedPill(
+        options = ImageResizeMode.entries.map { mode ->
+            KiyoriSegmentedOption(mode, mode.title)
+        },
+        selectedValue = settings.resizeMode,
+        onSelect = { mode -> if (!busy) vm.updateExportSettings { it.copy(resizeMode = mode) } },
+        modifier = Modifier.fillMaxWidth(),
+    )
 
     if (settings.resizeMode == ImageResizeMode.PERCENT) {
         KiyoriCompactTextField(
@@ -1767,13 +1773,14 @@ internal fun BatchProcessingPanel(
         }
     }
 
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        ImageResizeMode.entries.forEachIndexed { idx, mode ->
-            SegmentedButton(selected = state.batchResizeMode == mode, enabled = !busy, onClick = { vm.updateBatchSettings { it.copy(batchResizeMode = mode) } }, shape = SegmentedButtonDefaults.itemShape(idx, 2)) {
-                Text(mode.title)
-            }
-        }
-    }
+    KiyoriSegmentedPill(
+        options = ImageResizeMode.entries.map { mode ->
+            KiyoriSegmentedOption(mode, mode.title)
+        },
+        selectedValue = state.batchResizeMode,
+        onSelect = { mode -> if (!busy) vm.updateBatchSettings { it.copy(batchResizeMode = mode) } },
+        modifier = Modifier.fillMaxWidth(),
+    )
 
     if (state.batchResizeMode == ImageResizeMode.PERCENT) {
         KiyoriCompactTextField(

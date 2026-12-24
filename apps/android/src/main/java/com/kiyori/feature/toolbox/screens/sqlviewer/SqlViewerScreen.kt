@@ -49,7 +49,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.LocalIsCurrentScreen
@@ -110,12 +114,15 @@ fun SqlViewerScreen(navController: NavController? = null) {
     val canLoadMore =
         state.result != null && state.canPaginate && state.lastFetchCount >= state.pageSize && !state.isRunning
 
-    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    val mist = kiyoriMistBackdropColors()
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+    Box(modifier = Modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
         Column(modifier = Modifier.fillMaxSize()) {
             Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = mist.chromeFill,
                 modifier = Modifier.fillMaxWidth(),
             ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -125,7 +132,7 @@ fun SqlViewerScreen(navController: NavController? = null) {
                         text = state.result?.let {
                             stringResource(R.string.sql_viewer_row_count, it.rows.size, it.columns.size)
                         } ?: "${tables.size} 张表",
-                        style = MaterialTheme.typography.labelLarge,
+                        style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelLarge),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                         maxLines = 1,
@@ -164,6 +171,11 @@ fun SqlViewerScreen(navController: NavController? = null) {
                         Spacer(Modifier.width(5.dp))
                         Text("SQL 控制台", style = MaterialTheme.typography.labelMedium)
                     }
+                }
+                HorizontalDivider(
+                    thickness = KiyoriSurfaceTokens.outlineWidth,
+                    color = mist.chromeHairline,
+                )
                 }
             }
             if (state.result != null && sqlText.isNotBlank()) {
@@ -317,14 +329,15 @@ fun SqlViewerScreen(navController: NavController? = null) {
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
                             .onSizeChanged { footerHeight = it.height },
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        color = mist.chromeFill,
+                        border = androidx.compose.foundation.BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.chromeHairline),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            TextButton(onClick = { accessibleList = !accessibleList }) { Text(if (accessibleList) "表格" else "列表") }
+                            TextButton(onClick = { accessibleList = !accessibleList }, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (accessibleList) "表格" else "列表") }
                             TextButton(onClick = {
                                 val csv = sqlResultCsv(result.columns, result.rows)
                                 if (csv.toByteArray(Charsets.UTF_8).size > 900_000) {
@@ -335,11 +348,12 @@ fun SqlViewerScreen(navController: NavController? = null) {
                                         feedback.show("已复制 ${result.rows.size} 行（CSV）")
                                     }
                                 }
-                            }) { Text("复制 CSV") }
+                            }, modifier = Modifier.heightIn(min = 48.dp)) { Text("复制 CSV") }
                             Spacer(Modifier.weight(1f))
                             TextButton(
                                 onClick = viewModel::loadNextPage,
                                 enabled = canLoadMore,
+                                modifier = Modifier.heightIn(min = 48.dp),
                             ) {
                                 Text(stringResource(R.string.sql_viewer_load_more))
                             }
@@ -355,6 +369,7 @@ fun SqlViewerScreen(navController: NavController? = null) {
                 .navigationBarsPadding()
                 .padding(bottom = if (state.result != null) with(density) { footerHeight.toDp() } + 8.dp else 8.dp),
         )
+    }
     }
 
     if (isCurrentScreen && showControlsSheet) {

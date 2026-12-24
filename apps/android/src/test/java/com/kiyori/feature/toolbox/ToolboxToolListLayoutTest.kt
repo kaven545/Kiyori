@@ -571,7 +571,8 @@ class ToolboxToolListLayoutTest {
                 val bitmap = rendered.bitmap()
                 try {
                     val useMistChrome =
-                        destination == com.kiyori.app.shell.PrimaryDestination.MINI_APP_HOME ||
+                        destination == com.kiyori.app.shell.PrimaryDestination.SOFTWARE_HOME ||
+                            destination == com.kiyori.app.shell.PrimaryDestination.MINI_APP_HOME ||
                             destination == com.kiyori.app.shell.PrimaryDestination.FILE_MANAGEMENT_HOME ||
                             destination == com.kiyori.app.shell.PrimaryDestination.SETTINGS_HOME
                     val expectedBar = if (useMistChrome) {

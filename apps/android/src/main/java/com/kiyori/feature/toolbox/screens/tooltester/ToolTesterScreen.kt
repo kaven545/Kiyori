@@ -44,7 +44,10 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ToolParameter
 import com.ai.assistance.operit.data.model.ToolResult
+import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.platform.util.OperitPaths
 import com.kiyori.runtime.tools.AIToolHandler
@@ -93,7 +96,9 @@ fun ToolTesterScreen(navController: NavController) {
     LaunchedEffect(isCurrentScreen) { if (!isCurrentScreen) state.requestStop() }
     DisposableEffect(state) { onDispose { state.requestStop() } }
 
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    val mist = kiyoriMistBackdropColors()
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+    Box(Modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
         LazyVerticalGrid(
             columns = GridCells.Adaptive((104f * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)).dp),
             state = gridState,
@@ -122,15 +127,15 @@ fun ToolTesterScreen(navController: NavController) {
                             }
                         } } else null)
                     Text("${visibleGroups.sumOf { it.tests.size }} / ${toolGroups.sumOf { it.tests.size }} 项 · 批量测试范围不受筛选影响",
-                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelSmall), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (state.isRunning) {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                         Text(stringResource(if (state.stopRequested) R.string.tool_tester_stopping else R.string.batch_testing_in_progress))
                         OutlinedButton(onClick = state::requestStop, enabled = !state.stopRequested,
                             shape = KiyoriUiShapes.control,
-                            modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.tool_tester_stop_next)) }
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.tool_tester_stop_next)) }
                     } else {
-                        Button(onClick = { showBatchConfirm = true }, shape = KiyoriUiShapes.control, modifier = Modifier.fillMaxWidth()) {
+                        Button(onClick = { showBatchConfirm = true }, shape = KiyoriUiShapes.control, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                             Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.start_comprehensive_test))
@@ -159,6 +164,7 @@ fun ToolTesterScreen(navController: NavController) {
             hostState = feedback.hostState,
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
         )
+    }
     }
 
     if (isCurrentScreen && showBatchConfirm) {
