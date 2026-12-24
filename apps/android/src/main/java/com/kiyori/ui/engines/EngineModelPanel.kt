@@ -1,11 +1,20 @@
 package com.kiyori.ui.engines
 
+import android.app.Activity
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.RocketLaunch
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -13,7 +22,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ai.assistance.operit.R
 import com.kiyori.capability.accounts.AccountModelEntry
@@ -26,14 +37,17 @@ import com.kiyori.capability.engines.RuntimeLifecycleState
 import com.kiyori.capability.engines.RuntimeStatusProjection
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.engine.ipc.antigravity.AntigravityCatalogModel
+import com.kiyori.engine.ipc.antigravity.Operation
 import com.kiyori.integration.ai.accounts.AntigravityAccountOwner
 import com.kiyori.integration.ai.accounts.DefaultConnectionDirectory
 import com.kiyori.integration.ai.engines.EngineAssembly
 import com.kiyori.platform.accounts.deepseek.DshSessionCapabilityProbe
 import com.kiyori.platform.engines.DefaultEnginePreference
+import com.kiyori.platform.engines.StoppedFlagState
 import com.kiyori.platform.engines.forManagedAccount
 import com.kiyori.ui.components.KiyoriSearchField
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -230,10 +244,19 @@ private fun AntigravityUnifiedModelPanel(
         .bindingRepository.antigravityPreset.collectAsStateWithLifecycle()
     val defaults = com.kiyori.integration.ai.engines.AntigravityConnectionPlugin.forAccount(configured, overview)
     val openAntigravityAccount = com.kiyori.app.ai.navigation.LocalOpenAntigravityAccount.current
-    val installed = remember(context, overview.checkedAtMillis, overview.sessionServiceSupported) {
+    var installCheckTick by remember { mutableIntStateOf(0) }
+    val installed = remember(context, overview.checkedAtMillis, overview.sessionServiceSupported, installCheckTick) {
         owner.connector.inspectInstallation()
     }
     val sessionSupported = installed.supportsSession || overview.sessionServiceSupported
+    val componentCheckLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        installCheckTick++
+        if (result.resultCode != Activity.RESULT_CANCELED) {
+            owner.componentChecked(result.resultCode == Activity.RESULT_OK)
+        }
+    }
 
     // Refresh catalog once on panel entry only when companion supports session service & cache is absent/expired.
     LaunchedEffect(sessionSupported, overview.connected, overview.registrationId, overview.grantEpoch) {
@@ -369,139 +392,92 @@ private fun AntigravityUnifiedModelPanel(
         activeEngineBadge = null,
     )
 
-    // Compact Google Account header bar
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            text = "Google 账号",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Medium,
+    // In-drawer one-tap launch & verification control card for Antigravity runtime
+    val agyBusy = overview.report.busy || overview.catalogLoading
+    val agyNeedsWake = installed.issue == null && (
+        installed.stopped ||
+            overview.canCheckComponent ||
+            overview.catalogError?.contains("无法连接") == true ||
+            overview.failure?.contains("启动") == true
         )
-        Surface(
-            shape = KiyoriUiShapes.pill,
-            color = when {
-                overview.connected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                overview.failed -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f)
-                else -> MaterialTheme.colorScheme.surfaceContainerHigh
-            },
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                if (overview.connected) {
-                    Icon(
-                        imageVector = Icons.Outlined.CheckCircle,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(14.dp),
-                    )
-                }
-                Text(
-                    text = overview.summary,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = when {
-                        overview.connected -> MaterialTheme.colorScheme.primary
-                        overview.failed -> MaterialTheme.colorScheme.error
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
-            }
-        }
-        Spacer(Modifier.weight(1f))
-        if (openAntigravityAccount != null) {
-            TextButton(
-                onClick = {
-                    close()
-                    openAntigravityAccount()
-                },
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-            ) {
-                Text("管理")
-            }
-        }
+    val agyBadgeText = when {
+        agyBusy -> "校验中…"
+        installed.issue != null -> "组件异常"
+        !sessionSupported -> "需更新"
+        overview.connected && overview.hasUsableCatalog -> "已就绪 · ${overview.catalog?.models?.size ?: 0} 模型"
+        overview.connected -> "已连接"
+        overview.failed || overview.catalogError != null -> "待排查"
+        overview.checkedAtMillis == null -> "未校验"
+        else -> "未登录"
     }
+    val agyCardSubtitle = when {
+        installed.issue != null -> installed.issue
+        !sessionSupported -> "当前配套组件不支持会话服务，请更新后使用"
+        overview.failure != null -> overview.failure
+        overview.catalogError != null -> overview.catalogError
+        overview.connected -> overview.cliVersion?.let { "Google 账号已连接 · CLI $it" } ?: "Google 账号与会话服务运行中"
+        overview.checkedAtMillis == null -> "可一键启动并校验配套组件，无需进入设置页"
+        else -> "组件正常，登录后即可查看当前 Google 账号可用模型"
+    }
+    RuntimeQuickControlCard(
+        title = "Antigravity 运行时",
+        subtitle = agyCardSubtitle,
+        badgeText = agyBadgeText,
+        icon = Icons.Outlined.RocketLaunch,
+        isReady = installed.issue == null && sessionSupported && overview.connected && overview.catalogError == null,
+        isError = installed.issue != null || overview.failed || overview.catalogError != null,
+        busy = agyBusy,
+        primaryLabel = when {
+            installed.supportsCheck && agyNeedsWake -> "一键启动"
+            installed.supportsCheck -> "启动组件"
+            else -> "启动并校验"
+        },
+        primaryEnabled = !agyBusy && installed.issue == null,
+        onPrimaryClick = {
+            installCheckTick++
+            if (installed.supportsCheck) {
+                owner.openComponentCheck(
+                    launch = { componentCheckLauncher.launch(it) },
+                    forceAllowWhenInstalled = true,
+                )
+            } else {
+                owner.start(Operation.CHECK)
+            }
+        },
+        secondaryLabel = "一键校验",
+        secondaryEnabled = !agyBusy && installed.issue == null,
+        onSecondaryClick = {
+            installCheckTick++
+            if (overview.connected && sessionSupported && !agyNeedsWake) {
+                owner.refreshCatalog(forceRefresh = true)
+            } else {
+                owner.start(Operation.CHECK)
+            }
+        },
+        manageLabel = if (openAntigravityAccount != null) "账号与设置" else null,
+        onManageClick = openAntigravityAccount?.let { open -> { close(); open() } },
+    )
+    Spacer(Modifier.height(6.dp))
 
     // State 1: Component missing or untrusted
     if (installed.issue != null) {
-        Spacer(Modifier.height(4.dp))
-        RuntimeWarningBanner(text = installed.issue, isError = !installed.issue.contains("安装"))
-        if (openAntigravityAccount != null) {
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(
-                onClick = { close(); openAntigravityAccount() },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                shape = KiyoriUiShapes.control,
-            ) {
-                Text("查看组件状态")
-            }
-        }
         return
     }
 
     // State 2: Companion installed but old account-only APK without session service
     if (!sessionSupported) {
-        Spacer(Modifier.height(4.dp))
-        Surface(
-            shape = KiyoriUiShapes.card,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    text = "此配套组件仅支持账号检查。更新配套组件后可使用对话功能。",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (openAntigravityAccount != null) {
-                    OutlinedButton(
-                        onClick = { close(); openAntigravityAccount() },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        shape = KiyoriUiShapes.control,
-                    ) {
-                        Text("查看配套组件")
-                    }
-                }
-            }
-        }
         return
     }
 
     // State 3: Not signed in (and not currently loading catalog)
     if (!overview.connected && !overview.catalogLoading && catalog == null) {
-        Spacer(Modifier.height(4.dp))
-        Surface(
-            shape = KiyoriUiShapes.card,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+        if (overview.checkedAtMillis != null && overview.failure == null && overview.catalogError == null && openAntigravityAccount != null) {
+            Button(
+                onClick = { close(); openAntigravityAccount() },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
+                shape = KiyoriUiShapes.control,
             ) {
-                Text(
-                    text = "登录后可查看当前账号支持的模型，并使用 Antigravity 进行对话。",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (openAntigravityAccount != null) {
-                    Button(
-                        onClick = { close(); openAntigravityAccount() },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        shape = KiyoriUiShapes.control,
-                    ) {
-                        Text("使用 Google 账号登录")
-                    }
-                }
+                Text("前往登录 Google 账号")
             }
         }
         return
@@ -713,12 +689,25 @@ private fun CodexUnifiedModelPanel(
     close: () -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val directory = remember(context) { DefaultConnectionDirectory.getInstance(context) }
     val assembly = remember(context) { EngineAssembly.getInstance(context) }
+    val diagnostics = assembly.componentDiagnostics
     val overview by directory.chatGpt.collectAsStateWithLifecycle()
     val managedOverview by assembly.managedCodexOwner.overview.collectAsStateWithLifecycle()
-    val inspection by assembly.componentDiagnostics.inspection.collectAsStateWithLifecycle()
+    val inspection by diagnostics.inspection.collectAsStateWithLifecycle()
     val codexPreset by assembly.bindingRepository.codexPreset.collectAsStateWithLifecycle()
+
+    LaunchedEffect(diagnostics) {
+        diagnostics.onDetailEntered()
+    }
+    LifecycleResumeEffect(diagnostics) {
+        val job = scope.launch { diagnostics.onResume() }
+        onPauseOrDispose {
+            job.cancel()
+            diagnostics.onHostPaused()
+        }
+    }
 
     val choice = execution.choice
     val current = choice.takeIf { execution.isCodex }
@@ -736,10 +725,9 @@ private fun CodexUnifiedModelPanel(
     val hasManagedSource = managedRec != null
     val switchIdentity = pinnedId != null && pinnedId != managedRec?.partitionId
     val openAccounts = com.kiyori.app.ai.navigation.LocalOpenCodexAccounts.current
+    val openCodexSettings = com.kiyori.app.ai.navigation.LocalOpenCodexSettings.current
     val caption = managedRec?.let { listOfNotNull(it.title, it.workspaceName).joinToString(" · ") }
-    if (openAccounts != null) {
-        TextButton(onClick = { close(); openAccounts() }) { Text("管理 Codex 账号") }
-    }
+    var refreshTick by remember { mutableIntStateOf(0) }
 
     val codexStatus = RuntimeStatusProjection.projectCodex(
         checking = inspection.checking,
@@ -749,22 +737,77 @@ private fun CodexUnifiedModelPanel(
         activeWorkspaceLabel = managedRec?.workspaceName ?: managedRec?.displayLabel,
     )
 
-    // Component install / signature check banner (Chapter 04.4 / B04-04)
-    val installState = inspection.result.state
-    if (installState == RuntimeInstallState.NOT_INSTALLED || installState == RuntimeInstallState.BINARY_NOT_BUNDLED) {
-        Spacer(Modifier.height(8.dp))
-        RuntimeWarningBanner(
-            text = "使用 Codex 需要安装配套组件。现有对话和草稿会保留。",
-            isError = true,
-        )
-        return
+    // In-drawer one-tap launch & verification control card for Codex runtime
+    val probe = inspection.result
+    val installState = probe.state
+    val codexInstalled = installState != RuntimeInstallState.NOT_INSTALLED &&
+        installState != RuntimeInstallState.BINARY_NOT_BUNDLED
+    val codexReady = installState == RuntimeInstallState.READY && probe.issue == null
+    val codexBadgeText = when {
+        inspection.checking -> "校验中…"
+        codexReady -> probe.cliVersion?.let { "已就绪 · $it" } ?: "已就绪"
+        !codexInstalled -> "未安装"
+        probe.issue != null -> "需排查"
+        installState == RuntimeInstallState.VERIFYING -> "未启动"
+        else -> "异常"
     }
-    if (installState == RuntimeInstallState.INCOMPATIBLE_VERSION || inspection.result.issue != null) {
-        Spacer(Modifier.height(8.dp))
-        RuntimeWarningBanner(
-            text = "组件无法验证，请检查安装来源和版本（设置 → AI 助手 → 智能体运行时 → Codex）。",
-            isError = true,
-        )
+    val probeIssue = probe.issue
+    val codexCardSubtitle = when {
+        !codexInstalled -> "请安装与主应用同签名的 Codex 配套组件"
+        probeIssue != null -> stringResource(probeIssue.explanation)
+        codexReady && hasManagedSource -> "官方登录 · ${caption ?: "已连接"}"
+        codexReady && isLegacyBoundPlanThread -> "组件就绪 · 当前会话使用历史套餐连接"
+        codexReady -> "组件就绪 · 请先在账号页完成 Codex 官方登录"
+        probe.stoppedFlag == StoppedFlagState.STOPPED -> "配套组件处于停止状态，点击一键启动唤醒并校验"
+        else -> "可在抽屉内一键启动组件并校验连接与模型目录"
+    }
+    RuntimeQuickControlCard(
+        title = "Codex 运行时",
+        subtitle = codexCardSubtitle,
+        badgeText = codexBadgeText,
+        icon = Icons.Outlined.Terminal,
+        isReady = codexReady && (hasManagedSource || isLegacyBoundPlanThread),
+        isError = !codexInstalled || probe.issue != null || installState == RuntimeInstallState.INCOMPATIBLE_VERSION,
+        busy = inspection.checking,
+        primaryLabel = if (probe.supportsSelfCheck) "一键启动" else "启动并校验",
+        primaryEnabled = !inspection.checking && codexInstalled,
+        onPrimaryClick = {
+            if (probe.supportsSelfCheck) {
+                if (!diagnostics.beginSelfCheckLaunch()) {
+                    Toast.makeText(context, R.string.codex_open_failed, Toast.LENGTH_SHORT).show()
+                }
+            } else {
+                scope.launch {
+                    diagnostics.checkComponent(force = true)
+                    if (hasManagedSource) refreshTick++
+                }
+            }
+        },
+        secondaryLabel = "一键校验",
+        secondaryEnabled = !inspection.checking && codexInstalled,
+        onSecondaryClick = {
+            scope.launch {
+                diagnostics.checkComponent(force = true)
+                if (hasManagedSource) refreshTick++
+            }
+        },
+        manageLabel = when {
+            openAccounts != null && !hasManagedSource -> "前往登录"
+            openCodexSettings != null -> "设置"
+            openAccounts != null -> "管理账号"
+            else -> null
+        },
+        onManageClick = when {
+            openAccounts != null && !hasManagedSource -> ({ close(); openAccounts() })
+            openCodexSettings != null -> ({ close(); openCodexSettings() })
+            openAccounts != null -> ({ close(); openAccounts() })
+            else -> null
+        },
+    )
+    Spacer(Modifier.height(6.dp))
+
+    // Component install / signature check gate
+    if (!codexInstalled || installState == RuntimeInstallState.INCOMPATIBLE_VERSION || probe.issue != null) {
         return
     }
 
@@ -876,7 +919,6 @@ private fun CodexUnifiedModelPanel(
         return
     }
 
-    var refreshTick by remember { mutableIntStateOf(0) }
     var managedModels by remember(managedRec?.partitionId, managedRec?.grantEpoch) {
         mutableStateOf<List<CodexSelectableModel>>(emptyList())
     }
@@ -887,7 +929,7 @@ private fun CodexUnifiedModelPanel(
         mutableStateOf(true)
     }
 
-    LaunchedEffect(managedRec?.partitionId, managedRec?.grantEpoch, planAccount?.connectionId, planAccount?.grantEpoch, refreshTick) {
+    LaunchedEffect(managedRec?.partitionId, managedRec?.grantEpoch, planAccount?.connectionId, planAccount?.grantEpoch, refreshTick, probe.state) {
         loading = true
         val (fetchedManaged, fetchedLegacy) = withContext(Dispatchers.IO) {
             val mList = if (hasManagedSource) {
@@ -1294,6 +1336,190 @@ private fun DshUnifiedModelPanel(
                     }
                 },
             )
+        }
+    }
+}
+
+/**
+ * Compact in-drawer runtime health & one-tap launch/verify control card shared by Codex and
+ * Antigravity tabs inside the "模型与运行时" bottom sheet.
+ * Strictly browse-only: launching or verifying the companion never mutates the chat's model choice.
+ */
+@Composable
+private fun RuntimeQuickControlCard(
+    title: String,
+    subtitle: String?,
+    badgeText: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    isReady: Boolean,
+    isError: Boolean,
+    busy: Boolean,
+    primaryLabel: String,
+    primaryEnabled: Boolean,
+    onPrimaryClick: () -> Unit,
+    secondaryLabel: String,
+    secondaryEnabled: Boolean,
+    onSecondaryClick: () -> Unit,
+    manageLabel: String? = null,
+    onManageClick: (() -> Unit)? = null,
+) {
+    val containerColor = when {
+        isError -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.28f)
+        isReady -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.24f)
+        else -> MaterialTheme.colorScheme.surfaceContainerLow
+    }
+    val borderColor = when {
+        isError -> MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
+        isReady -> MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    }
+    Surface(
+        shape = KiyoriUiShapes.card,
+        color = containerColor,
+        border = BorderStroke(0.75.dp, borderColor),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = when {
+                        isError -> MaterialTheme.colorScheme.error
+                        isReady -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Surface(
+                    shape = KiyoriUiShapes.pill,
+                    color = when {
+                        isReady -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f)
+                        isError -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.8f)
+                        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        if (isReady && !busy) {
+                            Icon(
+                                imageVector = Icons.Outlined.CheckCircle,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(13.dp),
+                            )
+                        }
+                        Text(
+                            text = badgeText,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = when {
+                                isReady -> MaterialTheme.colorScheme.primary
+                                isError -> MaterialTheme.colorScheme.error
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            if (busy) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (isReady) {
+                    OutlinedButton(
+                        enabled = primaryEnabled,
+                        onClick = onPrimaryClick,
+                        shape = KiyoriUiShapes.control,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 38.dp),
+                    ) {
+                        Icon(Icons.Outlined.PlayArrow, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(primaryLabel, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    }
+                    FilledTonalButton(
+                        enabled = secondaryEnabled,
+                        onClick = onSecondaryClick,
+                        shape = KiyoriUiShapes.control,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 38.dp),
+                    ) {
+                        Icon(Icons.Outlined.VerifiedUser, null, Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(secondaryLabel, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    }
+                } else {
+                    Button(
+                        enabled = primaryEnabled,
+                        onClick = onPrimaryClick,
+                        shape = KiyoriUiShapes.control,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 38.dp),
+                    ) {
+                        Icon(Icons.Outlined.PlayArrow, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(primaryLabel, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    }
+                    OutlinedButton(
+                        enabled = secondaryEnabled,
+                        onClick = onSecondaryClick,
+                        shape = KiyoriUiShapes.control,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 38.dp),
+                    ) {
+                        Icon(Icons.Outlined.VerifiedUser, null, Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(secondaryLabel, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    }
+                }
+                if (!manageLabel.isNullOrBlank() && onManageClick != null) {
+                    TextButton(
+                        onClick = onManageClick,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                        modifier = Modifier.heightIn(min = 38.dp),
+                    ) {
+                        Icon(Icons.Outlined.Settings, null, Modifier.size(15.dp))
+                        Spacer(Modifier.width(3.dp))
+                        Text(manageLabel, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    }
+                }
+            }
         }
     }
 }

@@ -185,20 +185,21 @@ fun BubbleAiMessageComposable(
         mode = toolCollapseMode,
         dialogsEnabled = enableDialogs,
     )
-    val rememberedOnLinkClick = remember(context, onLinkClick, enableDialogs) {
+    val openProjectDirectory = com.kiyori.integration.ai.navigation.LocalOpenProjectDirectory.current
+    val rememberedOnLinkClick: (String) -> Unit = remember(context, onLinkClick, enableDialogs, openProjectDirectory) {
         onLinkClick ?: { url ->
             if (enableDialogs) {
                 linkToPreview = url
                 showLinkDialog = true
             } else {
-                // 与 AiMessageComposable 保持一致：禁用弹窗时仍可安全拉起系统浏览器（修复 BUG-06）。
-                try {
-                    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(url))
-                    intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                    context.startActivity(intent)
-                } catch (_: Exception) {
-                }
+                // 禁用弹窗时仍经安全打开通道处理网页与本地 file:// 文件（杜绝 FileUriExposedException）
+                com.kiyori.feature.chat.components.openChatLinkSafely(
+                    context = context,
+                    url = url,
+                    openDirectoryInFileManager = openProjectDirectory,
+                )
             }
+            Unit
         }
     }
 

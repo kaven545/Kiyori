@@ -72,4 +72,27 @@ class WorkspaceOpenCoordinatorTest {
         )
         assertTrue(empty is WorkspaceOpenResult.Unavailable)
     }
+
+    @Test
+    fun `preserves leading slash when rootKey is empty and relativePath is absolute or file uri`() {
+        val coordinator = WorkspaceOpenCoordinator()
+        val absRes = coordinator.submit(
+            WorkspaceOpenRequest(
+                requestId = "rAbs",
+                ref = WorkspaceFileRef(
+                    "chat-1",
+                    "",
+                    "android",
+                    "file:///storage/emulated/0/Download/Kiyori/workspace/antigravity_selftest_report_2026-12-24.md",
+                ),
+                action = WorkspaceAction.REVEAL,
+                originKey = "test",
+            ),
+        )
+        assertTrue(absRes is WorkspaceOpenResult.Accepted)
+        val pending = coordinator.pendingReveal.value
+        assertNotNull(pending)
+        assertEquals("/storage/emulated/0/Download/Kiyori/workspace", pending!!.targetDirectoryPath)
+        assertEquals("antigravity_selftest_report_2026-12-24.md", pending.highlightFileName)
+    }
 }

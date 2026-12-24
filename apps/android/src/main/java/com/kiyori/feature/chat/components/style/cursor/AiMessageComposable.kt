@@ -113,22 +113,21 @@ fun AiMessageComposable(
         mode = toolCollapseMode,
         dialogsEnabled = enableDialogs,
     )
-    val rememberedOnLinkClick = remember(context, onLinkClick, enableDialogs) {
+    val openProjectDirectory = com.kiyori.integration.ai.navigation.LocalOpenProjectDirectory.current
+    val rememberedOnLinkClick: (String) -> Unit = remember(context, onLinkClick, enableDialogs, openProjectDirectory) {
         onLinkClick ?: { url ->
-            // 如果启用了弹窗，显示链接预览；否则使用系统浏览器打开
+            // 如果启用了弹窗，显示链接预览；否则经安全通道打开网页或本地文件
             if (enableDialogs) {
                 linkToPreview = url
                 showLinkDialog = true
             } else {
-                // 在Service层，直接使用系统浏览器打开链接
-                try {
-                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    context.startActivity(intent)
-                } catch (e: Exception) {
-                    // 忽略打开失败
-                }
+                com.kiyori.feature.chat.components.openChatLinkSafely(
+                    context = context,
+                    url = url,
+                    openDirectoryInFileManager = openProjectDirectory,
+                )
             }
+            Unit
         }
     }
 

@@ -2,11 +2,16 @@ package com.kiyori.runtime.engines.acp
 
 import com.kiyori.capability.engines.AdmittedRun
 import com.kiyori.capability.engines.TurnPlan
+import com.kiyori.integration.http.ExternalChatRequestBodyReader
 import com.kiyori.runtime.engines.codex.CodexDynamicTools
 import com.kiyori.runtime.engines.codex.CodexToolHandler
 import fi.iki.elonen.NanoHTTPD
-import java.io.DataInputStream
+import java.io.ByteArrayOutputStream
+import java.io.EOFException
+import java.io.InputStream
 import java.util.UUID
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -24,16 +29,51 @@ internal class AcpHostTools(plan: TurnPlan, private val handler: CodexToolHandle
             getJSONObject(i).remove("deferLoading")
         }
     }
+    // Bounded daemon executor prevents unbounded thread spikes while allowing true parallel
+    // MCP tool calls without head-of-line blocking on keep-alive connections.
+    private val workerSeq = AtomicInteger(1)
+    private val httpExecutor = Executors.newCachedThreadPool { runnable ->
+        Thread(runnable, "kiyori-acp-mcp-${workerSeq.getAndIncrement()}").apply { isDaemon = true }
+    }
     // Revoke cancels all outstanding work. A single broken tool must not cancel
     // its siblings or poison every subsequent call in the same prompt.
     private class Lease(val run: AdmittedRun, val job: Job = SupervisorJob())
     @Volatile private var lease: Lease? = null
 
+    init {
+        setAsyncRunner(object : AsyncRunner {
+            private val running = java.util.Collections.synchronizedList(mutableListOf<ClientHandler>())
+            override fun closeAll() {
+                synchronized(running) { running.toList() }.forEach { runCatching { it.close() } }
+            }
+            override fun closed(clientHandler: ClientHandler) {
+                running.remove(clientHandler)
+            }
+            override fun exec(code: ClientHandler) {
+                running.add(code)
+                try {
+                    httpExecutor.execute(code)
+                } catch (_: Exception) {
+                    running.remove(code)
+                    runCatching { code.close() }
+                }
+            }
+        })
+    }
+
     fun configuration(): JSONArray {
-        start(10_000, true)
+        start(SOCKET_TIMEOUT_MS, true)
         return JSONArray().put(JSONObject().put("type", "http").put("name", "kiyori")
             .put("url", "http://127.0.0.1:$listeningPort/mcp")
             .put("headers", JSONArray().put(JSONObject().put("name", "Authorization").put("value", authorization))))
+    }
+
+    override fun stop() {
+        try {
+            super.stop()
+        } finally {
+            runCatching { httpExecutor.shutdownNow() }
+        }
     }
 
     fun admit(run: AdmittedRun) {
@@ -53,18 +93,27 @@ internal class AcpHostTools(plan: TurnPlan, private val handler: CodexToolHandle
             headers["origin"] != null || headers["authorization"] != authorization
         ) return reject(Response.Status.FORBIDDEN)
         if (session.method != Method.POST) return reject(Response.Status.METHOD_NOT_ALLOWED)
-        val length = headers["content-length"]?.toIntOrNull() ?: 0
-        if (length !in 1..524288 || "transfer-encoding" in headers) return badRequest()
+        val transferEncoding = headers["transfer-encoding"]?.trim()?.lowercase()
+        val isChunked = transferEncoding == "chunked"
+        if (transferEncoding != null && !isChunked) return badRequest()
         val active = lease
         return try {
-            val bytes = ByteArray(length)
-            DataInputStream(session.inputStream).readFully(bytes)
+            val bytes = if (isChunked) {
+                readChunkedBounded(session.inputStream, MAX_REQUEST_BODY_BYTES)
+            } else {
+                val length = ExternalChatRequestBodyReader.parseContentLengthHeader(headers["content-length"])
+                    ?: return badRequest()
+                if (length !in 1L..MAX_REQUEST_BODY_BYTES.toLong()) return badRequest()
+                ExternalChatRequestBodyReader.readBytes(session.inputStream, length, MAX_REQUEST_BODY_BYTES)
+            }
+            if (bytes.isEmpty()) return badRequest()
             val rpc = JSONObject(String(bytes, Charsets.UTF_8))
             if (rpc.optString("jsonrpc") != "2.0") return badRequest()
             val method = rpc.getString("method")
             val id = rpc.opt("id")
             if (id == null && method.startsWith("notifications/")) {
                 return newFixedLengthResponse(Response.Status.ACCEPTED, "text/plain", "")
+                    .also { it.closeConnection(true) }
             }
             if (id !is String && id !is Number) return badRequest()
             val reply = JSONObject().put("jsonrpc", "2.0").put("id", id)
@@ -99,10 +148,68 @@ internal class AcpHostTools(plan: TurnPlan, private val handler: CodexToolHandle
             }
             if (result == null) reply.put("error", JSONObject().put("code", -32601).put("message", "Method not found"))
             else reply.put("result", result)
+            // Always close loopback HTTP connections after each JSON-RPC response so HTTP/1.1
+            // keep-alive pools (e.g., Go net/http) never serialize or stall concurrent tool calls
+            // across half-closed sockets.
             newFixedLengthResponse(Response.Status.OK, "application/json", reply.toString())
+                .also { it.closeConnection(true) }
         } catch (_: Exception) {
             badRequest()
         }
+    }
+
+    private fun readChunkedBounded(input: InputStream, maxBytes: Int): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        while (true) {
+            val line = readAsciiLine(input, 128) ?: throw EOFException("Unexpected EOF in chunk size")
+            val sizeHex = line.substringBefore(';').trim()
+            val chunkSize = sizeHex.toIntOrNull(16) ?: throw IllegalArgumentException("Invalid chunk size")
+            if (chunkSize < 0) throw IllegalArgumentException("Negative chunk size")
+            if (chunkSize == 0) {
+                // Consume optional trailer lines up to terminating empty line.
+                var trailers = 0
+                while (trailers < 32) {
+                    val trailer = readAsciiLine(input, 512) ?: break
+                    if (trailer.isEmpty()) break
+                    trailers++
+                }
+                break
+            }
+            if (out.size() + chunkSize > maxBytes) throw IllegalArgumentException("Chunked payload too large")
+            var remaining = chunkSize
+            while (remaining > 0) {
+                val n = input.read(buf, 0, minOf(remaining, buf.size))
+                if (n < 0) throw EOFException("Unexpected EOF in chunk body")
+                if (n > 0) {
+                    out.write(buf, 0, n)
+                    remaining -= n
+                }
+            }
+            val cr = input.read()
+            val lf = if (cr == '\r'.code) input.read() else cr
+            if (lf != '\n'.code) throw IllegalArgumentException("Missing chunk terminator")
+        }
+        return out.toByteArray()
+    }
+
+    private fun readAsciiLine(input: InputStream, maxLen: Int): String? {
+        val sb = StringBuilder()
+        while (sb.length <= maxLen) {
+            val b = input.read()
+            if (b < 0) return if (sb.isEmpty()) null else sb.toString()
+            if (b == '\n'.code) {
+                if (sb.isNotEmpty() && sb[sb.length - 1] == '\r') sb.setLength(sb.length - 1)
+                return sb.toString()
+            }
+            sb.append(b.toChar())
+        }
+        throw IllegalArgumentException("Chunk header line too long")
+    }
+
+    companion object {
+        private const val SOCKET_TIMEOUT_MS = 60_000
+        private const val MAX_REQUEST_BODY_BYTES = 524_288
     }
 
     internal fun instructions() = buildString {

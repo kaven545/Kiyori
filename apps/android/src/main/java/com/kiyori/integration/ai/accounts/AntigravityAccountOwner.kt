@@ -486,8 +486,9 @@ internal class AntigravityAccountOwner private constructor(private val app: Cont
         }
     }
 
-    fun openComponentCheck(launch: (Intent) -> Unit) {
-        if (active != null || !state.value.canCheckComponent) return
+    fun openComponentCheck(forceAllowWhenInstalled: Boolean = false, launch: (Intent) -> Unit) {
+        if (active != null) return
+        if (!forceAllowWhenInstalled && !state.value.canCheckComponent) return
         val intent = runCatching { AntigravityBinding(app).checkIntent() }.getOrNull()
         if (intent == null || runCatching { launch(intent) }.isFailure) {
             state.value = state.value.copy(failure = "无法打开组件自检，请检查配套版本和启动权限")

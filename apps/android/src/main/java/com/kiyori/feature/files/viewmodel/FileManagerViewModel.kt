@@ -1820,10 +1820,23 @@ class FileManagerViewModel(
             openError = "回收站只提供恢复与彻底删除。浏览普通目录请先从存储抽屉切换位置。"
             return
         }
+        val trimmedInput = path.trim()
+        val unwrappedPath = if (trimmedInput.startsWith("file://", ignoreCase = true)) {
+            runCatching { java.net.URI(trimmedInput.replace(" ", "%20")).path }
+                .getOrNull()
+                ?.takeIf { it.isNotBlank() }
+                ?: ("/" + trimmedInput.substringAfter("file://").trimStart('/'))
+        } else {
+            trimmedInput
+        }
+        val absolutePath = when {
+            unwrappedPath.startsWith("/") || unwrappedPath.startsWith("~") -> unwrappedPath
+            else -> "/$unwrappedPath"
+        }
         val normalizedPath = when {
-            path == "/" -> "/"
-            path.endsWith("/") -> path.dropLast(1)
-            else -> path
+            absolutePath == "/" -> "/"
+            absolutePath.endsWith("/") -> absolutePath.dropLast(1)
+            else -> absolutePath
         }
         navigatePaneTo(activePane, normalizedPath, environment, recordHistory = true)
     }

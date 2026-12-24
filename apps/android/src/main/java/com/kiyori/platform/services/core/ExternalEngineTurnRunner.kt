@@ -358,6 +358,8 @@ class ExternalEngineTurnRunner(
 
     fun isRunningLive(chatId: String): Boolean = activeSessions.containsKey(chatId)
 
+    fun supportsLiveSteer(chatId: String): Boolean = activeSessions[chatId]?.session?.supportsSteer == true
+
     fun activeRunId(chatId: String): RunId? = activeSessions[chatId]?.runId
 
     fun activeAssistantMessageTimestamp(chatId: String): Long? = activeSessions[chatId]?.assistantMessageTimestamp

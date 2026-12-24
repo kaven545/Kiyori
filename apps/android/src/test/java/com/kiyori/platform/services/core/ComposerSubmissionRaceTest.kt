@@ -129,5 +129,18 @@ class ComposerSubmissionRaceTest {
                 hasPendingInteractionOrUncertain = false,
             ),
         )
+        assertEquals(
+            InTurnFollowUpAction.QUEUE_FOR_NEXT_TURN,
+            coordinator.resolveInTurnAction(
+                followUpMode = "steer",
+                isExternalHosted = true,
+                isLiveRunning = true,
+                hasAttachments = false,
+                hasPendingInteractionOrUncertain = false,
+                supportsLiveSteer = false,
+            ),
+        )
+        val msg = ConversationSubmitCoordinator.formatSteerRejectionMessage("STEER_UNSUPPORTED")
+        assertTrue(msg.contains("不支持") && !msg.contains("STEER_UNSUPPORTED"))
     }
 }

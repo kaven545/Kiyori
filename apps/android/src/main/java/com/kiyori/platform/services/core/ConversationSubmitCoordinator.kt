@@ -62,14 +62,26 @@ class ConversationSubmitCoordinator {
         isLiveRunning: Boolean,
         hasAttachments: Boolean,
         hasPendingInteractionOrUncertain: Boolean,
+        supportsLiveSteer: Boolean = true,
     ): InTurnFollowUpAction {
         if (hasPendingInteractionOrUncertain) {
             return InTurnFollowUpAction.BLOCKED_WAIT_INTERACTION_OR_VERIFY
         }
-        if (isExternalHosted && isLiveRunning && !hasAttachments && followUpMode == "steer") {
+        if (isExternalHosted && isLiveRunning && supportsLiveSteer && !hasAttachments && followUpMode == "steer") {
             return InTurnFollowUpAction.STEER_CURRENT_TURN
         }
         return InTurnFollowUpAction.QUEUE_FOR_NEXT_TURN
+    }
+
+    companion object {
+        fun formatSteerRejectionMessage(reason: String): String = when (reason.trim().uppercase()) {
+            "STEER_UNSUPPORTED" -> "当前运行时不支持中途补充本轮，草稿已保留"
+            "NO_ACTIVE_RUN", "NO_ACTIVE_PEER", "SESSION_CLOSED_OR_EMPTY" -> "本轮已结束或尚未建立连接，草稿已保留"
+            "TURN_NOT_STARTED", "MISSING_THREAD_ID" -> "本轮尚在准备中，请稍后再试，草稿已保留"
+            "STALE_DRAFT" -> "当前回合状态已更新，草稿已保留"
+            "EMPTY_DRAFT" -> "请输入要补充的内容"
+            else -> "补充本轮未成功（$reason），草稿已保留"
+        }
     }
 
     suspend fun submitSteer(

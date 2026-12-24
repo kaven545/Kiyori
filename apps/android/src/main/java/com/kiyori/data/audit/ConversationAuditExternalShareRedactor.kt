@@ -8,14 +8,14 @@ object ConversationAuditExternalShareRedactor {
         Regex("(?i)\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b")
     private val windowsPrivatePath =
         Regex(
-            "(?i)\\b[A-Z]:\\\\+(?:Users|Documents and Settings)\\\\+[^\\s\"'<>]+"
+            "(?i)\\b[A-Z]:\\\\+(?:Users|Documents and Settings)\\\\+[^\\s\"'<>()\\[\\]{}]+"
         )
     private val unixHomePath =
-        Regex("(?i)(?<![A-Za-z0-9_])/(?:home|Users)/[^/\\s\"'<>]+/[^\\s\"'<>]*")
+        Regex("(?i)(?<![A-Za-z0-9_])/(?:home|Users)/[^/\\s\"'<>()\\[\\]{}]+/[^\\s\"'<>()\\[\\]{}]*")
     private val androidPrivatePath =
         Regex(
             "(?i)(?<![A-Za-z0-9_])/(?:data/(?:data|user/\\d+)|" +
-                "storage/emulated/\\d+/Android/(?:data|media))/[^\\s\"'<>]+"
+                "storage/emulated/\\d+/Android/(?:data|media))/[^\\s\"'<>()\\[\\]{}]+"
         )
     private val identityAssignment =
         Regex(

@@ -396,4 +396,78 @@ class AntigravityProtocolTest {
             assertEquals(2, events.filterIsInstance<EngineEvent.Terminal>().count { it.status == EngineTerminalStatus.COMPLETED })
         } finally { wire.dispose(); server.close() }
     }
+
+    @Test(timeout = 10000) fun readFilePathKeyAndWorkspaceImageLinksAreHandledCleanly() = runBlocking {
+        val output = PipedOutputStream()
+        val incoming = PipedOutputStream()
+        val server = AcpStdioTransport(PipedInputStream(output, 65536), incoming)
+        val client = AcpStdioTransport(PipedInputStream(incoming, 65536), output)
+        val pkg = "com.kiyori.antigravityruntime"
+        val cwd = "/data/data/$pkg/no_backup/sessions/bind1/empty-workspace"
+        val brainImg = "/data/data/$pkg/no_backup/official/.gemini/antigravity-cli/brain/s/robot.jpg"
+        val workspaceImg = "/storage/emulated/0/Download/Kiyori/workspace/test_robot.jpg"
+        val planWithWs = plan.copy(
+            workspaceRoots = listOf("/storage/emulated/0/Download/Kiyori/workspace"),
+        )
+        val reads = mutableListOf<String>()
+        val session = LiveAcpSession(
+            client, planWithWs, null, "test", RuntimeId.ACP_ANTIGRAVITY,
+            workspaceCwdOverride = cwd,
+            importImage = { _, source ->
+                reads.add(source)
+                if (source == brainImg) "/gallery/robot.jpg" else null
+            },
+        )
+        val events = mutableListOf<EngineEvent>()
+        val job = async(Dispatchers.IO) {
+            fun reply(body: String) {
+                val request = server.readMessage()!!
+                server.writeMessage(JSONObject().put("jsonrpc", "2.0").put("id", request.get("id")).put("result", JSONObject(body)))
+            }
+            fun send(body: String) {
+                server.writeMessage(JSONObject("""{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":$body}}"""))
+            }
+            reply("""{"protocolVersion":1}""")
+            reply("""{"sessionId":"s","configOptions":[{"id":"model","currentValue":"model-1","options":[{"value":"model-1","name":"M"}]}]}""")
+            val prompt = server.readMessage()!!
+            // Antigravity read_file uses capital "Path" and may also report title "File brain/..."
+            send("""{"sessionUpdate":"tool_call","name":"read_file","toolCallId":"r1","rawInput":{"Path":"brain/robot.jpg"}}""")
+            send("""{"sessionUpdate":"tool_call_update","toolCallId":"r1","status":"completed"}""")
+            send("""{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"导出成功：[test_robot.jpg](file://$workspaceImg) 与 [bad](file:///bad.jpg)"}}""")
+            server.writeMessage(JSONObject().put("jsonrpc", "2.0").put("id", prompt.get("id"))
+                .put("result", JSONObject().put("stopReason", "end_turn")))
+        }
+        try {
+            session.start(AdmittedRun(RunId("r2"), "chat", 1, "test", planWithWs), EngineEventSink { events.add(it) })
+            job.await()
+            val images = events.filterIsInstance<EngineEvent.ItemUpsert>().filter { it.kind == EngineItemKind.IMAGE_GENERATION }
+            assertEquals(1, images.size)
+            assertEquals("/gallery/robot.jpg", images.single().imagePath)
+            // Authorized workspace link must be preserved verbatim; unauthorized /bad.jpg still rejected.
+            val text = events.filterIsInstance<EngineEvent.TextDelta>().joinToString("") { it.delta }
+            assertEquals("导出成功：[test_robot.jpg](file://$workspaceImg) 与 〔图片引用无法读取〕", text)
+            assertEquals(listOf(brainImg, "/bad.jpg"), reads)
+        } finally { session.close(CloseReason.IDLE_RECLAIM); server.close() }
+    }
+
+    @Test(timeout = 10000) fun mcpAcceptsChunkedTransferEncodingSafely() {
+        val host = AcpHostTools(plan) { _, _, _, _ -> CodexDynamicTools.result(true, "chunked_ok") }
+        try {
+            val server = host.configuration().getJSONObject(0)
+            val token = server.getJSONArray("headers").getJSONObject(0).getString("value")
+            host.admit(AdmittedRun(RunId("r-chunk"), "chat", 1L, "hi", plan))
+            val conn = URL(server.getString("url")).openConnection() as HttpURLConnection
+            conn.setRequestProperty("Authorization", token)
+            conn.setChunkedStreamingMode(16)
+            conn.doOutput = true
+            conn.readTimeout = 5000
+            conn.outputStream.use {
+                it.write("""{"jsonrpc":"2.0","id":77,"method":"tools/call","params":{"name":"kiyori_plan_update"}}""".toByteArray())
+            }
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            assertEquals(200, conn.responseCode)
+            assertTrue(body, body.contains("chunked_ok"))
+            conn.disconnect()
+        } finally { host.stop() }
+    }
 }

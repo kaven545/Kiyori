@@ -30,4 +30,14 @@ class ConversationAuditExternalShareRedactorTest {
         assertFalse(result.value.contains("C:\\\\Users\\\\alice"))
         assertFalse(result.value.contains("/data/user/0/com.kiyori"))
     }
+
+    @Test
+    fun `markdown image link closing parenthesis and bracket are preserved during path redaction`() {
+        val input = "![Generated Image](file:///data/user/0/com.kiyori/no_backup/codex_images/a/b.jpg) [/data/user/0/com.kiyori/cache/bin/bash]"
+        val result = ConversationAuditExternalShareRedactor.redact(input)
+        assertFalse(result.value.contains("/data/user/0/com.kiyori"))
+        assertTrue(result.value.contains("](file://[PRIVATE_PATH:"))
+        assertTrue(result.value.contains("]) "))
+        assertTrue(result.value.endsWith("]]"))
+    }
 }

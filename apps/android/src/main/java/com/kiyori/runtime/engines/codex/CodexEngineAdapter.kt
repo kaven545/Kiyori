@@ -1709,6 +1709,8 @@ internal class LiveCodexSession(
         }
     }
 
+    override val supportsSteer: Boolean = true
+
     override suspend fun steer(run: RunId, text: String): Boolean =
         steerDetailed(run, text) is com.kiyori.capability.engines.SteerOutcome.Accepted
 

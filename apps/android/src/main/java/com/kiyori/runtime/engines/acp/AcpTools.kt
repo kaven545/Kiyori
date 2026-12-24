@@ -41,7 +41,7 @@ internal class AcpTools {
         val title = update.optString("title").ifBlank { previous?.safeSummary ?: name }
         val input = if (mcp && args?.optJSONObject("Arguments") != null && CodexDynamicTools.groupOf(name) != null) {
             CodexDynamicTools.sanitizeInputPreview(name, args.optJSONObject("Arguments"))
-        } else listOf("query", "command", "command_line", "CommandLine", "path", "file_path", "TargetFile", "prompt")
+        } else listOf("query", "command", "command_line", "CommandLine", "Path", "path", "file_path", "TargetFile", "prompt")
             .firstNotNullOfOrNull { args?.opt(it) as? String } ?: previous?.detailInput ?: title
         val content = update.optJSONArray("content")
         val blocks = (0 until (content?.length() ?: 0)).mapNotNull {
@@ -99,7 +99,7 @@ internal class AcpImageLinks {
     fun completedRead(item: EngineEvent.ItemUpsert, update: JSONObject, session: String, cwd: String): String? {
         if (item.toolName != "read_file") return null
         val args = update.optJSONObject("rawInput") ?: update.optJSONObject("args")
-        val raw = listOf("AbsolutePath", "FilePath", "TargetFile", "path", "file_path")
+        val raw = listOf("Path", "AbsolutePath", "FilePath", "TargetFile", "path", "file_path")
             .firstNotNullOfOrNull { args?.opt(it) as? String }
             ?: update.optString("title").takeIf { it.startsWith("File ") }?.removePrefix("File ")
         if (raw != null) reading.remove(item.itemId)
@@ -109,6 +109,13 @@ internal class AcpImageLinks {
                 raw.startsWith("../") && cwd.startsWith("/") -> runCatching {
                     java.net.URI(null, null, "$cwd/", null).resolve(java.net.URI(null, null, raw, null)).path
                 }.getOrNull()
+                raw.startsWith("brain/") && cwd.contains("/no_backup/") -> {
+                    val rel = raw.removePrefix("brain/")
+                    if (rel.isNotEmpty() && !rel.startsWith("/") && rel.split('/').none { it == "." || it == ".." }) {
+                        val noBackupPrefix = cwd.substringBefore("/no_backup/")
+                        "$noBackupPrefix/no_backup/official/.gemini/antigravity-cli/brain/$session/$rel"
+                    } else null
+                }
                 else -> null
             }
             if (path != null && path.contains("/no_backup/official/.gemini/antigravity-cli/brain/$session/") &&
@@ -120,13 +127,30 @@ internal class AcpImageLinks {
         return path.takeIf { item.state == "COMPLETED" && key(it) !in seen }
     }
 
-    suspend fun append(delta: String, end: Boolean, emit: suspend (String) -> Unit, image: suspend (String) -> Unit) {
+    suspend fun append(
+        delta: String,
+        end: Boolean,
+        emit: suspend (String) -> Unit,
+        image: suspend (String) -> Unit,
+    ) = append(delta, end, emit, preserveLink = { false }, image = image)
+
+    suspend fun append(
+        delta: String,
+        end: Boolean,
+        emit: suspend (String) -> Unit,
+        preserveLink: (String) -> Boolean,
+        image: suspend (String) -> Unit,
+    ) {
         val text = tail + delta
         var cursor = 0
         for (match in link.findAll(text)) {
             if (match.range.first > cursor) emit(text.substring(cursor, match.range.first))
             val path = runCatching { java.net.URI(match.groupValues[2].replace(" ", "%20")).path }.getOrNull()
-            if (path != null && key(path) !in seen) image(path) else emit(match.groupValues[1])
+            when {
+                path != null && preserveLink(path) -> emit(match.value)
+                path != null && key(path) !in seen -> image(path)
+                else -> emit(match.groupValues[1])
+            }
             cursor = match.range.last + 1
         }
         val rest = text.substring(cursor)

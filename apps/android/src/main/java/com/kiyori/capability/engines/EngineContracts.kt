@@ -251,6 +251,10 @@ interface EngineSession {
         return decideConfirmed(request, dec)
     }
 
+    /** Whether this live session supports mid-turn steering (`turn/steer`). */
+    val supportsSteer: Boolean
+        get() = false
+
     suspend fun steer(run: RunId, text: String): Boolean = false
 
     suspend fun steerDetailed(run: RunId, text: String): SteerOutcome =

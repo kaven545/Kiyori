@@ -85,12 +85,19 @@ class WorkspaceOpenCoordinator(
         }
 
         val rootPath = resolvedRoot.trim().replace('\\', '/').trimEnd('/')
-        val relPath = request.ref.relativePath.trim().replace('\\', '/').trimStart('/')
+        val rawRel = request.ref.relativePath.trim().replace('\\', '/')
+        val normalizedRawRel = if (rawRel.startsWith("file://", ignoreCase = true)) {
+            runCatching { java.net.URI(rawRel.replace(" ", "%20")).path }.getOrNull() ?: rawRel.removePrefix("file://")
+        } else {
+            rawRel
+        }
+        val relWasAbsolute = normalizedRawRel.startsWith("/")
+        val relPath = normalizedRawRel.trimStart('/')
         if (rootPath.isEmpty() && relPath.isEmpty()) {
             return WorkspaceOpenResult.Unavailable("EMPTY_PATH")
         }
         val combined = when {
-            rootPath.isEmpty() -> relPath
+            rootPath.isEmpty() -> if (relWasAbsolute || relPath.startsWith("storage/") || relPath.startsWith("sdcard/")) "/$relPath" else "/$relPath"
             relPath.isEmpty() -> rootPath
             else -> "$rootPath/$relPath"
         }

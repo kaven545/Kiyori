@@ -227,8 +227,54 @@ class EngineAssembly private constructor(
 ) {
     internal val componentDiagnostics = com.kiyori.platform.engines.CodexComponentDiagnostics(runtimeConnector)
     internal val routeResolver = ConversationRouteResolver(this)
+    private val startupWarmupStarted = java.util.concurrent.atomic.AtomicBoolean(false)
     private val db by lazy { AppDatabase.getDatabase(appContext) }
     private val projectRepository by lazy { AgentProjectRepository(db) }
+
+    /**
+     * Best-effort silent background warmup for installed Codex & Antigravity companion runtimes
+     * after the first frame. Never blocks cold start, never shows dialogs, and never mutates
+     * any conversation's model selection.
+     */
+    fun warmupInstalledCompanionRuntimes(scope: kotlinx.coroutines.CoroutineScope) {
+        if (!startupWarmupStarted.compareAndSet(false, true)) return
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val staticCodex = runtimeConnector.inspectInstalledStatic()
+                if (staticCodex.state == RuntimeInstallState.VERIFYING) {
+                    componentDiagnostics.checkComponent(
+                        source = com.kiyori.platform.engines.ProbeSource.DETAIL_AUTO,
+                        force = false,
+                    )
+                    val probeAfter = componentDiagnostics.inspection.value.result
+                    val defaultCodexId = managedCodexOwner.overview.value.active?.partitionId
+                    if (probeAfter.state == RuntimeInstallState.READY &&
+                        "codex_managed" in probeAfter.supportedCapabilities &&
+                        !defaultCodexId.isNullOrBlank() &&
+                        managedCodexOwner.overview.value.catalogFor(defaultCodexId) == null
+                    ) {
+                        runCatching { managedCodexOwner.checkConnection(defaultCodexId) }
+                    }
+                }
+            }
+        }
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val owner = connectionDirectory.antigravityOwner
+                val installed = owner.connector.inspectInstallation()
+                val cur = owner.overview.value
+                val hasActiveAgyTurn = externalTurnRunner.activityByChat.value.values.any {
+                    it.engineId == EngineId.ANTIGRAVITY.value && !it.phase.isTerminal
+                }
+                if (installed.issue == null && installed.supportsSession &&
+                    !hasActiveAgyTurn && !cur.report.busy && !cur.catalogLoading &&
+                    cur.checkedAtMillis == null
+                ) {
+                    owner.refreshCatalog(forceRefresh = false)
+                }
+            }
+        }
+    }
 
     /**
      * Authoritative root resolver for [com.kiyori.integration.ai.navigation.WorkspaceOpenCoordinator]:

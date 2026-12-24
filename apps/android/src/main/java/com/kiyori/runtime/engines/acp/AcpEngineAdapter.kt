@@ -306,12 +306,27 @@ internal class LiveAcpSession(
         return "acp_${type}_${run.value}_$segment"
     }
 
+    private fun isAuthorizedWorkspacePath(rawPath: String): Boolean {
+        val normalized = rawPath.trim().replace('\\', '/')
+        if (!normalized.startsWith("/") || normalized.split('/').any { it == ".." }) return false
+        val roots = buildList {
+            plan.workspaceBindings.forEach {
+                if (it.hostPath.startsWith("/")) add(it.hostPath.trimEnd('/'))
+                if (it.displayPath.startsWith("/")) add(it.displayPath.trimEnd('/'))
+            }
+            plan.workspaceRoots.forEach { if (it.startsWith("/")) add(it.trimEnd('/')) }
+        }.distinct()
+        return roots.any { root ->
+            root.isNotEmpty() && (normalized == root || normalized.startsWith("$root/"))
+        }
+    }
+
     private suspend fun publishText(run: RunId, sink: EngineEventSink, text: String, end: Boolean = false) {
         suspend fun emit(part: String) {
             if (part.isNotEmpty()) sink.onEvent(EngineEvent.TextDelta(run, segmentId(run, "msg"), part))
         }
         if (importImage == null) return emit(text)
-        imageLinks.append(text, end, ::emit) { path ->
+        imageLinks.append(text, end, ::emit, preserveLink = ::isAuthorizedWorkspacePath) { path ->
             if (!publishFile(run, sink, path)) emit("〔图片引用无法读取〕")
         }
     }
@@ -743,7 +758,7 @@ internal class LiveAcpSession(
         }
 
         val args = req.params.optJSONObject("toolCall")?.optJSONObject("rawInput")
-        val detail = listOf("command", "command_line", "CommandLine", "path", "file_path", "TargetFile", "url", "tool_name", "ToolName")
+        val detail = listOf("command", "command_line", "CommandLine", "Path", "path", "file_path", "TargetFile", "url", "tool_name", "ToolName")
             .firstNotNullOfOrNull { args?.opt(it) as? String }
         val digest = sha256Hex("acp|${parsed.sessionId}|$rpcKey|${parsed.title}")
         // S15 / P07: Only advertise "accept" when an explicit, unique `allow_once` option exists;

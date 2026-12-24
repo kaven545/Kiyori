@@ -1273,12 +1273,14 @@ fun AgentChatInputSection(
                                             val activity = activeChatId?.let { runner.activityByChat.value[it] }
                                             val hasBlocking = activity?.pendingApproval != null ||
                                                 activity?.phase == com.kiyori.capability.engines.EngineRunPhase.UNCERTAIN
+                                            val liveSteerSupported = !activeChatId.isNullOrBlank() && runner.supportsLiveSteer(activeChatId)
                                             val followUpAction = assembly.submitCoordinator.resolveInTurnAction(
                                                 followUpMode = execution?.choice?.followUpMode ?: "queue",
                                                 isExternalHosted = execution?.usesHostedRunner == true,
                                                 isLiveRunning = !activeChatId.isNullOrBlank() && runner.isRunningLive(activeChatId),
                                                 hasAttachments = attachments.isNotEmpty(),
                                                 hasPendingInteractionOrUncertain = hasBlocking,
+                                                supportsLiveSteer = liveSteerSupported,
                                             )
                                             when (followUpAction) {
                                                 com.kiyori.platform.services.core.InTurnFollowUpAction.BLOCKED_WAIT_INTERACTION_OR_VERIFY -> {
@@ -1319,7 +1321,10 @@ fun AgentChatInputSection(
                                                                 actualViewModel.showToast("未确认是否送达，已保留草稿，请勿重复发送")
                                                             }
                                                             is com.kiyori.platform.services.core.FollowUpSubmitResult.SteerRejectedKeepDraft -> {
-                                                                actualViewModel.showToast("补充本轮未成功（${res.reason}），草稿已保留")
+                                                                actualViewModel.showToast(
+                                                                    com.kiyori.platform.services.core.ConversationSubmitCoordinator
+                                                                        .formatSteerRejectionMessage(res.reason)
+                                                                )
                                                             }
                                                             is com.kiyori.platform.services.core.FollowUpSubmitResult.RouteToQueue -> {
                                                                 onQueueMessage()
@@ -1331,6 +1336,8 @@ fun AgentChatInputSection(
                                                 com.kiyori.platform.services.core.InTurnFollowUpAction.QUEUE_FOR_NEXT_TURN -> {
                                                     if (execution?.usesHostedRunner == true && attachments.isNotEmpty() && execution.choice.followUpMode == "steer") {
                                                         actualViewModel.showToast("附件将在下一轮发送")
+                                                    } else if (execution?.usesHostedRunner == true && !liveSteerSupported && execution.choice.followUpMode == "steer") {
+                                                        actualViewModel.showToast("已加入发送队列，将在本轮结束后自动发送")
                                                     }
                                                     onQueueMessage()
                                                 }

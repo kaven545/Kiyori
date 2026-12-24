@@ -440,6 +440,14 @@ class KiyoriApplication :
             val toolHandler = AIToolHandler.getInstance(this@KiyoriApplication)
             toolHandler.registerDefaultTools()
             KiyoriLogger.d(TAG, "【启动计时】AIToolHandler初始化并注册工具完成（异步/串行） - ${System.currentTimeMillis() - toolStartTime}ms")
+
+            // 首帧与工具注册就绪后，静默探测并预热已安装的 Codex / Antigravity 配套运行时，
+            // 避免用户切入对话后再手动进设置页唤醒组件。
+            runCatching {
+                com.kiyori.integration.ai.engines.EngineAssembly
+                    .getInstance(applicationContext)
+                    .warmupInstalledCompanionRuntimes(applicationScope)
+            }
         }
         
         // 初始化工作流调度器（异步）
