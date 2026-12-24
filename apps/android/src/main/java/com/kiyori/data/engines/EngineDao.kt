@@ -7,6 +7,11 @@ import androidx.room.Query
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
+data class ChatEngineBindingProjection(
+    val chatId: String,
+    val engineId: String,
+)
+
 @Dao
 interface EngineDao {
     // --- engine_bindings ---
@@ -37,6 +42,9 @@ interface EngineDao {
 
     @Query("SELECT chatId FROM engine_bindings WHERE engineId = :engineId")
     fun observeChatIdsByEngine(engineId: String): Flow<List<String>>
+
+    @Query("SELECT chatId, engineId FROM engine_bindings")
+    fun observeAllChatEngineBindings(): Flow<List<ChatEngineBindingProjection>>
 
     @Query("SELECT * FROM engine_bindings WHERE bindingId = :bindingId LIMIT 1")
     suspend fun getBindingById(bindingId: String): EngineBindingEntity?

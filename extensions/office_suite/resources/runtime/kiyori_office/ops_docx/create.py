@@ -200,6 +200,33 @@ def _append_spec(document, spec: Any, pt, *, args=None, section=None) -> None:
 _MD_HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
 _MD_BULLET = re.compile(r"^[-*+]\s+(.*)$")
 _MD_NUMBER = re.compile(r"^\d+[.)]\s+(.*)$")
+_MD_INLINE = re.compile(r"(\*\*[^*\n]+?\*\*|__[^_\n]+?__|`[^`\n]+?`|\*(?!\s)[^*\n]+?(?<!\s)\*)")
+
+
+def _append_markdown_inline(paragraph, text: str) -> None:
+    if not text:
+        return
+    cursor = 0
+    for match in _MD_INLINE.finditer(text):
+        if match.start() > cursor:
+            paragraph.add_run(text[cursor:match.start()])
+        token = match.group(0)
+        if (token.startswith("**") and token.endswith("**")) or (
+            token.startswith("__") and token.endswith("__")
+        ):
+            run = paragraph.add_run(token[2:-2])
+            run.bold = True
+        elif token.startswith("`") and token.endswith("`"):
+            run = paragraph.add_run(token[1:-1])
+            run.font.name = "Consolas"
+        elif token.startswith("*") and token.endswith("*"):
+            run = paragraph.add_run(token[1:-1])
+            run.italic = True
+        else:
+            paragraph.add_run(token)
+        cursor = match.end()
+    if cursor < len(text):
+        paragraph.add_run(text[cursor:])
 
 
 def _append_markdown(document, markdown: str, pt) -> None:
@@ -215,7 +242,9 @@ def _append_markdown(document, markdown: str, pt) -> None:
         table.style = "Table Grid"
         for row_index, row in enumerate(table_buffer):
             for column_index, value in enumerate(row):
-                table.cell(row_index, column_index).text = value
+                cell = table.cell(row_index, column_index)
+                cell.text = ""
+                _append_markdown_inline(cell.paragraphs[0], value)
         table_buffer = []
 
     for raw_line in lines:
@@ -231,17 +260,21 @@ def _append_markdown(document, markdown: str, pt) -> None:
             continue
         heading = _MD_HEADING.match(line)
         if heading:
-            document.add_heading(heading.group(2).strip(), level=len(heading.group(1)))
+            paragraph = document.add_heading("", level=len(heading.group(1)))
+            _append_markdown_inline(paragraph, heading.group(2).strip())
             continue
         bullet = _MD_BULLET.match(line)
         if bullet:
-            document.add_paragraph(bullet.group(1).strip(), style="List Bullet")
+            paragraph = document.add_paragraph("", style="List Bullet")
+            _append_markdown_inline(paragraph, bullet.group(1).strip())
             continue
         numbered = _MD_NUMBER.match(line)
         if numbered:
-            document.add_paragraph(numbered.group(1).strip(), style="List Number")
+            paragraph = document.add_paragraph("", style="List Number")
+            _append_markdown_inline(paragraph, numbered.group(1).strip())
             continue
-        document.add_paragraph(line)
+        paragraph = document.add_paragraph("")
+        _append_markdown_inline(paragraph, line)
     flush_table()
 
 

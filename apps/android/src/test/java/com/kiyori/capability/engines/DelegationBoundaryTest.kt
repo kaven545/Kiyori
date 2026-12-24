@@ -109,4 +109,42 @@ class DelegationBoundaryTest {
         )
         assertTrue(ok is DelegationAdmissionResult.AdmittedMockOnly)
     }
+
+    @Test
+    fun runtimeProfilesAndCrossRuntimeCollaborationPortUnifyThreeRuntimes() {
+        assertEquals("KIYORI", RuntimeProfiles.forEngine(EngineId.KIYORI).auditEventPrefix)
+        assertEquals("CODEX", RuntimeProfiles.forEngine(EngineId.CODEX).auditEventPrefix)
+        assertEquals("ANTIGRAVITY", RuntimeProfiles.forEngine(EngineId.ANTIGRAVITY).auditEventPrefix)
+        assertEquals("antigravity", RuntimeProfiles.forEngine(EngineId.ANTIGRAVITY).auditActor)
+        assertEquals(listOf(EngineId.KIYORI, EngineId.CODEX, EngineId.ANTIGRAVITY), RuntimeProfiles.primaryProfiles.map { it.engineId })
+
+        val port = GuardedCrossRuntimeCollaborationPort(DelegationBoundaryGuard { 1_000L })
+        assertTrue(port.supportsRoute(EngineId.KIYORI, EngineId.CODEX))
+        assertTrue(port.supportsRoute(EngineId.CODEX, EngineId.ANTIGRAVITY))
+        assertTrue(port.supportsRoute(EngineId.ANTIGRAVITY, EngineId.KIYORI))
+
+        val envelope = CrossRuntimeCollaborationEnvelope(
+            envelopeId = "env-1",
+            ticket = baseTicket().copy(recipientEngineId = EngineId.ANTIGRAVITY),
+            sender = RuntimePeerAddress(EngineId.CODEX, "chat_a"),
+            recipient = RuntimePeerAddress(EngineId.ANTIGRAVITY, "chat_b"),
+            promptSummary = "Inspect workspace report",
+            workspaceFileRefs = listOf(WorkspaceFileId("w_1", "report.md")),
+            createdAtMillis = 1_000L,
+        )
+        val admitted = port.evaluateEnvelope(
+            envelope = envelope,
+            ancestorChatIds = emptySet(),
+            requestedAction = WorkspacePermissionAction.READ,
+        )
+        assertTrue(admitted is DelegationAdmissionResult.AdmittedMockOnly)
+
+        val mismatched = port.evaluateEnvelope(
+            envelope = envelope.copy(recipient = RuntimePeerAddress(EngineId.CODEX, "chat_b")),
+            ancestorChatIds = emptySet(),
+            requestedAction = WorkspacePermissionAction.READ,
+        )
+        assertTrue(mismatched is DelegationAdmissionResult.Rejected)
+        assertEquals("DELEGATION_ENVELOPE_MISMATCH", (mismatched as DelegationAdmissionResult.Rejected).code)
+    }
 }

@@ -196,3 +196,122 @@ class DelegationBoundaryGuard(
         return Result.success(prev?.copy(deduplicated = true) ?: fresh)
     }
 }
+
+/**
+ * Stable addressable endpoint for a runtime participant in future cross-runtime subagent
+ * collaboration across Kiyori, Codex, and Antigravity.
+ */
+data class RuntimePeerAddress(
+    val engineId: EngineId,
+    val chatId: String,
+    val bindingId: BindingId? = null,
+    val sessionInstanceId: String? = null,
+) {
+    val canonicalRef: String
+        get() = buildString {
+            append(engineId.value)
+            append(':')
+            append(chatId)
+            if (bindingId != null) {
+                append('@')
+                append(bindingId.value)
+            }
+        }
+}
+
+/**
+ * Collaboration role of a runtime session inside a multi-runtime subagent graph.
+ */
+enum class CrossRuntimeCollaborationRole {
+    ORCHESTRATOR,
+    SPECIALIST,
+    PEER,
+}
+
+/**
+ * Structured handoff envelope exchanged between runtime peers (Kiyori <-> Codex <-> Antigravity).
+ * Carries ONLY bounded task intent, logical workspace URIs (`kiyori://workspace/...`), and a
+ * host-issued [DelegationTicket]—never raw credentials or unbounded full transcripts.
+ */
+data class CrossRuntimeCollaborationEnvelope(
+    val envelopeId: String,
+    val ticket: DelegationTicket,
+    val sender: RuntimePeerAddress,
+    val recipient: RuntimePeerAddress,
+    val role: CrossRuntimeCollaborationRole = CrossRuntimeCollaborationRole.SPECIALIST,
+    val promptSummary: String,
+    val workspaceFileRefs: List<WorkspaceFileId> = emptyList(),
+    val planStepsSnapshot: List<EnginePlanStep> = emptyList(),
+    val replyToEnvelopeId: String? = null,
+    val createdAtMillis: Long,
+)
+
+/**
+ * Extension point for future cross-runtime subagent orchestration & peer messaging.
+ * Implementations route validated envelopes across [EngineId.KIYORI], [EngineId.CODEX],
+ * and [EngineId.ANTIGRAVITY] without coupling runtime adapters directly to each other.
+ */
+interface CrossRuntimeCollaborationPort {
+    fun supportsRoute(from: EngineId, to: EngineId): Boolean
+
+    fun evaluateEnvelope(
+        envelope: CrossRuntimeCollaborationEnvelope,
+        ancestorChatIds: Set<String>,
+        requestedAction: WorkspacePermissionAction? = null,
+        parentHoldsSoleRuntimeCapacity: Boolean = false,
+        parentCanSuspendCapacity: Boolean = false,
+    ): DelegationAdmissionResult
+
+    fun deliverMailbox(event: DelegationMailboxEvent): Result<MailboxDeliveryReceipt>
+}
+
+/**
+ * Default policy-enforcing router backed by [DelegationBoundaryGuard] and [RuntimeProfiles].
+ * Keeps all cross-runtime safety invariants enforced before any real inter-runtime dispatcher
+ * is attached in future releases.
+ */
+class GuardedCrossRuntimeCollaborationPort(
+    private val guard: DelegationBoundaryGuard = DelegationBoundaryGuard(),
+    private val allowMockExecution: Boolean = true,
+) : CrossRuntimeCollaborationPort {
+    override fun supportsRoute(from: EngineId, to: EngineId): Boolean {
+        val origin = RuntimeProfiles.forEngine(from)
+        val target = RuntimeProfiles.forEngine(to)
+        return origin.supportsCrossRuntimeDelegationOrigin && target.supportsCrossRuntimeDelegationTarget
+    }
+
+    override fun evaluateEnvelope(
+        envelope: CrossRuntimeCollaborationEnvelope,
+        ancestorChatIds: Set<String>,
+        requestedAction: WorkspacePermissionAction?,
+        parentHoldsSoleRuntimeCapacity: Boolean,
+        parentCanSuspendCapacity: Boolean,
+    ): DelegationAdmissionResult {
+        if (!supportsRoute(envelope.sender.engineId, envelope.recipient.engineId)) {
+            return DelegationAdmissionResult.Rejected(
+                code = "CROSS_RUNTIME_ROUTE_UNSUPPORTED",
+                safeMessage = "当前运行时组合（${envelope.sender.engineId.value} → ${envelope.recipient.engineId.value}）暂不支持跨运行时委派。",
+            )
+        }
+        if (envelope.ticket.requesterChatId != envelope.sender.chatId ||
+            envelope.ticket.recipientChatId != envelope.recipient.chatId ||
+            envelope.ticket.recipientEngineId != envelope.recipient.engineId
+        ) {
+            return DelegationAdmissionResult.Rejected(
+                code = "DELEGATION_ENVELOPE_MISMATCH",
+                safeMessage = "委派信封地址与宿主签发票据不一致，已拒绝投递。",
+            )
+        }
+        return guard.evaluateAdmission(
+            ticket = envelope.ticket,
+            ancestorChatIds = ancestorChatIds,
+            requestedAction = requestedAction,
+            parentHoldsSoleRuntimeCapacity = parentHoldsSoleRuntimeCapacity,
+            parentCanSuspendCapacity = parentCanSuspendCapacity,
+            allowMockExecution = allowMockExecution,
+        )
+    }
+
+    override fun deliverMailbox(event: DelegationMailboxEvent): Result<MailboxDeliveryReceipt> =
+        guard.deliverMailboxEvent(event)
+}

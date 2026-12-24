@@ -1231,21 +1231,33 @@ class MessageProcessingDelegate(
                     "USAGE_LIMIT" -> R.string.ex_limit
                     "USAGE_UNAVAILABLE" -> R.string.ex_unavailable
                     "CODEX_MANAGED_SIGN_IN_REQUIRED" -> R.string.codex_managed_login_required
-                    "CODEX_UPDATE_REQUIRED" -> R.string.ex_engine_hint
-                    "CODEX_MODEL_CHANGED" -> R.string.ex_model_missing
-                    "CODEX_AUTH_FAILED" -> R.string.ex_account
-                    "BINDING_CHANGED" -> R.string.ex_bad_binding
+                    "CODEX_UPDATE_REQUIRED", "ANTIGRAVITY_SESSION_UNSUPPORTED", "ANTIGRAVITY_INSTALLATION_INVALID" -> R.string.ex_engine_hint
+                    "CODEX_MODEL_CHANGED", "ACP_MODEL_UNAVAILABLE", "ACP_MODEL_MISMATCH",
+                    "ACP_EFFORT_UNAVAILABLE", "ACP_EFFORT_MISMATCH" -> R.string.ex_model_missing
+                    "CODEX_AUTH_FAILED", "ANTIGRAVITY_AUTH_REQUIRED", "AUTH_REQUIRED" -> R.string.ex_account
+                    "BINDING_CHANGED", "HOST_EPOCH_MISMATCH", "IDENTITY_EPOCH_MISMATCH" -> R.string.ex_bad_binding
                     "CODE_HOST_FAILED" -> R.string.ex_host_update
-                    "CODEX_PIPE_DISCONNECTED", "CODEX_IDLE_STALL_TIMEOUT", "SUBMISSION_UNCERTAIN" -> R.string.ex_uncertain
+                    "CODEX_PIPE_DISCONNECTED", "CODEX_IDLE_STALL_TIMEOUT", "SUBMISSION_UNCERTAIN",
+                    "ACP_STREAM_EOF", "ACP_RPC_TIMEOUT", "ACP_DISCONNECTED", "ACP_CANCEL_UNVERIFIED" -> R.string.ex_uncertain
                     "CODEX_RUNTIME_BUSY", "CODEX_BINARY_UNAVAILABLE", "BIND_TIMEOUT", "HELLO_TIMEOUT",
-                    "BIND_PERMISSION_DENIED", "COMPANION_PACKAGE_NOT_FOUND" -> R.string.ex_engine_hint
+                    "BIND_PERMISSION_DENIED", "COMPANION_PACKAGE_NOT_FOUND",
+                    "ANTIGRAVITY_OPEN_FAILED", "ANTIGRAVITY_BIND_FAILED", "ANTIGRAVITY_HANDSHAKE_INVALID",
+                    "RUNTIME_BUSY", "BINARY_NOT_BUNDLED", "PROCESS_LAUNCH_FAILED" -> R.string.ex_engine_hint
                     else -> R.string.engine_failed
                 }
                 return EnhancedInputProcessingState.Error(context.getString(label))
             }
 
+            val defaultNewChatPrefix = context.getString(R.string.new_conversation)
             val publicationPort = object : TurnPublicationPort {
                 override suspend fun persistUserMessage(chatId: String, text: String): ChatMessage {
+                    val isFirstMessage = !hasUserMessage(chatId)
+                    val existingTitle = getChatTitle(chatId)?.trim().orEmpty()
+                    val shouldAutoTitle = isFirstMessage && (
+                        existingTitle.isEmpty() ||
+                            existingTitle == defaultNewChatPrefix ||
+                            existingTitle.startsWith("$defaultNewChatPrefix ")
+                        )
                     val userMsg = ChatMessage(
                         sender = "user",
                         content = if (plan.images.isEmpty()) text else
@@ -1253,6 +1265,19 @@ class MessageProcessingDelegate(
                         timestamp = System.currentTimeMillis(),
                     )
                     addMessageToChat(chatId, userMsg)
+                    if (shouldAutoTitle) {
+                        val baselineTitle = existingTitle.ifEmpty {
+                            fallbackConversationTitle(trimmed, emptyList()).also { fallback ->
+                                updateChatTitle(chatId, fallback)
+                            }
+                        }
+                        launchConversationTitleGeneration(
+                            chatId = chatId,
+                            userText = trimmed,
+                            attachments = emptyList(),
+                            fallbackTitle = baselineTitle,
+                        )
+                    }
                     return userMsg
                 }
 

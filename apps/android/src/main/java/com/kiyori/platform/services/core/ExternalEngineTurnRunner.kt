@@ -316,6 +316,8 @@ class ExternalEngineTurnRunner(
     private val saveUsage: suspend (TurnPlan, EngineUsageReport, Long) -> Unit = { _, _, _ -> },
     private val onPlanUpdated: suspend (String, List<EnginePlanStep>) -> Unit = { _, _ -> },
     private val onAuditEvent: suspend (String, String, String, String?, String?) -> Unit = { _, _, _, _, _ -> },
+    private val onEngineAuditEvent: (suspend (com.kiyori.capability.engines.EngineId, String, String, String, String?, String?) -> Unit)? = null,
+    private val onTurnSettled: suspend (String, com.kiyori.capability.engines.EngineId, EngineTerminalStatus?) -> Unit = { _, _, _ -> },
     private val saveGeneratedImage: suspend (String, String) -> String? = { _, _ -> null },
     private val onCompactionObserved: suspend (String, String?, com.kiyori.capability.engines.EngineCompactionOrigin, String?, EngineUsageReport?) -> Unit = { _, _, _, _, _ -> },
     private val onArtifactPersisted: (suspend (com.kiyori.capability.engines.WorkspaceArtifactReceipt, Long?, Int) -> Unit)? = null,
@@ -387,12 +389,22 @@ class ExternalEngineTurnRunner(
     fun activeSessionInstanceId(chatId: String): String? =
         activeSessions[chatId]?.session?.sessionIdentity?.sessionInstanceId
 
-    private fun runtimeDisplayLabel(engine: com.kiyori.capability.engines.EngineId): String = when (engine) {
-        com.kiyori.capability.engines.EngineId.CODEX -> "Codex"
-        com.kiyori.capability.engines.EngineId.DEEPSEEK_HARNESS -> "DeepSeek Harness"
-        com.kiyori.capability.engines.EngineId.ANTIGRAVITY -> "Antigravity"
-        com.kiyori.capability.engines.EngineId.KIYORI -> "Kiyori"
-        else -> if (engine.value.startsWith("acp", ignoreCase = true)) "ACP" else "其他运行时"
+    private fun runtimeDisplayLabel(engine: com.kiyori.capability.engines.EngineId): String =
+        com.kiyori.capability.engines.RuntimeProfiles.forEngine(engine).displayName
+
+    private suspend fun emitAuditEvent(
+        engine: com.kiyori.capability.engines.EngineId,
+        chatId: String,
+        category: String,
+        summary: String,
+        detail: String?,
+        terminalState: String?,
+    ) {
+        if (onEngineAuditEvent != null) {
+            onEngineAuditEvent.invoke(engine, chatId, category, summary, detail, terminalState)
+        } else {
+            onAuditEvent(chatId, category, summary, detail, terminalState)
+        }
     }
 
     suspend fun steer(chatId: String, text: String): Boolean =
@@ -424,7 +436,7 @@ class ExternalEngineTurnRunner(
                     lastMeaningfulProgressElapsedMs = elapsed,
                 )
             }
-            runCatching { onAuditEvent(chatId, "MESSAGE", "${runtimeDisplayLabel(active.plan.engine)} 实时引导指令", text.take(500), null) }
+            runCatching { emitAuditEvent(active.plan.engine, chatId, "MESSAGE", "${runtimeDisplayLabel(active.plan.engine)} 实时引导指令", text.take(500), null) }
         }
         return outcome
     }
@@ -433,7 +445,7 @@ class ExternalEngineTurnRunner(
         val active = activeSessions[chatId] ?: return false
         val ok = active.session.compactThread()
         if (ok) {
-            runCatching { onAuditEvent(chatId, "COMPACTION", "已请求压缩 ${runtimeDisplayLabel(active.plan.engine)} 会话上下文", null, null) }
+            runCatching { emitAuditEvent(active.plan.engine, chatId, "COMPACTION", "已请求压缩 ${runtimeDisplayLabel(active.plan.engine)} 会话上下文", null, null) }
         }
         return ok
     }
@@ -601,6 +613,9 @@ class ExternalEngineTurnRunner(
         var closeReason = CloseReason.IDLE_RECLAIM
         var finalState: InputProcessingState = InputProcessingState.Idle
         var arbiterLease: com.kiyori.platform.engines.SessionLease? = null
+        val turnStartedAtMillis = now
+        var firstOutputAtMillis: Long? = null
+        val auditedTerminalItemIds = mutableSetOf<String>()
         try {
             val binding = bindingRepository?.let { repo ->
                 repo.getResolvedBinding(plan.chatId) ?: repo.bindChat(
@@ -805,7 +820,8 @@ class ExternalEngineTurnRunner(
                             )
                         }
                         runCatching {
-                            onAuditEvent(
+                            emitAuditEvent(
+                                plan.engine,
                                 plan.chatId,
                                 "PROVIDER",
                                 "$runtimeLabel 开始回合 · ${event.confirmedModelId ?: plan.modelId} (${plan.permissionPreset.id})",
@@ -816,6 +832,9 @@ class ExternalEngineTurnRunner(
                     }
 
                     is EngineEvent.TextDelta -> {
+                        if (firstOutputAtMillis == null && event.delta.isNotEmpty()) {
+                            firstOutputAtMillis = eventNow
+                        }
                         projector.appendText(event.itemId, event.delta)
                         pendingBytesSinceCheckpoint += event.delta.length
                         checkpointMessage()
@@ -832,6 +851,9 @@ class ExternalEngineTurnRunner(
                     }
 
                     is EngineEvent.ReasoningDelta -> {
+                        if (firstOutputAtMillis == null && event.delta.isNotEmpty()) {
+                            firstOutputAtMillis = eventNow
+                        }
                         projector.appendReasoning(event.itemId, event.delta)
                         reasoningTail.append(event.delta)
                         if (reasoningTail.length > 4000) {
@@ -965,12 +987,23 @@ class ExternalEngineTurnRunner(
                                     imagePath = item.imagePath,
                                 )
                                 checkpointMessage(force = true)
-                                if (item.state == "COMPLETED" || item.state == "FAILED") {
+                                if ((item.state == "COMPLETED" || item.state == "FAILED") &&
+                                    auditedTerminalItemIds.add(item.itemId)
+                                ) {
+                                    val cleanSummary = item.safeSummary.trim()
+                                    val auditSummary = if (cleanSummary.isEmpty() ||
+                                        cleanSummary.equals(resolvedToolName, ignoreCase = true)
+                                    ) {
+                                        resolvedToolName
+                                    } else {
+                                        "$resolvedToolName · $cleanSummary"
+                                    }
                                     runCatching {
-                                        onAuditEvent(
+                                        emitAuditEvent(
+                                            plan.engine,
                                             plan.chatId,
                                             "TOOL",
-                                            "$resolvedToolName · ${item.safeSummary}",
+                                            auditSummary,
                                             item.detailOutput?.take(1500),
                                             item.state,
                                         )
@@ -1056,7 +1089,7 @@ class ExternalEngineTurnRunner(
                         }
                         runCatching { bindingRepository?.markCompacted(plan.bindingId, event.origin.name, eventNow) }
                         runCatching { onCompactionObserved(plan.chatId, plan.bindingId.value, event.origin, label, usageBefore) }
-                        runCatching { onAuditEvent(plan.chatId, "COMPACTION", label, null, "COMPLETED") }
+                        runCatching { emitAuditEvent(plan.engine, plan.chatId, "COMPACTION", label, null, "COMPLETED") }
                     }
 
                     is EngineEvent.ApprovalRequested -> {
@@ -1080,7 +1113,8 @@ class ExternalEngineTurnRunner(
                                 )
                             }
                             runCatching {
-                                onAuditEvent(
+                                emitAuditEvent(
+                                    plan.engine,
                                     plan.chatId,
                                     "TOOL",
                                     "$runtimeLabel 请求交互: ${event.request.summary}",
@@ -1244,7 +1278,8 @@ class ExternalEngineTurnRunner(
                             )
                         }
                         runCatching {
-                            onAuditEvent(
+                            emitAuditEvent(
+                                plan.engine,
                                 plan.chatId,
                                 if (terminalStatus == EngineTerminalStatus.FAILED) "ERROR" else "PROVIDER",
                                 "$runtimeLabel 回合结束: ${terminalStatus?.name ?: event.status.name}" +
@@ -1358,14 +1393,59 @@ class ExternalEngineTurnRunner(
                     settlementCoordinator.forget(runId)
                     // Close the stream before rendering. Cancellation must also save the throttled tail.
                     val target = allocatedAssistantMessage
+                    val settledNow = clockMillis()
+                    val latestUsage = _activityByChat.value[plan.chatId]?.takeIf { it.runId == runId }?.usage
                     if (target != null) {
                         try {
                             sinkMutex.withLock {
                                 val text = projector.render(finalize = true, terminalStatus = terminalStatus)
-                                if (text.isNotEmpty() && text != published?.content) {
-                                    val message = target.copy(content = text)
-                                    publicationPort.updateAssistantMessage(plan.chatId, message)
-                                    published = message
+                                val firstOutput = firstOutputAtMillis
+                                val waitMs = if (firstOutput != null) {
+                                    (firstOutput - turnStartedAtMillis).coerceAtLeast(0L)
+                                } else {
+                                    (settledNow - turnStartedAtMillis).coerceAtLeast(0L)
+                                }
+                                val outputMs = if (firstOutput != null) {
+                                    (settledNow - firstOutput).coerceAtLeast(0L)
+                                } else {
+                                    0L
+                                }
+                                val turnIn = latestUsage?.lastInputTokens
+                                val turnOut = latestUsage?.lastOutputTokens
+                                val turnCacheRead = latestUsage?.lastCachedInputTokens
+                                val turnCacheWrite = latestUsage?.lastCacheWriteTokens
+                                val turnReasoning = latestUsage?.lastReasoningOutputTokens
+                                val hasReportedUsage = turnIn != null || turnOut != null || latestUsage?.lastTokens != null
+                                val hasReportedCache = turnCacheRead != null || turnCacheWrite != null
+                                if (text.isNotEmpty()) {
+                                    val enriched = target.copy(
+                                        content = text,
+                                        sentAt = turnStartedAtMillis,
+                                        waitDurationMs = waitMs,
+                                        outputDurationMs = outputMs,
+                                        completedAt = settledNow,
+                                        inputTokens = turnIn?.coerceIn(0L, Int.MAX_VALUE.toLong())?.toInt() ?: target.inputTokens,
+                                        outputTokens = turnOut?.coerceIn(0L, Int.MAX_VALUE.toLong())?.toInt() ?: target.outputTokens,
+                                        cachedInputTokens = turnCacheRead?.coerceIn(0L, Int.MAX_VALUE.toLong())?.toInt() ?: target.cachedInputTokens,
+                                        providerRequestCount = if (hasReportedUsage) 1 else target.providerRequestCount,
+                                        providerUsageRequestCount = if (hasReportedUsage) 1 else target.providerUsageRequestCount,
+                                        providerCacheMetricRequestCount = if (hasReportedUsage && hasReportedCache) 1 else target.providerCacheMetricRequestCount,
+                                        providerTotalInputTokens = turnIn ?: target.providerTotalInputTokens,
+                                        providerUncachedInputTokens = if (turnIn != null) {
+                                            (turnIn - (turnCacheRead ?: 0L) - (turnCacheWrite ?: 0L)).coerceAtLeast(0L)
+                                        } else target.providerUncachedInputTokens,
+                                        providerCacheReadTokens = turnCacheRead ?: target.providerCacheReadTokens,
+                                        providerCacheWriteTokens = turnCacheWrite ?: target.providerCacheWriteTokens,
+                                        providerOutputTokens = turnOut ?: target.providerOutputTokens,
+                                        providerReasoningTokens = turnReasoning ?: target.providerReasoningTokens,
+                                        providerReasoningMetricRequestCount = if (turnReasoning != null) 1 else target.providerReasoningMetricRequestCount,
+                                        providerCacheWriteMetricRequestCount = if (turnCacheWrite != null) 1 else target.providerCacheWriteMetricRequestCount,
+                                        providerCacheMetricPromptTokens = if (hasReportedCache && turnIn != null) turnIn else target.providerCacheMetricPromptTokens,
+                                    )
+                                    if (enriched != published) {
+                                        publicationPort.updateAssistantMessage(plan.chatId, enriched)
+                                        published = enriched
+                                    }
                                 }
                             }
                         } catch (_: Exception) {
@@ -1374,6 +1454,7 @@ class ExternalEngineTurnRunner(
                             finalState = InputProcessingState.Error("MESSAGE_STORAGE_FAILED")
                         }
                     }
+                    runCatching { onTurnSettled(plan.chatId, plan.engine, terminalStatus) }
                     publicationPort.updateInputProcessingState(plan.chatId, finalState)
                 } finally {
                     publicationPort.publishFinalReceipt(receipt, finalState, published?.takeIf { it.content.isNotEmpty() })

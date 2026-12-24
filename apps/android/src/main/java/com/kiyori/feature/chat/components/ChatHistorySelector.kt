@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -1278,17 +1279,32 @@ internal fun ChatHistorySelector(
         }
     }
 
-    val codexBoundChatIdsList by remember(context) {
+    val allEngineBindings by remember(context) {
         com.ai.assistance.operit.data.db.AppDatabase.getDatabase(context)
             .engineDao()
-            .observeChatIdsByEngine("codex")
+            .observeAllChatEngineBindings()
     }.collectAsState(initial = emptyList())
-    val codexBoundChatIds = remember(codexBoundChatIdsList) { codexBoundChatIdsList.toSet() }
-    val codexActivitiesMap by remember(context) {
+    val externalActivitiesMap by remember(context) {
         com.kiyori.integration.ai.engines.EngineAssembly.getInstance(context).externalTurnRunner.activityByChat
     }.collectAsState()
-    val codexRunningChatIds = remember(codexActivitiesMap) {
-        codexActivitiesMap.filterValues { !it.phase.isTerminal }.keys
+    val chatEngineByChatId = remember(allEngineBindings, externalActivitiesMap) {
+        buildMap<String, String> {
+            allEngineBindings.forEach { binding ->
+                val normalized = binding.engineId.trim().lowercase()
+                if (binding.chatId.isNotBlank() && normalized.isNotBlank()) {
+                    put(binding.chatId, normalized)
+                }
+            }
+            externalActivitiesMap.forEach { (chatId, activity) ->
+                val normalized = activity.engineId.trim().lowercase()
+                if (chatId.isNotBlank() && normalized.isNotBlank() && normalized != com.kiyori.capability.engines.EngineId.KIYORI.value) {
+                    putIfAbsent(chatId, normalized)
+                }
+            }
+        }
+    }
+    val externalRunningChatIds = remember(externalActivitiesMap) {
+        externalActivitiesMap.filterValues { !it.phase.isTerminal }.keys
     }
     var engineFilter by remember { mutableStateOf("all") }
 
@@ -1296,7 +1312,16 @@ internal fun ChatHistorySelector(
     val activeHistories = remember(chatHistories) { chatHistories.filter { !it.isSubagent && !it.archived } }
     val archivedHistories = remember(chatHistories) { chatHistories.filter { !it.isSubagent && it.archived } }
 
-    val filteredHistories = remember(activeHistories, searchQuery, matchedChatIdsByContent, engineFilter, codexBoundChatIds) {
+    val runtimeCountsByEngine = remember(activeHistories, chatEngineByChatId) {
+        val counts = mutableMapOf<String, Int>()
+        activeHistories.forEach { history ->
+            val engineKey = com.kiyori.capability.engines.RuntimeProfiles.forEngineId(chatEngineByChatId[history.id]).engineId.value
+            counts[engineKey] = (counts[engineKey] ?: 0) + 1
+        }
+        counts
+    }
+
+    val filteredHistories = remember(activeHistories, searchQuery, matchedChatIdsByContent, engineFilter, chatEngineByChatId) {
         val trimmedQuery = searchQuery.trim()
         val searchMatched = if (trimmedQuery.isNotBlank()) {
             activeHistories.filter { history ->
@@ -1308,10 +1333,12 @@ internal fun ChatHistorySelector(
         } else {
             activeHistories
         }
-        when (engineFilter) {
-            "codex" -> searchMatched.filter { it.id in codexBoundChatIds }
-            "kiyori" -> searchMatched.filter { it.id !in codexBoundChatIds }
-            else -> searchMatched
+        if (engineFilter == "all") {
+            searchMatched
+        } else {
+            searchMatched.filter { history ->
+                com.kiyori.capability.engines.RuntimeProfiles.forEngineId(chatEngineByChatId[history.id]).engineId.value == engineFilter
+            }
         }
     }
     val groupIdsInFilteredHistories = remember(filteredHistories) {
@@ -2765,13 +2792,13 @@ internal fun ChatHistorySelector(
 
     val totalChatCount = activeHistories.size
     val visibleChatCount = filteredHistories.size
-    val isFilteringHistories = searchQuery.trim().isNotEmpty()
+    val isFilteringHistories = searchQuery.trim().isNotEmpty() || engineFilter != "all"
     val focusManager = LocalFocusManager.current
     var showGestureHint by rememberLocal(key = "show_swipe_hint", defaultValue = true)
 
     androidx.compose.runtime.CompositionLocalProvider(
-        LocalCodexBoundChatIds provides codexBoundChatIds,
-        LocalCodexRunningChatIds provides codexRunningChatIds,
+        LocalChatEngineByChatId provides chatEngineByChatId,
+        LocalExternalRunningChatIds provides externalRunningChatIds,
     ) {
     Column(modifier = modifier) {
         // 抽屉自身是左侧面板，右上角是“收起”，不是页面级返回；标题下给出当前可见口径，
@@ -2876,22 +2903,23 @@ internal fun ChatHistorySelector(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        if (activeDrawerMode == HistoryDrawerMode.RECENT && codexBoundChatIds.isNotEmpty()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp)
-                    .padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                listOf("all" to "全部", "kiyori" to "Kiyori", "codex" to "Codex").forEach { (id, label) ->
-                    androidx.compose.material3.FilterChip(
-                        selected = engineFilter == id,
-                        onClick = { engineFilter = id },
-                        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
-                    )
+        if (activeDrawerMode == HistoryDrawerMode.RECENT && activeHistories.isNotEmpty()) {
+            val filterProfiles = remember(runtimeCountsByEngine) {
+                val base = com.kiyori.capability.engines.RuntimeProfiles.primaryProfiles.toMutableList()
+                val dshKey = com.kiyori.capability.engines.EngineId.DEEPSEEK_HARNESS.value
+                if ((runtimeCountsByEngine[dshKey] ?: 0) > 0) {
+                    base += com.kiyori.capability.engines.RuntimeProfiles.DEEPSEEK_HARNESS
                 }
+                base
             }
+            HistoryRuntimeFilterStrip(
+                selectedEngineId = engineFilter,
+                totalCount = totalChatCount,
+                profiles = filterProfiles,
+                countsByEngine = runtimeCountsByEngine,
+                onSelect = { engineFilter = it },
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
         }
 
         if (activeDrawerMode == HistoryDrawerMode.PROJECTS && workspaceRepository != null) {
@@ -3513,6 +3541,7 @@ internal fun ChatHistorySelector(
                                     actionLabel = stringResource(R.string.clear_search),
                                     onAction = {
                                         onSearchQueryChange("")
+                                        engineFilter = "all"
                                         focusManager.clearFocus()
                                     }
                                 )
@@ -3555,5 +3584,118 @@ internal fun ChatHistorySelector(
             }
         }
     }
+    }
+}
+
+/**
+ * 左侧对话抽屉的横向运行时筛选条：支持全部、Kiyori、Codex、Antigravity（及按需扩展的运行时），
+ * 横向平滑滚动不挤压换行，与每条对话第二行的运行时徽章使用完全同一语义色彩体系。
+ */
+@Composable
+private fun HistoryRuntimeFilterStrip(
+    selectedEngineId: String,
+    totalCount: Int,
+    profiles: List<com.kiyori.capability.engines.RuntimeProfile>,
+    countsByEngine: Map<String, Int>,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        HistoryRuntimeFilterChip(
+            label = "全部",
+            count = totalCount,
+            selected = selectedEngineId == "all",
+            accent = null,
+            onClick = { onSelect("all") },
+        )
+        profiles.forEach { profile ->
+            val key = profile.engineId.value
+            HistoryRuntimeFilterChip(
+                label = profile.shortBadgeLabel,
+                count = countsByEngine[key] ?: 0,
+                selected = selectedEngineId == key,
+                accent = profile.badgeAccent,
+                onClick = { onSelect(key) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun HistoryRuntimeFilterChip(
+    label: String,
+    count: Int,
+    selected: Boolean,
+    accent: com.kiyori.capability.engines.RuntimeBadgeAccent?,
+    onClick: () -> Unit,
+) {
+    val semanticPalette = accent?.let { runtimeBadgeTone(it).resolveColors() }
+    val containerColor = when {
+        selected && semanticPalette != null -> semanticPalette.container
+        selected -> MaterialTheme.colorScheme.secondaryContainer
+        else -> MaterialTheme.colorScheme.surfaceContainerLow
+    }
+    val contentColor = when {
+        selected && semanticPalette != null -> semanticPalette.icon
+        selected -> MaterialTheme.colorScheme.onSecondaryContainer
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val borderColor = when {
+        selected && semanticPalette != null -> semanticPalette.icon.copy(alpha = 0.35f)
+        selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)
+        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+    }
+    val dotColor = semanticPalette?.icon
+    Surface(
+        onClick = onClick,
+        shape = KiyoriUiShapes.control,
+        color = containerColor,
+        border = BorderStroke(0.8.dp, borderColor),
+        modifier = Modifier
+            .height(30.dp)
+            .semantics {
+                this.selected = selected
+                role = Role.Tab
+                contentDescription = "$label $count"
+            },
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            if (dotColor != null) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(dotColor.copy(alpha = if (selected || count > 0) 0.9f else 0.45f))
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = contentColor,
+                maxLines = 1,
+                softWrap = false,
+            )
+            if (count > 0 || selected) {
+                Text(
+                    text = count.toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = contentColor.copy(alpha = if (selected) 0.9f else 0.68f),
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
     }
 }

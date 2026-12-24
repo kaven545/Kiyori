@@ -78,8 +78,8 @@
         {
           "name": "slides",
           "description": {
-            "zh": "元素支持 text/shape/image/table/chart/formula(omml)/icon；style/table_style/chart_style、theme、transition/animations 详见 office_read_guide(format=pptx)",
-            "en": "Elements: text/shape/image/table/chart/formula(omml)/icon. See office_read_guide(format=pptx) for styling, theme, transitions and animations."
+            "zh": "幻灯片数组。每项可设 title/bullets 或 elements（支持 text/shape/image/table/chart/formula/icon；每个 element 必填 left_cm/top_cm/width_cm/height_cm 且不可超出画布，默认 25.4×19.05 cm）。详见 office_read_guide(format=pptx)",
+            "en": "Slide specs supporting title/bullets or elements (text/shape/image/table/chart/formula/icon; every element requires left_cm/top_cm/width_cm/height_cm within slide bounds, default 25.4x19.05 cm). See office_read_guide(format=pptx)."
           },
           "type": "array",
           "required": true

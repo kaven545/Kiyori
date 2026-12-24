@@ -335,7 +335,7 @@ internal class LiveAcpSession(
         val session = activeSessionId ?: return false
         val local = importImage?.invoke(session, path) ?: return false
         publishImage(run, sink, path = local)
-        imageLinks.imported(path)
+        imageLinks.imported(path, local)
         return true
     }
 
@@ -688,10 +688,23 @@ internal class LiveAcpSession(
                 }
             }
             "usage_update" -> usage.observe(update)?.let { sink.onEvent(EngineEvent.UsageObserved(runId, it)) }
+            "plan" -> {
+                val steps = extractPlanSteps(update.optJSONArray("entries") ?: update.optJSONArray("steps"))
+                if (steps.isNotEmpty()) {
+                    sink.onEvent(EngineEvent.PlanChanged(runId, steps))
+                }
+            }
             "tool_call", "tool_call_update" -> tools.observe(runId, update)?.let {
                 publishText(runId, sink, "", end = true)
                 lastBlock = "tool"
                 sink.onEvent(it)
+                if (it.toolName == "update_steps") {
+                    val args = update.optJSONObject("rawInput") ?: update.optJSONObject("args")
+                    val steps = extractPlanSteps(args?.optJSONArray("steps"))
+                    if (steps.isNotEmpty()) {
+                        sink.onEvent(EngineEvent.PlanChanged(runId, steps))
+                    }
+                }
                 if (importImage != null && currentPhase == AcpSessionPhase.PROMPT_ACTIVE && sessionId.isNotBlank()) {
                     imageLinks.completedRead(it, update, sessionId, workspaceCwdOverride.orEmpty())?.let { path ->
                         publishFile(runId, sink, path)
@@ -699,6 +712,20 @@ internal class LiveAcpSession(
                 }
             }
         }
+    }
+
+    private fun extractPlanSteps(array: org.json.JSONArray?): List<com.kiyori.capability.engines.EnginePlanStep> {
+        if (array == null || array.length() == 0) return emptyList()
+        val out = ArrayList<com.kiyori.capability.engines.EnginePlanStep>(array.length())
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            val title = obj.optString("title").ifBlank { obj.optString("content") }.trim()
+            if (title.isEmpty()) continue
+            val id = obj.optString("id").trim().ifBlank { "step_${i + 1}" }
+            val status = obj.optString("status").trim().lowercase().ifBlank { "pending" }
+            out += com.kiyori.capability.engines.EnginePlanStep(id = id, title = title, status = status)
+        }
+        return out
     }
 
     internal suspend fun handleServerRequest(req: com.kiyori.platform.engines.acp.AcpIncomingRequest): JSONObject? {

@@ -292,42 +292,44 @@ fun AppContent(
                         if (currentTopBarTitleContent != null) {
                             currentTopBarTitleContent.content()
                         } else {
+                            val primaryTitle = when {
+                                // 如果是AI对话界面且有自定义标题，则优先显示
+                                currentScreen is Screen.AiChat && !customChatTitle.isNullOrEmpty() ->
+                                    customChatTitle!!
+                                // 优先使用Screen的标题
+                                currentScreen.getTitle().isNotBlank() ->
+                                    currentScreen.getTitle()
+                                // 回退到导航项的标题资源
+                                selectedItem?.titleResId != null &&
+                                    selectedItem.titleResId != 0 ->
+                                    stringResource(id = selectedItem.titleResId)
+                                // 最后的默认值
+                                else -> ""
+                            }
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                // 使用Screen的标题或导航项的标题
-                                Text(
-                                    text =
-                                    when {
-                                        // 如果是AI对话界面且有自定义标题，则优先显示
-                                        currentScreen is Screen.AiChat && !customChatTitle.isNullOrEmpty() ->
-                                            customChatTitle!!
-                                        // 优先使用Screen的标题
-                                        currentScreen.getTitle().isNotBlank() ->
-                                            currentScreen.getTitle()
-                                        // 回退到导航项的标题资源
-                                        selectedItem?.titleResId != null &&
-                                            selectedItem.titleResId != 0 ->
-                                            stringResource(id = selectedItem.titleResId)
-                                        // 最后的默认值
-                                        else -> ""
-                                    },
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize =
-                                        if (currentScreen.navItem == NavItem.Settings) 20.sp else 14.sp,
-                                    color = appBarContentColor,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-
-                                // 显示当前聊天标题（仅在AI对话页面)
-                                if (currentScreen is Screen.AiChat && currentChatTitle.isNotBlank()) {
+                                if (primaryTitle.isNotBlank()) {
                                     Text(
-                                        text = "- $currentChatTitle",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = appBarContentColor.copy(alpha = 0.8f),
+                                        text = primaryTitle,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize =
+                                            if (currentScreen.navItem == NavItem.Settings) 20.sp else 14.sp,
+                                        color = appBarContentColor,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.widthIn(max = 180.dp),
+                                        modifier = Modifier.weight(1f, fill = currentScreen !is Screen.AiChat || currentChatTitle.isBlank()),
+                                    )
+                                }
+
+                                // 显示当前聊天标题（仅在AI对话页面；主标题为空时不拼接多余的前缀横杠）
+                                if (currentScreen is Screen.AiChat && currentChatTitle.isNotBlank()) {
+                                    Text(
+                                        text = if (primaryTitle.isNotBlank()) " · $currentChatTitle" else currentChatTitle,
+                                        style = if (primaryTitle.isNotBlank()) MaterialTheme.typography.bodySmall else MaterialTheme.typography.titleSmall,
+                                        fontWeight = if (primaryTitle.isNotBlank()) FontWeight.Normal else FontWeight.Medium,
+                                        color = if (primaryTitle.isNotBlank()) appBarContentColor.copy(alpha = 0.8f) else appBarContentColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = if (primaryTitle.isNotBlank()) Modifier.widthIn(max = 180.dp) else Modifier.weight(1f),
                                     )
                                 }
                             }

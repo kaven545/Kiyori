@@ -327,8 +327,42 @@ private fun ModeSegment(
     }
 }
 
-internal val LocalCodexBoundChatIds = androidx.compose.runtime.staticCompositionLocalOf<Set<String>> { emptySet() }
-internal val LocalCodexRunningChatIds = androidx.compose.runtime.staticCompositionLocalOf<Set<String>> { emptySet() }
+internal val LocalChatEngineByChatId = androidx.compose.runtime.staticCompositionLocalOf<Map<String, String>> { emptyMap() }
+internal val LocalExternalRunningChatIds = androidx.compose.runtime.staticCompositionLocalOf<Set<String>> { emptySet() }
+
+internal fun runtimeBadgeTone(accent: com.kiyori.capability.engines.RuntimeBadgeAccent): KiyoriSemanticTone = when (accent) {
+    com.kiyori.capability.engines.RuntimeBadgeAccent.BLUE -> KiyoriSemanticTone.BLUE
+    com.kiyori.capability.engines.RuntimeBadgeAccent.GREEN -> KiyoriSemanticTone.GREEN
+    com.kiyori.capability.engines.RuntimeBadgeAccent.PURPLE -> KiyoriSemanticTone.PURPLE
+    com.kiyori.capability.engines.RuntimeBadgeAccent.CYAN -> KiyoriSemanticTone.CYAN
+    com.kiyori.capability.engines.RuntimeBadgeAccent.NEUTRAL -> KiyoriSemanticTone.BLUE
+}
+
+/**
+ * 统一的运行时胶囊标签，用于对话左抽屉所有条目第二行，视觉高度与任务/项目胶囊对齐。
+ */
+@Composable
+internal fun HistoryRuntimeBadge(
+    profile: com.kiyori.capability.engines.RuntimeProfile,
+    modifier: Modifier = Modifier,
+) {
+    val palette = runtimeBadgeTone(profile.badgeAccent).resolveColors()
+    Surface(
+        modifier = modifier,
+        shape = KiyoriUiShapes.extraSmall,
+        color = palette.container.copy(alpha = 0.85f),
+    ) {
+        Text(
+            text = profile.shortBadgeLabel,
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.icon,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+        )
+    }
+}
 
 /**
  * 左侧抽屉三分类（最近 / 项目 / 归档）完全统一的对话条目组件：
@@ -478,22 +512,30 @@ internal fun UnifiedHistoryChatRow(
                     )
                 }
 
+                val runtimeProfile = com.kiyori.capability.engines.RuntimeProfiles.forEngineId(
+                    chatId.takeIf { it.isNotBlank() }?.let { LocalChatEngineByChatId.current[it] },
+                )
+                val isExternalRunning = chatId.isNotBlank() && chatId in LocalExternalRunningChatIds.current
+                val effectiveRowDescription = remember(rowDescription, runtimeProfile.displayName) {
+                    "$rowDescription，运行时：${runtimeProfile.displayName}"
+                }
+
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .semantics(mergeDescendants = true) {
-                            contentDescription = rowDescription
+                            contentDescription = effectiveRowDescription
                             selected = isSelected
                             role = Role.Button
                         }
                         .then(rowInteractionModifier)
                         .heightIn(min = 48.dp)
                         .padding(start = 2.dp, top = 7.dp, bottom = 7.dp, end = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         Text(
                             text = title,
@@ -504,22 +546,7 @@ internal fun UnifiedHistoryChatRow(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
-                        val isCodexRow = chatId.isNotBlank() && chatId in LocalCodexBoundChatIds.current
-                        val isCodexRunning = chatId.isNotBlank() && chatId in LocalCodexRunningChatIds.current
-                        if (isCodexRow) {
-                            Surface(
-                                shape = KiyoriUiShapes.pill,
-                                color = KiyoriSemanticTone.GREEN.resolveColors().container.copy(alpha = 0.85f),
-                            ) {
-                                Text(
-                                    text = "Codex",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = KiyoriSemanticTone.GREEN.resolveColors().content,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                                )
-                            }
-                        }
-                        if (isStreaming || isCodexRunning) {
+                        if (isStreaming || isExternalRunning) {
                             CircularProgressIndicator(
                                 modifier = Modifier
                                     .size(11.dp)
@@ -555,6 +582,7 @@ internal fun UnifiedHistoryChatRow(
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                         modifier = Modifier.clearAndSetSemantics {},
                     ) {
+                        HistoryRuntimeBadge(profile = runtimeProfile)
                         if (hasParentBranch) {
                             Icon(
                                 imageVector = Icons.Default.AccountTree,

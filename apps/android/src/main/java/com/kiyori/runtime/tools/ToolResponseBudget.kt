@@ -49,7 +49,7 @@ internal object ToolResponseBudget {
         val preview = MediaLinkParser.removeAttachmentLinks(full).prefixWithin(ToolExecutionLimits.TOOL_RESPONSE_PREVIEW_CHARS)
         val inline = buildString {
             append(location).append('\n')
-            append("characters=${full.length}; inline_budget=$budget UTF-16 characters\n---\n")
+            append("characters=${full.length}; inline_budget=$budget UTF-16 characters; raw_saved=true (parse saved file directly via python/grep; read_file truncates >32KB)\n---\n")
             append(preview).append('…')
             val remaining = budget - boundedError.orEmpty().length
             for ((index, tag) in media.withIndex()) {

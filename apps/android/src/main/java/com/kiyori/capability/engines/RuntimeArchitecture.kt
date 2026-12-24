@@ -417,3 +417,139 @@ object RuntimeStatusProjection {
         primaryActionLabel = "了解架构",
     )
 }
+
+/**
+ * Semantic accent key for rendering consistent runtime badges across drawer rows, filter chips,
+ * headers, workbench cards, and audit views without coupling capability code to Compose colors.
+ */
+enum class RuntimeBadgeAccent {
+    BLUE,
+    GREEN,
+    PURPLE,
+    CYAN,
+    NEUTRAL,
+}
+
+/**
+ * Single authoritative identity, UI badge, audit prefix, and collaboration capability descriptor
+ * for every runtime engine in Kiyori.
+ */
+data class RuntimeProfile(
+    val engineId: EngineId,
+    val displayName: String,
+    val shortBadgeLabel: String,
+    val badgeAccent: RuntimeBadgeAccent,
+    val auditActor: String,
+    val auditEventPrefix: String,
+    val auditPayloadLabel: String,
+    val supportsLiveSteer: Boolean,
+    val supportsPlanSync: Boolean,
+    val supportsReverseHostTools: Boolean,
+    val supportsCrossRuntimeDelegationOrigin: Boolean,
+    val supportsCrossRuntimeDelegationTarget: Boolean,
+    val displayOrder: Int,
+)
+
+object RuntimeProfiles {
+    val KIYORI = RuntimeProfile(
+        engineId = EngineId.KIYORI,
+        displayName = "Kiyori",
+        shortBadgeLabel = "Kiyori",
+        badgeAccent = RuntimeBadgeAccent.BLUE,
+        auditActor = "KIYORI",
+        auditEventPrefix = "KIYORI",
+        auditPayloadLabel = "kiyori_detail",
+        supportsLiveSteer = false,
+        supportsPlanSync = true,
+        supportsReverseHostTools = true,
+        supportsCrossRuntimeDelegationOrigin = true,
+        supportsCrossRuntimeDelegationTarget = true,
+        displayOrder = 0,
+    )
+
+    val CODEX = RuntimeProfile(
+        engineId = EngineId.CODEX,
+        displayName = "Codex",
+        shortBadgeLabel = "Codex",
+        badgeAccent = RuntimeBadgeAccent.GREEN,
+        auditActor = "codex",
+        auditEventPrefix = "CODEX",
+        auditPayloadLabel = "codex_detail",
+        supportsLiveSteer = true,
+        supportsPlanSync = true,
+        supportsReverseHostTools = true,
+        supportsCrossRuntimeDelegationOrigin = true,
+        supportsCrossRuntimeDelegationTarget = true,
+        displayOrder = 1,
+    )
+
+    val ANTIGRAVITY = RuntimeProfile(
+        engineId = EngineId.ANTIGRAVITY,
+        displayName = "Antigravity",
+        shortBadgeLabel = "Antigravity",
+        badgeAccent = RuntimeBadgeAccent.PURPLE,
+        auditActor = "antigravity",
+        auditEventPrefix = "ANTIGRAVITY",
+        auditPayloadLabel = "antigravity_detail",
+        supportsLiveSteer = false,
+        supportsPlanSync = true,
+        supportsReverseHostTools = true,
+        supportsCrossRuntimeDelegationOrigin = true,
+        supportsCrossRuntimeDelegationTarget = true,
+        displayOrder = 2,
+    )
+
+    val DEEPSEEK_HARNESS = RuntimeProfile(
+        engineId = EngineId.DEEPSEEK_HARNESS,
+        displayName = "DeepSeek Harness",
+        shortBadgeLabel = "DSH",
+        badgeAccent = RuntimeBadgeAccent.CYAN,
+        auditActor = "deepseek_harness",
+        auditEventPrefix = "DSH",
+        auditPayloadLabel = "dsh_detail",
+        supportsLiveSteer = false,
+        supportsPlanSync = false,
+        supportsReverseHostTools = false,
+        supportsCrossRuntimeDelegationOrigin = false,
+        supportsCrossRuntimeDelegationTarget = true,
+        displayOrder = 3,
+    )
+
+    /** Primary three-runtime order presented in drawers and filter strips. */
+    val primaryProfiles: List<RuntimeProfile> = listOf(KIYORI, CODEX, ANTIGRAVITY)
+
+    val allKnownProfiles: List<RuntimeProfile> = listOf(KIYORI, CODEX, ANTIGRAVITY, DEEPSEEK_HARNESS)
+
+    fun forEngine(engineId: EngineId?): RuntimeProfile = when (engineId) {
+        null, EngineId.KIYORI -> KIYORI
+        EngineId.CODEX -> CODEX
+        EngineId.ANTIGRAVITY -> ANTIGRAVITY
+        EngineId.DEEPSEEK_HARNESS -> DEEPSEEK_HARNESS
+        else -> RuntimeProfile(
+            engineId = engineId,
+            displayName = engineId.value.ifBlank { "Kiyori" },
+            shortBadgeLabel = engineId.value.ifBlank { "Kiyori" },
+            badgeAccent = RuntimeBadgeAccent.NEUTRAL,
+            auditActor = engineId.value.lowercase().ifBlank { "external" },
+            auditEventPrefix = engineId.value.uppercase().replace(Regex("[^A-Z0-9]+"), "_").ifBlank { "EXTERNAL" },
+            auditPayloadLabel = "${engineId.value.lowercase().ifBlank { "external" }}_detail",
+            supportsLiveSteer = false,
+            supportsPlanSync = false,
+            supportsReverseHostTools = false,
+            supportsCrossRuntimeDelegationOrigin = false,
+            supportsCrossRuntimeDelegationTarget = false,
+            displayOrder = 99,
+        )
+    }
+
+    fun forEngineId(rawEngineId: String?): RuntimeProfile {
+        val normalized = rawEngineId?.trim()?.lowercase().orEmpty()
+        return when (normalized) {
+            "", EngineId.KIYORI.value -> KIYORI
+            EngineId.CODEX.value -> CODEX
+            EngineId.ANTIGRAVITY.value -> ANTIGRAVITY
+            EngineId.DEEPSEEK_HARNESS.value -> DEEPSEEK_HARNESS
+            else -> forEngine(EngineId(normalized))
+        }
+    }
+}

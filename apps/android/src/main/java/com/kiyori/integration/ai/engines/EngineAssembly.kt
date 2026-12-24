@@ -1514,12 +1514,13 @@ class EngineAssembly private constructor(
                                 runCatching { workspaceRepo.replaceTasks(chatId, drafts, author = PlanAuthor.AI) }
                             }
                         },
-                        onAuditEvent = { chatId, category, summary, detail, terminalState ->
+                        onEngineAuditEvent = { engineId, chatId, category, summary, detail, terminalState ->
                             runCatching {
+                                val profile = com.kiyori.capability.engines.RuntimeProfiles.forEngine(engineId)
                                 val payloads = detail?.takeIf { it.isNotBlank() }?.let {
                                     listOf(
                                         ConversationAuditPayloadInput(
-                                            label = "codex_detail",
+                                            label = profile.auditPayloadLabel,
                                             role = "detail",
                                             bytes = it.toByteArray(Charsets.UTF_8),
                                             mediaType = "text/plain",
@@ -1528,17 +1529,34 @@ class EngineAssembly private constructor(
                                         ),
                                     )
                                 }.orEmpty()
+                                val isTurnTerminal = category.equals("PROVIDER", ignoreCase = true) && !terminalState.isNullOrBlank()
                                 auditRepo.appendEvent(
                                     ConversationAuditEventRequest(
                                         chatId = chatId,
                                         category = category,
-                                        eventType = "CODEX_${category.uppercase()}",
-                                        actor = "codex",
+                                        eventType = "${profile.auditEventPrefix}_${category.uppercase()}",
+                                        actor = profile.auditActor,
                                         summary = summary.take(240),
                                         terminalState = terminalState,
+                                        completeness = if (isTurnTerminal) {
+                                            com.ai.assistance.operit.data.model.ConversationAuditCompletenessStatus.COMPLETE
+                                        } else {
+                                            com.ai.assistance.operit.data.model.ConversationAuditCompletenessStatus.IN_PROGRESS
+                                        },
                                         payloads = payloads,
                                     ),
                                 )
+                            }
+                        },
+                        onTurnSettled = { chatId, _, status ->
+                            runCatching {
+                                val reason = when (status) {
+                                    com.kiyori.capability.engines.EngineTerminalStatus.COMPLETED -> "TURN_COMPLETED"
+                                    com.kiyori.capability.engines.EngineTerminalStatus.INTERRUPTED -> "TURN_INTERRUPTED"
+                                    com.kiyori.capability.engines.EngineTerminalStatus.FAILED -> "TURN_FAILED"
+                                    else -> "TURN_SETTLED"
+                                }
+                                auditRepo.seal(chatId, reason = reason)
                             }
                         },
                         saveGeneratedImage = { chatId, rawBase64 ->

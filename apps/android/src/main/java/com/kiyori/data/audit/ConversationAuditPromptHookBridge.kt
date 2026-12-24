@@ -63,6 +63,7 @@ object ConversationAuditPromptHookBridge {
                     "${observation.hookLabel} ${observation.hookId} 开始处理 " +
                         observation.input.stage,
                 completeness = ConversationAuditCompletenessStatus.IN_PROGRESS,
+                preserveCompleteness = true,
                 occurredAt = observation.startedAt,
                 payloads =
                     listOf(
@@ -95,6 +96,7 @@ object ConversationAuditPromptHookBridge {
                     },
                 terminalState = if (error == null) "COMPLETED" else "FAILED",
                 completeness = ConversationAuditCompletenessStatus.IN_PROGRESS,
+                preserveCompleteness = true,
                 failureCode = error?.javaClass?.simpleName,
                 occurredAt = observation.completedAt,
                 payloads =

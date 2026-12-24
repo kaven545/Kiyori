@@ -223,6 +223,9 @@ internal class AcpHostTools(plan: TurnPlan, private val handler: CodexToolHandle
         if ("kiyori_terminal_exec" in declared) {
             append("Use kiyori_terminal_exec for authorized Linux development commands in the primary Kiyori workspace. ")
         }
+        if ("kiyori_plan_update" in declared) {
+            append("Use kiyori_plan_update to sync the conversation goal and task checklist to Kiyori's workspace progress bar. ")
+        }
         if ("kiyori_artifact_list" in declared) {
             append("For generated images, read_file the original in the current session's brain folder before listing, ")
             append("or present it as a Markdown file:/// image link. Use kiyori_artifact_list with scope current_turn ")

@@ -470,4 +470,64 @@ class AntigravityProtocolTest {
             conn.disconnect()
         } finally { host.stop() }
     }
+
+    @Test fun acpToolsRedactsCliPrivatePathsAndRewritesImportedImageLinks() = runBlocking {
+        val tools = AcpTools()
+        val raw = "File ../../../../../../user/0/com.kiyori.antigravityruntime/no_backup/official/.gemini/antigravity-cli/mcp/kiyori/instructions.md"
+        val preview = tools.preview(raw)
+        assertFalse(preview, preview.contains("no_backup"))
+        assertTrue(preview, preview.contains("antigravity-cli/mcp/kiyori/instructions.md"))
+
+        val links = AcpImageLinks()
+        val privateImg = "/data/user/0/com.kiyori.antigravityruntime/no_backup/official/.gemini/antigravity-cli/brain/s/banner.jpg"
+        links.imported(privateImg, "/data/user/0/com.kiyori/no_backup/codex_images/c/banner.jpg")
+        val out = StringBuilder()
+        links.append("完成！\n![系统自检测试图](file://$privateImg)", true, { out.append(it) }, { fail("must not re-import") })
+        assertEquals("完成！\n![系统自检测试图](file:///data/user/0/com.kiyori/no_backup/codex_images/c/banner.jpg)", out.toString())
+    }
+
+    @Test(timeout = 10000) fun acpPlanAndUpdateStepsEmitPlanChangedAndHostInstructionsMentionPlan() = runBlocking {
+        val host = AcpHostTools(plan) { _, _, _, _ -> CodexDynamicTools.result(true, "ok") }
+        try {
+            assertTrue(host.instructions().contains("kiyori_plan_update"))
+        } finally { host.stop() }
+
+        val clientToServer = PipedOutputStream()
+        val serverIn = PipedInputStream(clientToServer, 65536)
+        val serverToClient = PipedOutputStream()
+        val clientIn = PipedInputStream(serverToClient, 65536)
+        val server = AcpStdioTransport(serverIn, serverToClient)
+        val session = LiveAcpSession(
+            AcpStdioTransport(clientIn, clientToServer),
+            plan,
+            null,
+            "0.1.0",
+            RuntimeId.ACP_ANTIGRAVITY,
+        )
+        val events = mutableListOf<EngineEvent>()
+        val job = async(Dispatchers.IO) {
+            fun reply(body: String) {
+                val request = server.readMessage()!!
+                server.writeMessage(JSONObject().put("jsonrpc", "2.0").put("id", request.get("id")).put("result", JSONObject(body)))
+            }
+            fun send(body: String) {
+                server.writeMessage(JSONObject("""{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":$body}}"""))
+            }
+            reply("""{"protocolVersion":1}""")
+            reply("""{"sessionId":"s","configOptions":[{"id":"model","currentValue":"model-1","options":[{"value":"model-1","name":"M"}]}]}""")
+            val prompt = server.readMessage()!!
+            send("""{"sessionUpdate":"plan","entries":[{"content":"检查环境","status":"completed"},{"content":"写入报告","status":"in_progress"}]}""")
+            send("""{"sessionUpdate":"tool_call","name":"update_steps","toolCallId":"u1","rawInput":{"steps":[{"title":"检查环境","status":"done"},{"title":"写入报告","status":"done"}]},"status":"completed"}""")
+            server.writeMessage(JSONObject().put("jsonrpc", "2.0").put("id", prompt.get("id"))
+                .put("result", JSONObject().put("stopReason", "end_turn")))
+        }
+        try {
+            session.start(AdmittedRun(RunId("r-plan"), "chat", 1L, "hi", plan), EngineEventSink { events.add(it) })
+            job.await()
+            val plans = events.filterIsInstance<EngineEvent.PlanChanged>()
+            assertEquals(2, plans.size)
+            assertEquals(listOf("检查环境" to "completed", "写入报告" to "in_progress"), plans[0].steps.map { it.title to it.status })
+            assertEquals(listOf("检查环境" to "done", "写入报告" to "done"), plans[1].steps.map { it.title to it.status })
+        } finally { session.close(CloseReason.IDLE_RECLAIM); server.close() }
+    }
 }

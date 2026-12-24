@@ -75,24 +75,35 @@ internal class AcpTools {
         .replace(Regex("""(?i)https?://[^/\s@]+@"""), "https://…@")
         .replace(privateWorkspace, "")
         .replace(privateBrain, "brain/")
+        .replace(privateCliRoot, "antigravity-cli/")
+        .replace(privateFallbackRoot, "runtime-private/")
 
     private val privateRoot = """(?:/data/|(?:\.\./)+)(?:user/\d+|data)/com\.kiyori\.antigravityruntime(?:\.clone)?/no_backup/"""
     private val privateWorkspace = Regex(privateRoot + """sessions/[^/]+/empty-workspace/""")
     private val privateBrain = Regex(privateRoot + """official/\.gemini/antigravity-cli/brain/[^/]+/""")
+    private val privateCliRoot = Regex(privateRoot + """official/\.gemini/antigravity-cli/""")
+    private val privateFallbackRoot = Regex(privateRoot)
 }
 
 /** Hold only an unfinished Markdown link. The companion's private file URI cannot render in the host. */
 internal class AcpImageLinks {
     private var tail = ""
     private val seen = mutableSetOf<String>()
+    private val importedLocalPaths = mutableMapOf<String, String>()
     private val reading = mutableMapOf<String, String>()
-    private val link = Regex("""!?\[([^\]\n]*)\]\((file:///[^)\n]+\.(?:png|jpe?g|webp))\)""", RegexOption.IGNORE_CASE)
+    private val link = Regex("""(!?)\[([^\]\n]*)\]\((file:///[^)\n]+\.(?:png|jpe?g|webp))\)""", RegexOption.IGNORE_CASE)
 
     private fun key(path: String) = if (path.startsWith("/data/data/")) {
         "/data/user/0/" + path.removePrefix("/data/data/")
     } else path
 
-    fun imported(path: String) { seen.add(key(path)) }
+    fun imported(path: String, localPath: String? = null) {
+        val canonical = key(path)
+        seen.add(canonical)
+        if (!localPath.isNullOrBlank()) {
+            importedLocalPaths[canonical] = localPath
+        }
+    }
 
     // agy often reports only a relative title on tool_call and a status on
     // tool_call_update. Pair by ID, never mine paths from untrusted tool output.
@@ -145,11 +156,23 @@ internal class AcpImageLinks {
         var cursor = 0
         for (match in link.findAll(text)) {
             if (match.range.first > cursor) emit(text.substring(cursor, match.range.first))
-            val path = runCatching { java.net.URI(match.groupValues[2].replace(" ", "%20")).path }.getOrNull()
+            val isImageSyntax = match.groupValues[1] == "!"
+            val altText = match.groupValues[2]
+            val path = runCatching { java.net.URI(match.groupValues[3].replace(" ", "%20")).path }.getOrNull()
+            val canonical = path?.let(::key)
+            val localGalleryPath = canonical?.let { importedLocalPaths[it] }
             when {
                 path != null && preserveLink(path) -> emit(match.value)
-                path != null && key(path) !in seen -> image(path)
-                else -> emit(match.groupValues[1])
+                path != null && canonical !in seen -> image(path)
+                isImageSyntax && localGalleryPath != null -> {
+                    val uri = if (localGalleryPath.startsWith("file://") || localGalleryPath.startsWith("content://")) {
+                        localGalleryPath
+                    } else {
+                        "file://$localGalleryPath"
+                    }
+                    emit("![$altText]($uri)")
+                }
+                else -> emit(altText)
             }
             cursor = match.range.last + 1
         }

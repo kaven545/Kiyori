@@ -379,4 +379,115 @@ class ExternalEngineTurnRunnerTest {
         )
         assertEquals(lastPersistedContent, receipt.finalAssistantMessageDeferred.await()?.content)
     }
+
+    @Test
+    fun deduplicatesRepeatedTerminalToolAuditsAndPopulatesMessageMetricsAndEngineId() = runBlocking {
+        var now = 10_000L
+        val audited = mutableListOf<Triple<EngineId, String, String>>()
+        val settledEngines = mutableListOf<Pair<EngineId, EngineTerminalStatus?>>()
+        val adapter = object : EngineAdapter {
+            override val descriptor = EngineDescriptor(
+                id = EngineId.ANTIGRAVITY,
+                runtimeId = RuntimeId.ACP_ANTIGRAVITY,
+                builtIn = false,
+                productionVisible = true,
+                supportsUninstall = true,
+                defaultMaxSecurityLevel = SecurityLevel.L1_TEXT_ONLY,
+            )
+
+            override suspend fun inspect(input: ProbeInput): CapabilitySnapshot = error("unused")
+
+            override suspend fun open(plan: TurnPlan, resume: ResumeRef?): EngineSession = object : EngineSession {
+                override suspend fun start(run: AdmittedRun, sink: EngineEventSink) {
+                    sink.onEvent(EngineEvent.Started(run.runId, "thr_m", "", 1L))
+                    now = 10_400L
+                    // Simulate duplicate terminal FAILED item events for the same tool call id
+                    val failedItem = EngineEvent.ItemUpsert(
+                        runId = run.runId,
+                        itemId = "call_dup_1",
+                        kind = EngineItemKind.DYNAMIC_TOOL,
+                        state = "FAILED",
+                        safeSummary = "kiyori_fs_edit",
+                        toolName = "kiyori_fs_edit",
+                        detailOutput = "AMBIGUOUS_MATCH",
+                    )
+                    sink.onEvent(failedItem)
+                    sink.onEvent(failedItem)
+                    sink.onEvent(EngineEvent.TextDelta(run.runId, "msg_m", "Done"))
+                    now = 11_200L
+                    sink.onEvent(
+                        EngineEvent.UsageObserved(
+                            run.runId,
+                            com.kiyori.capability.engines.EngineUsageReport(
+                                lastInputTokens = 1200L,
+                                lastOutputTokens = 300L,
+                                lastCachedInputTokens = 800L,
+                                lastReasoningOutputTokens = 50L,
+                                lastTokens = 1500L,
+                                isTurnUsage = true,
+                            ),
+                        ),
+                    )
+                    sink.onEvent(EngineEvent.Terminal(run.runId, EngineTerminalStatus.COMPLETED))
+                }
+
+                override suspend fun interrupt(run: RunId) = InterruptReceipt(run, InterruptAckState.ACCEPTED_WAITING_TERMINAL)
+                override suspend fun decide(request: PendingRequestRef, decision: UserDecision) = Unit
+                override suspend fun reconcile(run: RunId) = ReconcileResult(run, ReconcileStatus.COMPLETED_RECONCILED)
+                override suspend fun close(reason: CloseReason) = Unit
+            }
+        }
+        var lastMessage: ChatMessage? = null
+        val port = object : TurnPublicationPort by recordingPort() {
+            override suspend fun updateAssistantMessage(chatId: String, message: ChatMessage) {
+                lastMessage = message
+            }
+        }
+        val runner = ExternalEngineTurnRunner(
+            adapterResolver = { adapter },
+            bindingRepository = null,
+            runRepository = null,
+            clockMillis = { now },
+            onEngineAuditEvent = { engine, _, category, summary, _, _ ->
+                audited += Triple(engine, category, summary)
+            },
+            onTurnSettled = { _, engine, status ->
+                settledEngines += engine to status
+            },
+        )
+        val plan = TurnPlan(
+            chatId = "chat_metrics",
+            bindingId = BindingId("bind_m"),
+            revision = 1L,
+            engine = EngineId.ANTIGRAVITY,
+            runtime = RuntimeId.ACP_ANTIGRAVITY,
+            funding = FundingRef.HostAccount(RuntimeId.ACP_ANTIGRAVITY, com.kiyori.capability.accounts.ConnectionId("ag1"), 1L, "AG"),
+            modelId = "gemini-helium",
+            effortId = null,
+            capabilityRevision = "1",
+            workspaceGrantId = null,
+            policyRevision = 1L,
+            origin = EntryOrigin.FOREGROUND_COMPOSER,
+        )
+        runner.execute(ChatTurnSubmissionReceipt("sub_m", "chat_metrics", 1L), plan, "Test", port)
+
+        val toolAudits = audited.filter { it.second == "TOOL" }
+        assertEquals(1, toolAudits.size)
+        assertEquals(EngineId.ANTIGRAVITY, toolAudits.single().first)
+        assertEquals("kiyori_fs_edit", toolAudits.single().third)
+        assertTrue(audited.all { it.first == EngineId.ANTIGRAVITY })
+        assertEquals(listOf(EngineId.ANTIGRAVITY to EngineTerminalStatus.COMPLETED), settledEngines)
+
+        val msg = requireNotNull(lastMessage)
+        assertEquals(10_000L, msg.sentAt)
+        assertEquals(400L, msg.waitDurationMs)
+        assertEquals(800L, msg.outputDurationMs)
+        assertEquals(11_200L, msg.completedAt)
+        assertEquals(1200, msg.inputTokens)
+        assertEquals(300, msg.outputTokens)
+        assertEquals(800, msg.cachedInputTokens)
+        assertEquals(1, msg.providerUsageRequestCount)
+        assertEquals(400L, msg.providerUncachedInputTokens)
+        assertEquals(50L, msg.providerReasoningTokens)
+    }
 }

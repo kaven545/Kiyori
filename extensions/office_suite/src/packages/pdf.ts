@@ -1050,8 +1050,8 @@
         {
           "name": "cjk_font",
           "description": {
-            "zh": "中文字体族；Pandoc 路线必须是 fonts.system_font_families 中的真实族名，不能传字体文件名或 STSong-Light",
-            "en": "CJK font family; Pandoc requires an actual fonts.system_font_families entry, not a filename or STSong-Light"
+            "zh": "中文字体族；ReportLab 路线省略时默认使用 STSong-Light（不支持 Noto Sans CJK 等 CFF TTC 字体）；Pandoc 路线必须是 fonts.system_font_families 中的真实族名，不能传文件名或 STSong-Light",
+            "en": "CJK font family; ReportLab defaults to STSong-Light when omitted (CFF TTC fonts like Noto Sans CJK are unsupported); Pandoc requires an actual fonts.system_font_families entry, not a filename or STSong-Light"
           },
           "type": "string",
           "required": false
