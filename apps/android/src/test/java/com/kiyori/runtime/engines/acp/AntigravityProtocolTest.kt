@@ -102,11 +102,53 @@ class AntigravityProtocolTest {
         val files = mutableListOf<String>()
         val text = StringBuilder()
         for (chunk in listOf("a!", "[cup](fi", "le:///x/y.", "jpg) and [cup](file:///x/y.jpg)", " ok")) {
-            links.append(chunk, false, { text.append(it) }, { files.add(it) })
+            links.append(chunk, false, { text.append(it) }, { files.add(it); links.imported(it) })
         }
         links.append("", true, { text.append(it) }, { fail(it) })
         assertEquals(listOf("/x/y.jpg"), files)
         assertEquals("a and cup ok", text.toString())
+    }
+
+    @Test fun nativeReadsJoinByCallIdAndOnlyPublishCurrentSessionImages() = runBlocking {
+        val links = AcpImageLinks()
+        val tools = AcpTools()
+        val pkg = "com.kiyori.antigravityruntime"
+        val cwd = "/data/data/$pkg/no_backup/sessions/binding/empty-workspace"
+        val home = "user/0/$pkg/no_backup/official/.gemini/antigravity-cli/brain"
+        fun observe(json: String): String? {
+            val update = JSONObject(json)
+            val item = tools.observe(RunId("turn"), update)!!
+            assertFalse(item.detailInput.orEmpty().contains("no_backup"))
+            return links.completedRead(item, update, "s", cwd)
+        }
+        for (id in listOf("first", "second")) {
+            assertNull(observe("""{"toolCallId":"$id","name":"read_file","title":"File ../../../../../../$home/s/$id.jpg"}"""))
+        }
+        assertNull(observe("""{"toolCallId":"second","status":"failed"}"""))
+        val path = requireNotNull(observe("""{"toolCallId":"first","status":"completed"}"""))
+        assertEquals("/data/$home/s/first.jpg", path)
+        links.imported(path)
+        assertNull(observe("""{"toolCallId":"third","name":"read_file","rawInput":{"AbsolutePath":"/data/$home/other/secret.jpg"},"status":"completed"}"""))
+        assertNull(observe("""{"toolCallId":"four","name":"read_file","status":"completed","rawOutput":"/data/$home/s/other.jpg"}"""))
+        val text = StringBuilder()
+        val alias = path.replace("/user/0/", "/data/")
+        val next = "/data/$home/s/new image.webp"
+        val parts = listOf("x".repeat(5000) + "![first](fi", "le://$alias) [next](file://$next)")
+        val requests = mutableListOf<String>()
+        parts.forEach { part -> links.append(part, false, { text.append(it) }, { requests.add(it) }) }
+        assertEquals(listOf(next), requests)
+        assertEquals("x".repeat(5000) + "first ", text.toString())
+    }
+
+    @Test fun largeFramesPreserveUtf8AcrossBoundariesAndSkipWhitespaceKeepalives() {
+        val value = "中".repeat(180000)
+        val frame = JSONObject().put("value", value).toString()
+        val input = " \r\n$frame\r\n\n{\"id\":2}\n{\"id\":3}".byteInputStream()
+        val transport = AcpStdioTransport(input, java.io.ByteArrayOutputStream(), frame.toByteArray().size)
+        assertEquals(value, transport.readMessage()!!.getString("value"))
+        assertEquals(2, transport.readMessage()!!.getInt("id"))
+        assertEquals(3, transport.readMessage()!!.getInt("id"))
+        assertNull(transport.readMessage())
     }
 
     @Test fun toolPatchPreservesSearchNameAndSanitizesFailure() {
@@ -120,6 +162,9 @@ class AntigravityProtocolTest {
         assertEquals("search_web", event.toolName)
         assertFalse(event.detailOutput!!.contains("fixtureSecret"))
         assertNull(tools.observe(run, patch))
+        val structured = tools.observe(run, JSONObject("""{"toolCallId":"b","status":"failed",
+            "error":{"code":"TIMEOUT","message":"private tool arguments"}}"""))!!
+        assertEquals("TIMEOUT", structured.detailOutput)
     }
 
     @Test fun pluginIsConfinedToReviewedIdentityAndLiveGroups() {
@@ -133,11 +178,31 @@ class AntigravityProtocolTest {
         assertFalse(ok(p.copy(tools = emptySet())))
     }
 
+    @Test fun mcpInstructionsDescribeOnlyAvailableWorkspaceTools() {
+        val limited = AcpHostTools(plan) { _, _, _, _ -> error("no calls") }.instructions()
+        assertFalse(limited.contains("kiyori_fs"))
+        assertFalse(limited.contains("kiyori_artifact"))
+        assertFalse(limited.contains("kiyori_terminal"))
+        val ids = setOf("kiyori_fs_list", "kiyori_fs_write", "kiyori_artifact_list", "kiyori_artifact_export", "kiyori_terminal_exec")
+        val enabled = AcpHostTools(plan.copy(enabledTools = setOf("files", "terminal"), allowedToolIds = ids)) {
+            _, _, _, _ -> error("no calls")
+        }.instructions()
+        ids.forEach { assertTrue(it, enabled.contains(it)) }
+        assertTrue(enabled.contains("shared_with_turn"))
+    }
+
     @Test(timeout = 15000) fun mcpRestrictsAuthorizationDeclaredNamesAndLifetime() {
-        var count = 0
+        val count = java.util.concurrent.atomic.AtomicInteger()
+        val started = java.util.concurrent.CountDownLatch(7)
         val host = AcpHostTools(plan) { _, callId, _, _ ->
+            if (callId.substringAfterLast(':').toInt() >= 10) {
+                started.countDown()
+                check(started.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                if (callId == "mcp:n:12") error("private concurrent failure")
+            }
             if (callId == "mcp:n:4") error("internal failure must stay private")
-            count++
+            if (callId == "mcp:n:6") return@AcpHostTools JSONObject().put("broken", true)
+            count.incrementAndGet()
             CodexDynamicTools.result(true, "ready")
         }
         try {
@@ -147,7 +212,7 @@ class AntigravityProtocolTest {
                 val conn = URL(server.getString("url")).openConnection() as HttpURLConnection
                 conn.setRequestProperty("Authorization", auth)
                 conn.doOutput = true
-                conn.readTimeout = 4000
+                conn.readTimeout = 8000
                 conn.outputStream.use { it.write("""{"jsonrpc":"2.0","id":$id,"method":"tools/call","params":{"name":"$name"}}""".toByteArray()) }
                 return try {
                     if (conn.responseCode == 200) conn.inputStream.bufferedReader().use { it.readText() }
@@ -161,10 +226,17 @@ class AntigravityProtocolTest {
             val failure = post("kiyori_plan_update", id = 4)
             assertTrue(failure.contains("KIYORI_TOOL_RESULT_UNCERTAIN"))
             assertFalse(failure.contains("internal failure"))
+            assertTrue(post("kiyori_plan_update", id = 6).contains("KIYORI_TOOL_RESULT_UNCERTAIN"))
             assertTrue(post("kiyori_plan_update").contains("ready"))
+            val batch = runBlocking {
+                (10..16).map { id -> async(Dispatchers.IO) { post("kiyori_plan_update", id = id) } }.map { it.await() }
+            }
+            assertEquals(6, batch.count { it.contains("ready") })
+            assertTrue(batch[2].contains("KIYORI_TOOL_RESULT_UNCERTAIN"))
+            assertFalse(batch[2].contains("private concurrent failure"))
             host.revoke()
             assertTrue(post("kiyori_plan_update").contains("KIYORI_TOOL_DENIED"))
-            assertEquals(1, count)
+            assertEquals(7, count.get())
         } finally { host.stop() }
     }
 
@@ -228,6 +300,52 @@ class AntigravityProtocolTest {
             assertEquals(if (beforePrompt) EngineTerminalStatus.INTERRUPTED else EngineTerminalStatus.UNCERTAIN, end.status)
             assertEquals(if (beforePrompt) null else "ACP_CANCEL_UNVERIFIED", end.errorCode)
         } finally { session.close(CloseReason.USER_STOP); server.close() }
+    }
+
+    @Test(timeout = 10000) fun currentBrainReadIsPublishedBeforeNextToolAndMarkdownDoesNotReimport() = runBlocking {
+        val output = PipedOutputStream()
+        val incoming = PipedOutputStream()
+        val server = AcpStdioTransport(PipedInputStream(output, 65536), incoming)
+        val client = AcpStdioTransport(PipedInputStream(incoming, 65536), output)
+        val path = "/data/user/0/com.kiyori.antigravityruntime/no_backup/official/.gemini/antigravity-cli/brain/s/cup.jpg"
+        val reads = mutableListOf<Pair<String, String>>()
+        val session = LiveAcpSession(client, plan, null, "test", RuntimeId.ACP_ANTIGRAVITY,
+            importImage = { sid, source ->
+                reads.add(sid to source)
+                if (source == path) "/gallery/cup.jpg" else null
+            })
+        val events = mutableListOf<EngineEvent>()
+        val job = async(Dispatchers.IO) {
+            fun reply(body: String) {
+                val request = server.readMessage()!!
+                server.writeMessage(JSONObject().put("jsonrpc", "2.0").put("id", request.get("id")).put("result", JSONObject(body)))
+            }
+            fun send(body: String) {
+                server.writeMessage(JSONObject("""{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":$body}}"""))
+            }
+            reply("""{"protocolVersion":1}""")
+            reply("""{"sessionId":"s","configOptions":[{"id":"model","currentValue":"model-1","options":[{"value":"model-1","name":"M"}]}]}""")
+            // Wait for prompt dispatch before sending live updates.
+            val prompt = server.readMessage()!!
+            send("""{"sessionUpdate":"tool_call","name":"read_file","toolCallId":"a","rawInput":{"AbsolutePath":"$path"}}""")
+            send("""{"sessionUpdate":"tool_call_update","toolCallId":"a","status":"completed"}""")
+            send("""{"sessionUpdate":"tool_call","name":"call_mcp_tool","toolCallId":"b","status":"completed"}""")
+            send("""{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"[cup](file://$path) [bad](file:///bad.jpg)"}}""")
+            server.writeMessage(JSONObject().put("jsonrpc", "2.0").put("id", prompt.get("id"))
+                .put("result", JSONObject().put("stopReason", "end_turn")))
+        }
+        try {
+            session.start(AdmittedRun(RunId("r"), "chat", 1, "test", plan), EngineEventSink { events.add(it) })
+            job.await()
+            val items = events.filterIsInstance<EngineEvent.ItemUpsert>()
+            val image = items.single { it.kind == EngineItemKind.IMAGE_GENERATION }
+            assertEquals("/gallery/cup.jpg", image.imagePath)
+            assertNull(image.imageBase64)
+            assertTrue(items.indexOf(image) < items.indexOfFirst { it.itemId == "b" })
+            assertEquals(listOf("s" to path, "s" to "/bad.jpg"), reads)
+            assertEquals("cup 〔图片引用无法读取〕", events.filterIsInstance<EngineEvent.TextDelta>().joinToString("") { it.delta })
+            assertEquals(EngineTerminalStatus.COMPLETED, events.filterIsInstance<EngineEvent.Terminal>().single().status)
+        } finally { session.close(CloseReason.IDLE_RECLAIM); server.close() }
     }
 
     @Test(timeout = 15000) fun twoTurnsOnOneWireDoNotRestartOrReplayApprovals() = runBlocking {

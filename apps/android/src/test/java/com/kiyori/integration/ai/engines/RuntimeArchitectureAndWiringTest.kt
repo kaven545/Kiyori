@@ -107,6 +107,26 @@ class RuntimeArchitectureAndWiringTest {
     }
 
     @Test
+    fun concurrentWorkspaceDiscoveryDoesNotCreateCompetingRoots() {
+        val repo = WorkspaceRootRepository()
+        val start = java.util.concurrent.CyclicBarrier(7)
+        val workers = java.util.concurrent.Executors.newFixedThreadPool(7)
+        try {
+            val results = List(7) {
+                workers.submit<String> {
+                    start.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                    repo.getOrRegisterLocalRootSync("chat:c", "workspace", WorkspaceBackendKind.ANDROID_DIRECT,
+                        "android", "/workspace", "/workspace").rootKey
+                }
+            }
+            val keys = results.map { it.get(10, java.util.concurrent.TimeUnit.SECONDS) }.distinct()
+            assertEquals(keys.single(), repo.matchLongestVerifiedMount("/workspace/image.jpg", "android")?.first?.rootKey)
+        } finally {
+            workers.shutdownNow()
+        }
+    }
+
+    @Test
     fun `WorkspaceRootRepository returns identical stable rootKey for same physical dir`() {
         val repo = WorkspaceRootRepository()
         val r1 = repo.getOrRegisterLocalRootSync(

@@ -1395,6 +1395,9 @@ class EngineAssembly private constructor(
                     val antigravityAdapter = com.kiyori.runtime.engines.acp.AntigravityEngineAdapter(
                         accountOwner = directory.antigravityOwner,
                         toolHandler = tools,
+                        saveImage = { chatId, input, length ->
+                            tools.images.importVerifiedStream(chatId, input, length)?.file?.absolutePath
+                        },
                         clientVersion = com.ai.assistance.operit.BuildConfig.VERSION_NAME,
                     )
                     val registry = TrustedEngineRegistry().apply {

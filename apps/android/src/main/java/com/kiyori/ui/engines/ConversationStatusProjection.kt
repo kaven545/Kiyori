@@ -298,7 +298,7 @@ internal object ConversationStatusProjection {
         "ACP_AUTO_UNAVAILABLE" -> "运行时未提供自动审查，请切换到人工审查。"
         "ACP_MODE_MISMATCH" -> "运行时未确认权限模式，未发送消息。"
         "ACP_HTTP_MCP_UNSUPPORTED" -> "当前组件不支持工具连接，请更新组件或关闭工具连接。"
-        "ACP_DISCONNECTED" -> "Antigravity 连接中断，请检查组件。"
+        "ACP_DISCONNECTED", "ACP_STREAM_EOF", "ACP_RPC_TIMEOUT", "ACP_FRAME_TOO_LARGE" -> "Antigravity 连接中断，请检查组件。"
         "ACP_RPC_ERROR" -> "Antigravity 返回错误，请检查账号、网络和额度。"
         "ACP_MODEL_UNAVAILABLE" -> "所选模型在当前 Antigravity 目录中不可用，未发送消息。"
         "ACP_MODEL_MISMATCH" -> "运行时未能确认所选模型，已在发送前中止。"

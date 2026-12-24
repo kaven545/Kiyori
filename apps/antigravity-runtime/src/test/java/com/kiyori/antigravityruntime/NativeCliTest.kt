@@ -69,16 +69,32 @@ class NativeCliTest {
     }
 
     @Test fun imagesStayInsideCurrentSessionAndWorkspace() {
-        val home = dir.newFolder("home").canonicalFile
-        val space = dir.newFolder("workspace").canonicalFile
-        val image = File(home, ".gemini/antigravity-cli/brain/session/cup.jpg")
-        image.parentFile.mkdirs()
+        val home = dir.newFolder("no_backup").canonicalFile
+        val space = File(home, "workspace").apply { mkdir() }
+        val image = File(home, "official/.gemini/antigravity-cli/brain/session/cup.jpg")
+        requireNotNull(image.parentFile).mkdirs()
         image.createNewFile()
         assertEquals(image, verifiedImageFile(home, space, "session", image.path))
         assertNull(verifiedImageFile(home, space, "other", image.path))
-        assertNull(verifiedImageFile(home, space, "session", File(space, "../home/.gemini/antigravity-cli/brain/session/cup.jpg").path))
+        assertNull(verifiedImageFile(home, space, "session", File(space, "../official/.gemini/antigravity-cli/brain/session/cup.jpg").path))
+        val local = File(space, "local.png").apply { createNewFile() }
+        assertEquals(local, verifiedImageFile(home, space, "session", "local.png"))
+        assertNull(verifiedImageFile(home, space, "session", "sub/../local.png"))
+        assertNull(verifiedImageFile(home, space, "session", "local\u0000.png"))
+        assertNull(verifiedImageFile(home, space, "session", File(home, "official/key.jpg").apply { createNewFile() }.path))
         assertNull(verifiedImageFile(home, space, "../session", image.path))
         assertNull(verifiedImageFile(home, space, "session", File(space, "secret.json").apply { createNewFile() }.path))
+    }
+
+    @Test fun privateMountAliasIsLimitedToThisPackageAndUserZero() {
+        val root = "/data/user/0/com.kiyori.antigravityruntime/no_backup"
+        val alias = root.replace("/user/0/", "/data/")
+        val suffix = "/official/.gemini/antigravity-cli/brain/current/cup.jpg"
+        assertEquals(root + suffix, privateImagePath(root, alias + suffix))
+        assertEquals(alias + suffix, privateImagePath(alias, root + suffix))
+        assertNull(privateImagePath(root.replace("/0/", "/10/"), alias + suffix))
+        assertNull(privateImagePath(root, alias.replace("runtime/", "runtime.clone/") + suffix))
+        assertNull(privateImagePath(root, alias + "_old" + suffix))
     }
 
     @Test fun nativePipesLoginAndSession() = runBlocking {

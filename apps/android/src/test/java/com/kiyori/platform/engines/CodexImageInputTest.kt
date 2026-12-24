@@ -58,4 +58,34 @@ class CodexImageInputTest {
         assertTrue(image.dataUrl.startsWith("data:image/jpeg;base64,/9j"))
         assertEquals("[image]", image.toString())
     }
+
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test fun companionJpegIsBoundedAndOriginalBytesSurviveCrossTurnListing() = kotlinx.coroutines.runBlocking {
+        val store = CodexImageGeneration(org.robolectric.RuntimeEnvironment.getApplication())
+        val buffer = java.io.ByteArrayOutputStream()
+        Bitmap.createBitmap(768, 512, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 90, buffer)
+        val bytes = buffer.toByteArray()
+        val size = bytes.size.toLong()
+        fun save(n: Long) = store.importVerifiedStream("agy", bytes.inputStream(), n)
+        assertNull(save(size - 1))
+        assertNull(save(size + 1))
+        assertNull(save(Long.MAX_VALUE))
+        assertNull(store.importVerifiedStream("agy", "oops".byteInputStream(), 4))
+        assertTrue(store.gallery("agy").isEmpty())
+        val saved = requireNotNull(save(size))
+        assertEquals("jpg", saved.file.extension)
+        assertEquals(768, saved.width)
+        assertArrayEquals(bytes, saved.file.readBytes())
+        assertEquals(listOf(saved.file), store.gallery("agy"))
+        val index = com.kiyori.data.engines.ArtifactIndex(temp.newFolder())
+        val artifact = saved.file.inputStream().use {
+            index.registerStream("agy", "hosted:r1", "item", com.kiyori.capability.engines.ArtifactKind.GENERATED_IMAGE,
+                saved.mimeType, it, saved.width, saved.height).getOrThrow()
+        }
+        assertEquals(artifact, index.listForTurn("agy", "hosted:r1").first.single())
+        assertTrue(index.listForTurn("agy", "hosted:r2").first.isEmpty())
+        assertTrue(index.listForTurn("another", null).first.isEmpty())
+        val id = index.listForTurn("agy", null).first.single().artifactId
+        assertArrayEquals(bytes, index.openControlledStream("agy", id)!!.second.use { it.readBytes() })
+    }
 }

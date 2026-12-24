@@ -46,15 +46,13 @@ internal class LiveAntigravityChannel(
     val proxyObservation: ProxyRelayObservation
         get() = relay.structuredObservation
 
-    fun image(sessionId: String, path: String): String? {
+    fun importImage(sessionId: String, path: String, save: (java.io.InputStream, Long) -> String?): String? {
         if (!imageFiles || closed.get()) return null
         return runCatching {
             val descriptor = service.openImage(channelId, hostEpoch, sessionId, path) ?: return null
             ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { input ->
                 val length = descriptor.statSize.takeIf { it in 1L..12_582_912L } ?: return null
-                val bytes = ByteArray(length.toInt())
-                java.io.DataInputStream(input).readFully(bytes)
-                android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                save(input, length)
             }
         }.getOrNull()
     }

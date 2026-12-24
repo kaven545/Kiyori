@@ -16,7 +16,6 @@ import java.io.FileOutputStream
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
-import java.nio.file.StandardOpenOption
 import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.UUID
@@ -46,10 +45,16 @@ class ArtifactTransferService(
     private val runtimeSupportDao: RuntimeSupportDao? = null,
     private val clockMillis: () -> Long = System::currentTimeMillis,
 ) {
-    private val targetLocks = ConcurrentHashMap<String, Mutex>()
-    private val opJournal = ConcurrentHashMap<String, Pair<String, ArtifactExportOutcome>>()
+    // Serialize identical operation IDs even when the second request names a
+    // different target. Directory locks also cover competing auto-rename choices.
+    private val operations = Array(64) { Mutex() }
+    private val directories = Array(64) { Mutex() }
+    private fun Array<Mutex>.forKey(key: String) = this[Math.floorMod(key.hashCode(), size)]
+    private val opJournal = ConcurrentHashMap<String, Pair<String, ArtifactExportOutcome.Exported>>()
 
-    private fun lockFor(key: String): Mutex = targetLocks.computeIfAbsent(key) { Mutex() }
+    private suspend fun withExportLocks(
+        key: String, directory: String, block: suspend () -> ArtifactExportOutcome,
+    ) = operations.forKey(key).withLock { directories.forKey(directory).withLock { block() } }
 
     suspend fun exportToWorkspace(
         subjectRef: String,
@@ -62,43 +67,26 @@ class ArtifactTransferService(
         val opKey = "export:$subjectRef:${request.operationId}"
         val argsDigest = computeArgsDigest(request)
 
-        // 1. Idempotency check BEFORE touching disk (B07-05)
-        opJournal[opKey]?.let { (recordedDigest, recordedOutcome) ->
-            return if (recordedDigest == argsDigest) {
-                recordedOutcome
-            } else {
-                ArtifactExportOutcome.IdempotencyConflict(request.operationId)
-            }
-        }
-        runtimeSupportDao?.getOperation(opKey)?.let { persisted ->
-            if (persisted.argsDigest != argsDigest) {
-                return ArtifactExportOutcome.IdempotencyConflict(request.operationId)
-            }
-        }
-
-        // 2. Verify scoped artifact ownership (B07-10: never leaks existence across chats)
-        val (handle, sourceStream) = artifactIndex.openControlledStream(chatId, request.artifactId)
+        // Replays still require the current chat's artifact and a live workspace grant.
+        val handle = artifactIndex.getForChat(chatId, request.artifactId)
             ?: return ArtifactExportOutcome.AccessDenied(
                 code = "ARTIFACT_NOT_FOUND",
                 safeMessage = "找不到当前对话已授权的产物。",
             )
-
-        // 3. Resolve & authorize workspace destination
         val requiredAction = when (request.mode) {
             ArtifactExportMode.REPLACE_IF_MATCH -> WorkspacePermissionAction.REPLACE
             ArtifactExportMode.CREATE_ONLY, ArtifactExportMode.AUTO_RENAME -> WorkspacePermissionAction.CREATE
         }
-        val resolved = sourceStream.use {
-            accessResolver.resolve(
-                subjectRef = subjectRef,
-                chatId = chatId,
-                rootKey = request.rootId,
-                environmentKey = environmentKey,
-                rawRelativePath = request.path,
-                action = requiredAction,
-                grant = grant,
-            )
-        }
+        fun resolve(path: String) = accessResolver.resolve(
+            subjectRef = subjectRef,
+            chatId = chatId,
+            rootKey = request.rootId,
+            environmentKey = environmentKey,
+            rawRelativePath = path,
+            action = requiredAction,
+            grant = grant,
+        )
+        val resolved = resolve(request.path)
         val localTarget = when (resolved) {
             is ResolvedWorkspaceTarget.Denied -> return ArtifactExportOutcome.AccessDenied(resolved.code, resolved.safeMessage)
             is ResolvedWorkspaceTarget.LocalFile -> resolved
@@ -108,36 +96,41 @@ class ArtifactTransferService(
                 return ArtifactExportOutcome.Failed("REMOTE_EXPORT_UNSUPPORTED", "当前版本不支持向远程主机自动导出。")
         }
 
-        val lockKey = "${localTarget.rootKey}|${localTarget.relativePath}"
-        return lockFor(lockKey).withLock {
-            // Double-check idempotency inside lock
-            opJournal[opKey]?.let { (recordedDigest, recordedOutcome) ->
-                return@withLock if (recordedDigest == argsDigest) {
-                    recordedOutcome
-                } else {
-                    ArtifactExportOutcome.IdempotencyConflict(request.operationId)
-                }
+        return withExportLocks(opKey, localTarget.file.parent.orEmpty()) {
+            opJournal[opKey]?.let { (digest, outcome) ->
+                if (digest != argsDigest) return@withExportLocks ArtifactExportOutcome.IdempotencyConflict(request.operationId)
+                val previous = resolve(outcome.relativePath) as? ResolvedWorkspaceTarget.LocalFile
+                return@withExportLocks if (previous != null && matchesDigest(previous.file, handle.sha256)) outcome
+                else unverified()
             }
-
-            // Record durable INTENT in runtime_operations
+            runtimeSupportDao?.getOperation(opKey)?.let { persisted ->
+                if (persisted.scopeRef != "chat:$chatId" || persisted.argsDigest != argsDigest) {
+                    return@withExportLocks ArtifactExportOutcome.IdempotencyConflict(request.operationId)
+                }
+                // Never repeat a prior publication after process death (especially auto_rename).
+                val link = runtimeSupportDao.getLinksForArtifact(handle.artifactId).singleOrNull {
+                    persisted.stage == "DONE" && it.receiptId == persisted.payloadRef &&
+                        it.actionKey == request.operationId && it.relation == "EXPORTED_TO" && it.state == "PUBLISHED"
+                }
+                val ref = link?.targetRef
+                if (ref != null && ref.startsWith("${localTarget.rootKey}:") && link.receiptId != null) {
+                    val relative = ref.substringAfter(':')
+                    val previous = resolve(relative) as? ResolvedWorkspaceTarget.LocalFile
+                    if (previous != null && matchesDigest(previous.file, handle.sha256)) {
+                        return@withExportLocks ArtifactExportOutcome.Exported(
+                            link.receiptId, previous.rootKey, previous.relativePath, handle.byteCount,
+                            handle.sha256, true, previous.relativePath != localTarget.relativePath,
+                        )
+                    }
+                }
+                return@withExportLocks unverified()
+            }
             val now = clockMillis()
-            runtimeSupportDao?.insertOperationIgnoring(
-                RuntimeOperationEntity(
-                    opKey = opKey,
-                    scopeRef = "chat:$chatId",
-                    turnKey = turnKey,
-                    kind = "ARTIFACT_EXPORT",
-                    argsDigest = argsDigest,
-                    stage = "INTENT",
-                    payloadRef = handle.artifactId,
-                    revision = 1L,
-                    attempts = 1,
-                    updatedAt = now,
-                ),
-            )
 
             val destFile = localTarget.file
-            destFile.parentFile?.mkdirs()
+            if (request.mode == ArtifactExportMode.REPLACE_IF_MATCH && !destFile.isFile) {
+                return@withExportLocks ArtifactExportOutcome.TargetChanged()
+            }
 
             // Handle existing file according to mode
             var effectiveRelPath = localTarget.relativePath
@@ -148,7 +141,7 @@ class ArtifactTransferService(
                 when (request.mode) {
                     ArtifactExportMode.CREATE_ONLY -> {
                         val suggestion = suggestAlternativeRelativePath(effectiveRelPath, effectiveFile.parentFile!!)
-                        return@withLock ArtifactExportOutcome.TargetExists(
+                        return@withExportLocks ArtifactExportOutcome.TargetExists(
                             rootKey = localTarget.rootKey,
                             relativePath = effectiveRelPath,
                             suggestedAlternativePath = suggestion,
@@ -163,18 +156,20 @@ class ArtifactTransferService(
 
                     ArtifactExportMode.REPLACE_IF_MATCH -> {
                         val expected = request.expectedTargetDigest?.takeIf { it.isNotBlank() }
-                            ?: return@withLock ArtifactExportOutcome.TargetChanged("条件覆盖必须提供目标原文件摘要。")
-                        val actualTargetDigest = computeFileSha256(effectiveFile)
-                        if (!actualTargetDigest.equals(expected, ignoreCase = true)) {
-                            return@withLock ArtifactExportOutcome.TargetChanged()
+                            ?: return@withExportLocks ArtifactExportOutcome.TargetChanged("条件覆盖必须提供目标原文件摘要。")
+                        if (!matchesDigest(effectiveFile, expected)) {
+                            return@withExportLocks ArtifactExportOutcome.TargetChanged()
                         }
                     }
                 }
             }
 
-            // Stream raw bytes with constant 64 KiB buffer -> temp file -> verify -> atomic publish
+            if ((resolve(effectiveRelPath) as? ResolvedWorkspaceTarget.LocalFile)?.file != effectiveFile) {
+                return@withExportLocks ArtifactExportOutcome.TargetChanged()
+            }
+            effectiveFile.parentFile?.mkdirs()
             val (_, freshStream) = artifactIndex.openControlledStream(chatId, request.artifactId)
-                ?: return@withLock ArtifactExportOutcome.SourceChanged()
+                ?: return@withExportLocks ArtifactExportOutcome.SourceChanged()
 
             val tmpFile = File(effectiveFile.parentFile, ".kiyori-export-${UUID.randomUUID()}.tmp")
             try {
@@ -196,33 +191,33 @@ class ArtifactTransferService(
                 }
                 val copiedSha = copyDigest.digest().joinToString("") { "%02x".format(it) }
                 if (copiedBytes != handle.byteCount || !copiedSha.equals(handle.sha256, ignoreCase = true)) {
-                    return@withLock ArtifactExportOutcome.SourceChanged()
+                    return@withExportLocks ArtifactExportOutcome.SourceChanged()
                 }
 
-                // Publish atomically: CREATE_ONLY/AUTO_RENAME refuse clobbering a racing file!
+                // Check the actual destination again after streaming. A missing
+                // conditional target must never silently become a new file.
+                if ((resolve(effectiveRelPath) as? ResolvedWorkspaceTarget.LocalFile)?.file != effectiveFile ||
+                    (request.mode == ArtifactExportMode.REPLACE_IF_MATCH &&
+                        !matchesDigest(effectiveFile, request.expectedTargetDigest.orEmpty()))
+                ) return@withExportLocks ArtifactExportOutcome.TargetChanged()
+                val inserted = runtimeSupportDao?.insertOperationIgnoring(
+                    RuntimeOperationEntity(
+                        opKey = opKey, scopeRef = "chat:$chatId", turnKey = turnKey, kind = "ARTIFACT_EXPORT",
+                        argsDigest = argsDigest, stage = "INTENT", payloadRef = handle.artifactId,
+                        revision = 1L, attempts = 1, updatedAt = now,
+                    ),
+                )
+                if (inserted == -1L) return@withExportLocks unverified()
                 if (request.mode == ArtifactExportMode.REPLACE_IF_MATCH) {
-                    Files.move(
-                        tmpFile.toPath(),
-                        effectiveFile.toPath(),
-                        StandardCopyOption.ATOMIC_MOVE,
-                        StandardCopyOption.REPLACE_EXISTING,
-                    )
+                    Files.move(tmpFile.toPath(), effectiveFile.toPath(),
+                        StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
                 } else {
                     try {
-                        // Exclusive link/create prevents clobbering concurrent creator
-                        Files.newByteChannel(
-                            effectiveFile.toPath(),
-                            StandardOpenOption.CREATE_NEW,
-                            StandardOpenOption.WRITE,
-                        ).close()
-                        Files.move(
-                            tmpFile.toPath(),
-                            effectiveFile.toPath(),
-                            StandardCopyOption.REPLACE_EXISTING,
-                        )
+                        // No empty placeholder and no permission to replace a competing creator.
+                        Files.move(tmpFile.toPath(), effectiveFile.toPath())
                     } catch (_: FileAlreadyExistsException) {
                         val suggestion = suggestAlternativeRelativePath(effectiveRelPath, effectiveFile.parentFile!!)
-                        return@withLock ArtifactExportOutcome.TargetExists(
+                        return@withExportLocks ArtifactExportOutcome.TargetExists(
                             rootKey = localTarget.rootKey,
                             relativePath = effectiveRelPath,
                             suggestedAlternativePath = suggestion,
@@ -245,15 +240,16 @@ class ArtifactTransferService(
                     targetRef = "${localTarget.rootKey}:$effectiveRelPath",
                     state = if (verified) "PUBLISHED" else "UNVERIFIED",
                 )
-                runtimeSupportDao?.advanceOperationCas(
+                val advanced = runtimeSupportDao?.advanceOperationCas(
                     opKey = opKey,
                     expectedRevision = 1L,
-                    nextStage = "DONE",
+                    nextStage = if (verified) "DONE" else "UNKNOWN",
                     payloadRef = receiptId,
                     attemptDelta = 0,
                     nextCheckAt = null,
                     updatedAt = clockMillis(),
                 )
+                if (!verified || advanced == 0) return@withExportLocks unverified()
 
                 val outcome = ArtifactExportOutcome.Exported(
                     receiptId = receiptId,
@@ -264,15 +260,26 @@ class ArtifactTransferService(
                     verifiedReadback = verified,
                     wasAutoRenamed = wasAutoRenamed,
                 )
-                opJournal[opKey] = argsDigest to outcome
+                if (runtimeSupportDao == null) opJournal[opKey] = argsDigest to outcome
                 outcome
-            } catch (t: Throwable) {
-                ArtifactExportOutcome.Failed("EXPORT_IO_FAILED", "保存文件失败，聊天原图已保留，可重试保存。")
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                unverified()
             } finally {
                 runCatching { Files.deleteIfExists(tmpFile.toPath()) }
             }
         }
     }
+
+    private fun unverified() = ArtifactExportOutcome.Failed(
+        "EXPORT_UNVERIFIED", "无法确认保存结果，请先核对目标文件。",
+    )
+
+    private fun matchesDigest(file: File, digest: String) = runCatching {
+        Files.isRegularFile(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS) &&
+            computeFileSha256(file).equals(digest, ignoreCase = true)
+    }.getOrDefault(false)
 
     private fun suggestAlternativeRelativePath(relPath: String, parentDir: File): String {
         val dirPrefix = relPath.substringBeforeLast('/', missingDelimiterValue = "")

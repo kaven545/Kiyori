@@ -55,16 +55,21 @@ class ArtifactIndex(
     ): Result<ArtifactHandle> = runCatching {
         val dedupKey = "$turnKey|$originKey"
         idByTurnAndOrigin[dedupKey]?.let { existingId ->
-            handlesById[existingId]?.let { return Result.success(it) }
+            handlesById[existingId]?.let {
+                require(it.chatId == chatId && it.turnKey == turnKey && it.originKey == originKey)
+                check(filesById[existingId]?.isFile == true)
+                return Result.success(it)
+            }
         }
         runtimeSupportDao?.getArtifactObjectByOrigin(turnKey, originKey)?.let { row ->
+            require(row.chatId == chatId)
             if (row.state == ArtifactState.READY.name && row.digestRef != null) {
                 val existingFile = File(storageRootDir, row.payloadRef)
                 if (existingFile.isFile) {
                     val handle = row.toHandle(width, height)
+                    filesById[handle.artifactId] = existingFile
                     handlesById[handle.artifactId] = handle
                     idByTurnAndOrigin[dedupKey] = handle.artifactId
-                    filesById[handle.artifactId] = existingFile
                     return Result.success(handle)
                 }
             }
@@ -146,10 +151,12 @@ class ArtifactIndex(
                 runCatching { Files.deleteIfExists(finalFile.toPath()) }
                 val winner = runtimeSupportDao.getArtifactObjectByOrigin(turnKey, originKey)
                     ?: error("CONCURRENT_ARTIFACT_MISSING")
+                require(winner.chatId == chatId && winner.state == ArtifactState.READY.name &&
+                    winner.digestRef != null && File(storageRootDir, winner.payloadRef).isFile)
                 val winnerHandle = winner.toHandle(width, height)
+                filesById[winnerHandle.artifactId] = File(storageRootDir, winner.payloadRef)
                 handlesById[winnerHandle.artifactId] = winnerHandle
                 idByTurnAndOrigin[dedupKey] = winnerHandle.artifactId
-                filesById[winnerHandle.artifactId] = File(storageRootDir, winner.payloadRef)
                 return Result.success(winnerHandle)
             }
 
@@ -167,9 +174,10 @@ class ArtifactIndex(
                 state = ArtifactState.READY,
                 createdAtMillis = now,
             )
+            // Publish the readable file before a parallel list/stat can observe its handle.
+            filesById[artifactId] = finalFile
             handlesById[artifactId] = handle
             idByTurnAndOrigin[dedupKey] = artifactId
-            filesById[artifactId] = finalFile
             handle
         } catch (t: Throwable) {
             runCatching { Files.deleteIfExists(tmpFile.toPath()) }
@@ -188,8 +196,8 @@ class ArtifactIndex(
         val row = runtimeSupportDao?.getArtifactObject(artifactId) ?: return null
         if (row.chatId != chatId || row.state != ArtifactState.READY.name) return null
         val handle = row.toHandle(null, null)
-        handlesById[handle.artifactId] = handle
         filesById[handle.artifactId] = File(storageRootDir, row.payloadRef)
+        handlesById[handle.artifactId] = handle
         return handle
     }
 

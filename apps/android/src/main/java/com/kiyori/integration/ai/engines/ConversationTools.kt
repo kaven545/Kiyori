@@ -692,11 +692,7 @@ class ConversationTools internal constructor(
 
     private suspend fun handleArtifactList(run: AdmittedRun, args: JSONObject): JSONObject {
         val index = artifactIndex ?: return CodexDynamicTools.result(
-            true,
-            JSONObject()
-                .put("artifacts", JSONArray())
-                .put("hasMore", false)
-                .toString(),
+            false, JSONObject().put("code", "ARTIFACT_SERVICE_UNAVAILABLE").put("retryable", false).toString(),
         )
         val scope = args.optString("scope").trim().lowercase()
         val turnKey = if (scope == "turn" || scope == "current_turn") "hosted:${run.runId.value}" else null

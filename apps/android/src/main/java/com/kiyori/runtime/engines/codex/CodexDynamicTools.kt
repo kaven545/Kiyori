@@ -215,7 +215,7 @@ object CodexDynamicTools {
             name = "kiyori_artifact_list",
             group = "files",
             displayTitle = "列出本轮产物",
-            help = "List managed artifacts (e.g. generated images) scoped to the current turn with pagination (limit 1..50).",
+            help = "List managed artifacts such as generated images. Use current_turn for this turn or shared_with_turn to include earlier turns of this chat. Follow nextCursor to see more (limit 1..50).",
             isMutating = false,
             fields = listOf(
                 FieldSpec("scope", maxLen = 32, required = false, enumValues = setOf("current_turn", "shared_with_turn")),

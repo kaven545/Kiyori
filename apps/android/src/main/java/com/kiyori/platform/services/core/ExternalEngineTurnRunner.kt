@@ -854,10 +854,12 @@ class ExternalEngineTurnRunner(
 
                     is EngineEvent.ItemUpsert -> {
                         // Normalize once so history, the live timeline and audit agree on persisted output.
-                        val item = resolveImageResult(event, plan.chatId, saveGeneratedImage)
-                        // F01 / S16 / B07: Persist verified generated image receipt AND register in unified ArtifactIndex!
-                        if (item.kind == EngineItemKind.IMAGE_GENERATION && item.state == "COMPLETED" && !item.imagePath.isNullOrBlank()) {
-                            val imgFile = java.io.File(item.imagePath)
+                        val normalized = resolveImageResult(event, plan.chatId, saveGeneratedImage)
+                        var indexFailed = false
+                        if (normalized.kind == EngineItemKind.IMAGE_GENERATION && normalized.state == "COMPLETED" &&
+                            !normalized.imagePath.isNullOrBlank()
+                        ) {
+                            val imgFile = java.io.File(normalized.imagePath)
                             if (imgFile.isFile && imgFile.canRead() && imgFile.length() > 0L) {
                                 val registeredHandle = artifactIndex?.let { index ->
                                     runCatching {
@@ -870,21 +872,22 @@ class ExternalEngineTurnRunner(
                                             index.registerStream(
                                                 chatId = plan.chatId,
                                                 turnKey = "hosted:${runId.value}",
-                                                originKey = item.itemId,
+                                                originKey = normalized.itemId,
                                                 kind = com.kiyori.capability.engines.ArtifactKind.GENERATED_IMAGE,
                                                 declaredMime = mime,
                                                 inputStream = stream,
                                                 width = w,
                                                 height = h,
-                                            ).getOrNull()
+                                            ).getOrThrow()
                                         }
-                                    }.getOrNull()
+                                    }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
                                 }
+                                indexFailed = artifactIndex != null && registeredHandle == null
                                 val imgReceipt = com.kiyori.capability.engines.WorkspaceArtifactReceipt(
-                                    receiptId = registeredHandle?.artifactId ?: "img_${item.itemId}",
+                                    receiptId = registeredHandle?.artifactId ?: "img_${normalized.itemId}",
                                     chatId = plan.chatId,
                                     runId = runId,
-                                    callId = item.itemId,
+                                    callId = normalized.itemId,
                                     rootKey = "chat_gallery",
                                     rootAlias = "会话图库",
                                     environmentKey = "android",
@@ -896,7 +899,7 @@ class ExternalEngineTurnRunner(
                                     timestampMillis = eventNow,
                                     fileGeneration = imgFile.lastModified(),
                                     isCreate = true,
-                                    verifiedReadback = true,
+                                    verifiedReadback = !indexFailed,
                                 )
                                 runCatching {
                                     onArtifactPersisted?.invoke(
@@ -908,6 +911,10 @@ class ExternalEngineTurnRunner(
                                 recordCommittedArtifact(imgReceipt)
                             }
                         }
+                        // A gallery image can still render if indexing failed, but cannot be exported by ID.
+                        val item = if (indexFailed) normalized.copy(
+                            detailOutput = listOfNotNull(normalized.detailOutput, "ARTIFACT_INDEX_FAILED").joinToString("\n"),
+                        ) else normalized
                         when (item.kind) {
                             EngineItemKind.AGENT_MESSAGE -> {
                                 if (item.finalText != null) {

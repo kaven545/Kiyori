@@ -14,12 +14,17 @@ import java.io.ByteArrayInputStream
 import java.io.File
 import kotlin.io.path.createTempDirectory
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
 /**
  * B07-01 .. B07-11:
@@ -31,6 +36,8 @@ import org.junit.Test
  * - Chat deletion cleans private original while preserving user-exported workspace copy
  * - Fake PNG extension / empty / corrupt header rejected cleanly
  */
+@RunWith(RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(sdk = [34])
 class ArtifactTransferRecoveryTest {
 
     // Minimal valid PNG signature + IHDR chunk bytes (1x1 transparent PNG)
@@ -75,6 +82,8 @@ class ArtifactTransferRecoveryTest {
 
             // B07-10: Another chat guessing artifactId gets null / denied!
             assertNull(index.getForChat("chat_other", h1.artifactId))
+            assertTrue(index.registerStream("chat_other", "t1", "codex:item_1:0", ArtifactKind.GENERATED_IMAGE,
+                "image/png", ByteArrayInputStream(minimalPngBytes)).isFailure)
 
             val grant = WorkspaceAccessGrant(
                 grantId = "g1",
@@ -110,6 +119,23 @@ class ArtifactTransferRecoveryTest {
             // Replaying same operationId + same params is idempotent
             val outReplay = transfer.exportToWorkspace("subj_a", "chat_a", "t1", "android", req, grant)
             assertEquals(out1, outReplay)
+            assertTrue(transfer.exportToWorkspace("subj_a", "chat_a", "t1", "android", req, null)
+                is ArtifactExportOutcome.AccessDenied)
+            val missing = req.copy(path = "missing.png", operationId = "replace", mode = ArtifactExportMode.REPLACE_IF_MATCH,
+                expectedTargetDigest = h1.sha256)
+            assertTrue(transfer.exportToWorkspace("subj_a", "chat_a", "t2", "android", missing,
+                grant.copy(allowedActions = setOf(WorkspacePermissionAction.REPLACE))) is ArtifactExportOutcome.TargetChanged)
+            assertTrue(!File(workspaceDir, "missing.png").exists())
+
+            val copies = (1..7).map { i ->
+                async(Dispatchers.IO) {
+                    transfer.exportToWorkspace("subj_a", "chat_a", "t2", "android",
+                        req.copy(operationId = "parallel", path = "copy_$i.png"), grant)
+                }
+            }.awaitAll()
+            assertEquals(1, copies.filterIsInstance<ArtifactExportOutcome.Exported>().size)
+            assertEquals(6, copies.filterIsInstance<ArtifactExportOutcome.IdempotencyConflict>().size)
+            assertEquals(1, workspaceDir.listFiles().orEmpty().count { it.name.startsWith("copy_") })
 
             // B07-05: Same operationId with DIFFERENT target path returns IDEMPOTENCY_CONFLICT & creates NO file!
             val conflictRes = transfer.exportToWorkspace(
@@ -136,6 +162,47 @@ class ArtifactTransferRecoveryTest {
             assertArrayEquals(minimalPngBytes, exportedFile.readBytes())
         } finally {
             tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun replayAfterReopeningIndexUsesVerifiedReceiptAndNeverCreatesAnotherCopy() = runBlocking {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(context, com.ai.assistance.operit.data.db.AppDatabase::class.java)
+            .allowMainThreadQueries().build()
+        val dir = createTempDirectory("kiyori-export").toFile()
+        try {
+            db.chatDao().insertChat(com.ai.assistance.operit.data.model.ChatEntity(id = "c", title = "Export"))
+            val dao = db.runtimeSupportDao()
+            val storage = File(dir, "private")
+            val workspace = File(dir, "workspace").apply { mkdir() }
+            val roots = WorkspaceRootRepository(dao)
+            val root = roots.registerRoot("chat:c", "demo", WorkspaceBackendKind.ANDROID_DIRECT, "android",
+                workspace.path, workspace.path, "local")
+            val grant = WorkspaceAccessGrant("g", "engine", "c", "b", "r", root.rootKey,
+                allowedActions = setOf(WorkspacePermissionAction.CREATE), epoch = 1L, expiresAtMillis = Long.MAX_VALUE)
+            val handle = ArtifactIndex(storage, dao).registerStream("c", "hosted:1", "img", ArtifactKind.GENERATED_IMAGE,
+                "image/png", minimalPngBytes.inputStream()).getOrThrow()
+            val request = ArtifactExportRequest(handle.artifactId, root.rootKey, "image.png", ArtifactExportMode.AUTO_RENAME, "op")
+            File(workspace, "image.png").writeText("keep")
+            suspend fun export(): ArtifactExportOutcome {
+                val index = ArtifactIndex(storage, dao)
+                assertEquals(handle.artifactId, index.listForTurn("c", null).first.single().artifactId)
+                return ArtifactTransferService(index, WorkspaceAccessResolver(roots), dao)
+                    .exportToWorkspace("engine", "c", "hosted:2", "android", request, grant)
+            }
+            val first = export() as ArtifactExportOutcome.Exported
+            assertEquals("image (1).png", first.relativePath)
+            assertEquals(first, export())
+            val copy = File(workspace, first.relativePath)
+            assertArrayEquals(minimalPngBytes, copy.readBytes())
+            copy.writeText("edited")
+            assertEquals("EXPORT_UNVERIFIED", (export() as ArtifactExportOutcome.Failed).code)
+            assertEquals("edited", copy.readText())
+            assertEquals(2, workspace.listFiles()!!.size)
+        } finally {
+            db.close()
+            dir.deleteRecursively()
         }
     }
 

@@ -21,7 +21,7 @@ class AcpRpcErrorException(
 ) : IOException("ACP_RPC_ERROR($code): $message")
 
 class AcpDisconnectedException(
-    reason: String,
+    val reason: String,
     cause: Throwable? = null,
 ) : IOException("ACP_DISCONNECTED: $reason", cause)
 

@@ -59,25 +59,46 @@ class CodexImageGeneration(context: Context) {
     /** Verifies an existing local image file and copies it atomically into the chat's controlled gallery. */
     fun importVerifiedImage(chatId: String, sourceFile: File): GeneratedImageArtifact? = runCatching {
         if (!sourceFile.isFile || !sourceFile.canRead()) return null
-        val size = sourceFile.length()
-        if (size <= 0L || size > 24L * 1024L * 1024L) return null
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(sourceFile.absolutePath, bounds)
-        val mime = bounds.outMimeType ?: return null
-        if (mime !in setOf("image/png", "image/jpeg", "image/webp")) return null
-        if (bounds.outWidth !in 1..8192 || bounds.outHeight !in 1..8192) return null
-        val ext = when (mime) {
-            "image/jpeg" -> "jpg"
-            "image/webp" -> "webp"
-            else -> "png"
-        }
+        sourceFile.inputStream().use { importVerifiedStream(chatId, it, sourceFile.length()) }
+    }.getOrNull()
+
+    // Validate the exact bytes we publish. A descriptor may be truncated or grow
+    // after stat. Never buffer a companion image as both binary and Base64.
+    internal fun importVerifiedStream(
+        chatId: String, input: java.io.InputStream, length: Long,
+    ): GeneratedImageArtifact? = runCatching {
+        if (length !in 1L..(24L * 1024 * 1024)) return null
         val dir = folder(chatId).apply { mkdirs() }
         val temp = File.createTempFile("ext_img_", ".tmp", dir)
-        val dest = File(dir, "${UUID.randomUUID()}.$ext")
         try {
-            sourceFile.inputStream().use { input ->
-                temp.outputStream().use { output -> input.copyTo(output) }
+            temp.outputStream().use { output ->
+                val buffer = ByteArray(65536)
+                var remaining = length
+                while (remaining > 0) {
+                    val n = input.read(buffer, 0, minOf(remaining, buffer.size.toLong()).toInt())
+                    if (n <= 0) return null
+                    output.write(buffer, 0, n)
+                    remaining -= n
+                }
+                if (input.read() != -1) return null
             }
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(temp.path, bounds)
+            if (bounds.outWidth !in 1..8192 || bounds.outHeight !in 1..8192) return null
+            val mime = bounds.outMimeType ?: return null
+            val ext = when (mime) {
+                "image/jpeg" -> "jpg"
+                "image/webp" -> "webp"
+                "image/png" -> "png"
+                else -> return null
+            }
+            val sample = BitmapFactory.Options().apply {
+                inSampleSize = 1
+                while (maxOf(bounds.outWidth, bounds.outHeight) / inSampleSize > 512) inSampleSize *= 2
+            }
+            val preview = BitmapFactory.decodeFile(temp.path, sample) ?: return null
+            preview.recycle()
+            val dest = File(dir, "${UUID.randomUUID()}.$ext")
             check(temp.renameTo(dest))
             changes.update { it + 1 }
             GeneratedImageArtifact(
@@ -98,34 +119,7 @@ class CodexImageGeneration(context: Context) {
         val cleaned = rawBase64.substringAfter("base64,", rawBase64).trim()
         if (cleaned.length !in 64..(32 * 1024 * 1024)) return null
         val bytes = Base64.decode(cleaned, Base64.DEFAULT)
-        if (bytes.isEmpty() || bytes.size > 24 * 1024 * 1024) return null
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        if (bounds.outWidth !in 1..8192 || bounds.outHeight !in 1..8192) return null
-        if (bounds.outMimeType !in setOf("image/png", "image/jpeg", "image/webp")) return null
-        val sample = BitmapFactory.Options().apply {
-            while (maxOf(bounds.outWidth, bounds.outHeight) / inSampleSize.coerceAtLeast(1) > 512) {
-                inSampleSize = inSampleSize.coerceAtLeast(1) * 2
-            }
-        }
-        val preview = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, sample) ?: return null
-        preview.recycle()
-        val ext = when (bounds.outMimeType) {
-            "image/jpeg" -> "jpg"
-            "image/webp" -> "webp"
-            else -> "png"
-        }
-        val dir = folder(chatId).apply { mkdirs() }
-        val temp = File.createTempFile("codex_official_", ".tmp", dir)
-        val dest = File(dir, "${UUID.randomUUID()}.$ext")
-        try {
-            temp.writeBytes(bytes)
-            check(temp.renameTo(dest))
-            changes.update { it + 1 }
-            dest
-        } finally {
-            temp.delete()
-        }
+        importVerifiedStream(chatId, bytes.inputStream(), bytes.size.toLong())?.file
     }.getOrNull()
 
     internal fun generate(

@@ -1,6 +1,5 @@
 package com.kiyori.platform.engines.acp
 
-import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.IOException
@@ -54,7 +53,9 @@ class AcpStdioTransport(
     private val output: OutputStream,
     private val maxFrameBytes: Int = DEFAULT_MAX_FRAME_BYTES,
 ) : Closeable {
-    private val bufferedInput = BufferedInputStream(input, 16 * 1024)
+    private val buffer = ByteArray(16 * 1024)
+    private var offset = 0
+    private var limit = 0
     private val writeLock = Any()
     private val closed = AtomicBoolean(false)
     private val stderrLines = ArrayDeque<String>()
@@ -75,26 +76,31 @@ class AcpStdioTransport(
      */
     @Throws(IOException::class)
     fun readMessage(): JSONObject? {
-        val buf = ByteArrayOutputStream(256)
+        // Keep bytes after LF for the next frame. Per-byte synchronized reads
+        // and writes stalled the only ACP reader on large tool/image payloads.
+        val frame = ByteArrayOutputStream(256)
         while (true) {
-            val b = bufferedInput.read()
-            if (b == -1) {
-                if (buf.size() == 0) return null
-                break
+            if (offset == limit) {
+                val count = input.read(buffer)
+                if (count < 0) {
+                    val text = frame.toString(Charsets.UTF_8.name()).trim()
+                    return if (text.isEmpty()) null else JSONObject(text)
+                }
+                offset = 0
+                limit = count
             }
-            if (b == '\n'.code) {
-                if (buf.size() == 0) continue // skip blank keepalive lines
-                break
+            val start = offset
+            while (offset < limit && buffer[offset] != '\n'.code.toByte() && buffer[offset] != '\r'.code.toByte()) {
+                offset++
             }
-            if (b == '\r'.code) continue
-            if (buf.size() >= maxFrameBytes) {
-                throw AcpFrameTooLargeException(maxFrameBytes)
-            }
-            buf.write(b)
+            val size = offset - start
+            if (size > maxFrameBytes - frame.size()) throw AcpFrameTooLargeException(maxFrameBytes)
+            frame.write(buffer, start, size)
+            if (offset == limit || buffer[offset++] == '\r'.code.toByte()) continue
+            val text = frame.toString(Charsets.UTF_8.name()).trim()
+            if (text.isNotEmpty()) return JSONObject(text)
+            frame.reset()
         }
-        val text = buf.toString(Charsets.UTF_8.name()).trim()
-        if (text.isEmpty()) return null
-        return JSONObject(text)
     }
 
     @Throws(IOException::class)
@@ -113,7 +119,6 @@ class AcpStdioTransport(
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
         runCatching { output.close() }
-        runCatching { bufferedInput.close() }
         runCatching { input.close() }
     }
 

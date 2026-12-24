@@ -72,9 +72,7 @@ internal class AcpHostTools(plan: TurnPlan, private val handler: CodexToolHandle
                 "initialize" -> JSONObject().put("protocolVersion", "2025-06-18")
                     .put("serverInfo", JSONObject().put("name", "kiyori").put("version", "0.1.0"))
                     .put("capabilities", JSONObject().put("tools", JSONObject()))
-                    .put("instructions", "Kiyori files and terminal share the primary Kiyori workspace. " +
-                        "Use kiyori_fs_list to inspect roots. Native tools use a separate private directory. " +
-                        "Never pass private runtime paths to Kiyori tools.")
+                    .put("instructions", instructions())
                 "ping", "server/discover" -> JSONObject()
                 "tools/list" -> JSONObject().put("tools", tools)
                 "tools/call" -> {
@@ -86,15 +84,15 @@ internal class AcpHostTools(plan: TurnPlan, private val handler: CodexToolHandle
                         val args = if (params.has("arguments")) params.getJSONObject("arguments") else JSONObject()
                         val key = if (id is String) "s:$id" else "n:$id"
                         if (key.length > 160) return badRequest()
-                        val answer = try {
-                            runBlocking(Dispatchers.IO + active.job) {
+                        try {
+                            val answer = runBlocking(Dispatchers.IO + active.job) {
                                 handler.invoke(active.run, "mcp:$key", name, args)
                             }
+                            toolResult(answer)
                         } catch (_: Exception) {
                             // The request was valid and may have side effects. A 400 invites a retry.
-                            CodexDynamicTools.result(false, "KIYORI_TOOL_RESULT_UNCERTAIN: verify effects before retrying")
+                            toolResult(CodexDynamicTools.result(false, "KIYORI_TOOL_RESULT_UNCERTAIN: verify effects before retrying"))
                         }
-                        toolResult(answer)
                     }
                 }
                 else -> null
@@ -104,6 +102,28 @@ internal class AcpHostTools(plan: TurnPlan, private val handler: CodexToolHandle
             newFixedLengthResponse(Response.Status.OK, "application/json", reply.toString())
         } catch (_: Exception) {
             badRequest()
+        }
+    }
+
+    internal fun instructions() = buildString {
+        append("Native tools use a separate private Android directory and restricted network. ")
+        append("Never pass private runtime paths or binary data to Kiyori tools. ")
+        if ("kiyori_fs_list" in declared) append("Use kiyori_fs_list to inspect Kiyori workspace roots. ")
+        if ("kiyori_fs_write" in declared) {
+            append("For requested reports and text files use kiyori_fs_write in the authorized workspace. ")
+            append("Private report links cannot be opened by the user. ")
+        }
+        if ("kiyori_terminal_exec" in declared) {
+            append("Use kiyori_terminal_exec for authorized Linux development commands in the primary Kiyori workspace. ")
+        }
+        if ("kiyori_artifact_list" in declared) {
+            append("For generated images, read_file the original in the current session's brain folder before listing, ")
+            append("or present it as a Markdown file:/// image link. Use kiyori_artifact_list with scope current_turn ")
+            append("for this turn or shared_with_turn for earlier images in this chat. ")
+            if ("kiyori_artifact_export" in declared) {
+                append("When asked to copy, use kiyori_artifact_export with the matching artifactId, rootId and relative path. ")
+                append("Only report delivery after a successful export receipt.")
+            }
         }
     }
 

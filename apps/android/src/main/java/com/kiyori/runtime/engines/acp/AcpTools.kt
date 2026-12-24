@@ -49,6 +49,14 @@ internal class AcpTools {
         }
         val text = blocks.mapNotNull { it.opt("text") as? String }.joinToString("\n")
             .ifBlank { update.opt("rawOutput") as? String ?: "" }
+            .ifBlank {
+                if (state == "FAILED") {
+                    val error = update.optJSONObject("error") ?: update.optJSONObject("rawOutput")?.optJSONObject("error")
+                    // Structured failures can include a whole private request. Only surface a bounded code.
+                    val code = error?.optString("code") ?: (update.opt("error") as? String)
+                    code?.takeIf { it.matches(Regex("-?[0-9]{1,10}|[A-Z][A-Z0-9_]{1,63}")) }.orEmpty()
+                } else ""
+            }
         val image = if (kind == EngineItemKind.IMAGE_GENERATION) {
             blocks.firstOrNull { it.optString("type") == "image" }?.opt("data") as? String ?: previous?.imageBase64
         } else null
@@ -65,22 +73,60 @@ internal class AcpTools {
 
     fun preview(raw: String) = CodexDynamicTools.sanitizeOutputPreview(raw.take(8192))
         .replace(Regex("""(?i)https?://[^/\s@]+@"""), "https://…@")
-        .replace(Regex("""(?:\.\./)*/?data/user/\d+/com\.kiyori\.antigravityruntime(?:\.clone)?/no_backup/sessions/[^/]+/empty-workspace/"""), "")
+        .replace(privateWorkspace, "")
+        .replace(privateBrain, "brain/")
+
+    private val privateRoot = """(?:/data/|(?:\.\./)+)(?:user/\d+|data)/com\.kiyori\.antigravityruntime(?:\.clone)?/no_backup/"""
+    private val privateWorkspace = Regex(privateRoot + """sessions/[^/]+/empty-workspace/""")
+    private val privateBrain = Regex(privateRoot + """official/\.gemini/antigravity-cli/brain/[^/]+/""")
 }
 
 /** Hold only an unfinished Markdown link. The companion's private file URI cannot render in the host. */
 internal class AcpImageLinks {
     private var tail = ""
     private val seen = mutableSetOf<String>()
+    private val reading = mutableMapOf<String, String>()
     private val link = Regex("""!?\[([^\]\n]*)\]\((file:///[^)\n]+\.(?:png|jpe?g|webp))\)""", RegexOption.IGNORE_CASE)
+
+    private fun key(path: String) = if (path.startsWith("/data/data/")) {
+        "/data/user/0/" + path.removePrefix("/data/data/")
+    } else path
+
+    fun imported(path: String) { seen.add(key(path)) }
+
+    // agy often reports only a relative title on tool_call and a status on
+    // tool_call_update. Pair by ID, never mine paths from untrusted tool output.
+    fun completedRead(item: EngineEvent.ItemUpsert, update: JSONObject, session: String, cwd: String): String? {
+        if (item.toolName != "read_file") return null
+        val args = update.optJSONObject("rawInput") ?: update.optJSONObject("args")
+        val raw = listOf("AbsolutePath", "FilePath", "TargetFile", "path", "file_path")
+            .firstNotNullOfOrNull { args?.opt(it) as? String }
+            ?: update.optString("title").takeIf { it.startsWith("File ") }?.removePrefix("File ")
+        if (raw != null) reading.remove(item.itemId)
+        if (raw != null && raw.length in 1..2048) {
+            val path = when {
+                raw.startsWith("/") -> raw
+                raw.startsWith("../") && cwd.startsWith("/") -> runCatching {
+                    java.net.URI(null, null, "$cwd/", null).resolve(java.net.URI(null, null, raw, null)).path
+                }.getOrNull()
+                else -> null
+            }
+            if (path != null && path.contains("/no_backup/official/.gemini/antigravity-cli/brain/$session/") &&
+                path.substringAfterLast('.').lowercase() in setOf("png", "jpg", "jpeg", "webp")
+            ) reading[item.itemId] = path
+        }
+        if (item.state == "IN_PROGRESS") return null
+        val path = reading.remove(item.itemId) ?: return null
+        return path.takeIf { item.state == "COMPLETED" && key(it) !in seen }
+    }
 
     suspend fun append(delta: String, end: Boolean, emit: suspend (String) -> Unit, image: suspend (String) -> Unit) {
         val text = tail + delta
         var cursor = 0
         for (match in link.findAll(text)) {
             if (match.range.first > cursor) emit(text.substring(cursor, match.range.first))
-            val path = runCatching { java.net.URI(match.groupValues[2]).path }.getOrNull()
-            if (path != null && seen.add(path)) image(path) else emit(match.groupValues[1])
+            val path = runCatching { java.net.URI(match.groupValues[2].replace(" ", "%20")).path }.getOrNull()
+            if (path != null && key(path) !in seen) image(path) else emit(match.groupValues[1])
             cursor = match.range.last + 1
         }
         val rest = text.substring(cursor)
@@ -89,7 +135,7 @@ internal class AcpImageLinks {
         val possibleLink = rest.lastIndexOf(']') < bracket || "(file:///".startsWith(suffix, true) ||
             suffix.startsWith("(file:///", true)
         val split = when {
-            end || rest.length > 4096 -> rest.length
+            end || (bracket >= 0 && rest.length - bracket > 4096) -> rest.length
             possibleLink && bracket > rest.lastIndexOfAny(charArrayOf(')', '\n')) ->
                 if (bracket > 0 && rest[bracket - 1] == '!') bracket - 1 else bracket
             rest.endsWith('!') -> rest.lastIndex

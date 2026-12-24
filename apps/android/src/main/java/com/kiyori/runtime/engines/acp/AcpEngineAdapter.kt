@@ -247,7 +247,7 @@ internal class LiveAcpSession(
     private val hostEpoch: Long = 1L,
     private val sessionInstanceId: String = "acp_${UUID.randomUUID().toString().replace("-", "").take(16)}",
     private val workspaceCwdOverride: String? = null,
-    private val readImage: ((String, String) -> String?)? = null,
+    private val importImage: ((String, String) -> String?)? = null,
     private val allowInteractivePermissions: Boolean = true,
     private val strictModelVerification: Boolean = true,
     private val wire: AcpWire = AcpWire(transport, clientVersion),
@@ -310,19 +310,25 @@ internal class LiveAcpSession(
         suspend fun emit(part: String) {
             if (part.isNotEmpty()) sink.onEvent(EngineEvent.TextDelta(run, segmentId(run, "msg"), part))
         }
-        if (readImage == null) return emit(text)
+        if (importImage == null) return emit(text)
         imageLinks.append(text, end, ::emit) { path ->
-            val data = activeSessionId?.let { readImage.invoke(it, path) }
-            if (data != null) publishImage(run, sink, data)
-            else emit("〔图片引用无法读取〕")
+            if (!publishFile(run, sink, path)) emit("〔图片引用无法读取〕")
         }
     }
 
-    private suspend fun publishImage(run: RunId, sink: EngineEventSink, data: String) {
+    private suspend fun publishFile(run: RunId, sink: EngineEventSink, path: String): Boolean {
+        val session = activeSessionId ?: return false
+        val local = importImage?.invoke(session, path) ?: return false
+        publishImage(run, sink, path = local)
+        imageLinks.imported(path)
+        return true
+    }
+
+    private suspend fun publishImage(run: RunId, sink: EngineEventSink, data: String? = null, path: String? = null) {
         sink.onEvent(EngineEvent.ItemUpsert(
             runId = run, itemId = segmentId(run, "image_${segment + 1}"),
             kind = EngineItemKind.IMAGE_GENERATION, state = "COMPLETED",
-            safeSummary = "Antigravity 图片", toolName = "generate_image", imageBase64 = data,
+            safeSummary = "Antigravity 图片", toolName = "generate_image", imageBase64 = data, imagePath = path,
         ))
     }
 
@@ -470,6 +476,9 @@ internal class LiveAcpSession(
                         errorCode = when {
                             status == EngineTerminalStatus.INTERRUPTED -> null
                             cancelSent.get() -> "ACP_CANCEL_UNVERIFIED"
+                            e.reason == "FRAME_TOO_LARGE" -> "ACP_FRAME_TOO_LARGE"
+                            e.reason == "RPC_TIMEOUT" -> "ACP_RPC_TIMEOUT"
+                            e.reason == "EOF" -> "ACP_STREAM_EOF"
                             else -> "ACP_DISCONNECTED"
                         },
                         safeMessage = safeMsg,
@@ -650,7 +659,7 @@ internal class LiveAcpSession(
                 val content = update.optJSONObject("content")
                 val text = content?.optString("text").orEmpty()
                 if (text.isNotEmpty()) publishText(runId, sink, text)
-                if (readImage != null && content?.optString("type") == "image") {
+                if (importImage != null && content?.optString("type") == "image") {
                     val data = (content.opt("data") as? String)?.takeIf { it.isNotBlank() } ?: return
                     publishText(runId, sink, "", end = true)
                     publishImage(runId, sink, data)
@@ -668,6 +677,11 @@ internal class LiveAcpSession(
                 publishText(runId, sink, "", end = true)
                 lastBlock = "tool"
                 sink.onEvent(it)
+                if (importImage != null && currentPhase == AcpSessionPhase.PROMPT_ACTIVE && sessionId.isNotBlank()) {
+                    imageLinks.completedRead(it, update, sessionId, workspaceCwdOverride.orEmpty())?.let { path ->
+                        publishFile(runId, sink, path)
+                    }
+                }
             }
         }
     }

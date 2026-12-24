@@ -246,7 +246,7 @@ class AntigravitySessionService : Service() {
             if (hostEpoch != this@AntigravitySessionService.hostEpoch || path.length > 2048) return null
             val turn = synchronized(lock) { activeTurn } ?: return null
             if (turn.channelId != channelId || turn.callingUid != uid) return null
-            val image = verifiedImageFile(File(noBackupFilesDir, "official"), turn.workspace, sessionId, path)
+            val image = verifiedImageFile(noBackupFilesDir, turn.workspace, sessionId, path)
                 ?: return null
             return runCatching {
                 val fd = android.system.Os.open(image.path, android.system.OsConstants.O_RDONLY or
@@ -258,7 +258,7 @@ class AntigravitySessionService : Service() {
                     ) null else {
                         // Android can expose the same private file through different mount
                         // names. Match the open inode to the revalidated path, not /proc text.
-                        val verified = verifiedImageFile(File(noBackupFilesDir, "official"), turn.workspace, sessionId, path)
+                        val verified = verifiedImageFile(noBackupFilesDir, turn.workspace, sessionId, path)
                             ?: return@runCatching null
                         val located = android.system.Os.lstat(verified.path)
                         if (located.st_dev == stat.st_dev && located.st_ino == stat.st_ino &&

@@ -35,6 +35,7 @@ import kotlinx.coroutines.sync.withLock
 internal class AntigravityEngineAdapter(
     private val accountOwner: AntigravityAccountOwner,
     private val toolHandler: CodexToolHandler,
+    private val saveImage: (String, java.io.InputStream, Long) -> String?,
     private val clientVersion: String = "0.1.0",
     private val clockMillis: () -> Long = System::currentTimeMillis,
 ) : EngineAdapter {
@@ -155,7 +156,9 @@ internal class AntigravityEngineAdapter(
             hostEpoch = channel.hostEpoch,
             sessionInstanceId = channel.channelId,
             workspaceCwdOverride = channel.workspaceCwd,
-            readImage = channel::image,
+            importImage = { session, path ->
+                channel.importImage(session, path) { input, length -> saveImage(plan.chatId, input, length) }
+            },
             wire = wire,
             onIdle = { sid ->
                 accountOwner.runtimeLock.withLock {

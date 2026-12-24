@@ -94,6 +94,7 @@ class WorkspaceRootRepository(
      * or registers a new stable random `rootKey` if none exists yet. Guarantees stable IDs across
      * multiple tool calls and root list reorderings (F06).
      */
+    @Synchronized
     fun getOrRegisterLocalRootSync(
         ownerScopeRef: String,
         alias: String,
