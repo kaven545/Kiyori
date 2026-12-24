@@ -10,6 +10,9 @@ import android.os.RemoteException
 import com.ai.assistance.operit.BuildConfig
 import com.kiyori.engine.ipc.AgentRuntimeContractVersion
 import com.kiyori.engine.ipc.IAntigravitySession
+import com.kiyori.engine.ipc.SandboxCleanupResult
+import com.kiyori.engine.ipc.SandboxStorageContract
+import com.kiyori.engine.ipc.SandboxStorageSnapshot
 import com.kiyori.engine.ipc.antigravity.*
 import com.kiyori.integration.ai.accounts.AntigravityBinding
 import com.kiyori.integration.ai.accounts.AntigravityInstallation
@@ -199,6 +202,88 @@ internal class AntigravityRuntimeConnector(
             } finally {
                 relay.close()
             }
+        } finally {
+            binding.releaseSession()
+        }
+    }
+
+    suspend fun inspectSandboxStorage(): kotlin.Result<SandboxStorageSnapshot> = withContext(Dispatchers.IO) {
+        withSandboxSession { service, hostEpoch ->
+            val raw = service.inspectSandboxStorage(hostEpoch)
+            SandboxStorageContract.decodeSnapshot(raw)
+                ?: throw IllegalStateException("SANDBOX_STORAGE_INVALID_RESPONSE")
+        }
+    }
+
+    suspend fun <T> withSandboxFileStream(
+        bucketId: String,
+        relativePath: String,
+        block: (java.io.InputStream) -> T,
+    ): kotlin.Result<T> = withContext(Dispatchers.IO) {
+        withSandboxSession { service, hostEpoch ->
+            val pfd = service.openSandboxFile(hostEpoch, bucketId, relativePath)
+                ?: throw IllegalStateException("SANDBOX_FILE_UNAVAILABLE")
+            ParcelFileDescriptor.AutoCloseInputStream(pfd).use(block)
+        }
+    }
+
+    suspend fun deleteSandboxFile(bucketId: String, relativePath: String): kotlin.Result<SandboxCleanupResult> =
+        withContext(Dispatchers.IO) {
+            withSandboxSession { service, hostEpoch ->
+                val raw = service.deleteSandboxFile(hostEpoch, bucketId, relativePath)
+                SandboxStorageContract.decodeCleanupResult(raw)
+                    ?: throw IllegalStateException("SANDBOX_STORAGE_INVALID_RESPONSE")
+            }
+        }
+
+    suspend fun cleanupSandboxStorage(
+        bucketIds: Set<String> = emptySet(),
+        olderThanMs: Long = 0L,
+    ): kotlin.Result<SandboxCleanupResult> = withContext(Dispatchers.IO) {
+        withSandboxSession { service, hostEpoch ->
+            val raw = service.cleanupSandboxStorage(
+                hostEpoch,
+                SandboxStorageContract.encodeBucketIds(bucketIds),
+                olderThanMs,
+            )
+            SandboxStorageContract.decodeCleanupResult(raw)
+                ?: throw IllegalStateException("SANDBOX_STORAGE_INVALID_RESPONSE")
+        }
+    }
+
+    private suspend fun <T> withSandboxSession(
+        block: (IAntigravitySession, Long) -> T,
+    ): kotlin.Result<T> {
+        val binding = AntigravityBinding(appContext)
+        val installed = binding.inspect()
+        if (installed.issue != null) {
+            return kotlin.Result.failure(IllegalStateException(installed.issue))
+        }
+        if (!installed.supportsSession) {
+            return kotlin.Result.failure(IllegalStateException("COMPONENT_UPGRADE_REQUIRED"))
+        }
+        val service = bindSessionService(binding)
+            ?: return kotlin.Result.failure(IllegalStateException("ANTIGRAVITY_BIND_FAILED"))
+        return try {
+            val nonce = UUID.randomUUID().toString()
+            val hello = service.hello(
+                AntigravityClientHello(
+                    clientPackage = appContext.packageName,
+                    clientVersion = BuildConfig.VERSION_NAME,
+                    contractMajor = AntigravitySessionContract.MAJOR,
+                    contractMinor = AntigravitySessionContract.MINOR,
+                    requestNonce = nonce,
+                ),
+            )
+            if (hello.echoedNonce != nonce || hello.contractMajor != AntigravitySessionContract.MAJOR) {
+                return kotlin.Result.failure(IllegalStateException("ANTIGRAVITY_HANDSHAKE_INVALID"))
+            }
+            if (SandboxStorageContract.CAPABILITY_SANDBOX_STORAGE !in hello.supportedCapabilities) {
+                return kotlin.Result.failure(IllegalStateException("COMPONENT_UPGRADE_REQUIRED"))
+            }
+            kotlin.Result.success(block(service, hello.hostEpoch))
+        } catch (e: Throwable) {
+            kotlin.Result.failure(e)
         } finally {
             binding.releaseSession()
         }

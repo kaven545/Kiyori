@@ -9,6 +9,8 @@ import android.os.ParcelFileDescriptor
 import com.kiyori.engine.ipc.antigravity.AntigravityQuota
 import android.os.RemoteException
 import com.kiyori.engine.ipc.IAntigravitySession
+import com.kiyori.engine.ipc.SandboxCleanupResult
+import com.kiyori.engine.ipc.SandboxStorageContract
 import com.kiyori.engine.ipc.antigravity.*
 import com.kiyori.platform.engines.acp.AcpRpcErrorException
 import java.io.File
@@ -20,6 +22,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -49,6 +52,18 @@ class AntigravitySessionService : Service() {
 
     private fun identityStore(): AntigravityIdentityStore =
         AntigravityIdentityStore(File(noBackupFilesDir, "antigravity_identity.json"))
+
+    private fun sandboxStorage(): AntigravitySandboxStorage =
+        AntigravitySandboxStorage(noBackupFilesDir = noBackupFilesDir, cacheDir = cacheDir)
+
+    override fun onCreate() {
+        super.onCreate()
+        // Run idle automatic GC on cold start (24h temp cache, 7d inactive session workspaces/brain).
+        scope.launch {
+            val active = synchronized(lock) { activeTurn }
+            runCatching { sandboxStorage().runAutomaticGc(active?.workspace, active != null) }
+        }
+    }
 
     private fun executableFile(): File = File(applicationInfo.nativeLibraryDir, "libantigravity_cli.so")
 
@@ -92,9 +107,19 @@ class AntigravitySessionService : Service() {
                 statusCode = statusCode,
                 echoedNonce = client.requestNonce,
                 supportedCapabilities = if (binaryReady) {
-                    listOf("acp_v1", "catalog_probe", "text_turn", "cancel", "host_proxy_relay", "quota_json", "quota_live", "image_file")
+                    listOf(
+                        "acp_v1",
+                        "catalog_probe",
+                        "text_turn",
+                        "cancel",
+                        "host_proxy_relay",
+                        "quota_json",
+                        "quota_live",
+                        "image_file",
+                        SandboxStorageContract.CAPABILITY_SANDBOX_STORAGE,
+                    )
                 } else {
-                    emptyList()
+                    listOf(SandboxStorageContract.CAPABILITY_SANDBOX_STORAGE)
                 },
             )
         }
@@ -393,6 +418,48 @@ class AntigravitySessionService : Service() {
             val callingUid = verifyHost()
             closeTurnInternal(callingUid, channelId, hostEpoch, force = true)
         }
+
+        override fun inspectSandboxStorage(hostEpoch: Long): String {
+            verifyHost()
+            if (hostEpoch != this@AntigravitySessionService.hostEpoch) return ""
+            val active = synchronized(lock) { activeTurn }
+            val snapshot = sandboxStorage().inspect(active?.workspace, active != null)
+            return SandboxStorageContract.encodeSnapshot(snapshot)
+        }
+
+        override fun openSandboxFile(hostEpoch: Long, bucketId: String, relativePath: String): ParcelFileDescriptor? {
+            verifyHost()
+            if (hostEpoch != this@AntigravitySessionService.hostEpoch) return null
+            val active = synchronized(lock) { activeTurn }
+            return sandboxStorage().openReadOnlyFd(active?.workspace, active != null, bucketId, relativePath)
+        }
+
+        override fun deleteSandboxFile(hostEpoch: Long, bucketId: String, relativePath: String): String {
+            verifyHost()
+            if (hostEpoch != this@AntigravitySessionService.hostEpoch) {
+                return SandboxStorageContract.encodeCleanupResult(
+                    SandboxCleanupResult(accepted = false, errorCode = "HOST_EPOCH_MISMATCH"),
+                )
+            }
+            val active = synchronized(lock) { activeTurn }
+            return SandboxStorageContract.encodeCleanupResult(
+                sandboxStorage().deleteFile(active?.workspace, active != null, bucketId, relativePath),
+            )
+        }
+
+        override fun cleanupSandboxStorage(hostEpoch: Long, bucketIdsJson: String, olderThanMs: Long): String {
+            verifyHost()
+            if (hostEpoch != this@AntigravitySessionService.hostEpoch) {
+                return SandboxStorageContract.encodeCleanupResult(
+                    SandboxCleanupResult(accepted = false, errorCode = "HOST_EPOCH_MISMATCH"),
+                )
+            }
+            val active = synchronized(lock) { activeTurn }
+            val buckets = SandboxStorageContract.decodeBucketIds(bucketIdsJson)
+            return SandboxStorageContract.encodeCleanupResult(
+                sandboxStorage().cleanup(active?.workspace, active != null, buckets, olderThanMs),
+            )
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? {
@@ -466,6 +533,12 @@ class AntigravitySessionService : Service() {
             }
         }
         AntigravityCoordinator.release(turn.lease)
+        scope.launch {
+            val cur = synchronized(lock) { activeTurn }
+            if (cur == null) {
+                runCatching { sandboxStorage().runAutomaticGc(activeWorkspace = null, hasActiveTurn = false) }
+            }
+        }
     }
 
     private fun failedCatalog(errorCode: String, identity: AntigravityIdentityState): AntigravityCatalogResult =

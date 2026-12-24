@@ -22,6 +22,8 @@ import org.json.JSONObject
 /** ACP editor-provided HTTP MCP. Never write the capability token to CLI config or the journal. */
 internal class AcpHostTools(plan: TurnPlan, private val handler: CodexToolHandler) : NanoHTTPD("127.0.0.1", 0) {
     private val authorization = "Bearer " + UUID.randomUUID()
+    private val workspaceBindings = plan.workspaceBindings
+    private val workspaceRoots = plan.workspaceRoots
     private val declared = requireNotNull(plan.allowedToolIds)
     private val tools = CodexDynamicTools.declarations(plan.enabledTools, declared).apply {
         for (i in 0 until length()) {
@@ -215,6 +217,13 @@ internal class AcpHostTools(plan: TurnPlan, private val handler: CodexToolHandle
     internal fun instructions() = buildString {
         append("Native tools use a separate private Android directory and restricted network. ")
         append("Never pass private runtime paths or binary data to Kiyori tools. ")
+        val workspaceGuidance = com.kiyori.capability.engines.RuntimeWorkspacePromptContract.buildAcpWorkspaceGuidance(
+            bindings = workspaceBindings,
+            fallbackRoots = workspaceRoots,
+            hasFsWrite = "kiyori_fs_write" in declared,
+            hasTerminal = "kiyori_terminal_exec" in declared,
+        )
+        if (workspaceGuidance.isNotBlank()) append(workspaceGuidance)
         if ("kiyori_fs_list" in declared) append("Use kiyori_fs_list to inspect Kiyori workspace roots. ")
         if ("kiyori_fs_write" in declared) {
             append("For requested reports and text files use kiyori_fs_write in the authorized workspace. ")

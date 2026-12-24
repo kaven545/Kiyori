@@ -12,7 +12,7 @@ object AntigravitySessionContract {
     const val SESSION_SERVICE: String = "$COMPONENT.AntigravitySessionService"
     const val SESSION_BIND_ACTION: String = "com.kiyori.engine.action.BIND_ANTIGRAVITY_SESSION"
     const val MAJOR: Int = 1
-    const val MINOR: Int = 1
+    const val MINOR: Int = 2
     const val MAX_CATALOG_JSON_BYTES: Int = 256 * 1024
     val SAFE_SCOPE_KEY: Regex = Regex("^[A-Za-z0-9._-]{1,96}$")
     val RELAY_SECRET_REGEX: Regex = Regex("^[a-f0-9]{48}$")

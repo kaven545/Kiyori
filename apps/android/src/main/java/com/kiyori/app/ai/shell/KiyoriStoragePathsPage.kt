@@ -28,6 +28,10 @@ import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.resolveColors
+import com.kiyori.integration.ai.engines.RuntimeSandboxOverview
+import com.kiyori.integration.ai.engines.RuntimeSandboxStorageRepository
+import com.kiyori.integration.ai.engines.SandboxStorageAvailability
+import com.kiyori.feature.files.components.RuntimeSandboxStorageSheet
 import com.kiyori.platform.logging.KiyoriLogger
 import com.kiyori.platform.storage.KiyoriArtifactStoragePolicy
 import com.kiyori.platform.storage.KiyoriExportPreferences
@@ -79,6 +83,34 @@ internal fun KiyoriStoragePathsPage(
     val packageLogging by KiyoriLogger.packageLoggingEnabled.collectAsState()
     var savingAutomaticFiles by remember { mutableStateOf(false) }
     var automaticFilesError by remember { mutableStateOf<String?>(null) }
+    val sandboxRepository = remember(context) { RuntimeSandboxStorageRepository(context) }
+    var sandboxOverviews by remember { mutableStateOf<List<RuntimeSandboxOverview>>(emptyList()) }
+    var sandboxLoading by remember { mutableStateOf(true) }
+    var showSandboxSheet by remember { mutableStateOf(false) }
+    LaunchedEffect(showSandboxSheet) {
+        if (!showSandboxSheet) {
+            sandboxLoading = true
+            sandboxOverviews = sandboxRepository.inspectAll()
+            sandboxLoading = false
+        }
+    }
+    val sandboxSummary = remember(sandboxOverviews, sandboxLoading) {
+        if (sandboxLoading && sandboxOverviews.isEmpty()) {
+            "正在检查 Codex 与 Antigravity 配套沙箱占用…"
+        } else {
+            val ready = sandboxOverviews.filter { it.availability == SandboxStorageAvailability.READY && it.snapshot != null }
+            if (ready.isNotEmpty()) {
+                val total = ready.sumOf { it.snapshot?.totalBytes ?: 0L }
+                val cleanable = ready.sumOf { it.snapshot?.cleanableBytes ?: 0L }
+                val files = ready.sumOf { it.snapshot?.files?.size ?: 0 }
+                "共占用 ${Formatter.formatShortFileSize(context, total)} · 可清理 ${Formatter.formatShortFileSize(context, cleanable)} · 可导出文件 $files 项"
+            } else if (sandboxOverviews.any { it.availability == SandboxStorageAvailability.UPGRADE_REQUIRED }) {
+                "配套组件需更新以启用沙箱空间查看与清理"
+            } else {
+                "点击查看、导出或清理 Codex / Antigravity 隔离沙箱文件"
+            }
+        }
+    }
 
     val androidWorkspaceDisplay = artifactInputs.android.ifBlank {
         settings.defaultWorkspacePath.ifBlank { defaults.android }
@@ -155,6 +187,15 @@ internal fun KiyoriStoragePathsPage(
                             badge = if (linuxWorkspaceDisplay == defaults.linux) "默认" else "自定义",
                             onCopy = { copyPath("Linux 工作区", linuxWorkspaceDisplay) },
                             onClick = { onNavigate(KiyoriSettingsRoute.ARTIFACT_STORAGE) },
+                        )
+                        KiyoriSettingsDivider()
+                        StoragePathRow(
+                            title = "运行时沙箱存储（Codex / Antigravity）",
+                            path = sandboxSummary,
+                            icon = Icons.Outlined.CleaningServices,
+                            iconTone = KiyoriSemanticTone.CYAN,
+                            monospacePath = false,
+                            onClick = { showSandboxSheet = true },
                         )
                     }
                 }
@@ -381,6 +422,11 @@ internal fun KiyoriStoragePathsPage(
                         onClick = { editing = false },
                     )
                 },
+            )
+        }
+        if (showSandboxSheet) {
+            RuntimeSandboxStorageSheet(
+                onDismiss = { showSandboxSheet = false },
             )
         }
     }

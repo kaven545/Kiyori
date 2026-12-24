@@ -243,6 +243,7 @@ data class FileManagerStorageEntry(
     val network: com.ai.assistance.operit.core.tools.defaultTool.standard.NetworkStorageProfile? = null,
     val isDefaultDirectory: Boolean = false,
     val legacyWorkspace: Boolean = false,
+    val isRuntimeCustomWorkspace: Boolean = false,
 )
 
 data class FileManagerAiProjectFolderItem(
@@ -268,6 +269,7 @@ fun FileManagerStorageDrawer(
     onDismiss: () -> Unit,
     onRecycleBin: () -> Unit,
     onArchivePasswords: () -> Unit = {},
+    onOpenSandboxStorage: () -> Unit = {},
     currentPath: String,
     currentEnvironment: String?,
     showBookmarks: Boolean = true,
@@ -306,8 +308,8 @@ fun FileManagerStorageDrawer(
                 }
             }
         }
-        listOf("本地", "项目", "网络", "书签", "工具").filter {
-            (it != "书签" || showBookmarks) && (it != "项目" || showWorkspaces)
+        listOf("本地", "工作区", "项目", "网络", "书签", "工具").filter {
+            (it != "书签" || showBookmarks) && ((it != "项目" && it != "工作区") || showWorkspaces)
         }.forEach { category ->
             var expanded by androidx.compose.runtime.saveable.rememberSaveable(category) { mutableStateOf(true) }
             CompactStorageRow(
@@ -440,22 +442,32 @@ fun FileManagerStorageDrawer(
                             if (category == "本地" && !entry.isDefaultDirectory && entry.environment.isNullOrBlank()) StorageUsageIndicator(entry.path)
                         },
                         leadingContent = { KiyoriFolderIcon(when {
-                            entry.isDefaultDirectory -> Icons.Rounded.Workspaces
+                            entry.isDefaultDirectory && entry.environment == "linux" -> Icons.Rounded.Terminal
+                            entry.isDefaultDirectory || category == "工作区" -> Icons.Rounded.Workspaces
                             category == "网络" -> Icons.Rounded.Cloud
                             category == "书签" -> Icons.Rounded.Bookmark
                             else -> if (entry.environment == "linux") Icons.Rounded.Terminal else Icons.Rounded.Folder
                         }, null, tint = when {
-                            entry.isDefaultDirectory -> KiyoriSemanticTone.PURPLE
+                            entry.isDefaultDirectory && entry.environment == "linux" -> KiyoriSemanticTone.GREEN
+                            entry.isDefaultDirectory || category == "工作区" -> KiyoriSemanticTone.PURPLE
                             category == "书签" -> KiyoriSemanticTone.ORANGE
                             else -> if (entry.environment == "linux") KiyoriSemanticTone.GREEN else KiyoriSemanticTone.BLUE
                         }.resolveColors().icon) },
                         selected = entry.path == currentPath && entry.environment.orEmpty().removePrefix("android") == currentEnvironment.orEmpty().removePrefix("android"),
                             modifier = Modifier.padding(start = 12.dp, end = 8.dp).combinedClickable(
                                 onClick = { onSelect(entry) },
-                                onLongClick = if (entry.isFixedLocal) null else ({ onManageEntry(entry) }),
+                                onLongClick = if (entry.isFixedLocal || entry.isRuntimeCustomWorkspace) null else ({ onManageEntry(entry) }),
                                 onLongClickLabel = "管理${entry.title}",
                             ),
                         )
+                }
+                if (category == "工作区") {
+                    CompactStorageRow(
+                        headlineContent = { Text("运行时沙箱存储", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium) },
+                        supportingContent = { Text("查看、导出或清理 Codex / Antigravity 沙箱文件", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                        leadingContent = { Icon(Icons.Rounded.CleaningServices, null, tint = KiyoriSemanticTone.CYAN.resolveColors().icon) },
+                        modifier = Modifier.padding(start = 12.dp, end = 8.dp).clickable(onClick = onOpenSandboxStorage),
+                    )
                 }
                 if (category == "网络") {
                     (listOf("") + networkGroups + items.mapNotNull { it.network?.group }).distinct().forEach { group ->
@@ -526,12 +538,15 @@ private fun CompactStorageRow(
     }
 }
 
-fun defaultFileManagerStorageEntries(workspacePath: String): List<FileManagerStorageEntry> = listOf(
+fun defaultFileManagerStorageEntries(
+    workspacePath: String,
+    externalStoragePath: String = Environment.getExternalStorageDirectory().absolutePath,
+): List<FileManagerStorageEntry> = listOf(
     FileManagerStorageEntry("根目录", "/", subtitle = "/"),
-    FileManagerStorageEntry("内部存储", Environment.getExternalStorageDirectory().absolutePath, subtitle = Environment.getExternalStorageDirectory().absolutePath),
+    FileManagerStorageEntry("内部存储", externalStoragePath, subtitle = externalStoragePath),
     FileManagerStorageEntry("Linux", "/", environment = "linux"),
-    FileManagerStorageEntry("Android 工作区", workspacePath, category = "本地", isDefaultDirectory = true),
-    FileManagerStorageEntry("Linux 工作区", "/workspace", environment = "linux", category = "本地", isDefaultDirectory = true),
+    FileManagerStorageEntry("Android 工作区", workspacePath, category = "工作区", isDefaultDirectory = true),
+    FileManagerStorageEntry("Linux 工作区", "/workspace", environment = "linux", category = "工作区", isDefaultDirectory = true),
 )
 
 @Composable

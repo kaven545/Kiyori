@@ -13,16 +13,21 @@ import com.kiyori.engine.ipc.IAgentRuntime
 import com.kiyori.engine.ipc.RuntimeChannel
 import com.kiyori.engine.ipc.RuntimeHello
 import com.kiyori.engine.ipc.RuntimeOpenSpec
+import com.kiyori.engine.ipc.SandboxCleanupResult
+import com.kiyori.engine.ipc.SandboxStorageContract
 import java.security.MessageDigest
 import java.security.SecureRandom
 
 class CodexRuntimeService : Service() {
     private lateinit var supervisor: ProcessSupervisor
+    private lateinit var sandboxStorage: CodexSandboxStorage
     private val hostEpoch: Long = SecureRandom().nextLong().let { if (it == 0L) 1L else kotlin.math.abs(it) }
 
     override fun onCreate() {
         super.onCreate()
         supervisor = ProcessSupervisor(applicationContext)
+        sandboxStorage = CodexSandboxStorage(noBackupFilesDir = noBackupFilesDir, cacheDir = cacheDir)
+        supervisor.scheduleIdleAutomaticGc(sandboxStorage)
     }
 
     override fun onBind(intent: Intent?): IBinder? {
@@ -62,9 +67,19 @@ class CodexRuntimeService : Service() {
                 // Older clients understand only the aggregate failure. Keep their original semantics.
                 statusCode = if (binaryReady || client.contractMinor >= 1) startup else "BINARY_START_FAILED",
                 supportedCapabilities = if (binaryReady) {
-                    listOf("text", "streaming", "interrupt", "resume", "code_mode_host", "host_proxy_relay", "dynamic_policy", "codex_managed")
+                    listOf(
+                        "text",
+                        "streaming",
+                        "interrupt",
+                        "resume",
+                        "code_mode_host",
+                        "host_proxy_relay",
+                        "dynamic_policy",
+                        "codex_managed",
+                        SandboxStorageContract.CAPABILITY_SANDBOX_STORAGE,
+                    )
                 } else {
-                    emptyList()
+                    listOf(SandboxStorageContract.CAPABILITY_SANDBOX_STORAGE)
                 },
             )
         }
@@ -95,11 +110,51 @@ class CodexRuntimeService : Service() {
         override fun close(sessionId: String, hostEpoch: Long) {
             val callingUid = verifyTrustedCaller(expectedPackage = null)
             supervisor.closeSession(callingUid, sessionId, hostEpoch, force = false)
+            supervisor.scheduleIdleAutomaticGc(sandboxStorage)
         }
 
         override fun stop(sessionId: String, hostEpoch: Long) {
             val callingUid = verifyTrustedCaller(expectedPackage = null)
             supervisor.closeSession(callingUid, sessionId, hostEpoch, force = true)
+            supervisor.scheduleIdleAutomaticGc(sandboxStorage)
+        }
+
+        override fun inspectSandboxStorage(hostEpoch: Long): String {
+            verifyTrustedCaller(expectedPackage = null)
+            if (hostEpoch != this@CodexRuntimeService.hostEpoch) return ""
+            val snapshot = sandboxStorage.inspect(supervisor.activePartitionRoot())
+            return SandboxStorageContract.encodeSnapshot(snapshot)
+        }
+
+        override fun openSandboxFile(hostEpoch: Long, bucketId: String, relativePath: String): ParcelFileDescriptor? {
+            verifyTrustedCaller(expectedPackage = null)
+            if (hostEpoch != this@CodexRuntimeService.hostEpoch) return null
+            return sandboxStorage.openReadOnlyFd(supervisor.activePartitionRoot(), bucketId, relativePath)
+        }
+
+        override fun deleteSandboxFile(hostEpoch: Long, bucketId: String, relativePath: String): String {
+            verifyTrustedCaller(expectedPackage = null)
+            if (hostEpoch != this@CodexRuntimeService.hostEpoch) {
+                return SandboxStorageContract.encodeCleanupResult(
+                    SandboxCleanupResult(accepted = false, errorCode = "HOST_EPOCH_MISMATCH"),
+                )
+            }
+            return SandboxStorageContract.encodeCleanupResult(
+                sandboxStorage.deleteFile(supervisor.activePartitionRoot(), bucketId, relativePath),
+            )
+        }
+
+        override fun cleanupSandboxStorage(hostEpoch: Long, bucketIdsJson: String, olderThanMs: Long): String {
+            verifyTrustedCaller(expectedPackage = null)
+            if (hostEpoch != this@CodexRuntimeService.hostEpoch) {
+                return SandboxStorageContract.encodeCleanupResult(
+                    SandboxCleanupResult(accepted = false, errorCode = "HOST_EPOCH_MISMATCH"),
+                )
+            }
+            val buckets = SandboxStorageContract.decodeBucketIds(bucketIdsJson)
+            return SandboxStorageContract.encodeCleanupResult(
+                sandboxStorage.cleanup(supervisor.activePartitionRoot(), buckets, olderThanMs),
+            )
         }
     }
 

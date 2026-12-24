@@ -69,6 +69,10 @@ class RuntimeConnectionTest {
         override fun open(spec: RuntimeOpenSpec, auth: ParcelFileDescriptor?): RuntimeChannel = error("Unexpected open")
         override fun close(id: String, epoch: Long) = error("Unexpected close")
         override fun stop(id: String, epoch: Long) = error("Unexpected stop")
+        override fun inspectSandboxStorage(epoch: Long): String = ""
+        override fun openSandboxFile(epoch: Long, bucketId: String, relativePath: String): ParcelFileDescriptor? = null
+        override fun deleteSandboxFile(epoch: Long, bucketId: String, relativePath: String): String = ""
+        override fun cleanupSandboxStorage(epoch: Long, bucketIdsJson: String, olderThanMs: Long): String = ""
     }
 
     private fun install(pkg: String, signature: String = "0102") {

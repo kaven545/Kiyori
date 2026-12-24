@@ -229,9 +229,22 @@ enum class CrossRuntimeCollaborationRole {
 }
 
 /**
+ * Logical handle pointing to a file stored inside an isolated companion sandbox bucket
+ * (never exposing raw companion filesystem paths across UIDs).
+ */
+data class SandboxArtifactRef(
+    val engineId: EngineId,
+    val bucketId: String,
+    val relativePath: String,
+    val artifactId: String? = null,
+    val sha256: String? = null,
+)
+
+/**
  * Structured handoff envelope exchanged between runtime peers (Kiyori <-> Codex <-> Antigravity).
- * Carries ONLY bounded task intent, logical workspace URIs (`kiyori://workspace/...`), and a
- * host-issued [DelegationTicket]—never raw credentials or unbounded full transcripts.
+ * Carries ONLY bounded task intent, logical workspace URIs (`kiyori://workspace/...`), logical
+ * sandbox artifact handles, and a host-issued [DelegationTicket]—never raw credentials, private
+ * absolute paths, or unbounded full transcripts.
  */
 data class CrossRuntimeCollaborationEnvelope(
     val envelopeId: String,
@@ -241,6 +254,7 @@ data class CrossRuntimeCollaborationEnvelope(
     val role: CrossRuntimeCollaborationRole = CrossRuntimeCollaborationRole.SPECIALIST,
     val promptSummary: String,
     val workspaceFileRefs: List<WorkspaceFileId> = emptyList(),
+    val sandboxArtifactRefs: List<SandboxArtifactRef> = emptyList(),
     val planStepsSnapshot: List<EnginePlanStep> = emptyList(),
     val replyToEnvelopeId: String? = null,
     val createdAtMillis: Long,

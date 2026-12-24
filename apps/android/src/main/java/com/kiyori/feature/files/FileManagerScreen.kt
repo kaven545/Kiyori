@@ -342,6 +342,10 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).resolve("Kiyori/workspace").absolutePath
         }
     }
+    val codexPreset by remember(context) {
+        com.kiyori.integration.ai.engines.EngineAssembly.getInstance(context).bindingRepository.codexPreset
+    }.collectAsState()
+    var showSandboxStorageSheet by remember { mutableStateOf(false) }
     val aiProjectDrawerEntries = remember(aiProjects, pinnedProjectIds) {
         aiProjects.map { item ->
             FileManagerAiProjectEntry(
@@ -358,8 +362,29 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
             )
         }
     }
-    val rawStorageEntries = remember(safBookmarks, fileBookmarks, fileWorkspaces, fileNetworks, workspacePath) {
-        defaultFileManagerStorageEntries(workspacePath) + safBookmarks.map { bookmark ->
+    val rawStorageEntries = remember(safBookmarks, fileBookmarks, fileWorkspaces, fileNetworks, workspacePath, settings.linuxWorkspacePath, codexPreset.defaultWorkspaceDir) {
+        val customCodexDir = codexPreset.defaultWorkspaceDir.trim()
+        val effectiveLinuxPath = settings.linuxWorkspacePath.ifBlank { "/workspace" }
+        val customCodexEntries = if (
+            customCodexDir.startsWith("/") &&
+            customCodexDir != workspacePath &&
+            customCodexDir != effectiveLinuxPath
+        ) {
+            val env = WorkspaceEnvironment.inferForPath(customCodexDir)
+            listOf(
+                FileManagerStorageEntry(
+                    title = "Codex 自定义工作区",
+                    path = customCodexDir,
+                    environment = env,
+                    subtitle = customCodexDir,
+                    category = "工作区",
+                    isRuntimeCustomWorkspace = true,
+                ),
+            )
+        } else {
+            emptyList()
+        }
+        defaultFileManagerStorageEntries(workspacePath) + customCodexEntries + safBookmarks.map { bookmark ->
             FileManagerStorageEntry(
                 title = bookmark.name,
                 path = "/",
@@ -421,6 +446,10 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
                         storageDrawerOpen = false
                         viewModel.archiveVaultOnUsePassword = null
                         viewModel.archiveVaultVisible = true
+                    },
+                    onOpenSandboxStorage = {
+                        storageDrawerOpen = false
+                        showSandboxStorageSheet = true
                     },
                     onSelect = { entry ->
                         scope.launch { storageDrawerOpen = false }
@@ -1452,6 +1481,21 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
             },
             dismissButton = {
                 TextButton(enabled = !projectActionBusy, onClick = { deletingProject = null }) { Text("取消") }
+            },
+        )
+    }
+
+    if (showSandboxStorageSheet) {
+        com.kiyori.feature.files.components.RuntimeSandboxStorageSheet(
+            onDismiss = { showSandboxStorageSheet = false },
+            onLocateExportedFile = { savedPath ->
+                showSandboxStorageSheet = false
+                val parentDir = savedPath.substringBeforeLast('/').ifBlank { workspacePath }
+                val fileName = savedPath.substringAfterLast('/')
+                viewModel.navigateToPath(parentDir, "android")
+                if (fileName.isNotBlank()) {
+                    viewModel.setDirectoryFilter(fileName)
+                }
             },
         )
     }

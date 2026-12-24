@@ -1480,21 +1480,10 @@ internal class LiveCodexSession(
                         plan.enabledTools.sorted().joinToString().ifBlank { "none" } +
                         ".",
                 )
-                val bindings = plan.workspaceBindings
-                if (bindings.isNotEmpty()) {
-                    val usingDefaultPolicy = bindings.all { it.isDefaultPolicy }
-                    if (usingDefaultPolicy) {
-                        appendLine("Active Kiyori unified default workspaces (following KiyoriArtifactStoragePolicy; kiyori_fs_* relative paths and kiyori_terminal_exec cwd share the primary workspace):")
-                    } else {
-                        appendLine("Active bound Kiyori project/chat workspaces (kiyori_fs_* relative paths and kiyori_terminal_exec cwd share the primary workspace):")
-                    }
-                    bindings.forEachIndexed { idx, b ->
-                        val roleTag = if (idx == 0) "primary" else "extra"
-                        appendLine("  - [$roleTag | ${b.environment}] path=${b.displayPath} (Ubuntu terminal cwd=${b.terminalPath})")
-                    }
-                    appendLine("Always place generated files/projects inside these workspace roots (never /root, /, or app-private files directories) and report the final absolute path after writing.")
-                } else if (plan.workspaceRoots.isNotEmpty()) {
-                    appendLine("Active Kiyori workspace roots accessible via kiyori_fs_* tools (and kiyori_terminal_exec): " + plan.workspaceRoots.joinToString("; "))
+                val workspaceGuidance = com.kiyori.capability.engines.RuntimeWorkspacePromptContract
+                    .buildCodexWorkspaceGuidance(plan.workspaceBindings, plan.workspaceRoots)
+                if (workspaceGuidance.isNotBlank()) {
+                    append(workspaceGuidance)
                 }
                 if ("terminal" in plan.enabledTools) {
                     appendLine("Note: kiyori_terminal_exec runs inside Kiyori's built-in Ubuntu PRoot environment (host Android UID, bind-mounting /storage/emulated/0 and Kiyori filesDir at identical paths). It CANNOT read companion-private paths under /data/data/com.kiyori.codexruntime/. Do not attempt to cat SKILL.md files there.")

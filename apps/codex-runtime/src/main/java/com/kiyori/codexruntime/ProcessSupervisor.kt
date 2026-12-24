@@ -11,6 +11,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 internal class ProcessSupervisor(
     private val context: Context,
@@ -23,10 +24,20 @@ internal class ProcessSupervisor(
         val sessionId: String,
         val hostEpoch: Long,
         val callingUid: Int,
+        val partitionRoot: File,
         val process: Process,
         val pump: StdioPump,
         val network: CodexNetwork,
     )
+
+    fun activePartitionRoot(): File? = synchronized(lock) { activeSession?.partitionRoot }
+
+    fun scheduleIdleAutomaticGc(storage: CodexSandboxStorage) {
+        scope.launch {
+            val active = activePartitionRoot()
+            runCatching { storage.runAutomaticGc(active) }
+        }
+    }
 
     // Failures are never cached. A manual check always performs a fresh local launch.
     @Volatile private var verified = false
@@ -119,6 +130,7 @@ internal class ProcessSupervisor(
                 sessionId = spec.sessionId,
                 hostEpoch = hostEpoch,
                 callingUid = callingUid,
+                partitionRoot = partitionRoot,
                 process = process,
                 pump = pump,
                 network = network,

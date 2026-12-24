@@ -44,6 +44,7 @@ internal fun FileManagerModalStorageDrawer(
 val FileManagerStorageEntry.storageId: String get() = when {
     network != null -> "network:${network.id}"
     bookmarkUri != null -> "saf:$bookmarkUri"
+    isRuntimeCustomWorkspace -> "runtime-workspace:${environment.orEmpty()}:$path"
     isDefaultDirectory || (category == "工作区" && fileBookmark == null) ->
         if (environment == "linux") "linux-workspace" else "default-workspace"
     fileBookmark != null -> com.ai.assistance.operit.data.preferences.fileBookmarkIdentity(fileBookmark, legacyWorkspace || category == "工作区")
@@ -51,7 +52,7 @@ val FileManagerStorageEntry.storageId: String get() = when {
 }
 
 val FileManagerStorageEntry.isDefaultWorkspace: Boolean get() =
-    isDefaultDirectory || (category == "工作区" && fileBookmark == null)
+    !isRuntimeCustomWorkspace && (isDefaultDirectory || (category == "工作区" && fileBookmark == null))
 
 val FileManagerStorageEntry.isFixedLocal: Boolean get() = category == "本地" &&
     !isDefaultDirectory && bookmarkUri == null && fileBookmark == null && environment.isNullOrBlank()
