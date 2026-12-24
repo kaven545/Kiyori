@@ -348,12 +348,12 @@ private fun PluginMetaChip(
     contentColor: androidx.compose.ui.graphics.Color
 ) {
     Surface(
-        shape = KiyoriUiShapes.small,
+        shape = KiyoriUiShapes.pill,
         color = containerColor
     ) {
         Text(
             text = text,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
             style = MaterialTheme.typography.labelSmall,
             color = contentColor,
             maxLines = 1,

@@ -1,5 +1,6 @@
 package com.kiyori.feature.files.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -15,7 +16,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.*
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.files.models.*
 import com.kiyori.feature.files.models.FileManagerFilterDraft
 import com.kiyori.feature.files.models.FileManagerItemType
@@ -30,6 +33,8 @@ import com.kiyori.feature.files.models.from
 import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.KiyoriSegmentedOption
+import com.kiyori.ui.components.KiyoriSegmentedPill
 
 /** 所有浏览表单共享表面、位置说明、滚动正文及固定底部操作。 */
 @Composable
@@ -38,10 +43,15 @@ internal fun FileManagerBrowseDrawer(title: String, location: String, onDismiss:
     content: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit,
 ) {
     FileManagerCategoryTheme {
+        val mist = kiyoriMistBackdropColors()
         KiyoriModalBottomDrawer(onDismissRequest = onDismiss) { dismiss ->
             KiyoriDrawerScaffold(title, dismiss, footer = { footer(dismiss) }, closeIconTint = MaterialTheme.colorScheme.primary) {
-                if (location.isNotEmpty()) Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shape = com.kiyori.design.theme.KiyoriUiShapes.control, modifier = Modifier.fillMaxWidth()) {
+                if (location.isNotEmpty()) Surface(
+                    color = mist.sunkenFill,
+                    shape = KiyoriUiShapes.control,
+                    border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                     Text(location, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -177,9 +187,14 @@ internal fun FileManagerSortOptions(mode: FileManagerSortMode, descending: Boole
         FileManagerSortMode.entries.forEach { item -> FilterChip(mode == item, { onMode(item) }, label = { Text(sortLabel(item)) }) }
     }
     FileManagerFormSection("排列方向")
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(false, true).forEach { order -> FilterChip(descending == order, { onDescending(order) }, label = { Text(fileManagerSortDirectionLabel(mode, order)) }) }
-    }
+    KiyoriSegmentedPill(
+        options = listOf(false, true).map { order ->
+            KiyoriSegmentedOption(value = order, label = fileManagerSortDirectionLabel(mode, order))
+        },
+        selectedValue = descending,
+        onSelect = onDescending,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable
@@ -193,10 +208,10 @@ fun FileManagerSortDrawer(pane: FileManagerPane, state: FileManagerPaneState, on
     var folderOnly by remember { mutableStateOf(folderOverride) }
     FileManagerBrowseDrawer("排序 · ${paneLabel(pane)}", fileManagerLocationLabel(FileManagerLocation(state.path, state.environment)),
         { onDismiss(); if (reset) onReset() else submitted?.let { onApply(it.first, it.second, it.third) } }, footer = { dismiss ->
-            if (folderOverride) TextButton({ reset = true; dismiss() }, enabled = submitted == null && !reset) { Text("恢复默认排序") }
+            if (folderOverride) TextButton({ reset = true; dismiss() }, enabled = submitted == null && !reset, modifier = Modifier.heightIn(min = 48.dp)) { Text("恢复默认排序") }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(onClick = { dismiss() }, modifier = Modifier.weight(1f)) { Text("取消") }
-                Button({ submitted = Triple(mode, descending, folderOnly); dismiss() }, Modifier.weight(1f), enabled = submitted == null && !reset) { Text("应用") }
+                OutlinedButton(onClick = { dismiss() }, shape = KiyoriUiShapes.pill, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("取消") }
+                Button({ submitted = Triple(mode, descending, folderOnly); dismiss() }, shape = KiyoriUiShapes.pill, modifier = Modifier.weight(1f).heightIn(min = 48.dp), enabled = submitted == null && !reset) { Text("应用") }
             }
         }) { _ ->
         FileManagerSortOptions(mode, descending, { mode = it }, { descending = it })

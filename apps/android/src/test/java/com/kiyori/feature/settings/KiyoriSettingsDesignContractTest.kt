@@ -80,7 +80,8 @@ class KiyoriSettingsDesignContractTest {
 
         val home = source("app/ai/shell/KiyoriSettingsHomePage.kt")
         assertTrue(home.contains("KiyoriHubSearchCapsule("))
-        assertTrue(home.contains("kiyoriSettingsHomeGroupTones"))
+        assertTrue(home.contains("resolveSettingsHomeIconColors()"))
+        assertFalse(home.contains("kiyoriSettingsHomeGroupTitles"))
 
         val permission = source("feature/settings/screens/ToolPermissionSettingsScreen.kt")
         assertTrue(permission.contains("KiyoriSettingsStatusBanner("))
@@ -164,7 +165,8 @@ class KiyoriSettingsDesignContractTest {
 
         val bottomDrawer = source("ui/components/KiyoriDraggableBottomDrawer.kt")
         assertTrue(bottomDrawer.contains("mistColors.sheetHairline"))
-        assertTrue(bottomDrawer.contains("mistColors.sheetFill"))
+        assertTrue(bottomDrawer.contains("mistColors.sheetFallbackFill"))
+        assertTrue(bottomDrawer.contains("mistColors.sheetRim"))
 
         val biliBar = source("feature/bilibili/BiliHubScreen.kt")
         assertTrue(biliBar.contains("mistColors.chromeFill"))

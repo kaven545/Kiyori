@@ -56,7 +56,10 @@ import com.kiyori.data.mcp.plugins.MCPDeployer
 import com.kiyori.data.mcp.validateMcpHeaders
 import com.kiyori.data.mcp.validateMcpRemoteEndpoint
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.extensions.components.dialogs.MCPServerDetailsDialog
@@ -1169,16 +1172,17 @@ private fun MCPConfigContent(
         return
     }
     
+    val mist = kiyoriMistBackdropColors()
     Box(modifier = Modifier.fillMaxSize()) {
         // 主界面内容
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding =
                 PaddingValues(
-                    start = 8.dp,
-                    top = 8.dp,
-                    end = 8.dp,
+                    start = 16.dp,
+                    top = 12.dp,
+                    end = 16.dp,
                     bottom = 24.dp,
                 ),
         ) {
@@ -1197,23 +1201,22 @@ private fun MCPConfigContent(
                                 else -> KiyoriSemanticTone.RED
                             }
                         val statusColors = statusTone.resolveColors()
-                        Card(
+                        Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                            ),
-                            shape = KiyoriUiShapes.card,
+                            color = mist.cardFill,
+                            shape = KiyoriUiShapes.groupCard,
+                            border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(16.dp),
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
                                     text = stringResource(R.string.mcp_management),
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Medium,
+                                    fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.weight(1f)
                                 )
                                 
@@ -1226,13 +1229,13 @@ private fun MCPConfigContent(
                                             .size(8.dp)
                                             .background(
                                                 color = statusColors.icon,
-                                                shape = KiyoriUiShapes.extraSmall
+                                                shape = KiyoriUiShapes.pill
                                             )
                                     )
                                     Text(
                                         text = "${successfulToolRequests}/$totalEnabledPlugins",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.Medium,
+                                        style = KiyoriTextStyles.tabular(MaterialTheme.typography.bodySmall),
+                                        fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -1350,16 +1353,15 @@ private fun MCPConfigContent(
                                     isConfigValid = isRemote || deploySuccessState.value,
                                     invalidConfigReason = invalidConfigReason
                             )
-                            HorizontalDivider(modifier = Modifier.padding(horizontal = 4.dp))
                         }
                     } else {
                         // 无插件提示
                         item {
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = KiyoriUiShapes.card,
-                                color = kiyoriSurfaceColors().card,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                                shape = KiyoriUiShapes.groupCard,
+                                color = mist.cardFill,
+                                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
                             ) {
                                 KiyoriStateMessage(
                                     title = stringResource(
@@ -1522,18 +1524,19 @@ private fun PluginListItem(
     isUpdatingEnabled: Boolean = false,
     invalidConfigReason: String? = null
 ) {
+    val mist = kiyoriMistBackdropColors()
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = KiyoriUiShapes.card,
-        color = kiyoriSurfaceColors().card,
+        shape = KiyoriUiShapes.groupCard,
+        color = mist.cardFill,
         border = BorderStroke(
-            width = 1.dp,
+            width = KiyoriSurfaceTokens.outlineWidth,
             color = if (isRunning) {
                 KiyoriSemanticTone.GREEN.resolveColors().icon.copy(alpha = 0.35f)
             } else {
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                mist.cardHairline
             }
         )
     ) {
@@ -1666,7 +1669,8 @@ private fun PluginListItem(
                     if (!isRemote) {
                         OutlinedButton(
                             onClick = onDeploy,
-                            modifier = Modifier.weight(1f).heightIn(min = 40.dp),
+                            shape = KiyoriUiShapes.pill,
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp),
                             colors = ButtonDefaults.outlinedButtonColors(
                                 contentColor = if (isDeployed) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
@@ -1682,7 +1686,8 @@ private fun PluginListItem(
                     // 编辑按钮
                     OutlinedButton(
                         onClick = onEdit,
-                        modifier = Modifier.weight(1f).heightIn(min = 40.dp),
+                        shape = KiyoriUiShapes.pill,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp)
                     ) {
                         Text(

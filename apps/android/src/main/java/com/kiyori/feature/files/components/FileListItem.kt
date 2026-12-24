@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.files.models.FileItem
 import com.kiyori.feature.files.utils.formatFileSize
@@ -83,6 +84,7 @@ fun FileListItem(
         label = "fileRowReturn",
     )
     val showPress = (pressed || clickPending) && !dragging
+    val mist = kiyoriMistBackdropColors()
     // 固定窗格裁切整行位移，图标、名称、元信息与背景同步移动，不侵入另一栏。
     Box(Modifier.fillMaxWidth().clipToBounds()) {
     Surface(
@@ -150,11 +152,11 @@ fun FileListItem(
                 },
             ),
         color = when {
-            showPress && isSelected -> MaterialTheme.colorScheme.primaryContainer
-            showPress -> MaterialTheme.colorScheme.surfaceContainerHighest
-            isSelected -> MaterialTheme.colorScheme.primaryContainer
-            dragDistance != 0f -> MaterialTheme.colorScheme.surfaceContainerHighest
-            else -> MaterialTheme.colorScheme.surface
+            showPress && isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.82f)
+            showPress -> mist.cardFill.copy(alpha = 0.72f)
+            isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+            dragDistance != 0f -> mist.cardFill.copy(alpha = 0.72f)
+            else -> Color.Transparent
         },
         shape = RectangleShape,
     ) {

@@ -57,6 +57,7 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.components.CustomScaffold
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
+import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalConfiguration
 
@@ -65,13 +66,10 @@ private const val ISSUES_URL = "$PROJECT_URL/issues"
 
 @Composable
 private fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
-    Surface(
+    KiyoriSettingsGroupCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = KiyoriUiShapes.card,
-        color = MaterialTheme.colorScheme.surfaceContainerLow
-    ) {
-        Column(content = content)
-    }
+        content = content,
+    )
 }
 
 @Composable
@@ -86,17 +84,17 @@ private fun SettingsRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = onClick != null) { onClick?.invoke() }
-            .padding(horizontal = 18.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         KiyoriSemanticIconBadge(
             imageVector = icon,
             tone = tone,
             contentDescription = null,
-            containerSize = 40.dp,
-            iconSize = 21.dp,
+            containerSize = 32.dp,
+            iconSize = 18.dp,
         )
-        Spacer(modifier = Modifier.width(14.dp))
+        Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,

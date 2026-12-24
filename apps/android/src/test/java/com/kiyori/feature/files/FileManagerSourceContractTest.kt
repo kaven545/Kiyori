@@ -146,7 +146,7 @@ class FileManagerSourceContractTest {
         val browseBar = chrome.substringAfter("fun FileManagerCategoryBrowseTopBar(").substringBefore("fun FileManagerCategorySelectionTopBar(")
         assertEquals(4, "KiyoriToolbarAction(".toRegex(RegexOption.LITERAL).findAll(browseBar).count())
         assertFalse(chrome.contains("PrimaryTabRow"))
-        assertTrue(chrome.contains("indication = null"))
+        assertTrue(chrome.contains("KiyoriSegmentedPill("))
         assertTrue(source("components/FileContextMenu.kt").contains("actions.chunked(5)"))
         val catalog = source("viewmodel/FileManagerCategoryCatalog.kt")
         assertTrue(catalog.contains("if (active && !loading) refresh()"))

@@ -9,6 +9,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -60,7 +61,9 @@ class MediaCardPresentationTest {
         val gray = resolveKiyoriColorScheme(false).surfaceContainer
         val white = resolveKiyoriColorScheme(false).surface
         assertNotEquals(gray, white)
-        assertEquals(android.graphics.Color.WHITE, bitmap.getPixel(20, 215))
-        assertNotEquals(android.graphics.Color.WHITE, bitmap.getPixel(2, 2))
+        val canvasPixel = bitmap.getPixel(2, 2)
+        val cardPixel = bitmap.getPixel(20, 215)
+        assertNotEquals(canvasPixel, cardPixel)
+        assertTrue(Color(cardPixel).luminance() > Color(canvasPixel).luminance())
     }
 }

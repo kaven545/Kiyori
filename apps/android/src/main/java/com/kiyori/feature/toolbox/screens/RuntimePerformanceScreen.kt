@@ -130,7 +130,7 @@ fun RuntimePerformanceScreen() {
     val unavailable = stringResource(R.string.chat_stats_unavailable)
     fun decimal(value: Double?): String = value?.let { String.format(Locale.getDefault(), "%.1f", it) } ?: unavailable
     fun memory(bytes: Long?): String = bytes?.let { "${decimal(it / 1048576.0)} MiB" } ?: unavailable
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Box(Modifier.fillMaxSize()) {
         ToolboxForm {
             ToolboxSection("运行概览", Icons.Outlined.Speed) {
                 Row(
@@ -169,7 +169,8 @@ fun RuntimePerformanceScreen() {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilledTonalButton(
                         onClick = { paused = !paused },
-                        shape = KiyoriUiShapes.control,
+                        shape = KiyoriUiShapes.pill,
+                        modifier = Modifier.heightIn(min = 48.dp),
                     ) {
                         Icon(
                             if (paused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
@@ -190,7 +191,8 @@ fun RuntimePerformanceScreen() {
                             }
                         },
                         enabled = csv.isNotEmpty(),
-                        shape = KiyoriUiShapes.control,
+                        shape = KiyoriUiShapes.pill,
+                        modifier = Modifier.heightIn(min = 48.dp),
                     ) {
                         Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))

@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.core.content.ContextCompat
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -27,7 +28,9 @@ import androidx.navigation.NavController
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.services.UIDebuggerService
 import com.kiyori.data.repository.UIHierarchyManager
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.components.KiyoriStatusBadge
 import com.kiyori.ui.components.ToolboxForm
@@ -73,7 +76,8 @@ fun UIDebuggerScreen(navController: NavController, viewModel: UIDebuggerViewMode
             feedback.show(msg)
         }
     }
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    val mist = kiyoriMistBackdropColors()
+    Box(Modifier.fillMaxSize()) {
         ToolboxForm {
             Text(
                 stringResource(R.string.ui_debugger_description),
@@ -106,7 +110,8 @@ fun UIDebuggerScreen(navController: NavController, viewModel: UIDebuggerViewMode
                             }
                         },
                         enabled = overlayAllowed && !running,
-                        shape = KiyoriUiShapes.control,
+                        shape = KiyoriUiShapes.pill,
+                        modifier = Modifier.heightIn(min = 48.dp),
                     ) {
                         Icon(Icons.Outlined.PlayArrow, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -115,7 +120,8 @@ fun UIDebuggerScreen(navController: NavController, viewModel: UIDebuggerViewMode
                     OutlinedButton(
                         onClick = { perform("悬浮检查器已停止") { context.stopService(Intent(context, UIDebuggerService::class.java)) } },
                         enabled = running,
-                        shape = KiyoriUiShapes.control,
+                        shape = KiyoriUiShapes.pill,
+                        modifier = Modifier.heightIn(min = 48.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     ) {
                         Icon(Icons.Outlined.Stop, null, Modifier.size(18.dp))
@@ -125,7 +131,11 @@ fun UIDebuggerScreen(navController: NavController, viewModel: UIDebuggerViewMode
                 }
             }
             ToolboxSection("前置权限与通道", Icons.Outlined.Security) {
-                Surface(shape = KiyoriUiShapes.control, color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+                Surface(
+                    shape = KiyoriUiShapes.control,
+                    color = mist.sunkenFill,
+                    border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
+                ) {
                     Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text("悬浮窗权限", style = MaterialTheme.typography.titleSmall)
@@ -142,7 +152,11 @@ fun UIDebuggerScreen(navController: NavController, viewModel: UIDebuggerViewMode
                         )
                     }
                 }
-                Surface(shape = KiyoriUiShapes.control, color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+                Surface(
+                    shape = KiyoriUiShapes.control,
+                    color = mist.sunkenFill,
+                    border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
+                ) {
                     Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text("内置无障碍服务", style = MaterialTheme.typography.titleSmall)
@@ -166,11 +180,13 @@ fun UIDebuggerScreen(navController: NavController, viewModel: UIDebuggerViewMode
                                 context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
                             }
                         },
-                        shape = KiyoriUiShapes.control,
+                        shape = KiyoriUiShapes.pill,
+                        modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text(if (overlayAllowed) "管理悬浮窗" else "授予悬浮窗") }
                     OutlinedButton(
                         onClick = { perform { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } },
-                        shape = KiyoriUiShapes.control,
+                        shape = KiyoriUiShapes.pill,
+                        modifier = Modifier.heightIn(min = 48.dp),
                     ) {
                         Icon(Icons.Outlined.AccessibilityNew, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))

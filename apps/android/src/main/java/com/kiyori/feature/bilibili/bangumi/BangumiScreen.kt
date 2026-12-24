@@ -32,6 +32,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.bilibili.*
 import com.kiyori.feature.bilibili.BiliBrowseActions
 import com.kiyori.feature.bilibili.BiliResourceScreen
@@ -154,7 +156,9 @@ internal fun BangumiScreen(onBack: () -> Unit, onRootChanged: (Boolean) -> Unit 
         BiliResourceScreen(resourceTarget) { resourceTarget = "" }
         return
     }
-    Scaffold(modifier = Modifier.fillMaxSize(), containerColor = com.kiyori.design.theme.kiyoriSurfaceColors().groupedPage, topBar = {
+    val mist = kiyoriMistBackdropColors()
+    Box(Modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
+    Scaffold(modifier = Modifier.fillMaxSize(), containerColor = Color.Transparent, topBar = {
         if (route == "search") BiliSearchTopBar(keyword, { keyword = it }, "搜索番剧", searchFocus, ::back, ::submitSearch)
         else BiliTopBar(if (route == "index") "索引" else "哔哩哔哩 · 番剧", ::back) {
             BiliBrowseActions("搜索番剧") { route = "search" }
@@ -231,6 +235,7 @@ internal fun BangumiScreen(onBack: () -> Unit, onRootChanged: (Boolean) -> Unit 
                 }
             }
         }
+    }
     }
 }
 
@@ -312,7 +317,13 @@ internal fun BangumiChoiceChip(selected: Boolean, label: String, onClick: () -> 
 
 @Composable
 private fun BangumiSearchCard(card: BangumiCard, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = KiyoriUiShapes.control, color = MaterialTheme.colorScheme.surface) {
+    val mist = kiyoriMistBackdropColors()
+    Surface(
+        onClick = onClick,
+        shape = KiyoriUiShapes.groupCard,
+        color = mist.cardFill,
+        border = BorderStroke(com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
+    ) {
     Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         BangumiPoster(card.copy(corner = ""), Modifier.width(78.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {

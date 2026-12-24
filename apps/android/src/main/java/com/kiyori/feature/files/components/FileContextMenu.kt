@@ -22,6 +22,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -38,6 +47,9 @@ import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.browser.WebSessionBrowserMenuIconBadge
@@ -149,18 +161,69 @@ fun FileContextMenu(
                     )
                 }
                 val maximumHeight = maxHeight * 0.85f
+                val mist = kiyoriMistBackdropColors()
+                val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                val sheetShape = KiyoriUiShapes.sheet
+                val handleColor = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.28f else 0.18f)
                 AnimatedVisibility(
                     visible,
                     Modifier.align(Alignment.BottomCenter),
                     enter = if (reducedMotion) fadeIn(snap()) else fadeIn(KiyoriMotion.standardEffectsSpec(false)) + slideInVertically(KiyoriMotion.standardEffectsSpec(false)) { it / 4 },
                     exit = if (reducedMotion) fadeOut(snap()) else fadeOut(KiyoriMotion.fastEffectsSpec(false)) + slideOutVertically(KiyoriMotion.fastEffectsSpec(false)) { it / 4 },
                 ) {
-                    Surface(shape = KiyoriUiShapes.sheet, color = kiyoriSurfaceColors().sheet,
-                        shadowElevation = KiyoriSurfaceTokens.sheetElevation, modifier = Modifier.fillMaxWidth().heightIn(max = maximumHeight)) {
+                    Surface(
+                        shape = sheetShape,
+                        color = mist.sheetFallbackFill,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = maximumHeight)
+                            .shadow(
+                                elevation = if (isDark) 24.dp else 16.dp,
+                                shape = sheetShape,
+                                ambientColor = Color.Black.copy(alpha = if (isDark) 0.42f else 0.14f),
+                                spotColor = Color.Black.copy(alpha = if (isDark) 0.42f else 0.14f),
+                            )
+                            .clip(sheetShape)
+                            .kiyoriMistBackdrop(mist, glow = false)
+                            .drawWithContent {
+                                drawContent()
+                                val radiusPx = 28.dp.toPx()
+                                val hairlineStroke = KiyoriSurfaceTokens.outlineWidth.toPx()
+                                drawRoundRect(
+                                    color = mist.sheetHairline,
+                                    topLeft = Offset(hairlineStroke / 2f, hairlineStroke / 2f),
+                                    size = Size(size.width - hairlineStroke, size.height + radiusPx),
+                                    cornerRadius = CornerRadius(radiusPx, radiusPx),
+                                    style = Stroke(width = hairlineStroke),
+                                )
+                                val rimStroke = 1.dp.toPx()
+                                drawLine(
+                                    color = mist.sheetRim,
+                                    start = Offset(radiusPx, rimStroke),
+                                    end = Offset(size.width - radiusPx, rimStroke),
+                                    strokeWidth = rimStroke,
+                                )
+                            },
+                    ) {
                         Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState())
-                            .padding(start = WEB_SESSION_BROWSER_MENU_START_PADDING_DP.dp, top = WEB_SESSION_BROWSER_MENU_TOP_PADDING_DP.dp,
+                            .padding(start = WEB_SESSION_BROWSER_MENU_START_PADDING_DP.dp, top = 8.dp,
                                 end = WEB_SESSION_BROWSER_MENU_END_PADDING_DP.dp, bottom = 0.dp),
                             verticalArrangement = Arrangement.spacedBy(WEB_SESSION_BROWSER_MENU_ROW_SPACING_DP.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 2.dp, bottom = 4.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 36.dp, height = 4.dp)
+                                        .clip(KiyoriUiShapes.pill)
+                                        .background(handleColor),
+                                )
+                            }
                             Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
                                     "${if (indexedFiles) indexedLabel else if (sourceIsLeft) "左栏" else "右栏"} · ${if (recycleBin) "回收站" else environmentLabel} · ${if (hasItem) "已选 ${selectionCount.coerceAtLeast(1)} 项" else "未选择"}",
@@ -181,9 +244,19 @@ fun FileContextMenu(
                             actions.chunked(5).forEach { row ->
                                 Row(Modifier.fillMaxWidth()) {
                                     row.forEach { action ->
-                                        Surface(onClick = { close(action.action) }, enabled = action.enabled && !closing,
-                                            color = kiyoriSurfaceColors().sheet, shape = KiyoriUiShapes.control,
-                                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).alpha(if (action.enabled) 1f else 0.38f)) {
+                                        val cellInteraction = remember { MutableInteractionSource() }
+                                        Surface(
+                                            onClick = { close(action.action) },
+                                            enabled = action.enabled && !closing,
+                                            interactionSource = cellInteraction,
+                                            color = Color.Transparent,
+                                            shape = KiyoriUiShapes.control,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .kiyoriPressScale(cellInteraction, enabled = action.enabled && !closing)
+                                                .alpha(if (action.enabled) 1f else 0.38f),
+                                        ) {
                                             Column(Modifier.padding(horizontal = WEB_SESSION_BROWSER_MENU_CELL_HORIZONTAL_PADDING_DP.dp,
                                                 vertical = WEB_SESSION_BROWSER_MENU_CELL_VERTICAL_PADDING_DP.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                                 WebSessionBrowserMenuIconBadge(imageVector = action.icon, role = action.role, contentDescription = null, containerSize = WEB_SESSION_BROWSER_MENU_ICON_CONTAINER_SIZE_DP.dp, iconSize = WEB_SESSION_BROWSER_MENU_ICON_SIZE_DP.dp)
@@ -196,6 +269,10 @@ fun FileContextMenu(
                                     }
                                 }
                             }
+                            HorizontalDivider(
+                                thickness = KiyoriSurfaceTokens.outlineWidth,
+                                color = mist.chromeHairline,
+                            )
                             KiyoriBottomBarRow(
                                 windowInsets = WindowInsets(0, 0, 0, 0),
                                 horizontalPadding = WEB_SESSION_BROWSER_MENU_BOTTOM_ROW_HORIZONTAL_PADDING_DP.dp,

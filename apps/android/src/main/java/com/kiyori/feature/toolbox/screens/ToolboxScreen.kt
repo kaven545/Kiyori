@@ -1,9 +1,7 @@
 package com.kiyori.feature.toolbox.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -12,6 +10,8 @@ import androidx.navigation.NavController
 import com.ai.assistance.operit.terminal.TerminalManager
 import com.ai.assistance.operit.terminal.main.TerminalScreen as TerminalViewScreen
 import com.ai.assistance.operit.terminal.rememberTerminalEnv
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.files.FileManagerScreen
 import com.kiyori.integration.ai.ProvideTerminalDrawers
 import com.kiyori.feature.toolbox.screens.apppermissions.AppPermissionsScreen
@@ -25,7 +25,7 @@ import com.kiyori.feature.toolbox.screens.uidebugger.UIDebuggerScreen
  */
 @Composable
 internal fun ToolboxToolBody(content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { content() }
+    Box(Modifier.fillMaxSize().kiyoriMistBackdrop(kiyoriMistBackdropColors())) { content() }
 }
 
 /** 显示文件管理器工具屏幕 */

@@ -48,7 +48,9 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.files.models.FileItem
 import com.kiyori.feature.files.models.FileManagerPane
 import com.kiyori.feature.files.models.FileManagerPaneState
@@ -98,7 +100,10 @@ fun FileManagerDualPane(
             onItemToggleSelection = onItemToggleSelection,
             modifier = Modifier.weight(1f),
         )
-        VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        VerticalDivider(
+            thickness = KiyoriSurfaceTokens.outlineWidth,
+            color = kiyoriMistBackdropColors().chromeHairline,
+        )
         FileManagerPaneColumn(
             pane = FileManagerPane.RIGHT,
             state = right,
@@ -173,7 +178,7 @@ private fun FileManagerPaneColumn(
                 }
             },
         shape = RectangleShape,
-        color = MaterialTheme.colorScheme.surface,
+        color = Color.Transparent,
         tonalElevation = 0.dp,
     ) {
         Column(Modifier.fillMaxSize()) {

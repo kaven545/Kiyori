@@ -165,7 +165,7 @@ status: in_progress
 | [MCPInstallProgressDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/screens/mcp/components/MCPInstallProgressDialog.kt) | `MCPInstallProgressDialog` | 1 | 首轮已审，见P6c反审项 |
 | [AutomationFunctionExecutionDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/dialogs/AutomationFunctionExecutionDialog.kt) | `AutomationFunctionExecutionDialog` | 1 | 已查：只有定义，无生产调用入口 |
 | [AutomationPackageDetailsDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/dialogs/AutomationPackageDetailsDialog.kt) | `AutomationPackageDetailsDialog` | 1 | 已查：只有定义，无生产调用入口 |
-| [CreateScriptDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/dialogs/CreateScriptDialog.kt) | `CreateScriptDialog` | 1 | 待查 |
+| `CreateScriptDialog.kt`（已移除） | `CreateScriptDialog` | 0 | 已随扩展顶栏直连导入脚本包清理 |
 | [MCPPackageDetailsDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/dialogs/MCPPackageDetailsDialog.kt) | `MCPPackageDetailsDialog`、`MCPToolExecutionDialog` | 2 | 首轮已审，见P6c反审项 |
 | [PackageDetailsDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/dialogs/PackageDetailsDialog.kt) | `PackageDetailsDialog` | 3 | 待查 |
 | [ScriptExecutionDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/dialogs/ScriptExecutionDialog.kt) | `ScriptExecutionDialog` | 1 | 待查 |

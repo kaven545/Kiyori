@@ -2,6 +2,7 @@ package com.kiyori.feature.extensions.screens
 
 import android.graphics.Color as AndroidColor
 import android.view.WindowManager
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -67,8 +68,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -95,7 +99,10 @@ import com.kiyori.data.preferences.EnvironmentEditConflictException
 import com.kiyori.data.preferences.EnvironmentValueEdit
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.platform.accounts.bilibili.BilibiliAccountRepository
@@ -355,6 +362,7 @@ private fun PackageEnvironmentVariablesSheetContent(
             editableValues[variableKey].isNullOrBlank()
         }
 
+    val mist = kiyoriMistBackdropColors()
     Column(modifier = Modifier.fillMaxSize().imePadding()) {
         PackageEnvironmentVariablesHeader(
             packageCount = groups.size,
@@ -366,7 +374,7 @@ private fun PackageEnvironmentVariablesSheetContent(
             value = query,
             onValueChange = onQueryChange,
             onClear = onClearQuery,
-            modifier = Modifier.padding(horizontal = 14.dp),
+            modifier = Modifier.padding(horizontal = 16.dp),
         )
         PackageCategoryFilterRow(
             allPackageCount = groups.size,
@@ -378,14 +386,13 @@ private fun PackageEnvironmentVariablesSheetContent(
             Text(stringResource(it), color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
 
         Box(
             modifier =
                 Modifier
                     .weight(1f)
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                    .fillMaxWidth(),
         ) {
             when {
                 groups.isEmpty() ->
@@ -401,12 +408,12 @@ private fun PackageEnvironmentVariablesSheetContent(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding =
                             androidx.compose.foundation.layout.PaddingValues(
-                                start = 12.dp,
-                                top = 8.dp,
-                                end = 12.dp,
-                                bottom = 10.dp,
+                                start = 16.dp,
+                                top = 10.dp,
+                                end = 16.dp,
+                                bottom = 14.dp,
                             ),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         items(
                             items = filteredGroups,
@@ -428,42 +435,48 @@ private fun PackageEnvironmentVariablesSheetContent(
             }
         }
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        FlowRow(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(mist.chromeFill.copy(alpha = 0.78f)),
         ) {
-            TextButton(
-                onClick = onOpenNetworkProxy,
-                enabled = !isSaving,
-                modifier = Modifier.heightIn(min = 48.dp),
+            HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
+            FlowRow(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Icon(Icons.Outlined.VpnKey, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(text = stringResource(R.string.pkg_env_network_proxy))
-            }
-            TextButton(
-                onClick = onCancel,
-                enabled = !isSaving,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(text = stringResource(R.string.pkg_cancel))
-            }
-            Button(
-                onClick = onSave,
-                enabled = groups.isNotEmpty() && hasChanges && !isSaving,
-                shape = KiyoriUiShapes.control,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                if (isSaving) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(6.dp))
+                TextButton(
+                    onClick = onOpenNetworkProxy,
+                    enabled = !isSaving,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Icon(Icons.Outlined.VpnKey, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = stringResource(R.string.pkg_env_network_proxy))
                 }
-                Text(text = stringResource(if (isSaving) R.string.pkg_env_saving else R.string.pkg_save))
+                TextButton(
+                    onClick = onCancel,
+                    enabled = !isSaving,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(text = stringResource(R.string.pkg_cancel))
+                }
+                Button(
+                    onClick = onSave,
+                    enabled = groups.isNotEmpty() && hasChanges && !isSaving,
+                    shape = KiyoriUiShapes.pill,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    if (isSaving) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(text = stringResource(if (isSaving) R.string.pkg_env_saving else R.string.pkg_save))
+                }
             }
         }
     }
@@ -476,12 +489,15 @@ private fun PackageEnvironmentVariablesHeader(
     missingRequiredVariableCount: Int,
     onClose: () -> Unit,
 ) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val closeChipColor = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.10f else 0.06f)
+    val closeInteraction = remember { MutableInteractionSource() }
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .height(58.dp)
-                .padding(start = 16.dp, end = 6.dp),
+                .heightIn(min = 58.dp)
+                .padding(start = 16.dp, end = 8.dp, top = 2.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         KiyoriSemanticIconBadge(
@@ -500,7 +516,7 @@ private fun PackageEnvironmentVariablesHeader(
                 text = stringResource(R.string.mcp_env_variables),
                 modifier = Modifier.semantics { heading() },
                 color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -519,11 +535,33 @@ private fun PackageEnvironmentVariablesHeader(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = onClose) {
-            Icon(
-                imageVector = Icons.Outlined.Close,
-                contentDescription = stringResource(R.string.close),
-            )
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .kiyoriPressScale(closeInteraction)
+                .clip(CircleShape)
+                .clickable(
+                    interactionSource = closeInteraction,
+                    indication = null,
+                    role = Role.Button,
+                    onClickLabel = stringResource(R.string.close),
+                    onClick = onClose,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .background(closeChipColor, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Close,
+                    contentDescription = stringResource(R.string.close),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }
@@ -563,18 +601,19 @@ private fun PackageEnvironmentVariableGroupCard(
         group.variables.count { variable ->
             variable.required && values[variable.key].isNullOrBlank()
         }
+    val mist = kiyoriMistBackdropColors()
     val reducedMotion = rememberKiyoriReducedMotion()
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+        animationSpec = KiyoriMotion.collapseEffectsSpec(reducedMotion),
         label = "PackageEnvironmentGroupChevron",
     )
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = KiyoriUiShapes.control,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, colors.icon.copy(alpha = 0.2f)),
+        shape = KiyoriUiShapes.groupCard,
+        color = mist.cardFill,
+        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
@@ -583,13 +622,13 @@ private fun PackageEnvironmentVariableGroupCard(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 48.dp)
+                        .heightIn(min = 56.dp)
                         .clickable(
                             enabled = toggleEnabled,
                             role = Role.Button,
                             onClick = onToggle,
                         )
-                        .padding(horizontal = 11.dp, vertical = 7.dp),
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 PackageCategoryIconBadge(
@@ -600,8 +639,8 @@ private fun PackageEnvironmentVariableGroupCard(
                     shape = KiyoriUiShapes.small,
                 )
                 Column(
-                    modifier = Modifier.weight(1f).padding(start = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(1.dp),
+                    modifier = Modifier.weight(1f).padding(start = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -684,35 +723,42 @@ private fun PackageEnvironmentVariableGroupCard(
                 )
             }
 
-            if (expanded) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                if (group.packageName == "com.kiyori.bilibili_toolkit") BilibiliEnvironmentAccountStatus()
-                val orderedVariables = group.variables.sortedBy { searchEnvironmentField(group.packageName, it.name)?.section ?: 0 }
-                val english = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "en"
-                orderedVariables.forEachIndexed { index, variable ->
-                    val section = searchEnvironmentField(group.packageName, variable.name)?.section
-                    val previousSection = orderedVariables.getOrNull(index - 1)?.let { searchEnvironmentField(group.packageName, it.name)?.section }
-                    if (section != null && section != previousSection) {
-                        Text(
-                            text = if (english) listOf("Connection", "Search defaults", "Domains and location", "Timeouts and limits", "Advanced authentication")[section]
-                                else listOf("连接服务", "默认搜索参数", "域名与位置", "超时与限流", "高级认证")[section],
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp).semantics { heading() },
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.primary,
+            AnimatedVisibility(
+                visible = expanded,
+                enter = KiyoriMotion.panelEnter(reducedMotion),
+                exit = KiyoriMotion.panelExit(reducedMotion),
+            ) {
+                Column {
+                    HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.rowDivider)
+                    if (group.packageName == "com.kiyori.bilibili_toolkit") BilibiliEnvironmentAccountStatus()
+                    val orderedVariables = group.variables.sortedBy { searchEnvironmentField(group.packageName, it.name)?.section ?: 0 }
+                    val english = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "en"
+                    orderedVariables.forEachIndexed { index, variable ->
+                        val section = searchEnvironmentField(group.packageName, variable.name)?.section
+                        val previousSection = orderedVariables.getOrNull(index - 1)?.let { searchEnvironmentField(group.packageName, it.name)?.section }
+                        if (section != null && section != previousSection) {
+                            Text(
+                                text = if (english) listOf("Connection", "Search defaults", "Domains and location", "Timeouts and limits", "Advanced authentication")[section]
+                                    else listOf("连接服务", "默认搜索参数", "域名与位置", "超时与限流", "高级认证")[section],
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp).semantics { heading() },
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        PackageEnvironmentVariableEditor(
+                            variable = variable,
+                            value = values[variable.key].orEmpty(),
+                            visual = visual,
+                            enabled = editingEnabled,
+                            onValueChange = { value -> onValueChange(variable.key, value) },
                         )
-                    }
-                    PackageEnvironmentVariableEditor(
-                        variable = variable,
-                        value = values[variable.key].orEmpty(),
-                        visual = visual,
-                        enabled = editingEnabled,
-                        onValueChange = { value -> onValueChange(variable.key, value) },
-                    )
-                    if (index < orderedVariables.lastIndex) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 11.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
-                        )
+                        if (index < orderedVariables.lastIndex) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 14.dp),
+                                thickness = KiyoriSurfaceTokens.outlineWidth,
+                                color = mist.rowDivider,
+                            )
+                        }
                     }
                 }
             }
@@ -948,20 +994,21 @@ private fun PackageEnvironmentValueField(
         }
     }
     val isPassword = inputType == EnvVarInputType.PASSWORD
+    val mist = kiyoriMistBackdropColors()
     Surface(
         // 一屏内可能有几十个变量，56 dp 的默认输入框行高会把说明和下一条变量挤出视野；
         // 收窄到与抽屉内搜索框一致的紧凑高度，文字与光标仍垂直居中。
         modifier = Modifier.fillMaxWidth().heightIn(min = PACKAGE_ENV_FIELD_MIN_HEIGHT),
-        shape = KiyoriUiShapes.small,
-        color = MaterialTheme.colorScheme.surface,
+        shape = KiyoriUiShapes.control,
+        color = mist.sunkenFill,
         border =
             BorderStroke(
-                width = if (focused) 1.5.dp else 1.dp,
+                width = if (focused) 1.5.dp else KiyoriSurfaceTokens.outlineWidth,
                 color =
                     if (focused) {
                         accentColor
                     } else {
-                        MaterialTheme.colorScheme.outlineVariant
+                        mist.cardHairline
                     },
             ),
     ) {
@@ -1051,9 +1098,10 @@ private fun PackageEnvironmentChoiceField(
     enabled: Boolean,
     choiceLabel: (String) -> String = { it },
 ) {
+    val mist = kiyoriMistBackdropColors()
     Row(
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         choices.forEach { choice ->
@@ -1066,21 +1114,21 @@ private fun PackageEnvironmentChoiceField(
                         role = Role.RadioButton,
                         onClick = { onValueChange(choice) },
                     ),
-                shape = KiyoriUiShapes.small,
+                shape = KiyoriUiShapes.pill,
                 color =
                     if (selected) {
                         accentColor.copy(alpha = 0.14f)
                     } else {
-                        MaterialTheme.colorScheme.surface
+                        mist.sunkenFill
                     },
                 border =
                     BorderStroke(
-                        width = if (selected) 1.5.dp else 1.dp,
+                        width = if (selected) 1.5.dp else KiyoriSurfaceTokens.outlineWidth,
                         color =
                             if (selected) {
                                 accentColor
                             } else {
-                                MaterialTheme.colorScheme.outlineVariant
+                                mist.cardHairline
                             },
                     ),
             ) {

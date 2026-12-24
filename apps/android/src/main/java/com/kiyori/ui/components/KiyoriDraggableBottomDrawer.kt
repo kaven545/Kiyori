@@ -39,7 +39,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -52,6 +57,7 @@ import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveKiyoriIsDarkSurface
@@ -233,6 +239,9 @@ internal fun KiyoriDraggableBottomDrawer(
             )
 
         val mistColors = kiyoriMistBackdropColors()
+        // 对齐 dsh-Go SlidingGlass(tier = sheet) 降级与边缘高光纪律：
+        // 无系统实时模糊时使用实润 sheetFallbackFill 叠晨雾竖向渐变，防底层正文透字，
+        // 同时绘制顶部 28dp 连续圆角发丝描边与柔和顶缘高光（rim）。
         Surface(
             modifier =
                 Modifier
@@ -249,22 +258,44 @@ internal fun KiyoriDraggableBottomDrawer(
                         drawContent()
                         if (surfaceBorder == null) {
                             val strokePx = KiyoriSurfaceTokens.outlineWidth.toPx().coerceAtLeast(0.5.dp.toPx())
-                            drawLine(
+                            val half = strokePx / 2f
+                            val radiusPx = 28.dp.toPx()
+                            drawRoundRect(
                                 color = mistColors.sheetHairline,
-                                start = Offset(28.dp.toPx(), strokePx / 2f),
-                                end = Offset(size.width - 28.dp.toPx(), strokePx / 2f),
-                                strokeWidth = strokePx,
+                                topLeft = Offset(half, half),
+                                size = Size(size.width - strokePx, size.height + radiusPx),
+                                cornerRadius = CornerRadius(radiusPx, radiusPx),
+                                style = Stroke(width = strokePx),
                             )
+                            if (mistColors.sheetRim.alpha > 0f) {
+                                val rimPx = maxOf(strokePx, 0.9.dp.toPx())
+                                drawRoundRect(
+                                    brush = Brush.verticalGradient(
+                                        0f to mistColors.sheetRim,
+                                        0.18f to Color.Transparent,
+                                        startY = 0f,
+                                        endY = minOf(size.height, 140.dp.toPx()),
+                                    ),
+                                    topLeft = Offset(half, half),
+                                    size = Size(size.width - strokePx, size.height + radiusPx),
+                                    cornerRadius = CornerRadius(radiusPx, radiusPx),
+                                    style = Stroke(width = rimPx),
+                                )
+                            }
                         }
                     },
             shape = KiyoriUiShapes.sheet,
-            color = mistColors.sheetFill,
+            color = mistColors.sheetFallbackFill,
             contentColor = MaterialTheme.colorScheme.onSurface,
             border = surfaceBorder,
             tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
+            shadowElevation = if (isDarkSurface) 24.dp else 16.dp,
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .kiyoriMistBackdrop(mistColors, glow = false),
+            ) {
                 val handleDescription =
                     "${stringResource(R.string.expand_verb)} / ${stringResource(R.string.collapse_verb)}"
                 Box(
@@ -301,7 +332,7 @@ internal fun KiyoriDraggableBottomDrawer(
                                 .width(36.dp)
                                 .height(4.dp)
                                 .background(
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f),
                                     shape = KiyoriUiShapes.pill,
                                 ),
                     )

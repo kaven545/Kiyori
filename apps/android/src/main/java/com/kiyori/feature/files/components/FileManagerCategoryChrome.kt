@@ -38,9 +38,13 @@ import com.kiyori.capability.files.FileManagerCategory
 import com.kiyori.design.theme.KiyoriBottomBarGeometry
 import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriFolderColors
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.resolveColors
+import com.kiyori.ui.components.KiyoriSegmentedOption
+import com.kiyori.ui.components.KiyoriSegmentedPill
 import com.kiyori.feature.browser.WebSessionBrowserMenuIconBadge
 import com.kiyori.feature.browser.WebSessionBrowserMenuTone
 import com.kiyori.feature.browser.chrome.*
@@ -60,74 +64,72 @@ import com.kiyori.ui.components.kiyoriIconColor
 internal fun FileManagerCategoryBrowseTopBar(category: FileManagerCategory, grid: Boolean, hasQuery: Boolean, hasFilter: Boolean,
     onBack: () -> Unit, onSearch: () -> Unit, onFilter: () -> Unit, onSort: () -> Unit, onToggleView: () -> Unit, label: String = category.label,
 ) {
-    TopAppBar(
-        windowInsets = WindowInsets.statusBars,
-        expandedHeight = TopAppBarDefaults.TopAppBarExpandedHeight,
-        title = { Text(label, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回上一级", Modifier.size(KiyoriSearchGeometry.icon.dp)) } },
-        actions = { com.kiyori.ui.components.KiyoriTopBarActions {
-            KiyoriToolbarAction(Icons.Outlined.Search, "搜索${label}", KiyoriActionRole.NAVIGATE, badge = hasQuery, onClick = onSearch)
-            KiyoriToolbarAction(Icons.Outlined.Tune, "筛选${label}", KiyoriActionRole.ORGANIZE, selected = hasFilter, badge = hasFilter, onClick = onFilter)
-            KiyoriToolbarAction(Icons.AutoMirrored.Outlined.Sort, "排序${label}", KiyoriActionRole.ARRANGE, onClick = onSort)
-            // 刷新交给下拉手势；扫描只在下拉指示器上体现，不占用动作位也不禁用视图切换。
-            KiyoriToolbarAction(if (grid) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
-                if (grid) "切换详细列表" else "切换四列图标", KiyoriActionRole.CONFIGURE, onClick = onToggleView)
-        } },
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.background,
-            scrolledContainerColor = MaterialTheme.colorScheme.background,
-            titleContentColor = MaterialTheme.colorScheme.onBackground,
-            navigationIconContentColor = MaterialTheme.colorScheme.onBackground,
-            actionIconContentColor = MaterialTheme.colorScheme.onBackground,
-        ),
-    )
+    val mist = kiyoriMistBackdropColors()
+    Column(Modifier.fillMaxWidth()) {
+        TopAppBar(
+            windowInsets = WindowInsets.statusBars,
+            expandedHeight = TopAppBarDefaults.TopAppBarExpandedHeight,
+            title = { Text(label, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回上一级", Modifier.size(KiyoriSearchGeometry.icon.dp)) } },
+            actions = { com.kiyori.ui.components.KiyoriTopBarActions {
+                KiyoriToolbarAction(Icons.Outlined.Search, "搜索${label}", KiyoriActionRole.NAVIGATE, badge = hasQuery, onClick = onSearch)
+                KiyoriToolbarAction(Icons.Outlined.Tune, "筛选${label}", KiyoriActionRole.ORGANIZE, selected = hasFilter, badge = hasFilter, onClick = onFilter)
+                KiyoriToolbarAction(Icons.AutoMirrored.Outlined.Sort, "排序${label}", KiyoriActionRole.ARRANGE, onClick = onSort)
+                // 刷新交给下拉手势；扫描只在下拉指示器上体现，不占用动作位也不禁用视图切换。
+                KiyoriToolbarAction(if (grid) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
+                    if (grid) "切换详细列表" else "切换四列图标", KiyoriActionRole.CONFIGURE, onClick = onToggleView)
+            } },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = mist.chromeFill,
+                scrolledContainerColor = mist.chromeFill,
+                titleContentColor = MaterialTheme.colorScheme.onSurface,
+                navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+                actionIconContentColor = MaterialTheme.colorScheme.onSurface,
+            ),
+        )
+        HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
+    }
 }
 
 /** 选择态顶栏：左“全选”、中“已选择 N 项”、右“取消”，三个槽位独立对齐使标题保持真正居中。 */
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 internal fun FileManagerCategorySelectionTopBar(count: Int, onSelectAll: () -> Unit, onCancel: () -> Unit,
-    canSelectAll: Boolean = true, containerColor: Color = MaterialTheme.colorScheme.background,
-    contentColor: Color = contentColorFor(containerColor)) {
+    canSelectAll: Boolean = true, containerColor: Color = kiyoriMistBackdropColors().chromeFill,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface) {
     val accent = kiyoriFolderColors().icon
-    Surface(color = containerColor, contentColor = contentColor) {
-        // 与普通 TopAppBar 使用同一个高度和系统 inset，切换选择态时下方内容不移动。
-        Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)
-            .height(TopAppBarDefaults.TopAppBarExpandedHeight).padding(horizontal = 4.dp)) {
-            TextButton(onClick = onSelectAll, enabled = canSelectAll, shape = KiyoriUiShapes.control, modifier = Modifier.align(Alignment.CenterStart).heightIn(min = 48.dp)) {
-                Text("全选", color = accent.copy(alpha = if (canSelectAll) 1f else 0.38f), style = MaterialTheme.typography.bodyLarge)
+    val mist = kiyoriMistBackdropColors()
+    Column(Modifier.fillMaxWidth()) {
+        Surface(color = containerColor, contentColor = contentColor) {
+            // 与普通 TopAppBar 使用同一个高度和系统 inset，切换选择态时下方内容不移动。
+            Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)
+                .height(TopAppBarDefaults.TopAppBarExpandedHeight).padding(horizontal = 4.dp)) {
+                TextButton(onClick = onSelectAll, enabled = canSelectAll, shape = KiyoriUiShapes.control, modifier = Modifier.align(Alignment.CenterStart).heightIn(min = 48.dp)) {
+                    Text("全选", color = accent.copy(alpha = if (canSelectAll) 1f else 0.38f), style = MaterialTheme.typography.bodyLarge)
+                }
+                Text("已选择 $count 项", Modifier.align(Alignment.Center).padding(horizontal = 80.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                TextButton(onClick = onCancel, shape = KiyoriUiShapes.control, modifier = Modifier.align(Alignment.CenterEnd).heightIn(min = 48.dp)) { Text("取消", color = accent, style = MaterialTheme.typography.bodyLarge) }
             }
-            Text("已选择 $count 项", Modifier.align(Alignment.Center).padding(horizontal = 80.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            TextButton(onClick = onCancel, shape = KiyoriUiShapes.control, modifier = Modifier.align(Alignment.CenterEnd).heightIn(min = 48.dp)) { Text("取消", color = accent, style = MaterialTheme.typography.bodyLarge) }
         }
+        HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
     }
 }
 
-/** 两个范围切换：黑色当前项、灰色其他项、蓝色指示线，且不使用点击涟漪或底色。 */
+/** 两个范围切换：接入 dsh-Go 滑动胶囊分段控件，保持语义清晰与 48dp 触控高度。 */
 @Composable
 internal fun FileManagerCategoryScopeTabs(category: FileManagerCategory, folders: Boolean, label: String = category.label, onSelect: (Boolean) -> Unit) {
-    val indicator = KiyoriSemanticTone.BLUE.resolveColors().icon
-    Row(Modifier.fillMaxWidth().padding(top = 2.dp)) {
-        listOf(false to "全部${label}", true to "文件夹").forEach { (value, title) ->
-            val active = folders == value
-            val interaction = remember { MutableInteractionSource() }
-            Column(
-                Modifier.weight(1f).heightIn(min = 48.dp).semantics { selected = active; role = Role.Tab }
-                    .clickable(interactionSource = interaction, indication = null, onClickLabel = title) { if (!active) onSelect(value) }
-                    .padding(top = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Bottom,
-            ) {
-                Text(title, style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(6.dp))
-                Box(Modifier.width(28.dp).height(2.5.dp).clip(KiyoriUiShapes.pill)
-                    .background(if (active) indicator else androidx.compose.ui.graphics.Color.Transparent))
-            }
-        }
-    }
+    KiyoriSegmentedPill(
+        options = listOf(
+            KiyoriSegmentedOption(value = false, label = "全部${label}"),
+            KiyoriSegmentedOption(value = true, label = "文件夹"),
+        ),
+        selectedValue = folders,
+        onSelect = { if (it != folders) onSelect(it) },
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    )
 }
 
 /** 路径分段导航：根与每一级都可点击回跳，末级只读；返回键承担“上一级”，不再另设按钮。 */

@@ -4,7 +4,9 @@ import android.content.ClipData
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -24,8 +26,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.platform.bilibili.BiliItem
 import com.kiyori.ui.components.kiyoriIconColor
@@ -47,8 +51,17 @@ internal fun BiliVideoCard(item: BiliItem, onOpen: () -> Unit) {
             copied = false
         }
     }
-    Card(onClick = onOpen, modifier = Modifier.fillMaxWidth(), shape = KiyoriUiShapes.card,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    val mist = kiyoriMistBackdropColors()
+    val cardInteraction = remember { MutableInteractionSource() }
+    Surface(
+        onClick = onOpen,
+        interactionSource = cardInteraction,
+        modifier = Modifier.fillMaxWidth().kiyoriPressScale(cardInteraction),
+        shape = KiyoriUiShapes.groupCard,
+        color = mist.cardFill,
+        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().aspectRatio(4f / 3f).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
             if (item.cover.isNotBlank()) AsyncImage(item.cover, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
             else Icon(if (item.folderId > 0) Icons.Outlined.Folder else Icons.Outlined.VideoLibrary, null,
@@ -109,7 +122,7 @@ internal fun BiliVideoCard(item: BiliItem, onOpen: () -> Unit) {
                     expanded = menu,
                     onDismissRequest = { menu = false },
                     shape = KiyoriUiShapes.card,
-                    containerColor = kiyoriSurfaceColors().popup,
+                    containerColor = mist.sheetFallbackFill,
                 ) {
                     DropdownMenuItem(text = { Text(if (item.folderId > 0) "打开收藏夹" else "播放或下载") },
                         leadingIcon = { Icon(Icons.Outlined.PlayCircle, null, tint = kiyoriIconColor(Icons.Outlined.PlayCircle)) },
@@ -125,6 +138,7 @@ internal fun BiliVideoCard(item: BiliItem, onOpen: () -> Unit) {
                         })
                 }
             }
+        }
         }
     }
 }

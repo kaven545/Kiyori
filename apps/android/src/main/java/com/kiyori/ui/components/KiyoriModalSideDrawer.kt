@@ -28,7 +28,12 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -41,6 +46,8 @@ import androidx.window.layout.WindowInfoTracker
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriSurfaceTier
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriSurfaceTier
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import kotlinx.coroutines.flow.collect
@@ -123,6 +130,9 @@ internal fun KiyoriModalSideDrawer(
                     .zIndex(1f),
         ) {
             val sheet = kiyoriSurfaceTier(KiyoriSurfaceTier.SHEET)
+            val mist = kiyoriMistBackdropColors()
+            // 无系统 BackdropFilter 时严格使用不透明的 sheet.fallbackFill（对齐 dsh-Go 降级纪律），
+            // 再叠柔和晨雾渐变光晕，避免底层对话文字透出干扰侧栏阅读。
             Surface(
                 modifier = Modifier
                     .fillMaxSize()
@@ -136,6 +146,18 @@ internal fun KiyoriModalSideDrawer(
                             end = Offset(edge, size.height - 28.dp.toPx()),
                             strokeWidth = strokePx,
                         )
+                        if (sheet.rim.alpha > 0f) {
+                            drawLine(
+                                brush = Brush.horizontalGradient(
+                                    0f to sheet.rim,
+                                    0.85f to sheet.rim.copy(alpha = sheet.rim.alpha * 0.4f),
+                                    1f to Color.Transparent,
+                                ),
+                                start = Offset(0f, strokePx / 2f),
+                                end = Offset(size.width - 28.dp.toPx(), strokePx / 2f),
+                                strokeWidth = maxOf(strokePx, 0.8.dp.toPx()),
+                            )
+                        }
                     },
                 shape =
                     RoundedCornerShape(
@@ -144,10 +166,17 @@ internal fun KiyoriModalSideDrawer(
                         bottomEnd = 28.dp,
                         bottomStart = 0.dp,
                     ),
-                color = sheet.fill,
-                shadowElevation = KiyoriSurfaceTokens.sheetElevation,
+                color = sheet.fallbackFill,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                shadowElevation = if (isDarkSurface) 20.dp else 14.dp,
             ) {
-                content()
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .kiyoriMistBackdrop(mist, glow = true),
+                ) {
+                    content()
+                }
             }
         }
     }

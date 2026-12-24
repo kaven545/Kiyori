@@ -13,6 +13,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -52,7 +53,10 @@ import androidx.navigation.NavController
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
@@ -322,7 +326,8 @@ fun AppPermissionsScreen(navController: NavController) {
     }
 
     // 顶栏由工具路由宿主绘制；这里只铺内容画布，不再套无栏 Scaffold。
-    Box(Modifier.fillMaxSize().background(colorScheme.background)) {
+    val mist = kiyoriMistBackdropColors()
+    Box(Modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
         AnimatedContent(
                 targetState = selectedApp,
                 transitionSpec = {
@@ -338,8 +343,8 @@ fun AppPermissionsScreen(navController: NavController) {
                     // 应用列表视图
                     Column(modifier = Modifier.fillMaxSize()) {
                         Surface(
-                                color = colorScheme.surface,
-                                tonalElevation = 1.dp,
+                                color = mist.chromeFill,
+                                tonalElevation = 0.dp,
                                 modifier = Modifier.fillMaxWidth()
                         ) {
                             Column {
@@ -349,9 +354,10 @@ fun AppPermissionsScreen(navController: NavController) {
                                             text = "共 ${filteredApps.size} 个应用",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(start = 14.dp, bottom = 6.dp)
+                                            modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
                                     )
                                 }
+                                HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
                             }
                         }
 
@@ -398,8 +404,8 @@ fun AppPermissionsScreen(navController: NavController) {
                         } else {
                             LazyColumn(
                                     modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 items(items = filteredApps, key = { it.packageName }) { app ->
                                     AppItem(
@@ -419,8 +425,8 @@ fun AppPermissionsScreen(navController: NavController) {
                     // 应用权限详情视图
                     Column(modifier = Modifier.fillMaxSize()) {
                         Surface(
-                                color = colorScheme.surface,
-                                tonalElevation = 1.dp,
+                                color = mist.chromeFill,
+                                tonalElevation = 0.dp,
                                 modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -499,8 +505,8 @@ fun AppPermissionsScreen(navController: NavController) {
                             val dangerousPerms = selectedAppPermissions.count { it.dangerous }
 
                             Column(
-                                modifier = Modifier.fillMaxWidth().background(colorScheme.surface).padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth().background(mist.chromeFill).padding(horizontal = 16.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 KiyoriCompactTextField(
                                     value = permissionQuery,
@@ -524,12 +530,12 @@ fun AppPermissionsScreen(navController: NavController) {
                                             selected = permissionFilter == code,
                                             onClick = { permissionFilter = code },
                                             label = { Text(label, maxLines = 1) },
-                                            shape = KiyoriUiShapes.control,
+                                            shape = KiyoriUiShapes.pill,
                                         )
                                     }
                                 }
                             }
-                            HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.45f))
+                            HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
                         }
 
                         // 权限列表
@@ -702,12 +708,14 @@ fun AppItem(app: AppInfo, onClick: () -> Unit) {
         app.icon?.toBitmap()?.asImageBitmap()
     }
     val interactionSource = remember { MutableInteractionSource() }
+    val mist = kiyoriMistBackdropColors()
     Surface(
         onClick = onClick,
         interactionSource = interactionSource,
-        modifier = Modifier.fillMaxWidth().kiyoriPressScale(interactionSource),
-        shape = KiyoriUiShapes.control,
-        color = colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).kiyoriPressScale(interactionSource),
+        shape = KiyoriUiShapes.groupCard,
+        color = mist.cardFill,
+        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
@@ -774,10 +782,12 @@ fun PermissionItem(
     enabled: Boolean,
 ) {
     val warningColors = KiyoriSemanticTone.ORANGE.resolveColors()
+    val mist = kiyoriMistBackdropColors()
     Surface(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-        shape = KiyoriUiShapes.control,
-        color = if (permission.granted) colorScheme.surfaceContainerLow else colorScheme.surfaceContainerLowest,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        shape = KiyoriUiShapes.card,
+        color = if (permission.granted) mist.cardFill else mist.sunkenFill,
+        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),

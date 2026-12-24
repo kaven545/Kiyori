@@ -356,86 +356,99 @@ private fun KiyoriMinusOneDataSection(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 8.dp, bottom = 8.dp).semantics { heading() },
         )
-        KiyoriSettingsGroupCard(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                kiyoriMinusOneDataItems.forEachIndexed { index, item ->
-                    val colors = item.tone.resolveColors()
-                    val dataInteraction = remember { MutableInteractionSource() }
-                    val countValue =
-                        when (item.action) {
-                            KiyoriMinusOneDataAction.OPEN_FAVORITES_DRAWER -> favoriteCount.toString()
-                            KiyoriMinusOneDataAction.OPEN_BOOKMARK_DRAWER -> bookmarkCount.toString()
-                            KiyoriMinusOneDataAction.OPEN_HISTORY_DRAWER -> historyCount.toString()
-                            KiyoriMinusOneDataAction.OPEN_DOWNLOAD_DRAWER -> downloadCount.toString()
-                            KiyoriMinusOneDataAction.NONE -> item.count.toString()
-                        }
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 58.dp)
-                                .kiyoriPressScale(dataInteraction)
-                                .clickable(
-                                    interactionSource = dataInteraction,
-                                    indication = ripple(),
-                                ) {
-                                    when (item.action) {
-                                        KiyoriMinusOneDataAction.NONE -> Unit
-                                        KiyoriMinusOneDataAction.OPEN_FAVORITES_DRAWER -> onOpenFavoritesDrawer()
-                                        KiyoriMinusOneDataAction.OPEN_BOOKMARK_DRAWER ->
-                                            onOpenBookmarkDrawer()
-                                        KiyoriMinusOneDataAction.OPEN_HISTORY_DRAWER ->
-                                            onOpenHistoryDrawer()
-                                        KiyoriMinusOneDataAction.OPEN_DOWNLOAD_DRAWER ->
-                                            onOpenDownloadDrawer()
-                                    }
+        // 分开的大卡片选项：每项拥有独立晨雾语义色微渐变卡面、0.5dp 发丝边与大尺寸触控区
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            kiyoriMinusOneDataItems.forEach { item ->
+                val colors = item.tone.resolveColors()
+                val dataInteraction = remember { MutableInteractionSource() }
+                val countValue =
+                    when (item.action) {
+                        KiyoriMinusOneDataAction.OPEN_FAVORITES_DRAWER -> favoriteCount.toString()
+                        KiyoriMinusOneDataAction.OPEN_BOOKMARK_DRAWER -> bookmarkCount.toString()
+                        KiyoriMinusOneDataAction.OPEN_HISTORY_DRAWER -> historyCount.toString()
+                        KiyoriMinusOneDataAction.OPEN_DOWNLOAD_DRAWER -> downloadCount.toString()
+                        KiyoriMinusOneDataAction.NONE -> item.count.toString()
+                    }
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 72.dp)
+                            .kiyoriPressScale(dataInteraction)
+                            .clip(KiyoriUiShapes.groupCard)
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(
+                                        lerp(mistColors.cardFill, colors.container, 0.42f),
+                                        mistColors.cardFill,
+                                    ),
+                                ),
+                            )
+                            .border(
+                                width = KiyoriSurfaceTokens.outlineWidth,
+                                color = lerp(mistColors.cardHairline, colors.icon.copy(alpha = 0.24f), 0.45f),
+                                shape = KiyoriUiShapes.groupCard,
+                            )
+                            .clickable(
+                                interactionSource = dataInteraction,
+                                indication = ripple(),
+                            ) {
+                                when (item.action) {
+                                    KiyoriMinusOneDataAction.NONE -> Unit
+                                    KiyoriMinusOneDataAction.OPEN_FAVORITES_DRAWER -> onOpenFavoritesDrawer()
+                                    KiyoriMinusOneDataAction.OPEN_BOOKMARK_DRAWER ->
+                                        onOpenBookmarkDrawer()
+                                    KiyoriMinusOneDataAction.OPEN_HISTORY_DRAWER ->
+                                        onOpenHistoryDrawer()
+                                    KiyoriMinusOneDataAction.OPEN_DOWNLOAD_DRAWER ->
+                                        onOpenDownloadDrawer()
                                 }
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            }
+                            .padding(horizontal = 18.dp, vertical = 16.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
                             WebSessionBrowserMenuIconBadge(
                                 imageVector = item.icon,
                                 tone = item.tone,
                                 contentDescription = null,
-                                containerSize = 34.dp,
-                                iconSize = 18.dp,
+                                containerSize = 42.dp,
+                                iconSize = 22.dp,
                             )
                             Text(
                                 text = item.title,
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Normal,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                         }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(
                                 text = countValue,
-                                style = KiyoriTextStyles.tabular(MaterialTheme.typography.titleMedium),
+                                style = KiyoriTextStyles.tabular(MaterialTheme.typography.titleLarge),
                                 fontWeight = FontWeight.SemiBold,
                                 color = colors.icon,
                             )
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                modifier = Modifier.size(20.dp),
                             )
                         }
-                    }
-                    if (index != kiyoriMinusOneDataItems.lastIndex) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 62.dp, end = 16.dp),
-                            color = mistColors.rowDivider,
-                            thickness = KiyoriSurfaceTokens.outlineWidth,
-                        )
                     }
                 }
             }

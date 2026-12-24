@@ -8,6 +8,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -43,10 +44,13 @@ import com.google.zxing.qrcode.QRCodeWriter
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSettingsTheme
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
-import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
+import com.kiyori.ui.components.KiyoriSegmentedOption
+import com.kiyori.ui.components.KiyoriSegmentedPill
 import com.kiyori.platform.accounts.bilibili.*
 import com.kiyori.platform.accounts.bilibili.BilibiliAccountRepository
 import com.kiyori.platform.accounts.bilibili.BilibiliCookiePolicy
@@ -403,9 +407,11 @@ internal fun BilibiliLoginDialog(repository: BilibiliAccountRepository, onDismis
     ) {
         KiyoriSettingsTheme {
             val colors = LocalKiyoriSettingsColors.current
+            val mist = kiyoriMistBackdropColors()
             Surface(
                 shape = KiyoriUiShapes.dialog,
-                color = kiyoriSurfaceColors().popup,
+                color = mist.sheetFallbackFill,
+                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
                 tonalElevation = 0.dp,
                 modifier = Modifier.padding(20.dp).widthIn(max = 520.dp).fillMaxWidth().imePadding(),
             ) {
@@ -417,18 +423,22 @@ internal fun BilibiliLoginDialog(repository: BilibiliAccountRepository, onDismis
                     Text(account?.let { "当前账号：${it.name}。验证成功后切换；失败时保留原账号。" }
                         ?: "登录一次，即可在番剧、资源和默认配置的 AI 工具包中使用。",
                         style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        BilibiliLoginMethod.entries.forEach { method ->
-                            FilterChip(
-                                selected = state.method == method,
-                                enabled = !state.busy || state.method == method,
-                                onClick = {
-                                    cookie = ""; actionError = null; controller.select(method)
-                                },
-                                label = { Text(if (method == BilibiliLoginMethod.QR) "扫码登录" else "Cookie 登录") },
+                    KiyoriSegmentedPill(
+                        options = BilibiliLoginMethod.entries.map { method ->
+                            KiyoriSegmentedOption(
+                                value = method,
+                                label = if (method == BilibiliLoginMethod.QR) "扫码登录" else "Cookie 登录",
                             )
-                        }
-                    }
+                        },
+                        selectedValue = state.method,
+                        enabled = !state.busy,
+                        onSelect = { method ->
+                            cookie = ""
+                            actionError = null
+                            controller.select(method)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     AnimatedContent(
                         targetState = state.method,
                         transitionSpec = {

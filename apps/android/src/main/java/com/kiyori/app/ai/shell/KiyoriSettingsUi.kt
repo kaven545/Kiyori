@@ -367,6 +367,7 @@ private fun KiyoriSettingsSelectionSheetContent(
                 else -> null
             }
         }
+    val mist = kiyoriMistBackdropColors()
     KiyoriModalBottomDrawer(
         onDismissRequest = onDismiss,
         partialVisibleFraction = adaptivePartialFraction,
@@ -378,7 +379,7 @@ private fun KiyoriSettingsSelectionSheetContent(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 4.dp),
             )
             Text(
                 text = "当前：${selection.currentValue}",
@@ -406,75 +407,91 @@ private fun KiyoriSettingsSelectionSheetContent(
                         } else {
                             null
                         },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
-            HorizontalDivider(color = colors.divider, thickness = 0.6.dp)
+            HorizontalDivider(color = mist.chromeHairline, thickness = KiyoriSurfaceTokens.outlineWidth)
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().weight(1f).selectableGroup(),
-                contentPadding = PaddingValues(vertical = 4.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
             ) {
                 itemsIndexed(visibleOptions) { index, option ->
+                    val optionShape = when {
+                        visibleOptions.size == 1 -> KiyoriUiShapes.groupCard
+                        index == 0 -> androidx.compose.foundation.shape.RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+                        index == visibleOptions.lastIndex -> androidx.compose.foundation.shape.RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)
+                        else -> androidx.compose.ui.graphics.RectangleShape
+                    }
                     val optionBackground by animateColorAsState(
                         targetValue =
-                            if (option.selected) colors.accent.copy(alpha = 0.08f)
+                            if (option.selected) colors.accent.copy(alpha = 0.09f)
                             else Color.Transparent,
                         animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
                         label = "settingsOptionBg",
                     )
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = KIYORI_SETTINGS_SELECTION_OPTION_MIN_HEIGHT_DP.dp)
-                                .background(optionBackground)
-                                .selectable(selected = option.selected, role = Role.RadioButton) {
-                                    onSelect(option)
-                                    dismissDrawer()
-                                }
-                                .padding(
-                                    horizontal = 22.dp,
-                                    vertical =
-                                        KIYORI_SETTINGS_SELECTION_OPTION_VERTICAL_PADDING_DP.dp,
-                                ),
-                        verticalAlignment = Alignment.CenterVertically,
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = optionShape,
+                        color = mist.cardFill,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
                     ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 14.dp)) {
-                            Text(
-                                text = option.label,
-                                color = if (option.selected) colors.accent else colors.primaryText,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight =
-                                    if (option.selected) FontWeight.SemiBold
-                                    else FontWeight.Medium,
-                            )
-                            option.description?.let { description ->
-                                Text(
-                                    text = description,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.secondaryText,
-                                    modifier = Modifier.padding(top = 3.dp),
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = KIYORI_SETTINGS_SELECTION_OPTION_MIN_HEIGHT_DP.dp)
+                                        .background(optionBackground)
+                                        .selectable(selected = option.selected, role = Role.RadioButton) {
+                                            onSelect(option)
+                                            dismissDrawer()
+                                        }
+                                        .padding(
+                                            horizontal = 16.dp,
+                                            vertical =
+                                                KIYORI_SETTINGS_SELECTION_OPTION_VERTICAL_PADDING_DP.dp,
+                                        ),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 14.dp)) {
+                                    Text(
+                                        text = option.label,
+                                        color = if (option.selected) colors.accent else colors.primaryText,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight =
+                                            if (option.selected) FontWeight.SemiBold
+                                            else FontWeight.Medium,
+                                    )
+                                    option.description?.let { description ->
+                                        Text(
+                                            text = description,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.secondaryText,
+                                            modifier = Modifier.padding(top = 3.dp),
+                                        )
+                                    }
+                                }
+                                if (option.selected) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = null,
+                                        tint = colors.accent,
+                                        modifier =
+                                            Modifier.size(
+                                                KIYORI_SETTINGS_SELECTION_CHECK_ICON_SIZE_DP.dp,
+                                            ),
+                                    )
+                                }
+                            }
+                            if (index != visibleOptions.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    color = mist.rowDivider,
+                                    thickness = KiyoriSurfaceTokens.outlineWidth,
                                 )
                             }
                         }
-                        if (option.selected) {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = null,
-                                tint = colors.accent,
-                                modifier =
-                                    Modifier.size(
-                                        KIYORI_SETTINGS_SELECTION_CHECK_ICON_SIZE_DP.dp,
-                                    ),
-                            )
-                        }
-                    }
-                    if (index != visibleOptions.lastIndex) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 20.dp),
-                            color = colors.divider,
-                            thickness = 0.6.dp,
-                        )
                     }
                 }
                 if (visibleOptions.isEmpty()) {
@@ -487,23 +504,29 @@ private fun KiyoriSettingsSelectionSheetContent(
                     }
                 }
             }
-            HorizontalDivider(color = colors.divider, thickness = 0.6.dp)
-            Text(
-                text = "取消",
-                color = colors.secondaryText,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                textAlign = TextAlign.Center,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .clickable(onClick = dismissDrawer)
-                        .padding(
-                            vertical =
-                                KIYORI_SETTINGS_SELECTION_CANCEL_VERTICAL_PADDING_DP.dp,
-                        ),
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(mist.chromeFill.copy(alpha = 0.72f)),
+            ) {
+                HorizontalDivider(color = mist.chromeHairline, thickness = KiyoriSurfaceTokens.outlineWidth)
+                Text(
+                    text = "取消",
+                    color = colors.secondaryText,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clickable(onClick = dismissDrawer)
+                            .padding(
+                                vertical =
+                                    KIYORI_SETTINGS_SELECTION_CANCEL_VERTICAL_PADDING_DP.dp,
+                            ),
+                )
+            }
         }
     }
 }

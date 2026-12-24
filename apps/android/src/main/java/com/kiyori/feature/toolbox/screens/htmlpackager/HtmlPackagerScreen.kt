@@ -243,7 +243,7 @@ fun HtmlPackagerScreen(
         }
     }
 
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Box(Modifier.fillMaxSize()) {
         ToolboxForm(Modifier.imePadding()) {
             // Step 1: Select Folder
             ToolboxSection("1 · 选择网页项目", Icons.Outlined.FolderOpen) {
@@ -256,7 +256,7 @@ fun HtmlPackagerScreen(
                     onClick = { folderPickerLauncher.launch(null) },
                     enabled = exportJob == null && !loadingFolder,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    shape = KiyoriUiShapes.control,
+                    shape = KiyoriUiShapes.pill,
                 ) {
                     Icon(Icons.Outlined.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))

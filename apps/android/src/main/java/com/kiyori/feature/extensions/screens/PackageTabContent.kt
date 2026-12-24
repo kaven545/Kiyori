@@ -1,7 +1,11 @@
 package com.kiyori.feature.extensions.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,19 +23,30 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -39,9 +54,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.ToolPackage
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.extensions.components.EmptyState
 import com.kiyori.ui.components.KiyoriLazyListScrollHandle
@@ -113,12 +130,14 @@ fun PackageTabContent(
 
                     item(key = "category_group_$categoryKey") {
                         ScriptCategoryGroupCard(
+                            categoryKey = categoryKey,
                             category = category,
                             categoryVisual = categoryVisual,
                             entries = packagesInCategory,
                             enabledCount = enabledInCategory,
                             enabledPackageNames = enabledPackageNameSet,
                             missingRequiredEnvPackages = missingRequiredEnvPackages,
+                            forceExpanded = isSearchActive,
                             onPackageClick = onPackageClick,
                             onPackageLongClick = onPackageLongClick,
                             onTogglePackage = onTogglePackage,
@@ -143,12 +162,14 @@ fun PackageTabContent(
 
 @Composable
 private fun ScriptCategoryGroupCard(
+    categoryKey: String,
     category: String,
     categoryVisual: PackageCategoryVisual,
     entries: List<ScriptPackageCatalogEntry>,
     enabledCount: Int,
     enabledPackageNames: Set<String>,
     missingRequiredEnvPackages: Set<String>,
+    forceExpanded: Boolean,
     onPackageClick: (String) -> Unit,
     onPackageLongClick: (String) -> Unit,
     onTogglePackage: (String, Boolean) -> Unit,
@@ -156,21 +177,37 @@ private fun ScriptCategoryGroupCard(
 ) {
     val categoryColors = categoryVisual.resolveColors()
     val localizedCategoryName = localizedPackageCategoryLabel(category)
+    val reducedMotion = rememberKiyoriReducedMotion()
+    var userExpanded by rememberSaveable(categoryKey) { mutableStateOf(true) }
+    val expanded = forceExpanded || userExpanded
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = KiyoriMotion.collapseEffectsSpec(reducedMotion),
+        label = "scriptCategoryChevron",
+    )
+    val headerInteraction = remember { MutableInteractionSource() }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                    .heightIn(min = 48.dp)
+                    .clip(KiyoriUiShapes.control)
+                    .clickable(
+                        interactionSource = headerInteraction,
+                        indication = ripple(),
+                        role = Role.Button,
+                    ) { userExpanded = !expanded }
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             com.kiyori.ui.components.KiyoriFolderIcon(
                 imageVector = categoryVisual.icon.toImageVector(),
                 contentDescription = null,
                 tint = categoryColors.icon,
-                modifier = Modifier.size(15.dp),
+                modifier = Modifier.size(16.dp),
             )
             Text(
                 text = localizedCategoryName,
@@ -193,30 +230,42 @@ private fun ScriptCategoryGroupCard(
                     color = if (enabledCount > 0) categoryColors.icon else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            Icon(
+                imageVector = Icons.Outlined.ExpandMore,
+                contentDescription = if (expanded) stringResource(R.string.collapse_verb) else stringResource(R.string.expand_verb),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp).rotate(chevronRotation),
+            )
         }
 
-        val mistColors = com.kiyori.design.theme.kiyoriMistBackdropColors()
-        com.kiyori.ui.components.settings.KiyoriSettingsGroupCard(
-            modifier = Modifier.fillMaxWidth(),
+        AnimatedVisibility(
+            visible = expanded,
+            enter = KiyoriMotion.panelEnter(reducedMotion),
+            exit = KiyoriMotion.panelExit(reducedMotion),
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                entries.forEachIndexed { index, entry ->
-                    ScriptPackageRow(
-                        packageEntry = entry,
-                        isImported = entry.packageName in enabledPackageNames,
-                        hasMissingRequiredEnv = entry.packageName in missingRequiredEnvPackages,
-                        categoryVisual = categoryVisual,
-                        onPackageClick = { onPackageClick(entry.packageName) },
-                        onPackageLongClick = { onPackageLongClick(entry.packageName) },
-                        onToggleImport = { isChecked -> onTogglePackage(entry.packageName, isChecked) },
-                        onConfigureEnv = onConfigureEnv?.let { callback -> { callback(entry.packageName) } },
-                    )
-                    if (index != entries.lastIndex) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 62.dp, end = 14.dp),
-                            thickness = com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth,
-                            color = mistColors.rowDivider
+            val mistColors = com.kiyori.design.theme.kiyoriMistBackdropColors()
+            com.kiyori.ui.components.settings.KiyoriSettingsGroupCard(
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    entries.forEachIndexed { index, entry ->
+                        ScriptPackageRow(
+                            packageEntry = entry,
+                            isImported = entry.packageName in enabledPackageNames,
+                            hasMissingRequiredEnv = entry.packageName in missingRequiredEnvPackages,
+                            categoryVisual = categoryVisual,
+                            onPackageClick = { onPackageClick(entry.packageName) },
+                            onPackageLongClick = { onPackageLongClick(entry.packageName) },
+                            onToggleImport = { isChecked -> onTogglePackage(entry.packageName, isChecked) },
+                            onConfigureEnv = onConfigureEnv?.let { callback -> { callback(entry.packageName) } },
                         )
+                        if (index != entries.lastIndex) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 62.dp, end = 14.dp),
+                                thickness = com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth,
+                                color = mistColors.rowDivider
+                            )
+                        }
                     }
                 }
             }

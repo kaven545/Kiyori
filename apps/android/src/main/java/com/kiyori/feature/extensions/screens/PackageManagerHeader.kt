@@ -54,7 +54,9 @@ import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.app.ai.navigation.LocalTopBarActions
 import com.kiyori.ui.components.KiyoriContentTheme
 import com.kiyori.design.theme.KiyoriSearchGeometry
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.extensions.components.PackageTab
 import com.kiyori.ui.components.KiyoriActionRole
 import com.kiyori.ui.components.KiyoriToolbarAction
@@ -69,7 +71,6 @@ internal enum class PackageManagerTopBarAction {
 }
 
 internal enum class ScriptAddMenuAction {
-    CREATE_SCRIPT,
     IMPORT_SCRIPT_PACKAGE,
 }
 
@@ -108,7 +109,6 @@ internal fun packageManagerTopBarActions(
 
 internal fun scriptAddMenuActions(): List<ScriptAddMenuAction> =
     listOf(
-        ScriptAddMenuAction.CREATE_SCRIPT,
         ScriptAddMenuAction.IMPORT_SCRIPT_PACKAGE,
     )
 
@@ -291,34 +291,12 @@ private fun RowScope.PackageManagerTopBarActionButton(
 
     when (action) {
         PackageManagerTopBarAction.ENVIRONMENT -> {
-            var settingsMenuExpanded by remember(selectedTab) { mutableStateOf(false) }
-            Box {
-                KiyoriToolbarAction(
-                    Icons.Outlined.Settings,
-                    stringResource(R.string.script_settings),
-                    KiyoriActionRole.CONFIGURE,
-                    onClick = { settingsMenuExpanded = true },
-                )
-                DropdownMenu(
-                    expanded = settingsMenuExpanded,
-                    onDismissRequest = { settingsMenuExpanded = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.agent_row_env_vars)) },
-                        onClick = {
-                            settingsMenuExpanded = false
-                            onEnvironmentClick()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("运行参数") },
-                        onClick = {
-                            settingsMenuExpanded = false
-                            onRunParamsClick()
-                        },
-                    )
-                }
-            }
+            KiyoriToolbarAction(
+                Icons.Outlined.Settings,
+                stringResource(R.string.agent_row_env_vars),
+                KiyoriActionRole.CONFIGURE,
+                onClick = onEnvironmentClick,
+            )
         }
         PackageManagerTopBarAction.MARKET -> KiyoriToolbarAction(Icons.Outlined.Store,
             stringResource(when (selectedTab) {
@@ -330,57 +308,21 @@ private fun RowScope.PackageManagerTopBarActionButton(
             onClick = onMarketClick)
 
         PackageManagerTopBarAction.ADD -> {
-            var scriptMenuExpanded by remember(selectedTab) { mutableStateOf(false) }
-
-            Box {
-                KiyoriToolbarAction(Icons.Outlined.Add,
-                    stringResource(if (selectedTab == PackageTab.PLUGINS) R.string.import_external_plugin
-                        else if (selectedTab == PackageTab.PACKAGES) R.string.script_add_actions else R.string.import_action),
-                    KiyoriActionRole.ORGANIZE, enabled = childActionEnabled, onClick = {
-                        if (selectedTab == PackageTab.PACKAGES) scriptMenuExpanded = true else onImportClick()
-                    })
-
-                DropdownMenu(
-                    expanded = selectedTab == PackageTab.PACKAGES && scriptMenuExpanded,
-                    onDismissRequest = { scriptMenuExpanded = false },
-                ) {
-                    scriptAddMenuActions().forEach { menuAction ->
-                        when (menuAction) {
-                            ScriptAddMenuAction.CREATE_SCRIPT ->
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.create_script)) },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Outlined.AutoMode,
-                                            contentDescription = null,
-                                        )
-                                    },
-                                    onClick = {
-                                        scriptMenuExpanded = false
-                                        onCreateScriptClick()
-                                    },
-                                )
-
-                            ScriptAddMenuAction.IMPORT_SCRIPT_PACKAGE ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(stringResource(R.string.import_script_package))
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Outlined.UploadFile,
-                                            contentDescription = null,
-                                        )
-                                    },
-                                    onClick = {
-                                        scriptMenuExpanded = false
-                                        onImportClick()
-                                    },
-                                )
-                        }
+            KiyoriToolbarAction(
+                Icons.Outlined.Add,
+                stringResource(
+                    if (selectedTab == PackageTab.PLUGINS) {
+                        R.string.import_external_plugin
+                    } else if (selectedTab == PackageTab.PACKAGES) {
+                        R.string.import_script_package
+                    } else {
+                        R.string.import_action
                     }
-                }
-            }
+                ),
+                KiyoriActionRole.ORGANIZE,
+                enabled = childActionEnabled,
+                onClick = onImportClick,
+            )
         }
 
         PackageManagerTopBarAction.REFRESH -> KiyoriToolbarAction(Icons.Outlined.Refresh,
@@ -403,14 +345,15 @@ internal fun PackageManagerSearchField(
 ) {
     KiyoriContentTheme {
         val focusManager = LocalFocusManager.current
+        val mist = kiyoriMistBackdropColors()
 
         Surface(modifier =
                 modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
-            shape = KiyoriUiShapes.field,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
+            shape = KiyoriUiShapes.pill,
+            color = mist.cardFill,
+            border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline)) {
             Row(
                 modifier =
                     Modifier

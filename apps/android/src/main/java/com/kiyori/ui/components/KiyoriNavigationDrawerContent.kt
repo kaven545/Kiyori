@@ -3,6 +3,7 @@ package com.kiyori.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -10,6 +11,7 @@ import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,7 +31,11 @@ import com.kiyori.design.theme.KIYORI_DRAWER_HEADER_HORIZONTAL_PADDING_DP
 import com.kiyori.design.theme.KIYORI_DRAWER_HEADER_VERTICAL_PADDING_DP
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSemanticColors
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.rememberKiyoriUiTokens
 import com.kiyori.design.theme.resolveColors
 
@@ -116,8 +122,9 @@ fun KiyoriDrawerQuickAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val uiTokens = rememberKiyoriUiTokens()
+    val mist = kiyoriMistBackdropColors()
     val colors = kiyoriIconColors(icon, tone, toneIsAuthoritative)
+    val interactionSource = remember { MutableInteractionSource() }
     // 数字徽标也随系统字体放大；其保留区不能固定为普通字号的高度。
     val badgeReservedHeight = with(LocalDensity.current) {
         maxOf(AI_DRAWER_QUICK_ACTION_BADGE_RESERVED_HEIGHT_DP.dp,
@@ -125,21 +132,24 @@ fun KiyoriDrawerQuickAction(
     }
     Surface(
         onClick = onClick,
-        modifier = modifier.semantics { this.selected = selected }.heightIn(min = AI_DRAWER_QUICK_ACTION_HEIGHT_DP.dp),
+        interactionSource = interactionSource,
+        modifier = modifier
+            .semantics { this.selected = selected }
+            .heightIn(min = AI_DRAWER_QUICK_ACTION_HEIGHT_DP.dp)
+            .kiyoriPressScale(interactionSource, enabled = enabled),
         enabled = enabled,
         shape = KiyoriUiShapes.control,
         color =
             if (selected) {
                 colors.container
             } else {
-                uiTokens.colors.subtleSurface
+                mist.cardFill
             },
         border =
-            if (selected) {
-                BorderStroke(1.dp, colors.icon.copy(alpha = 0.24f))
-            } else {
-                null
-            },
+            BorderStroke(
+                KiyoriSurfaceTokens.outlineWidth,
+                if (selected) colors.icon.copy(alpha = 0.28f) else mist.cardHairline,
+            ),
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             Surface(
@@ -149,7 +159,7 @@ fun KiyoriDrawerQuickAction(
             ) {
                 Text(
                     text = badgeText,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelSmall),
                     color = colors.content,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                     fontWeight = FontWeight.SemiBold,
@@ -206,32 +216,39 @@ fun KiyoriDrawerNavigationRow(
     onLongClick: (() -> Unit)? = null,
     colorsOverride: KiyoriSemanticColors? = null,
 ) {
-    val uiTokens = rememberKiyoriUiTokens()
+    val mist = kiyoriMistBackdropColors()
     val colors = colorsOverride ?: kiyoriIconColors(icon, tone, toneIsAuthoritative)
+    val interactionSource = remember { MutableInteractionSource() }
     Surface(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .semantics { this.selected = selected }
                 .padding(horizontal = 12.dp, vertical = 2.dp)
-                .heightIn(min = 44.dp)
+                .heightIn(min = 48.dp)
+                .kiyoriPressScale(interactionSource, enabled = enabled)
                 .clip(KiyoriUiShapes.control)
-                .combinedClickable(enabled = enabled, role = Role.Button, onClick = onClick,
+                .combinedClickable(
+                    interactionSource = interactionSource,
+                    indication = ripple(),
+                    enabled = enabled,
+                    role = Role.Button,
+                    onClick = onClick,
                     onLongClickLabel = if (onLongClick != null) "$label 的快捷访问设置" else null,
-                    onLongClick = onLongClick),
+                    onLongClick = onLongClick,
+                ),
         shape = KiyoriUiShapes.control,
         color =
             if (selected) {
                 colors.container
             } else {
-                uiTokens.colors.subtleSurface
+                mist.cardFill
             },
         border =
-            if (selected) {
-                BorderStroke(1.dp, colors.icon.copy(alpha = 0.22f))
-            } else {
-                null
-            },
+            BorderStroke(
+                KiyoriSurfaceTokens.outlineWidth,
+                if (selected) colors.icon.copy(alpha = 0.28f) else mist.cardHairline,
+            ),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp),

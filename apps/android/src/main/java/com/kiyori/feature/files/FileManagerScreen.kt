@@ -63,8 +63,11 @@ import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.kiyori.data.agent.ConversationWorkspaceRepository
 import com.kiyori.data.agent.ProjectWithFolders
 import com.kiyori.design.theme.KiyoriSettingsTheme
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.calculateKiyoriDrawerWidthDp
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.files.components.*
 import com.kiyori.platform.storage.KiyoriArtifactStoragePolicy
 import com.kiyori.platform.storage.WorkspaceEnvironment
@@ -478,7 +481,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
             modifier = Modifier
                 .fillMaxSize()
                 // 文件管理器顶栏需要绘制到状态栏物理顶边，内容和底栏各自消费安全区。
-                .background(MaterialTheme.colorScheme.background)
+                .kiyoriMistBackdrop(kiyoriMistBackdropColors())
                 .imePadding(),
         ) {
             FileManagerPaneScrollEffect(viewModel, FileManagerPane.LEFT, leftListState)
@@ -727,9 +730,11 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                     verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
                 ) {
+                    val mist = kiyoriMistBackdropColors()
                     androidx.compose.material3.Surface(
-                        shape = KiyoriUiShapes.control,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = KiyoriUiShapes.card,
+                        color = mist.cardFill,
+                        border = androidx.compose.foundation.BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
                     ) {
                         androidx.compose.foundation.layout.Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),

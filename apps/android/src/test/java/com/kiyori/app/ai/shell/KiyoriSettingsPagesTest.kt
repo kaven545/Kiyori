@@ -380,7 +380,8 @@ class KiyoriSettingsPagesTest {
         assertEquals(52, KIYORI_SETTINGS_HOME_ROW_HEIGHT_DP)
         assertTrue(settingsHomeSource.contains(".heightIn(min = KIYORI_SETTINGS_HOME_ROW_HEIGHT_DP.dp)"))
         assertTrue(settingsHomeSource.contains("top = 10.dp, bottom = 10.dp"))
-        assertTrue(settingsHomeSource.contains("KiyoriSettingsIconBadge(entry.icon, groupTone)"))
+        assertTrue(settingsHomeSource.contains("KiyoriSettingsIconBadge("))
+        assertTrue(settingsHomeSource.contains("entry.iconPalette.resolveSettingsHomeIconColors()"))
         val settingsBadgeSource = repositoryFile(
             "apps/android/src/main/java/com/kiyori/ui/components/KiyoriSettingsIconBadge.kt",
         ).readText()
@@ -1661,7 +1662,7 @@ class KiyoriSettingsPagesTest {
                 .substringBefore("// 标签栏")
         assertTrue(
             fileManagerRoot.contains(
-                ".background(MaterialTheme.colorScheme.background)",
+                ".kiyoriMistBackdrop(kiyoriMistBackdropColors())",
             ),
         )
         val fileManagerChromeSource =

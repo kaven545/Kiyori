@@ -1,5 +1,23 @@
 # 全软件 UI 风格统一优化
 
+## 2026-12-25 深度二次重构：全局抽屉、首页体验修正、终端桥接与全工具链补齐
+
+- **起点基线**：`b65dc1b33`（`main` 分支，较远端 `origin/main` `26275c092` 领先 1 个提交；不改 `versionName = "0.1.0"` / `versionCode = 1`、包名、持久化格式、子模块 `libraries/terminal` 及根 `README.md` / `README.en.md`）。
+- **核心改动（49 个文件，含删除无调用的 `CreateScriptDialog.kt`）**：
+  - **侧栏与全部底部抽屉底座**：`KiyoriModalSideDrawer` 切换为 dsh-Go 非透明 `sheetFallbackFill`（`#F6F9FE` / `#232730`）+ 柔和晨雾底景、`0.5dp` 侧边发丝线与顶部高光，彻底解决 AI 对话左抽屉过透问题；同步升级 `KiyoriNavigationDrawerContent`、`KiyoriDraggableBottomDrawer`、`KiyoriDrawerScaffold`（dsh-Go `32dp` 圆形关闭钮与滚动羽化顶分割线）与 `KiyoriToolboxDrawer`，自动覆盖全应用 50+ 底部抽屉。
+  - **用户逐项指定回归与结构修正**：
+    - 文件管理首页（`KiyoriFileHomePage`）：`文件类型` 与 `快捷访问` 恢复一行 4 图标默认网格（仅在 `<260dp` 或大字号 `>=1.45f` 下回落），并升级长按操作抽屉与项目目录卡片至晨雾玻璃；
+    - 设置首页（`KiyoriSettingsHomePage` + `KiyoriSettingsIconBadge`）：移除四个分组左上角分组标题，12 个入口图标全部切换为 `KiyoriSettingsHomeIconPalette` 的 12 种互不相同语义色；
+    - 负一屏（`KiyoriMinusOnePage`）：`收藏 / 书签 / 历史 / 下载` 恢复为 4 张独立大卡片（`72dp` 最低高度、`20dp` 圆角、语义渐变与 `tnum` 计数）；
+    - AI 对话 → 扩展（`PackageManagerHeader` / `PackageManagerScreen` / `PackageTabContent` / `PackageEnvironmentVariablesSheet` / `PluginTabContent` / `MCPConfigScreen`）：`ScriptCategoryGroupCard` 改为可展开/收起分组（搜索时自动展开）；右上角环境变量按钮改为直接打开环境变量底部抽屉（移除「环境变量 / 运行参数」弹窗）；右上角导入按钮改为直接导入脚本包（移除弹窗与「创建脚本」入口并删除无调用的 `CreateScriptDialog.kt`）；环境变量抽屉与 MCP 列表同步升级至晨雾玻璃与 `48dp` 胶囊控件。
+  - **设置深层子页与终端宿主**：`KiyoriTerminalEnvironmentPages` 增加父侧 `KiyoriTerminalMistSurfaceWrapper` 晨雾玻璃桥接，在不修改 `libraries/terminal` 子模块的前提下让「设置 → 智能体 → 终端」及环境配置融入晨雾玻璃体系；升级 `KiyoriSettingsUi` 共享选择抽屉（保留 `LazyColumn` `itemsIndexed` 懒加载虚拟化与分组圆角）、`KiyoriBilibiliAccountSection` 与 `CustomEmojiManagementScreen`。
+  - **文件管理器内部与全部工具页面补齐**：重构 `FileManagerScreen`、`FileManagerDualPane`、`FileListItem`、`FileManagerCategoryScreen`、`FileManagerCategoryChrome`（接入 `KiyoriSegmentedPill`）、`FileContextMenu`（晨雾玻璃菜单抽屉）、`FileManagerBrowseDrawers`、`FileManagerHiddenDrawer`、`FileManagerHistoryDrawer`、`FileManagerSmartSelectionDrawer`；统一 `ToolboxScreen` 宿主底景，并升级 `UIDebuggerScreen`、`AppPermissionsScreen`、`ShellExecutorScreen`、`RuntimePerformanceScreen`、`HtmlPackagerScreen`、`DefaultAssistantGuideScreen`、`QuestionBankPracticeScreen`、`WeatherCityManageScreen`、`BangumiScreen`、`BiliVideoCard`、`AnimeScreen`、`AboutScreen`。
+- **验证证据（2026-12-25）**：
+  - `./gradlew.bat :app:testDebugUnitTest --no-daemon --console=plain` 通过（耗时 9 分 3 秒）：1,155 个测试套件共 7,378 项，**7,364 通过、14 跳过、0 失败、0 错误**。修复 1 处编译问题（`MCPConfigScreen` `KiyoriTextStyles.tabular(...)` 调用）、恢复 `KiyoriSettingsUi` 懒加载虚拟化并同步 5 处旧静态契约测试断言。
+  - `./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 通过（耗时 2 分 53 秒），通过 `:app:verifySingleDebugLauncher`、`:app:verifyDebugScriptProxyRuntimePackaging`、`:app:verifyDebugPlayerRuntimePackaging`；产物 `build/android/app/outputs/apk/debug/app-debug.apk` 大小 `583,863,030` 字节，SHA-256 为 `8F3D960F0C9A3469FF44ECB193A0C842BBE352BF6D3C2960BE487026D586235A`。
+  - `python -B ci/script/check_formal_readiness.py --repository . --require-main` 为 `PASS`，`git diff --check` 通过。
+- **尚未验证（`verification_pending`）**：真机像素对比、IME 联动、手势返回、TalkBack、高刷动效、真机终端材质与跨进程实时主题切换及远端 GitHub CI 状态。
+
 ## 2026-12-25 全应用 dsh-Go UI 全面重构、全局主题接管与测试构建验收
 
 - **基线 SHA**：`26275c09273ad6fc1846b69c27df45310c36419c`（分支 `main`，不改版本号 `0.1.0 / 1`、包名、持久化 Key、子模块及根 README）。

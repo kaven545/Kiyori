@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -58,8 +59,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriSettingsTheme
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.toolbox.weather.data.WeatherLocationResolver
 import com.kiyori.feature.toolbox.weather.data.WeatherRepository
 import com.kiyori.feature.toolbox.weather.domain.CityWeatherSlotState
@@ -132,9 +136,11 @@ internal fun WeatherCityManageScreen(
     val manualSlots = workspaceState.slots.filter { it.slotId != WEATHER_AUTO_LOCATION_ID }
 
     KiyoriSettingsTheme {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = LocalKiyoriSettingsColors.current.pageBackground,
+        val mist = kiyoriMistBackdropColors()
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .kiyoriMistBackdrop(mist),
         ) {
             Column(
                 modifier = Modifier
@@ -148,23 +154,26 @@ internal fun WeatherCityManageScreen(
             ) {
                 KiyoriStatusBarSurface()
                 // 顶栏
-                Surface(color = MaterialTheme.colorScheme.surface) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp)
-                            .padding(horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回天气")
+                Surface(color = mist.chromeFill) {
+                    Column(Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(56.dp)
+                                .padding(horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回天气")
+                            }
+                            Text(
+                                text = "城市管理",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f).padding(start = 4.dp),
+                            )
                         }
-                        Text(
-                            text = "城市管理",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f).padding(start = 4.dp),
-                        )
+                        HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
                     }
                 }
 

@@ -65,7 +65,6 @@ import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.extensions.components.EmptyState
 import com.kiyori.feature.extensions.components.PackageTab
-import com.kiyori.feature.extensions.dialogs.CreateScriptDialog
 import com.kiyori.feature.extensions.dialogs.PackageDetailsDialog
 import com.kiyori.feature.extensions.dialogs.ScriptExecutionDialog
 import com.kiyori.feature.extensions.lists.PackagesList
@@ -273,9 +272,7 @@ fun PackageManagerScreen(
     var pluginOrder by remember { mutableStateOf<List<String>>(emptyList()) }
     val pluginOrderSaveMutex = remember { Mutex() }
     var skillOrder by remember { mutableStateOf<List<String>>(emptyList()) }
-    var showCreateScriptDialog by remember { mutableStateOf(false) }
     var pendingScriptProxyPackageName by remember { mutableStateOf<String?>(null) }
-    var createScriptRequirement by rememberSaveable { mutableStateOf("") }
     val packageSnapshotMutex = remember { Mutex() }
     val artifactCatalogRevision by MarketInstallStateStore.artifactCatalogRevision.collectAsState()
     var observedArtifactCatalogRevision by remember {
@@ -737,9 +734,7 @@ fun PackageManagerScreen(
             )
         },
         onImportClick = { packageFilePicker.launch("*/*") },
-        onCreateScriptClick = {
-            showCreateScriptDialog = true
-        },
+        onCreateScriptClick = {},
         onRefreshClick = {
             scope.launch {
                 refreshPackageManagerSnapshot(
@@ -1439,55 +1434,64 @@ fun PackageManagerScreen(
                         title = "扩展运行参数",
                         onClose = dismissDrawer,
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 4.dp, vertical = 4.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        val mist = kiyoriMistBackdropColors()
+                        com.kiyori.ui.components.settings.KiyoriSettingsGroupCard(
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            KiyoriSettingsSliderRow(
-                                title = "扩展 Hook 超时",
-                                description = "单个 ToolPkg Hook 执行的最长等待秒数（1–60 秒）",
-                                value = hookDraft,
-                                valueRange = 1f..60f,
-                                valueLabel = "${hookDraft.roundToInt()} 秒",
-                                defaultValue = 10f,
-                                onValueChange = { hookDraft = it.roundToInt().toFloat() },
-                                onValueChangeFinished = {
-                                    val target = hookDraft.roundToInt().coerceIn(1, 60)
-                                    scope.launch {
-                                        displayPreferences.saveDisplaySettings(toolPkgHookTimeoutSeconds = target)
-                                    }
-                                },
-                                onReset = {
-                                    hookDraft = 10f
-                                    scope.launch {
-                                        displayPreferences.saveDisplaySettings(toolPkgHookTimeoutSeconds = 10)
-                                    }
-                                },
-                            )
-                            HorizontalDivider()
-                            KiyoriSettingsSliderRow(
-                                title = "网页访问等待时间",
-                                description = "visit_web 工具抓取动态页面时的额外等待秒数（0–10 秒）",
-                                value = waitDraft,
-                                valueRange = 0f..10f,
-                                valueLabel = "${waitDraft.roundToInt()} 秒",
-                                defaultValue = 0f,
-                                onValueChange = { waitDraft = it.roundToInt().toFloat() },
-                                onValueChangeFinished = {
-                                    val target = waitDraft.roundToInt().coerceIn(0, 10)
-                                    scope.launch {
-                                        displayPreferences.saveDisplaySettings(visitWebWaitSeconds = target)
-                                    }
-                                },
-                                onReset = {
-                                    waitDraft = 0f
-                                    scope.launch {
-                                        displayPreferences.saveDisplaySettings(visitWebWaitSeconds = 0)
-                                    }
-                                },
-                            )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                KiyoriSettingsSliderRow(
+                                    title = "扩展 Hook 超时",
+                                    description = "单个 ToolPkg Hook 执行的最长等待秒数（1–60 秒）",
+                                    value = hookDraft,
+                                    valueRange = 1f..60f,
+                                    valueLabel = "${hookDraft.roundToInt()} 秒",
+                                    defaultValue = 10f,
+                                    onValueChange = { hookDraft = it.roundToInt().toFloat() },
+                                    onValueChangeFinished = {
+                                        val target = hookDraft.roundToInt().coerceIn(1, 60)
+                                        scope.launch {
+                                            displayPreferences.saveDisplaySettings(toolPkgHookTimeoutSeconds = target)
+                                        }
+                                    },
+                                    onReset = {
+                                        hookDraft = 10f
+                                        scope.launch {
+                                            displayPreferences.saveDisplaySettings(toolPkgHookTimeoutSeconds = 10)
+                                        }
+                                    },
+                                )
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    thickness = KiyoriSurfaceTokens.outlineWidth,
+                                    color = mist.rowDivider,
+                                )
+                                KiyoriSettingsSliderRow(
+                                    title = "网页访问等待时间",
+                                    description = "visit_web 工具抓取动态页面时的额外等待秒数（0–10 秒）",
+                                    value = waitDraft,
+                                    valueRange = 0f..10f,
+                                    valueLabel = "${waitDraft.roundToInt()} 秒",
+                                    defaultValue = 0f,
+                                    onValueChange = { waitDraft = it.roundToInt().toFloat() },
+                                    onValueChangeFinished = {
+                                        val target = waitDraft.roundToInt().coerceIn(0, 10)
+                                        scope.launch {
+                                            displayPreferences.saveDisplaySettings(visitWebWaitSeconds = target)
+                                        }
+                                    },
+                                    onReset = {
+                                        waitDraft = 0f
+                                        scope.launch {
+                                            displayPreferences.saveDisplaySettings(visitWebWaitSeconds = 0)
+                                        }
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -1517,28 +1521,6 @@ fun PackageManagerScreen(
                 ErrorDialog(
                     errorMessage = errorMessage,
                     onDismiss = { importErrorMessage = null }
-                )
-            }
-
-            if (showCreateScriptDialog) {
-                CreateScriptDialog(
-                    requirement = createScriptRequirement,
-                    onRequirementChange = { createScriptRequirement = it },
-                    onDismiss = { showCreateScriptDialog = false },
-                    onConfirm = {
-                        val requirement = createScriptRequirement.trim()
-                        if (requirement.isBlank()) {
-                            scope.launch {
-                                snackbarHostState.showSnackbar(
-                                    resources.getString(R.string.create_script_requirement_empty)
-                                )
-                            }
-                        } else {
-                            showCreateScriptDialog = false
-                            createScriptRequirement = ""
-                            onStartPluginCreation(PluginCreationIntent.Fresh(requirement))
-                        }
-                    }
                 )
             }
 

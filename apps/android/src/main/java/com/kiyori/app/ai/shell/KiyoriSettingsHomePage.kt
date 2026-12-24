@@ -7,7 +7,9 @@ import com.kiyori.ui.components.settings.KiyoriSettingsSection
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ripple
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,6 +77,7 @@ import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.resolveKiyoriSettingsThemeShortcutIconColor
 import com.kiyori.design.theme.resolveSettingsHomeIconColors
 import com.kiyori.ui.common.icons.KiyoriActionIcons
@@ -229,22 +232,6 @@ internal val kiyoriSettingsHomeGroups =
         ),
     )
 
-private val kiyoriSettingsHomeGroupTitles =
-    listOf(
-        "核心与智能",
-        "浏览与文件",
-        "影音与净化",
-        "外观与维护",
-    )
-
-private val kiyoriSettingsHomeGroupTones =
-    listOf(
-        KiyoriSemanticTone.BLUE,
-        KiyoriSemanticTone.ORANGE,
-        KiyoriSemanticTone.PURPLE,
-        KiyoriSemanticTone.GREEN,
-    )
-
 @Composable
 internal fun KiyoriSettingsHomePage(
     onOpenSearch: () -> Unit,
@@ -345,10 +332,8 @@ internal fun KiyoriSettingsHomePage(
                     )
                 }
             }
-            itemsIndexed(kiyoriSettingsHomeGroups) { groupIndex, group ->
+            itemsIndexed(kiyoriSettingsHomeGroups) { _, group ->
                 KiyoriSettingsHomeGroupCard(
-                    title = kiyoriSettingsHomeGroupTitles.getOrNull(groupIndex),
-                    groupTone = kiyoriSettingsHomeGroupTones.getOrNull(groupIndex) ?: KiyoriSemanticTone.BLUE,
                     entries = group,
                     onOpenAccountConnections = onOpenAccountConnections,
                     onOpenAiAssistant = onOpenAiAssistant,
@@ -529,8 +514,6 @@ private fun KiyoriSettingsHeaderAction(
 
 @Composable
 private fun KiyoriSettingsHomeGroupCard(
-    title: String?,
-    groupTone: KiyoriSemanticTone,
     entries: List<KiyoriSettingsHomeEntry>,
     onOpenAccountConnections: () -> Unit,
     onOpenAiAssistant: () -> Unit,
@@ -546,13 +529,13 @@ private fun KiyoriSettingsHomeGroupCard(
     onOpenMoreFeatures: () -> Unit,
 ) {
     val mistColors = kiyoriMistBackdropColors()
+    // 四个分组左上角不显示文字标题，保持纯粹克制的分组玻璃卡片间距
     KiyoriSettingsSection(
-        title = title,
+        title = null,
     ) {
         entries.forEachIndexed { index, entry ->
             KiyoriSettingsHomeRow(
                 entry = entry,
-                groupTone = groupTone,
                 onOpenAccountConnections = onOpenAccountConnections,
                 onOpenAiAssistant = onOpenAiAssistant,
                 onOpenMiniAppSettings = onOpenMiniAppSettings,
@@ -583,7 +566,6 @@ private fun KiyoriSettingsHomeGroupCard(
 @Composable
 private fun KiyoriSettingsHomeRow(
     entry: KiyoriSettingsHomeEntry,
-    groupTone: KiyoriSemanticTone,
     onOpenAccountConnections: () -> Unit,
     onOpenAiAssistant: () -> Unit,
     onOpenMiniAppSettings: () -> Unit,
@@ -599,12 +581,19 @@ private fun KiyoriSettingsHomeRow(
 ) {
     val colors = LocalKiyoriSettingsColors.current
     val isInteractive = entry.action != KiyoriSettingsHomeAction.NONE
+    val interactionSource = remember { MutableInteractionSource() }
+    val distinctIconColors = entry.iconPalette.resolveSettingsHomeIconColors()
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .alpha(if (isInteractive) 1f else 0.58f)
-                .clickable(enabled = isInteractive) {
+                .kiyoriPressScale(interactionSource, enabled = isInteractive)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = ripple(),
+                    enabled = isInteractive,
+                ) {
                     when (entry.action) {
                         KiyoriSettingsHomeAction.NONE -> Unit
                         KiyoriSettingsHomeAction.OPEN_ACCOUNT_CONNECTIONS ->
@@ -633,7 +622,10 @@ private fun KiyoriSettingsHomeRow(
                 .padding(start = 16.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        com.kiyori.ui.components.KiyoriSettingsIconBadge(entry.icon, groupTone)
+        com.kiyori.ui.components.KiyoriSettingsIconBadge(
+            icon = entry.icon,
+            colorsOverride = distinctIconColors,
+        )
         Spacer(modifier = Modifier.width(12.dp))
         Text(
             text = entry.titleRes?.let { stringResource(it) } ?: entry.title,

@@ -1,5 +1,6 @@
 package com.kiyori.feature.files.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -12,6 +13,9 @@ import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.*
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.FileManagerSearchRecord
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.FileManagerTaskRecord
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.files.models.*
 import com.kiyori.feature.files.models.FileManagerActionState
 import com.kiyori.feature.files.models.FileManagerLocation
@@ -19,6 +23,8 @@ import com.kiyori.feature.files.models.FileManagerTransferOutcome
 import com.kiyori.feature.files.models.FileManagerTransferState
 import com.kiyori.feature.files.models.fileManagerLocationLabel
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriSegmentedOption
+import com.kiyori.ui.components.KiyoriSegmentedPill
 import java.text.DateFormat
 import java.util.Date
 
@@ -35,8 +41,14 @@ fun FileManagerSearchHistoryDrawer(records: List<FileManagerSearchRecord>, error
             Text("${records.size} 条记录", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton({ confirmClear = true }) { Text("清空") }
         }
+        val mist = kiyoriMistBackdropColors()
         records.forEach { record ->
-            Surface(shape = com.kiyori.design.theme.KiyoriUiShapes.control, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+            Surface(
+                shape = KiyoriUiShapes.card,
+                color = mist.cardFill,
+                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 Row(Modifier.clickable { selected = record; dismiss() }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(record.query.ifBlank { "高级搜索" }, style = MaterialTheme.typography.bodyMedium)
@@ -65,11 +77,17 @@ fun FileManagerTaskDrawer(initialRecent: Boolean, records: List<FileManagerTaskR
     var afterClose by remember { mutableStateOf<(() -> Unit)?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
     var confirmArchiveReset by remember { mutableStateOf(false) }
+    val mist = kiyoriMistBackdropColors()
     FileManagerBrowseDrawer("文件任务", "", { onDismiss(); afterClose?.invoke() }) { dismiss ->
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            FilterChip(!recent, { recent = false }, label = { Text("进行中") })
-            FilterChip(recent, { recent = true }, label = { Text("最近任务") })
-        }
+        KiyoriSegmentedPill(
+            options = listOf(
+                KiyoriSegmentedOption(value = false, label = "进行中"),
+                KiyoriSegmentedOption(value = true, label = "最近任务"),
+            ),
+            selectedValue = recent,
+            onSelect = { recent = it },
+            modifier = Modifier.fillMaxWidth(),
+        )
         error?.let {
             Text(it, color = MaterialTheme.colorScheme.error)
             if (onResetCorruptHistory != null && !writing) {
@@ -94,7 +112,12 @@ fun FileManagerTaskDrawer(initialRecent: Boolean, records: List<FileManagerTaskR
             if (finished.isEmpty()) Text("暂无最近任务")
             else TextButton({ confirmClear = true }) { Text("清空已结束的任务记录") }
             finished.forEach { record ->
-                Surface(shape = MaterialTheme.shapes.medium, tonalElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
+                Surface(
+                    shape = KiyoriUiShapes.groupCard,
+                    color = mist.cardFill,
+                    border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("${record.title} · ${record.total} 项", Modifier.fillMaxWidth().clickable { expanded = if (expanded == record.id) null else record.id }, style = MaterialTheme.typography.titleSmall)
                         Text("${historyTime(record.time)} · ${record.status}", style = MaterialTheme.typography.bodySmall)

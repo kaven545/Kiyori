@@ -47,9 +47,7 @@ import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 @Composable
 fun DefaultAssistantGuideScreen(navController: NavController) {
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+        modifier = Modifier.fillMaxSize(),
     ) {
         DefaultAssistantGuideContent()
     }

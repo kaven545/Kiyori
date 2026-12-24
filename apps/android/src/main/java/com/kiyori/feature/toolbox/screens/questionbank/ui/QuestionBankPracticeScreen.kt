@@ -88,7 +88,10 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.repeatOnLifecycle
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.feature.toolbox.screens.questionbank.PracticeComfortSettings
 import com.kiyori.feature.toolbox.screens.questionbank.PracticeMode
@@ -191,10 +194,11 @@ internal fun QuestionBankPracticeScreen(
 
         val currentItem = session.items.getOrNull(pagerState.currentPage)
         val comfort = state.comfortSettings
+        val mist = kiyoriMistBackdropColors()
 
-        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Column(Modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
             // 固定列刷题顶栏（完全对照 practice-mobile.png：返回 | 标题+胶囊模式+进度 | 计时胶囊 | 交卷按钮 | 舒适度设置；滑动切题绝不抖动）
-            Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().background(mist.chromeFill)) {
                 KiyoriStatusBarSurface()
                 Row(
                     modifier = Modifier

@@ -9,16 +9,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import com.kiyori.design.theme.KiyoriSemanticColors
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.resolveColors
 
-/** 设置首页与内置工具共用的圆形柔和色块图标，支持按组统一色相（对标 dsh-Go SettingsIcon）。 */
+/** 设置首页与内置工具共用的圆形柔和色块图标，支持每项独立 12 色色板或语义色。 */
 @Composable
 internal fun KiyoriSettingsIconBadge(
     icon: ImageVector,
     tone: KiyoriSemanticTone? = null,
+    colorsOverride: KiyoriSemanticColors? = null,
 ) {
-    val colors = tone?.resolveColors()
+    val colors = colorsOverride ?: tone?.resolveColors()
     val container = colors?.container ?: kiyoriIconColors(icon).container
     val tint = colors?.icon ?: kiyoriIconColors(icon).icon
     Box(

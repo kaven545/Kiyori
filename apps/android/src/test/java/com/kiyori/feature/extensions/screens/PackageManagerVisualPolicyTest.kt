@@ -47,10 +47,9 @@ class PackageManagerVisualPolicyTest {
     }
 
     @Test
-    fun `script add menu keeps create before import`() {
+    fun `script add action defaults directly to importing script package`() {
         assertEquals(
             listOf(
-                ScriptAddMenuAction.CREATE_SCRIPT,
                 ScriptAddMenuAction.IMPORT_SCRIPT_PACKAGE,
             ),
             scriptAddMenuActions(),

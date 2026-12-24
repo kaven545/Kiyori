@@ -42,6 +42,8 @@ import com.ai.assistance.operit.data.preferences.withCategoryView
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.*
 import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.browser.WebSessionBrowserMenuTone
 import com.kiyori.feature.files.components.*
 import com.kiyori.feature.files.components.FileContextMenu
@@ -158,8 +160,10 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
     }
     BackHandler(onBack = ::back)
     FileManagerCategoryTheme {
+        val mist = kiyoriMistBackdropColors()
         KiyoriStatusBarAppearanceOverride(darkIcons = MaterialTheme.colorScheme.background.luminance() > 0.5f)
-        Scaffold(modifier.fillMaxSize(), containerColor = MaterialTheme.colorScheme.background,
+        Box(modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
+        Scaffold(Modifier.fillMaxSize(), containerColor = androidx.compose.ui.graphics.Color.Transparent,
             contentWindowInsets = WindowInsets.safeDrawing,
             topBar = {
                 if (selectionMode) FileManagerCategorySelectionTopBar(selection.size,
@@ -177,7 +181,7 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
                     FileManagerCategoryBarAction("更多", Icons.Rounded.MoreHoriz, WebSessionBrowserMenuTone.TOOLBOX, true) { moreMenu = true },
                 ))
             }) { padding ->
-            Column(Modifier.fillMaxSize().padding(padding).background(MaterialTheme.colorScheme.background)) {
+            Column(Modifier.fillMaxSize().padding(padding)) {
                 FileManagerCategoryScopeTabs(category, view.folders, label = label) { folders ->
                     updateView(view.copy(folders = folders)); leaveSelection()
                 }
@@ -293,6 +297,7 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
                 else if (manager.transferState.results.isNotEmpty()) TextButton(onClick = { manager.showTransferDetails = true },
                     shape = KiyoriUiShapes.control, modifier = Modifier.padding(start = 4.dp)) { Text("查看最近复制 / 移动结果") }
             }
+        }
         }
         folderMenu?.let { folder ->
             KiyoriAlertDialog(onDismissRequest = { folderMenu = null }, title = { Text(folder.name) },

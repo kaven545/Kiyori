@@ -35,7 +35,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.bilibili.BiliSearchTopBar
@@ -441,8 +444,9 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
     }
     LaunchedEffect(searchFiltersVisible) { if(searchFiltersVisible) searchFiltersMounted = true }
     CompositionLocalProvider(LocalAnimeBangumiAccess provides library.bangumiAccess) {
-    Box(Modifier.fillMaxSize()) {
-    Scaffold(modifier = Modifier.imePadding(),containerColor = com.kiyori.design.theme.kiyoriSurfaceColors().groupedPage,topBar = {
+    val mist = kiyoriMistBackdropColors()
+    Box(Modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
+    Scaffold(modifier = Modifier.imePadding(),containerColor = androidx.compose.ui.graphics.Color.Transparent,topBar = {
         if(subjectId != null) Unit
         else if(page == AnimePage.SEARCH) BiliSearchTopBar(keyword,{ keyword = it; searchEditing = true; error = null; notice = "" },"搜索番剧",requester,back) {
             submitSearch(keyword)
@@ -859,28 +863,40 @@ internal const val ANIME_COVER_COLUMNS = 3
     }
 }
 @Composable internal fun RowScope.AnimeMineQuickCard(title: String,subtitle: String,icon: ImageVector,onClick: () -> Unit) {
-    Surface(onClick = onClick, modifier = Modifier.weight(1f), shape = KiyoriUiShapes.card, color = MaterialTheme.colorScheme.secondaryContainer) {
-        Row(Modifier.padding(horizontal = 10.dp, vertical = 10.dp),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(icon,null,Modifier.size(22.dp),tint = MaterialTheme.colorScheme.onSecondaryContainer)
-            Column(Modifier.weight(1f)) { Text(title,style = MaterialTheme.typography.labelLarge,color = MaterialTheme.colorScheme.onSecondaryContainer,fontWeight = FontWeight.SemiBold)
-                Text(subtitle,style = MaterialTheme.typography.labelSmall,color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = .78f)) }
+    val mist = kiyoriMistBackdropColors()
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.weight(1f),
+        shape = KiyoriUiShapes.groupCard,
+        color = mist.cardFill,
+        border = androidx.compose.foundation.BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
+    ) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(icon,null,Modifier.size(22.dp),tint = kiyoriIconColor(icon))
+            Column(Modifier.weight(1f)) { Text(title,style = MaterialTheme.typography.labelLarge,color = MaterialTheme.colorScheme.onSurface,fontWeight = FontWeight.SemiBold)
+                Text(subtitle,style = MaterialTheme.typography.labelSmall,color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
 }
 
 @Composable internal fun AnimeMineGroup(pages: List<AnimePage>,open: (AnimePage) -> Unit) {
-    Surface(shape = KiyoriUiShapes.card,color = MaterialTheme.colorScheme.surfaceContainerLow) {
+    val mist = kiyoriMistBackdropColors()
+    Surface(
+        shape = KiyoriUiShapes.groupCard,
+        color = mist.cardFill,
+        border = androidx.compose.foundation.BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
+    ) {
         Column { pages.forEachIndexed { index,page ->
             AnimeMineSettingRow(page,open)
-            if(index < pages.lastIndex) HorizontalDivider(Modifier.padding(start = 43.dp,end = 12.dp),thickness = .5.dp,color = MaterialTheme.colorScheme.outlineVariant)
+            if(index < pages.lastIndex) HorizontalDivider(Modifier.padding(start = 48.dp,end = 16.dp),thickness = KiyoriSurfaceTokens.outlineWidth,color = mist.rowDivider)
         } }
     }
 }
 @Composable private fun AnimeMineSettingRow(page: AnimePage,open: (AnimePage) -> Unit) {
-    Surface(onClick = { open(page) },color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Icon(page.icon,null,Modifier.size(21.dp),tint = kiyoriIconColor(page.icon))
-            Column(Modifier.weight(1f)) { Text(page.title,style = MaterialTheme.typography.bodyMedium); Text(page.description,style = MaterialTheme.typography.labelSmall,color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    Surface(onClick = { open(page) },color = androidx.compose.ui.graphics.Color.Transparent) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(page.icon,null,Modifier.size(20.dp),tint = kiyoriIconColor(page.icon))
+            Column(Modifier.weight(1f)) { Text(page.title,style = MaterialTheme.typography.bodyLarge); Text(page.description,style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant) }
             Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight,null,Modifier.size(19.dp),tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

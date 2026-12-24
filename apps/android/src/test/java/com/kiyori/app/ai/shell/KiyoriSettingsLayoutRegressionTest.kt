@@ -13,7 +13,8 @@ class KiyoriSettingsLayoutRegressionTest {
         assertEquals(52, KIYORI_SETTINGS_HOME_ROW_HEIGHT_DP)
         val home = source("app/ai/shell/KiyoriSettingsHomePage.kt")
         assertTrue(home.contains(".heightIn(min = KIYORI_SETTINGS_HOME_ROW_HEIGHT_DP.dp)"))
-        assertTrue(home.contains("KiyoriSettingsIconBadge(entry.icon, groupTone)"))
+        assertTrue(home.contains("KiyoriSettingsIconBadge("))
+        assertTrue(home.contains("entry.iconPalette.resolveSettingsHomeIconColors()"))
         assertTrue(source("ui/components/KiyoriSettingsIconBadge.kt").contains(".size(32.dp)"))
         assertFalse(home.contains(".height(KIYORI_SETTINGS_HOME_ROW_HEIGHT_DP.dp)"))
     }

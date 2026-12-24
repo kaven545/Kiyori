@@ -1,5 +1,6 @@
 package com.kiyori.feature.files.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
@@ -12,7 +13,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.files.models.FileItem
 import com.kiyori.feature.files.models.FileManagerPane
 import com.kiyori.feature.files.models.FileManagerSizeUnit
@@ -29,6 +32,8 @@ import com.kiyori.feature.files.models.fileItemExtensionLower
 import com.kiyori.feature.files.models.topDirectoryExtensions
 import com.kiyori.feature.files.models.validateSmartSelectionCriteria
 import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.KiyoriSegmentedOption
+import com.kiyori.ui.components.KiyoriSegmentedPill
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -96,9 +101,11 @@ internal fun FileManagerSmartSelectionDrawer(
                     modifier = Modifier.padding(bottom = 6.dp),
                 )
             }
+            val mist = kiyoriMistBackdropColors()
             Surface(
                 shape = KiyoriUiShapes.control,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                color = mist.cardFill,
+                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
             ) {
                 Row(
@@ -124,7 +131,8 @@ internal fun FileManagerSmartSelectionDrawer(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedButton(
                     onClick = { criteria = FileManagerSmartSelectionCriteria() },
-                    modifier = Modifier.weight(1f),
+                    shape = KiyoriUiShapes.pill,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     enabled = !criteria.isEmpty && submitted == null,
                 ) { Text("重置") }
                 Button(
@@ -132,7 +140,8 @@ internal fun FileManagerSmartSelectionDrawer(
                         submitted = resultPreview
                         dismiss()
                     },
-                    modifier = Modifier.weight(1f),
+                    shape = KiyoriUiShapes.pill,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     enabled = !criteria.isEmpty && validationError == null && submitted == null,
                 ) { Text("应用选择 (${resultPreview.size})") }
             }
@@ -140,15 +149,14 @@ internal fun FileManagerSmartSelectionDrawer(
     ) { _ ->
         // 0. 结果应用模式（替换 / 追加 / 排除）
         FileManagerFormSection("选择方式")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SmartSelectApplyMode.entries.forEach { mode ->
-                FilterChip(
-                    selected = criteria.applyMode == mode,
-                    onClick = { criteria = criteria.copy(applyMode = mode) },
-                    label = { Text(mode.label) },
-                )
-            }
-        }
+        KiyoriSegmentedPill(
+            options = SmartSelectApplyMode.entries.map { mode ->
+                KiyoriSegmentedOption(value = mode, label = mode.label)
+            },
+            selectedValue = criteria.applyMode,
+            onSelect = { criteria = criteria.copy(applyMode = it) },
+            modifier = Modifier.fillMaxWidth(),
+        )
 
         // 1. 按当前参照文件快捷选（同一天 / 同一周 / 同一月 / 同一年 / 同类型）
         if (referenceItem != null) {

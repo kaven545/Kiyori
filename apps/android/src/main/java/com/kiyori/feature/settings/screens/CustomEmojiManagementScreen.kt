@@ -545,13 +545,18 @@ private fun EmojiCard(
     uri: Uri,
     showDeleteIcon: Boolean
 ) {
-    Card(
+    val mist = com.kiyori.design.theme.kiyoriMistBackdropColors()
+    Surface(
         modifier = Modifier
             .aspectRatio(1f)
+            .clip(KiyoriUiShapes.card)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
-            )
+            ),
+        shape = KiyoriUiShapes.card,
+        color = mist.cardFill,
+        border = BorderStroke(com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             AsyncImage(

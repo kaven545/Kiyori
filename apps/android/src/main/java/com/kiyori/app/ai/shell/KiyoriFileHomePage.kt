@@ -1,10 +1,12 @@
 package com.kiyori.app.ai.shell
 
 import android.os.Environment
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -58,12 +60,14 @@ import com.kiyori.platform.storage.WorkspaceEnvironment
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSettingsHomeIconPalette
 import com.kiyori.design.theme.KiyoriSettingsTheme
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.resolveSettingsHomeIconColors
 import com.kiyori.feature.files.FileManagerScreen
 import com.kiyori.feature.files.models.FileManagerShortcutScope
@@ -526,33 +530,37 @@ internal fun KiyoriFileManagementPage(
                         afterDismiss?.invoke()
                     },
                 ) { dismiss ->
-                    Column(
-                        Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                    KiyoriDrawerScaffold(
+                        title = entry.title,
+                        onClose = dismiss,
+                        compact = true,
                     ) {
-                        Row(
-                            Modifier.padding(bottom = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        val positionHint = if (visibleIndex >= 0) "第 ${visibleIndex + 1}/${visibleIds.size} 位" else "排序范围"
+                        val detailSuffix = entry.detail.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+                        Surface(
+                            shape = KiyoriUiShapes.control,
+                            color = mistColors.cardFill,
+                            border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mistColors.cardHairline),
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            FileHomeEntryIcon(
-                                entry = entry,
-                                containerSize = 40.dp,
-                                iconSize = 22.dp,
-                                customColorName = groupSettings.homeItemColor(group, entry.id),
-                            )
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(entry.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                val positionHint = if (visibleIndex >= 0) "第 ${visibleIndex + 1}/${visibleIds.size} 位" else "排序范围"
-                                val detailSuffix = entry.detail.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                FileHomeEntryIcon(
+                                    entry = entry,
+                                    containerSize = 38.dp,
+                                    iconSize = 20.dp,
+                                    customColorName = groupSettings.homeItemColor(group, entry.id),
+                                )
                                 Text(
                                     "$groupTitle · $positionHint$detailSuffix",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
                                 )
                             }
                         }
@@ -564,7 +572,7 @@ internal fun KiyoriFileManagementPage(
                                 dismiss()
                             },
                         )
-                        HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                        HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mistColors.rowDivider)
                         val canMoveFirst = visibleIndex > 0
                         val canMoveLast = visibleIndex >= 0 && visibleIndex < visibleIds.lastIndex
                         FileHomeMenuAction(
@@ -611,7 +619,7 @@ internal fun KiyoriFileManagementPage(
                                 dismiss()
                             },
                         )
-                        HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                        HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mistColors.rowDivider)
                         if (supportsColor) {
                             FileHomeMenuAction(
                                 label = "设置图标颜色",
@@ -662,12 +670,6 @@ internal fun KiyoriFileManagementPage(
                                 dismiss()
                             },
                         )
-                        Spacer(Modifier.height(4.dp))
-                        TextButton(
-                            onClick = dismiss,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-                        ) { Text("取消") }
                     }
                 }
             }
@@ -744,8 +746,9 @@ internal fun KiyoriFileManagementPage(
                                 dismiss()
                                 onOpenFileManagerLocation(folder.path, env)
                             },
-                            shape = KiyoriUiShapes.card,
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            shape = KiyoriUiShapes.control,
+                            color = mistColors.cardFill,
+                            border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mistColors.cardHairline),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Row(
@@ -1014,24 +1017,29 @@ private fun FileHomeSection(
                 }
             }
             else BoxWithConstraints(Modifier.fillMaxWidth()) {
-                // 窄屏与系统大字号下自动降列并允许两行标题，避免四列固定排布导致标签被严重截断。
+                // 文件类型与快捷访问默认一行四个图标（仅在超窄分屏或超大字号下按需降列避免挤压裁字）。
                 val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
                 val columns = when {
-                    maxWidth < 312.dp || fontScale >= 1.35f -> 2
-                    maxWidth < 388.dp || fontScale >= 1.15f -> 3
+                    maxWidth < 260.dp -> 2
+                    fontScale >= 1.8f -> 2
+                    fontScale >= 1.45f -> 3
                     else -> 4
                 }
                 val titleMaxLines = if (columns <= 3 || fontScale >= 1.15f) 2 else 1
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     shown.chunked(columns).forEach { row ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             row.forEach { entry ->
+                                val tileInteraction = remember { MutableInteractionSource() }
                                 Column(
                                     Modifier
                                         .weight(1f)
                                         .defaultMinSize(minHeight = 48.dp)
+                                        .kiyoriPressScale(tileInteraction, enabled = enabled)
                                         .clip(KiyoriUiShapes.control)
                                         .combinedClickable(
+                                            interactionSource = tileInteraction,
+                                            indication = ripple(),
                                             enabled = enabled,
                                             role = Role.Button,
                                             onClickLabel = "打开${entry.title}",
@@ -1042,11 +1050,11 @@ private fun FileHomeSection(
                                                 onLongClick(entry)
                                             },
                                         )
-                                        .padding(vertical = 6.dp, horizontal = 2.dp),
+                                        .padding(vertical = 8.dp, horizontal = 2.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                 ) {
-                                    FileHomeEntryIcon(entry, 38.dp, 18.dp, customColorName = settings.homeItemColor(group, entry.id))
-                                    Spacer(Modifier.height(5.dp))
+                                    FileHomeEntryIcon(entry, 40.dp, 20.dp, customColorName = settings.homeItemColor(group, entry.id))
+                                    Spacer(Modifier.height(6.dp))
                                     Text(
                                         entry.title,
                                         maxLines = titleMaxLines,
