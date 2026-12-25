@@ -193,11 +193,12 @@ fun <T> MarketBrowseList(
                         emptyList()
                     }
                 }
+                val bottomClearance = com.kiyori.ui.components.LocalKiyoriFloatingBottomBarClearance.current
                 val listContent: @Composable () -> Unit = {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         state = listState,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        contentPadding = PaddingValues(start = 12.dp, top = 4.dp, end = 12.dp, bottom = 4.dp + bottomClearance),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         if (sortOption == MarketSortOption.UPDATED) {

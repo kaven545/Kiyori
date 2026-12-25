@@ -547,7 +547,7 @@ internal fun KiyoriSettingsHomePage(
             title = "设置",
             onBack = onBack ?: {},
             navigationIconVisible = onBack != null,
-            collapseOnScroll = false,
+            collapseOnScroll = true,
             headerActionWidth = (KiyoriTopBarGeometry.action * 2).dp,
             headerAction = {
                 Row(
@@ -818,28 +818,31 @@ private fun KiyoriSettingsThemeShortcut(
     onSelect: (KiyoriSettingsQuickTheme) -> Unit,
 ) {
     val colors = LocalKiyoriSettingsColors.current
-    val shortcutColor = colors.primaryText
+    val shortcutColor = com.kiyori.design.theme.kiyoriTopBarIconPrimary()
+    val shortcutLabel = if (effectiveDarkTheme) "深色主题" else "浅色主题"
     Box {
-        Box(
-            modifier =
-                Modifier
-                    .size(KiyoriTopBarGeometry.action.dp)
-                    .clip(CircleShape)
-                    .clickable(role = Role.Button) { onExpandedChange(!expanded) }
-                    .padding(2.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector =
-                    if (effectiveDarkTheme) {
-                        Icons.Outlined.DarkMode
-                    } else {
-                        Icons.Outlined.LightMode
-                    },
-                contentDescription = if (effectiveDarkTheme) "深色主题" else "浅色主题",
-                tint = shortcutColor,
-                modifier = Modifier.size(KiyoriTopBarGeometry.icon.dp),
-            )
+        com.kiyori.ui.components.KiyoriActionTooltip(shortcutLabel) {
+            Box(
+                modifier =
+                    Modifier
+                        .size(KiyoriTopBarGeometry.action.dp)
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button) { onExpandedChange(!expanded) }
+                        .padding(2.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector =
+                        if (effectiveDarkTheme) {
+                            Icons.Outlined.DarkMode
+                        } else {
+                            Icons.Outlined.LightMode
+                        },
+                    contentDescription = shortcutLabel,
+                    tint = shortcutColor,
+                    modifier = Modifier.size(KiyoriTopBarGeometry.icon.dp),
+                )
+            }
         }
         val mistColors = kiyoriMistBackdropColors()
         DropdownMenu(
@@ -913,22 +916,25 @@ private fun KiyoriSettingsHeaderAction(
     role: KiyoriIconRole,
     onClick: (() -> Unit)? = null,
 ) {
+    val iconInk = com.kiyori.design.theme.kiyoriTopBarIconPrimary()
     val interactionModifier =
         if (onClick == null) {
             Modifier.alpha(0.48f).semantics { disabled() }
         } else {
             Modifier.clickable(role = Role.Button, onClick = onClick)
         }
-    Box(
-        modifier = Modifier.size(KiyoriTopBarGeometry.action.dp).clip(CircleShape).then(interactionModifier).padding(2.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            painter = painterResource(iconResId),
-            contentDescription = contentDescription,
-            tint = LocalKiyoriSettingsColors.current.primaryText,
-            modifier = Modifier.size(KiyoriTopBarGeometry.icon.dp),
-        )
+    com.kiyori.ui.components.KiyoriActionTooltip(contentDescription) {
+        Box(
+            modifier = Modifier.size(KiyoriTopBarGeometry.action.dp).clip(CircleShape).then(interactionModifier).padding(2.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(iconResId),
+                contentDescription = contentDescription,
+                tint = iconInk,
+                modifier = Modifier.size(KiyoriTopBarGeometry.icon.dp),
+            )
+        }
     }
 }
 

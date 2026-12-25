@@ -189,102 +189,62 @@ internal fun ArchivePasswordVaultDialog(
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = { SnackbarHost(feedback.hostState) },
             topBar = {
-                Column {
-                    TopAppBar(
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = Color.Transparent,
-                            scrolledContainerColor = mist.chromeFill,
-                        ),
-                        navigationIcon = {
-                            IconButton(
+                com.kiyori.ui.components.KiyoriCompactTopBar(
+                    title = if (selectionMode) "已选 ${selectedIds.size} 项" else if (onUsePassword != null) "选择压缩包密码" else "密码管理箱",
+                    subtitle = if (!selectionMode && !loading && error == null) "已保存 ${records.size} / ${ArchivePasswordVault.MAX_RECORDS} 项 · 本机加密" else null,
+                    onBack = {
+                        if (selectionMode) {
+                            selectedIds = emptySet()
+                        } else if (!busy) {
+                            onDismiss()
+                        }
+                    },
+                    backIcon = if (selectionMode) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.ArrowBack,
+                    backContentDescription = if (selectionMode) "退出多选" else "关闭密码管理箱",
+                    actions = {
+                        if (selectionMode) {
+                            val allSelected = displayedRecords.isNotEmpty() && displayedRecords.all { it.id in selectedIds }
+                            TextButton(
                                 onClick = {
-                                    if (selectionMode) {
-                                        selectedIds = emptySet()
-                                    } else if (!busy) {
-                                        onDismiss()
-                                    }
+                                    selectedIds = if (allSelected) emptySet() else displayedRecords.map { it.id }.toSet()
                                 },
+                                enabled = !busy,
+                                shape = KiyoriUiShapes.control,
+                            ) {
+                                Text(if (allSelected) "全不选" else "全选")
+                            }
+                            com.kiyori.ui.components.KiyoriTopBarIconButton(
+                                onClick = { confirmBatchDelete = true },
+                                enabled = !busy && selectedIds.isNotEmpty(),
                             ) {
                                 Icon(
-                                    if (selectionMode) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.ArrowBack,
-                                    contentDescription = if (selectionMode) "退出多选" else "关闭密码管理箱",
+                                    Icons.Outlined.DeleteOutline,
+                                    contentDescription = "删除所选密码",
+                                    tint = MaterialTheme.colorScheme.error,
                                 )
                             }
-                        },
-                        title = {
-                            if (selectionMode) {
-                                Text(
-                                    "已选 ${selectedIds.size} 项",
-                                    modifier = Modifier.semantics { heading() },
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
+                        } else {
+                            com.kiyori.ui.components.KiyoriTopBarIconButton(
+                                onClick = { showMatchTester = true },
+                                enabled = !loading && !busy && error == null && records.isNotEmpty(),
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.FactCheck,
+                                    contentDescription = "测试文件名匹配",
                                 )
-                            } else {
-                                Column {
-                                    Text(
-                                        if (onUsePassword != null) "选择压缩包密码" else "密码管理箱",
-                                        modifier = Modifier.semantics { heading() },
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    if (!loading && error == null) {
-                                        Text(
-                                            "已保存 ${records.size} / ${ArchivePasswordVault.MAX_RECORDS} 项 · 本机加密",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
                             }
-                        },
-                        actions = {
-                            if (selectionMode) {
-                                val allSelected = displayedRecords.isNotEmpty() && displayedRecords.all { it.id in selectedIds }
-                                TextButton(
-                                    onClick = {
-                                        selectedIds = if (allSelected) emptySet() else displayedRecords.map { it.id }.toSet()
-                                    },
-                                    enabled = !busy,
-                                    shape = KiyoriUiShapes.control,
-                                ) {
-                                    Text(if (allSelected) "全不选" else "全选")
-                                }
-                                IconButton(
-                                    onClick = { confirmBatchDelete = true },
-                                    enabled = !busy && selectedIds.isNotEmpty(),
-                                ) {
-                                    Icon(
-                                        Icons.Outlined.DeleteOutline,
-                                        contentDescription = "删除所选密码",
-                                        tint = MaterialTheme.colorScheme.error,
-                                    )
-                                }
-                            } else {
-                                IconButton(
-                                    onClick = { showMatchTester = true },
-                                    enabled = !loading && !busy && error == null && records.isNotEmpty(),
-                                ) {
-                                    Icon(
-                                        Icons.AutoMirrored.Rounded.FactCheck,
-                                        contentDescription = "测试文件名匹配",
-                                        tint = primaryColors.icon,
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { showBatchImport = true },
-                                    enabled = !loading && !busy && error == null && records.size < ArchivePasswordVault.MAX_RECORDS,
-                                ) {
-                                    Icon(
-                                        Icons.AutoMirrored.Rounded.PlaylistAdd,
-                                        contentDescription = "批量导入密码",
-                                        tint = accentColors.icon,
-                                    )
-                                }
+                            com.kiyori.ui.components.KiyoriTopBarIconButton(
+                                onClick = { showBatchImport = true },
+                                enabled = !loading && !busy && error == null && records.size < ArchivePasswordVault.MAX_RECORDS,
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.PlaylistAdd,
+                                    contentDescription = "批量导入密码",
+                                )
                             }
-                        },
-                    )
-                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
-                }
+                        }
+                    },
+                )
             },
             floatingActionButton = {
                 if (!loading && error == null && !selectionMode && records.size < ArchivePasswordVault.MAX_RECORDS) {

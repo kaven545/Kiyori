@@ -1703,14 +1703,14 @@ class KiyoriShellStateTest {
     }
 
     @Test
-    fun `bottom navigation selected icons grow from the previous fill size to original visual size`() {
+    fun `bottom navigation uses subtle unified spring pop settling cleanly at 1x`() {
         val expectedScales =
             mapOf(
-                PrimaryDestination.SOFTWARE_HOME to (1f to 1.1f),
-                PrimaryDestination.BROWSER_HOME to (1f to 1.1f),
-                PrimaryDestination.MINI_APP_HOME to (1f to 1.12f),
-                PrimaryDestination.FILE_MANAGEMENT_HOME to (1f to 1.1f),
-                PrimaryDestination.SETTINGS_HOME to (0.9f to 1f),
+                PrimaryDestination.SOFTWARE_HOME to (0.92f to 1f),
+                PrimaryDestination.BROWSER_HOME to (0.92f to 1f),
+                PrimaryDestination.MINI_APP_HOME to (0.92f to 1f),
+                PrimaryDestination.FILE_MANAGEMENT_HOME to (0.92f to 1f),
+                PrimaryDestination.SETTINGS_HOME to (0.92f to 1f),
             )
 
         expectedScales.forEach { (destination, scales) ->
@@ -1737,7 +1737,7 @@ class KiyoriShellStateTest {
 
         enlargedPeakDestinations.forEach { destination ->
             assertEquals(
-                0.42f,
+                0.48f,
                 resolveKiyoriBottomNavigationSelectedSpringDampingRatio(destination),
             )
         }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.kiyori.app.ai.shell.KiyoriFileSearchPage
 import com.kiyori.feature.files.viewmodel.FileManagerViewModel
 
@@ -23,14 +24,18 @@ internal fun DocumentSearchScreen(workspace: DocumentWorkspace, manager: FileMan
     Box(modifier.fillMaxSize()) {
         if (manager == null) {
             Column {
-                DocumentTopBar("搜索文档", onBack)
-                Text("文件索引尚未就绪")
+                DocumentTopBar(
+                    title = "搜索文档",
+                    onBack = onBack,
+                    windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                )
+                Text("文件索引尚未就绪", Modifier.padding(16.dp))
             }
         } else KiyoriFileSearchPage(manager, active = true, onBack = onBack, onSettings = onSettings,
             onLocation = { path, environment -> leave { onFileLocation(path, environment) } },
             onBrowser = { url -> leave { onOpenWebLink(url) } },
             onOpenAiDialogue = { leave(onOpenAiDialogue) }, onOpenBrowser = { leave(onOpenBrowser) },
-            documentSearch = true, consumeInsets = false,
+            documentSearch = true, consumeInsets = true,
             externalBusy = workspace.operationInProgress || !workspace.settingsReady,
             onOpenFile = { file ->
                 val source = file.fullPath ?: "${manager.categoryCatalog.allIndex.root}/${file.name}"

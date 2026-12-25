@@ -47,7 +47,25 @@ internal fun KiyoriToolbarAction(
     iconSize: Dp = if (LocalKiyoriCompactTopBar.current) KiyoriTopBarGeometry.icon.dp else KiyoriSearchGeometry.icon.dp,
     onClick: () -> Unit,
 ) {
-    val ink = contentColor ?: if (role == KiyoriActionRole.ERROR) MaterialTheme.colorScheme.error else kiyoriIconColors(icon, role.tone).icon
+    // 全站通用顶栏图标配色（唯一真相）：
+    // - 错误/危险用 error；选中/激活态亮主题色 primary；
+    // - 常规态严格响应全局「顶栏图标色彩」偏好：默认由当前主题经 OKLCH 自动推导主题调和墨色（蓝雾下呈通透蓝灰）。
+    val resolvedAppearance = com.kiyori.design.theme.LocalKiyoriResolvedAppearance.current
+    val tintMode = resolvedAppearance?.config?.topBarIconTintMode
+        ?: com.kiyori.design.theme.KiyoriTopBarIconTintMode.THEME_TINTED
+    val defaultInk = when (tintMode) {
+        com.kiyori.design.theme.KiyoriTopBarIconTintMode.THEME_TINTED ->
+            com.kiyori.design.theme.kiyoriTopBarIconPrimary()
+        com.kiyori.design.theme.KiyoriTopBarIconTintMode.MONOCHROME ->
+            MaterialTheme.colorScheme.onSurface
+        com.kiyori.design.theme.KiyoriTopBarIconTintMode.SEMANTIC_COLOR ->
+            kiyoriIconColors(icon, role.tone).icon
+    }
+    val ink = contentColor ?: when {
+        role == KiyoriActionRole.ERROR -> MaterialTheme.colorScheme.error
+        selected -> MaterialTheme.colorScheme.primary
+        else -> defaultInk
+    }
     val busyDescription = stringResource(R.string.processing)
     TooltipBox(
         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),

@@ -306,7 +306,8 @@ internal fun <T> KiyoriSegmentedPill(
 
 /**
  * 悬浮玻璃圆形顶栏按钮（对标 dsh-Go `GlassIconButton`）：
- * 40dp 视觉圆钮包裹在 48dp 最小触控目标内，带晨雾发丝描边、微投影与 90ms 按压缩放。
+ * 40dp 视觉圆钮包裹在 48dp 最小触控目标内，带晨雾发丝描边、微投影、90ms 按压缩放、
+ * 主题自动调和图标墨色与长按悬浮名称提示（Tooltip）。
  */
 @Composable
 internal fun KiyoriGlassIconButton(
@@ -315,58 +316,60 @@ internal fun KiyoriGlassIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    tint: Color = MaterialTheme.colorScheme.onSurface,
+    tint: Color = com.kiyori.design.theme.kiyoriTopBarIconPrimary(),
     iconSize: Dp = 20.dp,
     visualSize: Dp = 40.dp,
     badge: (@Composable () -> Unit)? = null,
 ) {
     val mist = kiyoriMistBackdropColors()
     val source = remember { MutableInteractionSource() }
-    Box(
-        modifier = modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .size(48.dp)
-            .kiyoriPressScale(source)
-            .clip(CircleShape)
-            .clickable(
-                interactionSource = source,
-                indication = ripple(bounded = true),
-                enabled = enabled,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .semantics { this.contentDescription = contentDescription },
-        contentAlignment = Alignment.Center,
-    ) {
-        Surface(
-            modifier = Modifier
-                .size(visualSize)
-                .shadow(
-                    elevation = 2.dp,
-                    shape = CircleShape,
-                    ambientColor = mist.chromeShadow,
-                    spotColor = mist.chromeShadow,
-                ),
-            shape = CircleShape,
-            color = mist.chromeFill,
-            border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.chromeHairline),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(iconSize),
-                    tint = if (enabled) tint else tint.copy(alpha = 0.38f),
+    KiyoriActionTooltip(contentDescription) {
+        Box(
+            modifier = modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .size(48.dp)
+                .kiyoriPressScale(source)
+                .clip(CircleShape)
+                .clickable(
+                    interactionSource = source,
+                    indication = ripple(bounded = true),
+                    enabled = enabled,
+                    role = Role.Button,
+                    onClick = onClick,
                 )
-            }
-        }
-        if (badge != null) {
-            Box(
+                .semantics { this.contentDescription = contentDescription },
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 4.dp, end = 4.dp),
+                    .size(visualSize)
+                    .shadow(
+                        elevation = 2.dp,
+                        shape = CircleShape,
+                        ambientColor = mist.chromeShadow,
+                        spotColor = mist.chromeShadow,
+                    ),
+                shape = CircleShape,
+                color = mist.chromeFill,
+                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.chromeHairline),
             ) {
-                badge()
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(iconSize),
+                        tint = if (enabled) tint else tint.copy(alpha = 0.38f),
+                    )
+                }
+            }
+            if (badge != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 4.dp, end = 4.dp),
+                ) {
+                    badge()
+                }
             }
         }
     }

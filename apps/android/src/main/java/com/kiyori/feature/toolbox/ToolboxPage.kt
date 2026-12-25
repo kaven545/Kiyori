@@ -281,65 +281,67 @@ internal fun ToolboxPage(
                                 ToolboxViewMode.GRID -> R.string.ktm_grid
                                 ToolboxViewMode.LIST -> R.string.toolbox_layout_list
                             }
+                            val topBarInk = com.kiyori.design.theme.kiyoriTopBarIconPrimary()
+                            val layoutDesc = stringResource(
+                                R.string.ktm_current_layout_desc,
+                                stringResource(currentLabelRes),
+                                stringResource(targetLabelRes),
+                            )
+                            val manageGroupsDesc = stringResource(R.string.ktm_manage_groups_action)
+                            val settingsDesc = stringResource(R.string.ktm_settings)
                             KiyoriTopBarIconButton(
                                 enabled = preferences.value != null && !preferences.saving,
+                                tooltip = layoutDesc,
                                 onClick = { scope.launch { preferences.save { setViewMode(targetMode) } } },
                             ) {
                                 Icon(
                                     currentLayoutIcon,
-                                    stringResource(
-                                        R.string.ktm_current_layout_desc,
-                                        stringResource(currentLabelRes),
-                                        stringResource(targetLabelRes),
-                                    ),
-                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    layoutDesc,
+                                    tint = topBarInk,
                                 )
                             }
                             KiyoriTopBarIconButton(
                                 enabled = preferences.value != null && !preferences.saving,
+                                tooltip = manageGroupsDesc,
                                 onClick = { managingGroups = true },
                             ) {
                                 Icon(
                                     Icons.Outlined.Tune,
-                                    stringResource(R.string.ktm_manage_groups_action),
-                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    manageGroupsDesc,
+                                    tint = topBarInk,
                                 )
                             }
-                            KiyoriTopBarIconButton(onClick = onOpenSettings) {
-                                Icon(Icons.Outlined.Settings, stringResource(R.string.ktm_settings),
-                                    tint = MaterialTheme.colorScheme.onSurface)
+                            KiyoriTopBarIconButton(onClick = onOpenSettings, tooltip = settingsDesc) {
+                                Icon(Icons.Outlined.Settings, settingsDesc, tint = topBarInk)
                             }
                         }
                     },
                 ) else {
-                    Surface(
-                        color = mistColors.chromeFill,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        tonalElevation = 0.dp,
-                        shadowElevation = 0.dp,
-                    ) {
-                        Column {
-                            Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars))
-                            KiyoriSearchTopBar(
-                                leading = { IconButton(onClick = { closeSearch() }, modifier = Modifier.size(KiyoriSearchGeometry.leadingAction.dp)) {
-                                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.ktm_exit_search), Modifier.size(21.dp))
-                                } },
-                                trailing = {
-                                    if (query.isNotEmpty()) IconButton(onClick = { query = ""; requester.requestFocus() }) {
-                                        Icon(Icons.Outlined.Close, stringResource(R.string.ktm_clear), Modifier.size(21.dp))
-                                    }
-                                },
-                            ) {
-                                KiyoriSearchField(query, { query = it }, Modifier.weight(1f).focusRequester(requester)
-                                    .semantics { contentDescription = searchLabel },
-                                    placeholder = stringResource(R.string.ktm_search),
-                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                    keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }))
-                            }
-                            HorizontalDivider(
-                                thickness = com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth,
-                                color = mistColors.chromeHairline,
-                            )
+                    Column {
+                        Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars))
+                        KiyoriSearchTopBar(
+                            leading = {
+                                com.kiyori.ui.components.KiyoriGlassIconButton(
+                                    icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                                    contentDescription = stringResource(R.string.ktm_exit_search),
+                                    onClick = { closeSearch() },
+                                )
+                            },
+                            trailing = {
+                                if (query.isNotEmpty()) {
+                                    com.kiyori.ui.components.KiyoriGlassIconButton(
+                                        icon = Icons.Outlined.Close,
+                                        contentDescription = stringResource(R.string.ktm_clear),
+                                        onClick = { query = ""; requester.requestFocus() },
+                                    )
+                                }
+                            },
+                        ) {
+                            KiyoriSearchField(query, { query = it }, Modifier.weight(1f).focusRequester(requester)
+                                .semantics { contentDescription = searchLabel },
+                                placeholder = stringResource(R.string.ktm_search),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }))
                         }
                     }
                 }
@@ -497,9 +499,17 @@ internal fun ToolboxPage(
                                                 )
                                             }
                                         }
-                                        ToolboxCapsules(
-                                            tools = recentTools,
+                                        val shownRecentTools = remember(recentTools, display.viewMode) {
+                                            if (display.viewMode == ToolboxViewMode.LIST) {
+                                                recentTools.take(4)
+                                            } else {
+                                                recentTools
+                                            }
+                                        }
+                                        ToolboxToolCollection(
+                                            tools = shownRecentTools,
                                             palette = palette,
+                                            mode = display.viewMode,
                                             onOpen = open,
                                             onMenu = { showMenu(it, toolboxGroupId(it, display)) },
                                         )
@@ -838,7 +848,12 @@ internal fun resolveToolboxIconAppearance(
 }
 
 @Composable
-internal fun ToolboxToolIcon(tool: ToolboxItem, palette: Map<String, String>, compact: Boolean = false) {
+internal fun ToolboxToolIcon(
+    tool: ToolboxItem,
+    palette: Map<String, String>,
+    compact: Boolean = false,
+    tile: Boolean = false,
+) {
     val colors = toolboxColors(tool, palette)
     val scheme = MaterialTheme.colorScheme
     val style = LocalKiyoriResolvedAppearance.current?.config?.featureIconStyle ?: KiyoriFeatureIconStyle.SOFT_TINTED
@@ -849,19 +864,32 @@ internal fun ToolboxToolIcon(tool: ToolboxItem, palette: Map<String, String>, co
         monochromeContainer = scheme.surfaceContainerHighest.copy(alpha = 0.85f),
         monochromeIcon = scheme.onSurface,
     )
+    val containerSize = when {
+        compact -> 32.dp
+        tile -> 40.dp
+        else -> 42.dp
+    }
+    val iconSize = when {
+        compact -> 18.dp
+        tile -> 20.dp
+        else -> 22.dp
+    }
     Surface(
+        modifier = Modifier.size(containerSize),
         shape = CircleShape,
         color = appearance.containerColor,
         border = appearance.borderColor?.takeIf { appearance.borderWidthDp > 0f }?.let {
             BorderStroke(appearance.borderWidthDp.dp, it)
         },
     ) {
-        Icon(
-            tool.icon,
-            null,
-            Modifier.padding(if (compact) 7.dp else 10.dp).size(if (compact) 18.dp else 22.dp),
-            tint = appearance.iconColor,
-        )
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                tool.icon,
+                null,
+                Modifier.size(iconSize),
+                tint = appearance.iconColor,
+            )
+        }
     }
 }
 

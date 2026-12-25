@@ -70,7 +70,7 @@ import com.kiyori.runtime.browser.userscript.UserscriptEditableMetadata
 import com.kiyori.runtime.browser.userscript.UserscriptMetadataEditorPolicy
 import com.kiyori.runtime.browser.userscript.ui.UserscriptEditorUiState
 import com.kiyori.runtime.browser.userscript.ui.WebSessionUserscriptUiState
-import com.kiyori.ui.components.KiyoriBottomBarRow
+import com.kiyori.ui.components.KiyoriSafeFloatingBottomBar
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.KiyoriStatusChip
@@ -549,54 +549,41 @@ private fun UserscriptEditorFooter(
     onApply: () -> Unit,
 ) {
     val mist = kiyoriMistBackdropColors()
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = mist.chromeFill,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
+    KiyoriSafeFloatingBottomBar(
+        capsuleHeight = 56.dp,
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            HorizontalDivider(
-                thickness = KiyoriSurfaceTokens.outlineWidth,
-                color = mist.chromeHairline,
-            )
-            KiyoriBottomBarRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                UserscriptEditorFooterAction(
-                    label =
-                        if (editor.isValidating) {
-                            stringResource(R.string.web_session_userscript_editor_validating)
-                        } else {
-                            stringResource(R.string.web_session_userscript_editor_validate)
-                        },
-                    onClick = onValidate,
-                    enabled = !editor.isValidating && !editor.isApplying,
-                    modifier = Modifier.weight(1f),
-                )
-                UserscriptEditorFooterAction(
-                    label = stringResource(R.string.web_session_userscript_editor_view_diff),
-                    onClick = onReview,
-                    enabled = !editor.isValidating && !editor.isApplying,
-                    modifier = Modifier.weight(1f),
-                )
-                UserscriptEditorFooterAction(
-                    label =
-                        if (editor.isApplying) {
-                            stringResource(R.string.web_session_userscript_updating)
-                        } else {
-                            stringResource(R.string.web_session_userscript_editor_apply)
-                        },
-                    onClick = onApply,
-                    enabled =
-                        !editor.isApplying &&
-                            editor.review?.canApply == true &&
-                            editor.hasUnappliedChanges,
-                    modifier = Modifier.weight(1f),
-                    primary = true,
-                )
-            }
-        }
+        UserscriptEditorFooterAction(
+            label =
+                if (editor.isValidating) {
+                    stringResource(R.string.web_session_userscript_editor_validating)
+                } else {
+                    stringResource(R.string.web_session_userscript_editor_validate)
+                },
+            onClick = onValidate,
+            enabled = !editor.isValidating && !editor.isApplying,
+            modifier = Modifier.weight(1f),
+        )
+        UserscriptEditorFooterAction(
+            label = stringResource(R.string.web_session_userscript_editor_view_diff),
+            onClick = onReview,
+            enabled = !editor.isValidating && !editor.isApplying,
+            modifier = Modifier.weight(1f),
+        )
+        UserscriptEditorFooterAction(
+            label =
+                if (editor.isApplying) {
+                    stringResource(R.string.web_session_userscript_updating)
+                } else {
+                    stringResource(R.string.web_session_userscript_editor_apply)
+                },
+            onClick = onApply,
+            enabled =
+                !editor.isApplying &&
+                    editor.review?.canApply == true &&
+                    editor.hasUnappliedChanges,
+            modifier = Modifier.weight(1f),
+            primary = true,
+        )
     }
 }
 

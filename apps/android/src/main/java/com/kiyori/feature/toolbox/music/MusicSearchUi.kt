@@ -2,6 +2,7 @@ package com.kiyori.feature.toolbox.music
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -39,75 +40,52 @@ import com.kiyori.ui.components.SearchHistoryClearConfirmationDialog
 import com.kiyori.ui.components.SearchHistoryTag
 import com.kiyori.ui.components.KiyoriSearchHistoryHeader
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MusicBrowseTopBar(workspace: MusicWorkspace, onMenu: () -> Unit) {
-    val mist = kiyoriMistBackdropColors()
-    Surface(
-        color = mist.chromeFill,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-    ) {
-        Column {
-            TopAppBar(
-                // 顶栏材质延伸至系统状态栏区域，内容区单次消费 statusBars 安全距。
-                windowInsets = WindowInsets.statusBars,
-                title = {
-                    Column {
-                        Text(
-                            if (workspace.tab == "搜索") "在线音乐" else workspace.tab,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                },
-                navigationIcon = {
-                    KiyoriGlassIconButton(
-                        icon = Icons.Filled.Menu,
-                        contentDescription = "打开音乐导航",
-                        onClick = onMenu,
-                    )
-                },
-                actions = {
-                    if (workspace.tab == "搜索") Row(Modifier.widthIn(max = 208.dp).horizontalScroll(rememberScrollState())) {
-                        MusicSearchType.entries.forEach { type ->
-                            val selected = workspace.searchType == type
-                            Column(
-                                Modifier.widthIn(min = 48.dp).heightIn(min = 48.dp)
-                                    .semantics { this.selected = selected }
-                                    .clickable(role = Role.Tab) { workspace.selectSearchType(type) }
-                                    .padding(horizontal = 6.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                            ) {
-                                Text(
-                                    type.label,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 1,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+    com.kiyori.ui.components.KiyoriCompactTopBar(
+        title = if (workspace.tab == "搜索") "在线音乐" else workspace.tab,
+        onBack = onMenu,
+        backIcon = Icons.Filled.Menu,
+        backContentDescription = "打开音乐导航",
+        actions = if (workspace.tab == "搜索") {
+            {
+                Row(
+                    Modifier
+                        .widthIn(max = 208.dp)
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    MusicSearchType.entries.forEach { type ->
+                        val selected = workspace.searchType == type
+                        Box(
+                            Modifier
+                                .height(34.dp)
+                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(
+                                    if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                    else Color.Transparent,
                                 )
-                                Spacer(Modifier.height(4.dp))
-                                HorizontalDivider(
-                                    Modifier.width(18.dp),
-                                    thickness = 2.dp,
-                                    color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                )
-                            }
+                                .semantics { this.selected = selected }
+                                .clickable(role = Role.Tab) { workspace.selectSearchType(type) }
+                                .padding(horizontal = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                type.label,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    scrolledContainerColor = Color.Transparent,
-                ),
-            )
-            HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
-        }
-    }
+                }
+            }
+        } else {
+            null
+        },
+    )
 }
 
 @Composable

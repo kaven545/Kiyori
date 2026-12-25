@@ -137,29 +137,21 @@ internal fun KiyoriCollapsingSettingsPage(
     headerAction: (@Composable () -> Unit)? = null,
     headerActionWidth: Dp = KiyoriTopBarGeometry.action.dp,
 ) {
-    // 连续正文自己持有 ScrollState；固定顶栏槽位不再嵌套设置 LazyColumn，避免双重滚动与定位冲突。
-    KiyoriSettingsTheme {
-        val mistColors = kiyoriMistBackdropColors()
-        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-            Column(
-                modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
-                    .kiyoriMistBackdrop(mistColors)
-                    .windowInsetsPadding(WindowInsets.safeDrawing),
-            ) {
-                KiyoriCollapsingSettingsHeader(
-                    title = title,
-                    onBack = onBack,
-                    navigationIcon = KiyoriSettingsNavigationIcon.BACK,
-                    headerAction = headerAction,
-                    headerActionWidth = headerActionWidth,
-                    statusBarHeight = 0.dp,
-                    frame = calculateKiyoriSettingsHeaderFrame(1f),
-                    veilAlpha = 0f,
-                )
-                body()
-            }
+    // 连续正文自己持有 ScrollState 或 LazyListState；委托工作台通过 NestedScrollConnection
+    // 联动大标题向上收起，确保所有设置子页与设置首页共用同一套大标题收起顶栏效果。
+    KiyoriSettingsWorkspacePage(
+        title = title,
+        onBack = onBack,
+        headerAction = headerAction,
+        headerActionWidth = headerActionWidth,
+        modifier = modifier,
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
+            body()
         }
     }
 }
@@ -354,6 +346,7 @@ internal fun KiyoriCollapsingSettingsHeader(
 ) {
     val colors = LocalKiyoriSettingsColors.current
     val mistColors = kiyoriMistBackdropColors()
+    val iconInk = com.kiyori.design.theme.kiyoriTopBarIconPrimary()
     val clampedVeil = veilAlpha.coerceIn(0f, 1f)
     Box(
         modifier =
@@ -373,43 +366,45 @@ internal fun KiyoriCollapsingSettingsHeader(
                 .pointerInput(Unit) { detectTapGestures(onTap = {}) },
     ) {
         if (navigationIconVisible) {
-            IconButton(
-                onClick = onBack,
-                modifier =
-                    Modifier
-                        .offset(x = 8.dp, y = statusBarHeight + KiyoriSearchGeometry.verticalPadding.dp)
-                        .size(48.dp),
-            ) {
-                Box(
+            val navLabel = when (navigationIcon) {
+                KiyoriSettingsNavigationIcon.BACK -> "返回"
+                KiyoriSettingsNavigationIcon.MENU -> "菜单"
+            }
+            com.kiyori.ui.components.KiyoriActionTooltip(navLabel) {
+                IconButton(
+                    onClick = onBack,
                     modifier =
                         Modifier
-                            .size(40.dp)
-                            .shadow(
-                                elevation = 6.dp,
-                                shape = CircleShape,
-                                ambientColor = mistColors.chromeShadow,
-                                spotColor = mistColors.chromeShadow,
-                            )
-                            .clip(CircleShape)
-                            .background(mistColors.chromeFill)
-                            .border(KiyoriSurfaceTokens.outlineWidth, mistColors.chromeHairline, CircleShape),
-                    contentAlignment = Alignment.Center,
+                            .offset(x = 8.dp, y = statusBarHeight + KiyoriSearchGeometry.verticalPadding.dp)
+                            .size(48.dp),
                 ) {
-                    Icon(
-                        imageVector =
-                            when (navigationIcon) {
-                                KiyoriSettingsNavigationIcon.BACK ->
-                                    Icons.AutoMirrored.Filled.ArrowBack
-                                KiyoriSettingsNavigationIcon.MENU -> Icons.Default.Menu
-                            },
-                        contentDescription =
-                            when (navigationIcon) {
-                                KiyoriSettingsNavigationIcon.BACK -> "返回"
-                                KiyoriSettingsNavigationIcon.MENU -> "菜单"
-                            },
-                        tint = colors.primaryText,
-                        modifier = Modifier.size(20.dp),
-                    )
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(40.dp)
+                                .shadow(
+                                    elevation = 6.dp,
+                                    shape = CircleShape,
+                                    ambientColor = mistColors.chromeShadow,
+                                    spotColor = mistColors.chromeShadow,
+                                )
+                                .clip(CircleShape)
+                                .background(mistColors.chromeFill)
+                                .border(KiyoriSurfaceTokens.outlineWidth, mistColors.chromeHairline, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector =
+                                when (navigationIcon) {
+                                    KiyoriSettingsNavigationIcon.BACK ->
+                                        Icons.AutoMirrored.Filled.ArrowBack
+                                    KiyoriSettingsNavigationIcon.MENU -> Icons.Default.Menu
+                                },
+                            contentDescription = navLabel,
+                            tint = iconInk,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
             }
         }
@@ -448,24 +443,36 @@ internal fun KiyoriCollapsingSettingsHeader(
                     Modifier
                         .align(Alignment.TopEnd)
                         .offset(x = (-KiyoriTopBarGeometry.endPadding).dp, y = statusBarHeight + KiyoriSearchGeometry.verticalPadding.dp)
-                        // 操作区按标题已预留的宽度测量，内部 fillMaxWidth 的按钮行不能覆盖左侧标题。
+                        // 外层完整保留 48dp 触控热区，底层居中绘制 40dp 悬浮胶囊与左侧 40dp 返回圆钮严格等高齐平。
                         .width(headerActionWidth)
-                        .height(48.dp)
-                        .shadow(
-                            elevation = 6.dp,
-                            shape = CircleShape,
-                            ambientColor = mistColors.chromeShadow,
-                            spotColor = mistColors.chromeShadow,
-                        )
-                        .clip(CircleShape)
-                        .background(mistColors.chromeFill)
-                        .border(KiyoriSurfaceTokens.outlineWidth, mistColors.chromeHairline, CircleShape),
+                        .height(48.dp),
                 contentAlignment = Alignment.CenterEnd,
             ) {
-                CompositionLocalProvider(
-                    LocalKiyoriCompactTopBar provides true,
-                    LocalMinimumInteractiveComponentSize provides KiyoriTopBarGeometry.action.dp,
-                ) { headerAction() }
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(40.dp)
+                            .shadow(
+                                elevation = 4.dp,
+                                shape = CircleShape,
+                                ambientColor = mistColors.chromeShadow,
+                                spotColor = mistColors.chromeShadow,
+                            )
+                            .clip(CircleShape)
+                            .background(mistColors.chromeFill)
+                            .border(KiyoriSurfaceTokens.outlineWidth, mistColors.chromeHairline, CircleShape),
+                )
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    CompositionLocalProvider(
+                        LocalKiyoriCompactTopBar provides true,
+                        LocalContentColor provides iconInk,
+                        LocalMinimumInteractiveComponentSize provides KiyoriTopBarGeometry.action.dp,
+                    ) { headerAction() }
+                }
             }
         }
     }

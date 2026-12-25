@@ -76,9 +76,9 @@ class KiyoriTopBarLayoutTest {
                 val settings = rendered.actions().filter { it.label().startsWith("设置") }
                 val ai = rendered.actions().filter { it.label().startsWith("AI") }
                 val files = rendered.actions().filter {
-                    it.label() in listOf("搜索当前列", "筛选当前列", "排序当前列", "上一级", "刷新当前列", "更多视图操作")
+                    it.label() in listOf("搜索当前列", "筛选当前列", "排序当前列", "上一级", "更多视图操作")
                 }
-                val expectedFileActionCount = if (width < 360 || (width == 600 && font >= 2f && files.size == 3)) 3 else 5
+                val expectedFileActionCount = if (width < 320 || (width == 600 && font >= 2f && files.size == 3)) 3 else 4
                 assertEquals(4, settings.size); assertEquals(4, ai.size); assertEquals(expectedFileActionCount, files.size)
                 for (group in listOf(settings, ai, files)) {
                     group.forEachIndexed { index, node ->
@@ -106,9 +106,9 @@ class KiyoriTopBarLayoutTest {
             FileManagerTopBar("/storage/emulated/0/Download", 0, 0, 0, "", false, false, false, 0,
                 {}, {}, {}, {}, {}, { clicked += "sort" }, true, { clicked += "up" }, { clicked += "refresh" })
         }.use { rendered ->
-            val actions = rendered.actions().filter { it.label() in listOf("排序当前列", "上一级", "刷新当前列") }
-            assertEquals(listOf("排序当前列", "上一级", "刷新当前列"), actions.map { it.label() })
-            rendered.tap(actions[1].boundsInRoot.center.x, actions[1].boundsInRoot.center.y)
+            val actions = rendered.actions().filter { it.label() in listOf("搜索当前列", "筛选当前列", "排序当前列", "上一级") }
+            assertEquals(listOf("搜索当前列", "筛选当前列", "排序当前列", "上一级"), actions.map { it.label() })
+            rendered.tap(actions[3].boundsInRoot.center.x, actions[3].boundsInRoot.center.y)
             assertEquals(listOf("up"), clicked)
         }
     }

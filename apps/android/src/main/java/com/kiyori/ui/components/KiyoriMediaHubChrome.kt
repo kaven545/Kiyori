@@ -1,5 +1,7 @@
 package com.kiyori.ui.components
 
+import androidx.annotation.DrawableRes
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +39,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
@@ -59,9 +62,7 @@ import com.kiyori.design.theme.kiyoriMistBackdropColors
 
 /**
  * 媒体模块通用透明晨雾顶栏（供哔哩哔哩、独立番剧等媒体业务共享，避免跨 feature 依赖）：
- * - 56dp 最小高度，随系统字体自然增高，避免 2.0x 大字体裁切；
- * - 顶部与横向安全区由 `WindowInsets.safeDrawing.only(Top + Horizontal)` 保护刘海与横屏挖孔；
- * - 标题声明 `heading()` 语义，支持可选副标题，尾部复用 `KiyoriTopBarActions`。
+ * 委托 [KiyoriCompactTopBar]，统一 40dp 悬浮圆钮返回 + 右侧等高悬浮动作胶囊（排法 1）+ 黑白中性图标（方案 3）。
  */
 @Composable
 internal fun KiyoriMediaTopBar(
@@ -74,59 +75,23 @@ internal fun KiyoriMediaTopBar(
     windowInsets: WindowInsets = WindowInsets.safeDrawing.only(
         WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
     ),
-    actions: @Composable RowScope.() -> Unit = {},
+    actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    val mist = kiyoriMistBackdropColors()
-    Column(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(windowInsets)
-                .heightIn(min = 56.dp)
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            KiyoriGlassIconButton(
-                icon = Icons.AutoMirrored.Outlined.ArrowBack,
-                contentDescription = backContentDescription,
-                onClick = onBack,
-                enabled = backEnabled,
-            )
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 4.dp),
-            ) {
-                Text(
-                    text = title,
-                    modifier = Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (!subtitle.isNullOrBlank()) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            KiyoriTopBarActions(content = actions)
-        }
-        HorizontalDivider(thickness = 0.5.dp, color = mist.cardHairline)
-    }
+    KiyoriCompactTopBar(
+        title = title,
+        subtitle = subtitle,
+        onBack = onBack,
+        backContentDescription = backContentDescription,
+        backEnabled = backEnabled,
+        windowInsets = windowInsets,
+        actions = actions,
+        modifier = modifier,
+    )
 }
 
 /**
  * 媒体模块通用行内搜索顶栏：
- * 不依赖壳层搜索顶栏，直接基于晨雾胶囊输入框 + 48dp 返回/清空/搜索按钮。
- * 空值仍预留 48dp 清空槽位，避免首字输入时输入框跳动。
+ * 40dp 悬浮圆钮返回 + 42dp 悬浮晨雾胶囊搜索框 + 40dp 悬浮圆钮搜索，全站搜索顶栏统一几何与黑白中性色。
  */
 @Composable
 internal fun KiyoriMediaSearchTopBar(
@@ -164,17 +129,23 @@ internal fun KiyoriMediaSearchTopBar(
             Surface(
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 48.dp),
+                    .heightIn(min = 42.dp)
+                    .shadow(
+                        elevation = 2.dp,
+                        shape = KiyoriUiShapes.pill,
+                        ambientColor = mist.chromeShadow,
+                        spotColor = mist.chromeShadow,
+                    ),
                 shape = KiyoriUiShapes.pill,
-                color = mist.sunkenFill,
+                color = mist.chromeFill,
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp,
-                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
+                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.chromeHairline),
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 48.dp)
+                        .heightIn(min = 42.dp)
                         .padding(start = 14.dp, end = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -210,7 +181,7 @@ internal fun KiyoriMediaSearchTopBar(
                         },
                     )
                     Box(
-                        modifier = Modifier.size(48.dp),
+                        modifier = Modifier.size(40.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (value.isNotEmpty()) {
@@ -220,7 +191,7 @@ internal fun KiyoriMediaSearchTopBar(
                                     focusRequester.requestFocus()
                                 },
                                 modifier = Modifier
-                                    .size(48.dp)
+                                    .size(40.dp)
                                     .semantics(mergeDescendants = true) {
                                         contentDescription = clearContentDescription
                                     },
@@ -241,10 +212,9 @@ internal fun KiyoriMediaSearchTopBar(
                 contentDescription = placeholder,
                 onClick = onSubmit,
                 enabled = value.isNotBlank(),
-                tint = kiyoriIconColor(Icons.Outlined.Search),
+                tint = if (value.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             )
         }
-        HorizontalDivider(thickness = 0.5.dp, color = mist.cardHairline)
     }
 }
 
@@ -396,14 +366,17 @@ internal fun KiyoriMediaPosterCard(
 internal data class KiyoriMediaBottomTab<T>(
     val id: T,
     val label: String,
-    val icon: ImageVector,
+    val icon: ImageVector? = null,
+    val selectedIcon: ImageVector? = icon,
+    @DrawableRes val iconResId: Int? = null,
+    @DrawableRes val selectedIconResId: Int? = iconResId,
     val contentDescription: String = label,
 )
 
 /**
- * 媒体模块通用晨雾玻璃底栏：
- * 统一使用 `mistColors.chromeFill` + `mistColors.chromeHairline` + [KiyoriBottomBarRow]，
- * 各栏目保持 50dp 等分槽位、胶囊裁剪水波纹与 `Role.Tab` 无障碍语义。
+ * 媒体模块通用纯悬浮圆角胶囊底栏：
+ * 无外层不透明安全底衬，直接悬浮于列表内容之上（列表通过 [LocalKiyoriFloatingBottomBarClearance] 预留底部留白），
+ * 支持 4–5 键与 4 字标签、未选中空心↔选中实心主题色图标（同时支持 Vector 与自定义 Drawable）。
  */
 @Composable
 internal fun <T> KiyoriMediaBottomBar(
@@ -415,35 +388,38 @@ internal fun <T> KiyoriMediaBottomBar(
         WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
     ),
 ) {
-    val mistColors = kiyoriMistBackdropColors()
-    Surface(
+    KiyoriFloatingCapsuleBottomBar(
         modifier = modifier,
-        color = mistColors.chromeFill,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
+        windowInsets = windowInsets,
     ) {
-        Column(Modifier.fillMaxWidth()) {
-            HorizontalDivider(
-                thickness = KiyoriSurfaceTokens.outlineWidth,
-                color = mistColors.chromeHairline,
-            )
-            KiyoriBottomBarRow(windowInsets = windowInsets) {
-                tabs.forEach { tab ->
-                    val isSelected = selectedId == tab.id
-                    KiyoriBottomBarItem(
-                        contentDescription = tab.contentDescription,
-                        onClick = { onSelect(tab.id) },
-                        label = tab.label,
-                        selected = isSelected,
-                        role = Role.Tab,
-                        contentColor = if (isSelected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    ) { iconModifier ->
-                        Icon(tab.icon, contentDescription = null, modifier = iconModifier)
-                    }
+        tabs.forEach { tab ->
+            val isSelected = selectedId == tab.id
+            KiyoriFloatingCapsuleBottomBarItem(
+                contentDescription = tab.contentDescription,
+                onClick = { onSelect(tab.id) },
+                label = tab.label,
+                selected = isSelected,
+                role = Role.Tab,
+                contentColor = if (isSelected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            ) { iconModifier ->
+                val resId = if (isSelected) tab.selectedIconResId ?: tab.iconResId else tab.iconResId
+                val vector = if (isSelected) tab.selectedIcon ?: tab.icon else tab.icon
+                if (resId != null) {
+                    Icon(
+                        painter = painterResource(resId),
+                        contentDescription = null,
+                        modifier = iconModifier,
+                    )
+                } else if (vector != null) {
+                    Icon(
+                        imageVector = vector,
+                        contentDescription = null,
+                        modifier = iconModifier,
+                    )
                 }
             }
         }

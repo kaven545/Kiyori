@@ -262,6 +262,7 @@ class UserPreferencesManager private constructor(private val context: Context) {
         private val KEY_GLOBAL_REDUCE_MOTION = booleanPreferencesKey("global_reduce_motion")
         private val KEY_GLOBAL_HAPTICS_ENABLED = booleanPreferencesKey("global_haptics_enabled")
         private val KEY_GLOBAL_FEATURE_ICON_STYLE = stringPreferencesKey("global_feature_icon_style")
+        private val KEY_GLOBAL_TOP_BAR_ICON_TINT_MODE = stringPreferencesKey("global_top_bar_icon_tint_mode")
         private val KEY_GLOBAL_TABLE_TINT_MODE = stringPreferencesKey("global_table_tint_mode")
         private val KEY_GLOBAL_DYNAMIC_MEDIA_ACCENT = stringPreferencesKey("global_dynamic_media_accent")
         private val KEY_GLOBAL_COMPACT_DENSITY = booleanPreferencesKey("global_compact_density")
@@ -2158,6 +2159,9 @@ class UserPreferencesManager private constructor(private val context: Context) {
                 featureIconStyle = com.kiyori.design.theme.KiyoriFeatureIconStyle.parse(
                     preferences[KEY_GLOBAL_FEATURE_ICON_STYLE],
                 ),
+                topBarIconTintMode = com.kiyori.design.theme.KiyoriTopBarIconTintMode.parse(
+                    preferences[KEY_GLOBAL_TOP_BAR_ICON_TINT_MODE],
+                ),
                 tableTintMode = com.kiyori.design.theme.KiyoriTableTintMode.parse(
                     preferences[KEY_GLOBAL_TABLE_TINT_MODE],
                 ),
@@ -2196,6 +2200,7 @@ class UserPreferencesManager private constructor(private val context: Context) {
             preferences[KEY_GLOBAL_REDUCE_MOTION] = config.reduceMotion
             preferences[KEY_GLOBAL_HAPTICS_ENABLED] = config.hapticsEnabled
             preferences[KEY_GLOBAL_FEATURE_ICON_STYLE] = config.featureIconStyle.wireName
+            preferences[KEY_GLOBAL_TOP_BAR_ICON_TINT_MODE] = config.topBarIconTintMode.wireName
             preferences[KEY_GLOBAL_TABLE_TINT_MODE] = config.tableTintMode.wireName
             preferences[KEY_GLOBAL_DYNAMIC_MEDIA_ACCENT] = config.dynamicMediaAccent.wireName
             preferences[KEY_GLOBAL_COMPACT_DENSITY] = config.compactDensity

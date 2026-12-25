@@ -31,13 +31,21 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.FilterAlt
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Newspaper
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.RssFeed
 import androidx.compose.material.icons.outlined.Sell
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Bookmarks
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
 import io.legado.app.ui.main.MainDestination
@@ -182,6 +190,16 @@ object AppIcons {
 
     @Composable
     fun mainDestination(destination: MainDestination, selected: Boolean): ImageVector {
+        // 嵌入 Kiyori 宿主时，统一使用圆润空心↔圆润实心风格，消除 MIUIX 单态与尖角/无填充差异图标。
+        if (io.legado.app.embedded.LocalReaderDesign.current != null) {
+            return when (destination) {
+                MainDestination.Home -> if (selected) Icons.Rounded.Home else Icons.Outlined.Home
+                MainDestination.Bookshelf -> if (selected) Icons.Rounded.Bookmarks else Icons.Outlined.Bookmarks
+                MainDestination.Explore -> if (selected) Icons.Rounded.Explore else Icons.Outlined.Explore
+                MainDestination.Rss -> if (selected) Icons.Rounded.Newspaper else Icons.Outlined.Newspaper
+                MainDestination.My -> if (selected) Icons.Rounded.AccountCircle else Icons.Outlined.AccountCircle
+            }
+        }
         return when (destination) {
             MainDestination.Home -> if (isMiuix) {
                 MiuixIcons.Regular.ContactsBook

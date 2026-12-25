@@ -175,9 +175,11 @@ private fun BiliCinemaGrid(state: BiliBrowseState<BangumiCard>, scroll: LazyGrid
                 layout.totalItemsCount > 0 && (layout.visibleItemsInfo.lastOrNull()?.index ?: -1) >= layout.totalItemsCount - 6
         } }
         LaunchedEffect(active, nearEnd, state.page, state.loading) { if (active && nearEnd && state.loaded) load(true) }
+        val bottomClearance = com.kiyori.ui.components.LocalKiyoriFloatingBottomBarClearance.current
         PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = refresh) {
             LazyVerticalGrid(GridCells.Fixed(columns), state = scroll, modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 12.dp + bottomClearance),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item(span = { GridItemSpan(maxLineSpan) }) { Column { header() } }
                 items(state.items, key = { it.id }) { card -> BangumiCoverCard(card, onClick = { open(card) }) }
                 item(span = { GridItemSpan(maxLineSpan) }) { BiliBrowseFooter(state, { load(false) }, refresh, empty) }

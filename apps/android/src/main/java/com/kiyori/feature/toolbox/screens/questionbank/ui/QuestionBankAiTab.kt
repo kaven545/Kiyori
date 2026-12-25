@@ -107,55 +107,36 @@ internal fun QuestionBankAiTab(
 
     CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides appBarContentColor) {
     Column(Modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
-        Column {
-            TopAppBar(
-                windowInsets = WindowInsets.statusBars,
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+        com.kiyori.ui.components.KiyoriCompactTopBar(
+            title = customChatTitle?.takeIf { it.isNotBlank() } ?: "AI 助手",
+            onBack = { openAiDrawer?.invoke() },
+            backIcon = Icons.Default.Menu,
+            backContentDescription = stringResource(id = R.string.menu),
+            titleContent = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = customChatTitle?.takeIf { it.isNotBlank() } ?: "AI 助手",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = appBarContentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false).semantics { heading() },
+                    )
+                    if (currentChatTitle.isNotBlank()) {
                         Text(
-                            text = customChatTitle?.takeIf { it.isNotBlank() } ?: "AI 助手",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = appBarContentColor,
+                            text = " - $currentChatTitle",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = appBarContentColor.copy(alpha = 0.8f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false).semantics { heading() },
+                            modifier = Modifier.widthIn(max = 180.dp),
                         )
-                        if (currentChatTitle.isNotBlank()) {
-                            Text(
-                                text = " - $currentChatTitle",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = appBarContentColor.copy(alpha = 0.8f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.widthIn(max = 180.dp),
-                            )
-                        }
                     }
-                },
-                navigationIcon = {
-                    KiyoriGlassIconButton(
-                        icon = Icons.Default.Menu,
-                        contentDescription = stringResource(id = R.string.menu),
-                        onClick = { openAiDrawer?.invoke() },
-                    )
-                },
-                actions = {
-                    KiyoriTopBarActions { topBarActions() }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = androidx.compose.ui.graphics.Color.Transparent,
-                    scrolledContainerColor = androidx.compose.ui.graphics.Color.Transparent,
-                    titleContentColor = appBarContentColor,
-                    navigationIconContentColor = appBarContentColor,
-                    actionIconContentColor = appBarContentColor,
-                ),
-            )
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = mist.cardHairline,
-            )
-        }
+                }
+            },
+            actions = { topBarActions() },
+        )
 
         val aiBackEnabled = LocalIsCurrentScreen.current && !LocalKiyoriAiDrawerOpen.current
         Box(Modifier.weight(1f).fillMaxSize()) {

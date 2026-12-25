@@ -215,8 +215,13 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
     val mist = kiyoriMistBackdropColors()
     if (foreground) KiyoriStatusBarAppearanceOverride(darkIcons = MaterialTheme.colorScheme.background.luminance() > 0.5f)
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-    Box(Modifier.fillMaxSize().kiyoriMistBackdrop(mist)
-        .then(if (consumeInsets) Modifier.safeDrawingPadding().imePadding() else Modifier)) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .kiyoriMistBackdrop(mist)
+            .then(if (consumeInsets) Modifier.safeDrawingPadding().imePadding() else Modifier),
+    ) {
         Column(Modifier.fillMaxSize()) {
             if (selecting) FileManagerCategorySelectionTopBar(selected.size, ::selectAll, ::leaveSelection, canSelectAll = canSelect,
                 containerColor = mist.chromeFill,
@@ -226,7 +231,7 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
                 trailingAction = {
                     KiyoriToolbarAction(Icons.Outlined.Refresh, "刷新文件索引", KiyoriActionRole.NAVIGATE,
                         enabled = !writing, loading = catalog.loading,
-                        contentColor = MaterialTheme.colorScheme.onBackground, iconSize = KiyoriSearchGeometry.icon.dp) { focus.clearFocus(); catalog.refresh() }
+                        iconSize = KiyoriSearchGeometry.icon.dp) { focus.clearFocus(); catalog.refresh() }
                 }) {
                 Row(Modifier.heightIn(min = KiyoriSearchGeometry.fieldHeight.dp).padding(start = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                     BasicTextField(query, { query = it }, Modifier.weight(1f).padding(vertical = 8.dp).focusRequester(requester)
@@ -419,12 +424,15 @@ internal fun KiyoriFileSearchTopBar(onBack: () -> Unit, backLabel: String, backE
     KiyoriSettingsTheme {
         val mist = kiyoriMistBackdropColors()
         KiyoriSearchTopBar(leading = {
-            IconButton(onBack, enabled = backEnabled, modifier = Modifier.size(KiyoriSearchGeometry.leadingAction.dp)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, backLabel, Modifier.size(KiyoriSearchGeometry.icon.dp))
-            }
+            com.kiyori.ui.components.KiyoriGlassIconButton(
+                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = backLabel,
+                onClick = onBack,
+                enabled = backEnabled,
+            )
         }, trailing = trailingAction) {
-            Surface(Modifier.weight(1f), shape = KiyoriUiShapes.pill, color = mist.cardFill,
-                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline), content = searchContent)
+            Surface(Modifier.weight(1f), shape = KiyoriUiShapes.pill, color = mist.chromeFill,
+                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.chromeHairline), content = searchContent)
         }
     }
 }

@@ -152,8 +152,23 @@ internal fun KiyoriSettingsSearchPage(
             Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).imePadding()
                 .widthIn(max = 920.dp).fillMaxSize().align(Alignment.TopCenter)) {
                 KiyoriSearchTopBar(
-                    leading = { IconButton(onClick = ::closeSearch, enabled = !saving) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回设置") } },
-                    trailing = { IconButton(onClick = { submit() }, enabled = query.isNotBlank() && !saving) { Icon(Icons.Outlined.Search, "搜索设置") } },
+                    leading = {
+                        com.kiyori.ui.components.KiyoriGlassIconButton(
+                            icon = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "返回设置",
+                            onClick = ::closeSearch,
+                            enabled = !saving,
+                        )
+                    },
+                    trailing = {
+                        com.kiyori.ui.components.KiyoriGlassIconButton(
+                            icon = Icons.Outlined.Search,
+                            contentDescription = "搜索设置",
+                            onClick = { submit() },
+                            enabled = query.isNotBlank() && !saving,
+                            tint = if (query.isNotBlank() && !saving) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        )
+                    },
                 ) {
                     KiyoriSearchField(query, {
                         query = it

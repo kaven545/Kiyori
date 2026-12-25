@@ -267,27 +267,32 @@ fun VirtualDisplayHeaderCapsule(
             }
         }
         else -> {
+            val resolvedAppearance = com.kiyori.design.theme.LocalKiyoriResolvedAppearance.current
+            val useSemanticColor = resolvedAppearance?.config?.topBarIconTintMode == com.kiyori.design.theme.KiyoriTopBarIconTintMode.SEMANTIC_COLOR
             val screenControlColors = resolveKiyoriIconColors(KiyoriIconRole.DOWNLOAD, colors)
-            Surface(
-                onClick = { drawerOpen = true },
-                modifier = modifier
-                    .requiredSize(barHeight)
-                    .semantics {
-                        contentDescription = desc
-                        role = Role.Button
-                    },
-                shape = KiyoriUiShapes.control,
-                color = Color.Transparent,
-                tonalElevation = 0.dp,
-                shadowElevation = 0.dp,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = KiyoriSubagentIcons.ScreenControl,
-                        contentDescription = null,
-                        tint = if (pluginEnabled) screenControlColors.icon else colors.onSurfaceVariant.copy(alpha = 0.45f),
-                        modifier = Modifier.size(19.dp),
-                    )
+            val idleInk = if (useSemanticColor) screenControlColors.icon else com.kiyori.design.theme.kiyoriTopBarIconSecondary()
+            com.kiyori.ui.components.KiyoriActionTooltip(desc) {
+                Surface(
+                    onClick = { drawerOpen = true },
+                    modifier = modifier
+                        .requiredSize(barHeight)
+                        .semantics {
+                            contentDescription = desc
+                            role = Role.Button
+                        },
+                    shape = KiyoriUiShapes.control,
+                    color = Color.Transparent,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = KiyoriSubagentIcons.ScreenControl,
+                            contentDescription = null,
+                            tint = if (pluginEnabled) idleInk else idleInk.copy(alpha = 0.42f),
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
                 }
             }
         }

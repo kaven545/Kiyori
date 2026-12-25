@@ -87,9 +87,10 @@ internal fun AnimeRulesPage(
         }
         AnimeSearchBox(query, { query = it }, "查找来源名称或网址", Modifier.padding(horizontal = 12.dp))
         AnimeFilterStrip(filterOptions, filter) { filter = it }
+        val bottomClearance = com.kiyori.ui.components.LocalKiyoriFloatingBottomBarClearance.current
         LazyColumn(
             Modifier.weight(1f),
-            contentPadding = PaddingValues(12.dp),
+            contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 12.dp + bottomClearance),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (!state.loading && rules.isEmpty()) {

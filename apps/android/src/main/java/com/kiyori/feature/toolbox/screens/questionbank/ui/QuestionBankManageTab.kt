@@ -189,9 +189,10 @@ private fun QbSettingsHomePage(
     Column(Modifier.fillMaxSize().kiyoriMistBackdrop(kiyoriMistBackdropColors())) {
         QbTopBar(title = "设置", onBack = onBack)
 
+        val bottomClearance = com.kiyori.ui.components.LocalKiyoriFloatingBottomBarClearance.current
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(vertical = 12.dp),
+            contentPadding = PaddingValues(top = 12.dp, bottom = 12.dp + bottomClearance),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (state.importBusy) {

@@ -101,7 +101,7 @@ import com.kiyori.runtime.browser.browser.browserPageSourceLineStartOffset
 import com.kiyori.runtime.browser.browser.buildBrowserPageSourceDiff
 import com.kiyori.ui.common.icons.KiyoriActionIcons
 import com.kiyori.ui.components.KiyoriAlertDialog
-import com.kiyori.ui.components.KiyoriBottomBarRow
+import com.kiyori.ui.components.KiyoriSafeFloatingBottomBar
 import com.kiyori.ui.components.KiyoriCapsuleChip
 import com.kiyori.ui.components.KiyoriDialogOwnsScrim
 import com.kiyori.ui.components.KiyoriGlassCard
@@ -956,47 +956,36 @@ private fun PageSourceEditorFooter(
 ) {
     val mist = kiyoriMistBackdropColors()
     val isDark = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(mist.chromeFill.copy(alpha = if (isDark) 0.45f else 0.58f)),
+    KiyoriSafeFloatingBottomBar(
+        capsuleHeight = 56.dp,
     ) {
-        HorizontalDivider(
-            thickness = KiyoriSurfaceTokens.outlineWidth,
-            color = mist.chromeHairline,
+        PageSourceFooterAction(
+            label = stringResource(R.string.web_session_ai_dialogue),
+            tone = KiyoriSemanticTone.BLUE,
+            enabled = true,
+            onClick = onOpenAiDialogue,
+            modifier = Modifier.weight(1f),
         )
-        KiyoriBottomBarRow(
-            horizontalPadding = 10.dp,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+        PageSourceFooterAction(
+            label = stringResource(R.string.web_session_userscript_editor_view_diff),
+            tone = KiyoriSemanticTone.ORANGE,
+            enabled = canReview,
+            onClick = onReview,
+            modifier = Modifier.weight(1f),
+        )
+        if (showApply) {
             PageSourceFooterAction(
-                label = stringResource(R.string.web_session_ai_dialogue),
-                tone = KiyoriSemanticTone.BLUE,
-                enabled = true,
-                onClick = onOpenAiDialogue,
+                label =
+                    if (isApplying) {
+                        stringResource(R.string.web_session_source_applying)
+                    } else {
+                        stringResource(R.string.web_session_source_apply)
+                    },
+                tone = KiyoriSemanticTone.GREEN,
+                enabled = canApply,
+                onClick = onApply,
                 modifier = Modifier.weight(1f),
             )
-            PageSourceFooterAction(
-                label = stringResource(R.string.web_session_userscript_editor_view_diff),
-                tone = KiyoriSemanticTone.ORANGE,
-                enabled = canReview,
-                onClick = onReview,
-                modifier = Modifier.weight(1f),
-            )
-            if (showApply) {
-                PageSourceFooterAction(
-                    label =
-                        if (isApplying) {
-                            stringResource(R.string.web_session_source_applying)
-                        } else {
-                            stringResource(R.string.web_session_source_apply)
-                        },
-                    tone = KiyoriSemanticTone.GREEN,
-                    enabled = canApply,
-                    onClick = onApply,
-                    modifier = Modifier.weight(1f),
-                )
-            }
         }
     }
 }

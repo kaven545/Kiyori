@@ -47,8 +47,8 @@ import com.kiyori.design.theme.resolveKiyoriColorScheme
 import com.kiyori.feature.chat.components.WorkspaceExportFile
 import com.kiyori.platform.storage.KiyoriExportPreferences
 import com.kiyori.ui.components.KiyoriAlertDialog
-import com.kiyori.ui.components.KiyoriBottomBarItem
-import com.kiyori.ui.components.KiyoriBottomBarRow
+import com.kiyori.ui.components.KiyoriFloatingCapsuleBottomBar
+import com.kiyori.ui.components.KiyoriFloatingCapsuleBottomBarItem
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.KiyoriSettingsIconBadge
@@ -281,16 +281,10 @@ internal object KiyoriWebToAppChrome : WebToAppChrome {
         modifier: Modifier,
         content: @Composable RowScope.() -> Unit,
     ) {
-        val mist = com.kiyori.design.theme.kiyoriMistBackdropColors()
-        Surface(modifier, color = mist.chromeFill, tonalElevation = 0.dp) {
-            Column(Modifier.fillMaxWidth()) {
-                HorizontalDivider(
-                    thickness = com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth,
-                    color = mist.chromeHairline,
-                )
-                KiyoriBottomBarRow(content = content)
-            }
-        }
+        KiyoriFloatingCapsuleBottomBar(
+            modifier = modifier,
+            content = content,
+        )
     }
 
     @Composable
@@ -301,7 +295,7 @@ internal object KiyoriWebToAppChrome : WebToAppChrome {
         modifier: Modifier,
         icon: @Composable () -> Unit,
     ) {
-        KiyoriBottomBarItem(
+        KiyoriFloatingCapsuleBottomBarItem(
             contentDescription = label,
             onClick = onClick,
             modifier = modifier,

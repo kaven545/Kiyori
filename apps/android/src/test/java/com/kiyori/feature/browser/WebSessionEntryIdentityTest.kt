@@ -19,7 +19,7 @@ class WebSessionEntryIdentityTest {
         mapOf(
             "files/components/FileContextMenu.kt" to listOf("DOCUMENT", "FOLDER", "DOWNLOAD", "DANGER",
                 "SITE_SETTINGS", "BACKUP", "UPLOAD", "LINK", "STORAGE", "TOOLS", "SECURITY", "AUTOMATION", "BROWSER", "FAVORITE", "ACCOUNT"),
-            "files/components/FileManagerToolboxDrawer.kt" to listOf("AI", "BROWSER", "DANGER", "SECURITY", "AUTOMATION", "NETWORK", "HISTORY"),
+            "files/components/FileManagerToolboxDrawer.kt" to listOf("AI", "BROWSER", "DANGER", "SECURITY", "AUTOMATION", "SUCCESS", "NETWORK", "HISTORY"),
             // 同一功能类别共用语义色；按菜单槽位强求全异会破坏阅读/浏览角色的一致性。
             "browser/BrowserToolboxDrawer.kt" to listOf("AI", "FOLDER", "READING", "READING", "READING", "SECURITY",
                 "READING", "AUDIO", "BROWSER", "TOOLS", "DOWNLOAD", "DANGER", "ACCOUNT", "LINK", "LINK"),

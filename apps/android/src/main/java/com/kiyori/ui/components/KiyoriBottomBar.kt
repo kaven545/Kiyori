@@ -1,5 +1,10 @@
 package com.kiyori.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -17,8 +22,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -30,6 +39,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.material3.Icon
@@ -45,11 +55,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kiyori.design.theme.KiyoriBottomBarGeometry
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriPressableMotion
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriPressableScale
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveKiyoriIsDarkSurface
 
 /** 固定内容行与安全区分开测量；外层已消费安全区的页面传入零 inset。 */
@@ -297,6 +310,150 @@ internal fun KiyoriFloatingCapsuleBottomBar(
     capsuleHeight: Dp = KiyoriBottomBarGeometry.floatingCapsuleHeight.dp,
     content: @Composable RowScope.() -> Unit,
 ) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(windowInsets)
+            .padding(
+                start = horizontalMargin,
+                end = horizontalMargin,
+                top = topPadding,
+                bottom = bottomMargin,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        KiyoriFloatingCapsuleSurface(
+            modifier = Modifier
+                .widthIn(max = 520.dp)
+                .fillMaxWidth()
+                .height(capsuleHeight),
+            content = content,
+        )
+    }
+}
+
+/**
+ * 分离式悬浮底栏（标准变体：左侧独立纯图标圆形按钮 + 右侧主导航悬浮圆角胶囊）：
+ * 适用于「常规多 Tab（自由左右滑动）+ 独立全屏入口（如题库 AI 助手）」场景。
+ * 左侧独立圆钮与右侧胶囊严格等高、同材质、同描边与同光晕，中间保留 10dp 呼吸间距。
+ */
+@Composable
+internal fun KiyoriSplitFloatingBottomBar(
+    leadingIcon: ImageVector,
+    leadingContentDescription: String,
+    onLeadingClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    leadingSelected: Boolean = false,
+    leadingEnabled: Boolean = true,
+    leadingTint: Color = if (leadingSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+    windowInsets: WindowInsets = WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+    horizontalMargin: Dp = KiyoriBottomBarGeometry.floatingHorizontalMargin.dp,
+    bottomMargin: Dp = KiyoriBottomBarGeometry.floatingBottomMargin.dp,
+    topPadding: Dp = 0.dp,
+    capsuleHeight: Dp = KiyoriBottomBarGeometry.floatingCapsuleHeight.dp,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val focusColor = MaterialTheme.colorScheme.primary
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(windowInsets)
+            .padding(
+                start = horizontalMargin,
+                end = horizontalMargin,
+                top = topPadding,
+                bottom = bottomMargin,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            modifier = Modifier
+                .widthIn(max = 520.dp)
+                .fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            KiyoriFloatingGlassChrome(
+                modifier = Modifier
+                    .size(capsuleHeight)
+                    .kiyoriPressableScale(interactionSource = interaction, enabled = leadingEnabled),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = ripple(bounded = true, color = leadingTint),
+                            enabled = leadingEnabled,
+                            role = Role.Button,
+                            onClick = onLeadingClick,
+                        )
+                        .semantics { this.contentDescription = leadingContentDescription }
+                        .drawWithContent {
+                            drawContent()
+                            if (focused && leadingEnabled) {
+                                val strokePx = KiyoriPressableMotion.FOCUS_RING_WIDTH_DP.dp.toPx()
+                                val half = strokePx / 2f
+                                val radius = (size.height / 2f - half).coerceAtLeast(0f)
+                                drawRoundRect(
+                                    color = focusColor,
+                                    topLeft = Offset(half, half),
+                                    size = Size(
+                                        (size.width - strokePx).coerceAtLeast(0f),
+                                        (size.height - strokePx).coerceAtLeast(0f),
+                                    ),
+                                    cornerRadius = CornerRadius(radius, radius),
+                                    style = Stroke(width = strokePx),
+                                )
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = leadingIcon,
+                        contentDescription = null,
+                        modifier = Modifier.size(22.dp),
+                        tint = if (leadingEnabled) leadingTint else leadingTint.copy(alpha = 0.38f),
+                    )
+                }
+            }
+            KiyoriFloatingCapsuleSurface(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(capsuleHeight),
+                content = content,
+            )
+        }
+    }
+}
+
+@Composable
+private fun KiyoriFloatingCapsuleSurface(
+    modifier: Modifier,
+    content: @Composable RowScope.() -> Unit,
+) {
+    KiyoriFloatingGlassChrome(modifier = modifier) {
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 48.dp) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 5.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                content = content,
+            )
+        }
+    }
+}
+
+@Composable
+private fun KiyoriFloatingGlassChrome(
+    modifier: Modifier,
+    content: @Composable () -> Unit,
+) {
     val mistColors = kiyoriMistBackdropColors()
     val colorScheme = MaterialTheme.colorScheme
     val isDark = resolveKiyoriIsDarkSurface(colorScheme)
@@ -321,63 +478,97 @@ internal fun KiyoriFloatingCapsuleBottomBar(
         Color(0xFF1E293B).copy(alpha = 0.045f)
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .windowInsetsPadding(windowInsets)
-            .padding(
-                start = horizontalMargin,
-                end = horizontalMargin,
-                top = topPadding,
-                bottom = bottomMargin,
-            ),
-        contentAlignment = Alignment.Center,
+    Surface(
+        modifier = modifier.drawBehind {
+            val radius = size.height / 2f
+            val spreadOuter = 8.dp.toPx()
+            drawRoundRect(
+                color = ambientGlowOuter,
+                topLeft = Offset(-spreadOuter / 2f, 4.dp.toPx()),
+                size = Size(size.width + spreadOuter, size.height + 2.dp.toPx()),
+                cornerRadius = CornerRadius(radius + spreadOuter / 2f, radius + spreadOuter / 2f),
+            )
+            val spreadInner = 3.dp.toPx()
+            drawRoundRect(
+                color = ambientGlowInner,
+                topLeft = Offset(-spreadInner / 2f, 2.dp.toPx()),
+                size = Size(size.width + spreadInner, size.height + 1.dp.toPx()),
+                cornerRadius = CornerRadius(radius + spreadInner / 2f, radius + spreadInner / 2f),
+            )
+        },
+        shape = CircleShape,
+        color = capsuleFill,
+        contentColor = colorScheme.onSurface,
+        border = BorderStroke(0.75.dp, capsuleBorder),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        content = content,
+    )
+}
+
+/**
+ * 纯悬浮圆角胶囊底栏叠加在滚动列表上方时，由宿主提供给子页的底部安全留白高度
+ * （含悬浮胶囊高度、外边距与系统导航栏安全区），保证列表滑到底部时最后一项不被胶囊遮挡。
+ */
+internal val LocalKiyoriFloatingBottomBarClearance = compositionLocalOf { 0.dp }
+
+/** 计算纯悬浮圆角胶囊底栏（含当前系统导航栏）在窗口底部所需的叠加留白。 */
+@Composable
+internal fun rememberKiyoriFloatingBottomBarClearance(): Dp {
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    return KiyoriBottomBarGeometry.floatingClearance.dp + navBottom
+}
+
+/**
+ * 安全悬浮圆角胶囊底栏承载容器：位于正文/网页/列表下方独立晨雾承载区内，
+ * 具备与主导航完全一致的悬浮圆角胶囊视觉，同时绝不遮挡页面底部内容。
+ */
+@Composable
+internal fun KiyoriSafeFloatingBottomBar(
+    modifier: Modifier = Modifier,
+    windowInsets: WindowInsets = WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+    showTopHairline: Boolean = true,
+    topPadding: Dp = KiyoriBottomBarGeometry.floatingSafeTopPadding.dp,
+    bottomMargin: Dp = 8.dp,
+    horizontalMargin: Dp = KiyoriBottomBarGeometry.floatingHorizontalMargin.dp,
+    capsuleHeight: Dp = KiyoriBottomBarGeometry.floatingCapsuleHeight.dp,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val mistColors = kiyoriMistBackdropColors()
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.background,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
-        Surface(
+        Column(
             modifier = Modifier
-                .widthIn(max = 520.dp)
                 .fillMaxWidth()
-                .height(capsuleHeight)
-                .drawBehind {
-                    val radius = size.height / 2f
-                    val spreadOuter = 8.dp.toPx()
-                    drawRoundRect(
-                        color = ambientGlowOuter,
-                        topLeft = Offset(-spreadOuter / 2f, 4.dp.toPx()),
-                        size = Size(size.width + spreadOuter, size.height + 2.dp.toPx()),
-                        cornerRadius = CornerRadius(radius + spreadOuter / 2f, radius + spreadOuter / 2f),
-                    )
-                    val spreadInner = 3.dp.toPx()
-                    drawRoundRect(
-                        color = ambientGlowInner,
-                        topLeft = Offset(-spreadInner / 2f, 2.dp.toPx()),
-                        size = Size(size.width + spreadInner, size.height + 1.dp.toPx()),
-                        cornerRadius = CornerRadius(radius + spreadInner / 2f, radius + spreadInner / 2f),
-                    )
-                },
-            shape = CircleShape,
-            color = capsuleFill,
-            contentColor = colorScheme.onSurface,
-            border = BorderStroke(0.75.dp, capsuleBorder),
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
+                .kiyoriMistBackdrop(mistColors, glow = false),
         ) {
-            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 48.dp) {
-                Row(
+            if (showTopHairline) {
+                Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 5.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    content = content,
+                        .fillMaxWidth()
+                        .height(KiyoriSurfaceTokens.outlineWidth)
+                        .background(mistColors.chromeHairline),
                 )
             }
+            KiyoriFloatingCapsuleBottomBar(
+                windowInsets = windowInsets,
+                horizontalMargin = horizontalMargin,
+                topPadding = topPadding,
+                bottomMargin = bottomMargin,
+                capsuleHeight = capsuleHeight,
+                content = content,
+            )
         }
     }
 }
 
 /**
- * 悬浮胶囊底栏的单个槽位：选中时展示柔和浅主题色圆角胶囊高亮背板，
+ * 悬浮胶囊底栏的单个槽位：选中时展示丝滑过渡的浅主题色圆角胶囊高亮背板与克制弹性回弹，
  * 5 格并排时也能保证图标下稳定展示最多 4 个汉字而不截断或碰撞。
  */
 @Composable
@@ -394,7 +585,7 @@ internal fun RowScope.KiyoriFloatingCapsuleBottomBarItem(
     contentColor: Color = if (selected == true) {
         MaterialTheme.colorScheme.primary
     } else {
-        MaterialTheme.colorScheme.onSurface
+        MaterialTheme.colorScheme.onSurfaceVariant
     },
     selectedPillColor: Color = MaterialTheme.colorScheme.primary.copy(
         alpha = if (resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)) 0.22f else 0.12f,
@@ -404,8 +595,31 @@ internal fun RowScope.KiyoriFloatingCapsuleBottomBarItem(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
+    val reducedMotion = rememberKiyoriReducedMotion()
     val focusColor = MaterialTheme.colorScheme.primary
     val pillShape = CircleShape
+    val animatedPillBg by animateColorAsState(
+        targetValue = if (selected == true) selectedPillColor else Color.Transparent,
+        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+        label = "floatingCapsulePillBg",
+    )
+    val animatedContentColor by animateColorAsState(
+        targetValue = contentColor,
+        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+        label = "floatingCapsuleContentColor",
+    )
+    val popScale = remember { Animatable(1f) }
+    var wasSelected by remember { mutableStateOf(selected == true) }
+    LaunchedEffect(selected, reducedMotion) {
+        val nowSelected = selected == true
+        if (nowSelected && !wasSelected && !reducedMotion) {
+            popScale.animateTo(0.92f, tween(durationMillis = 60, easing = FastOutLinearInEasing))
+            popScale.animateTo(1f, spring(dampingRatio = 0.48f, stiffness = 460f))
+        } else if (!nowSelected) {
+            popScale.snapTo(1f)
+        }
+        wasSelected = nowSelected
+    }
 
     Box(
         modifier = modifier
@@ -413,12 +627,12 @@ internal fun RowScope.KiyoriFloatingCapsuleBottomBarItem(
             .fillMaxHeight()
             .kiyoriPressableScale(interactionSource = interaction, enabled = enabled)
             .clip(pillShape)
-            .background(if (selected == true) selectedPillColor else Color.Transparent)
+            .background(animatedPillBg)
             .clickable(
                 enabled = enabled,
                 role = role,
                 interactionSource = interaction,
-                indication = ripple(bounded = true, color = contentColor),
+                indication = ripple(bounded = true, color = animatedContentColor),
                 onClick = onClick,
             )
             .drawWithContent {
@@ -448,14 +662,23 @@ internal fun RowScope.KiyoriFloatingCapsuleBottomBarItem(
             .alpha(if (visualEnabled) 1f else 0.38f),
         contentAlignment = Alignment.Center,
     ) {
-        CompositionLocalProvider(LocalContentColor provides contentColor) {
+        CompositionLocalProvider(LocalContentColor provides animatedContentColor) {
             if (label == null) {
-                icon(Modifier.size(iconSize))
+                Box(
+                    modifier = Modifier.graphicsLayer {
+                        scaleX = popScale.value
+                        scaleY = popScale.value
+                    },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    icon(Modifier.size(iconSize))
+                }
             } else {
                 KiyoriFloatingCapsuleLabeledContent(
                     label = label,
                     selected = selected == true,
                     iconSize = iconSize,
+                    iconScale = popScale.value,
                     modifier = Modifier.fillMaxSize(),
                     icon = icon,
                 )
@@ -469,6 +692,7 @@ private fun KiyoriFloatingCapsuleLabeledContent(
     label: String,
     selected: Boolean,
     iconSize: Dp,
+    iconScale: Float = 1f,
     modifier: Modifier,
     icon: @Composable (Modifier) -> Unit,
 ) {
@@ -505,7 +729,15 @@ private fun KiyoriFloatingCapsuleLabeledContent(
         val availableIconHeight = (constraints.maxHeight - edgeV * 2 - text.height - gap).coerceAtLeast(0)
         val measuredIconSize = minOf(iconSize.roundToPx(), constraints.maxWidth, availableIconHeight)
         val image = subcompose("icon") {
-            icon(Modifier.size(measuredIconSize.toDp()))
+            Box(
+                modifier = Modifier.graphicsLayer {
+                    scaleX = iconScale
+                    scaleY = iconScale
+                },
+                contentAlignment = Alignment.Center,
+            ) {
+                icon(Modifier.size(measuredIconSize.toDp()))
+            }
         }.single().measure(androidx.compose.ui.unit.Constraints.fixed(measuredIconSize, measuredIconSize))
         layout(constraints.maxWidth, constraints.maxHeight) {
             val top = (constraints.maxHeight - image.height - gap - text.height) / 2

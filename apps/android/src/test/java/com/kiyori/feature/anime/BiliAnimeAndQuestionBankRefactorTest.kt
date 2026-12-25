@@ -245,7 +245,7 @@ class BiliAnimeAndQuestionBankRefactorTest {
                     .sortedBy { it.boundsInRoot.left }
                 assertEquals("KiyoriMediaBottomBar 应保留 5 个等分 Tab (dark=$dark)", 5, tabNodes.size)
                 tabNodes.forEachIndexed { idx, tab ->
-                    assertEquals(50f, tab.boundsInRoot.height, 0.5f)
+                    assertTrue("悬浮胶囊 Tab $idx 触控高度需 >= 48dp (dark=$dark)", tab.boundsInRoot.height >= 48f)
                     assertTrue("Tab $idx 不应越界 (dark=$dark)", tab.boundsInRoot.right <= 320.5f)
                     assertEquals(idx == selectedTab, tab.config.getOrNull(SemanticsProperties.Selected))
                 }

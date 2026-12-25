@@ -67,15 +67,16 @@ internal fun BiliTopBar(
     )
 }
 
-/** 五个根栏共用相同顺序、图标与触摸槽位，避免页面各自调整后产生跳动。 */
+/** 五个根栏共用相同顺序、图标与触摸槽位，遵循全站主题自适应顶栏墨色规范与长按名称提示。 */
 @Composable
 internal fun BiliBrowseActions(searchLabel: String, onSearch: () -> Unit) {
     val downloads = LocalBiliOpenDownloads.current
-    KiyoriTopBarIconButton(onClick = downloads) {
-        Icon(Icons.Outlined.Download, "下载", tint = kiyoriIconColor(Icons.Outlined.Download))
+    val ink = com.kiyori.design.theme.kiyoriTopBarIconPrimary()
+    KiyoriTopBarIconButton(onClick = downloads, tooltip = "下载") {
+        Icon(Icons.Outlined.Download, "下载", tint = ink)
     }
-    KiyoriTopBarIconButton(onClick = onSearch) {
-        Icon(Icons.Outlined.Search, searchLabel, tint = kiyoriIconColor(Icons.Outlined.Search))
+    KiyoriTopBarIconButton(onClick = onSearch, tooltip = searchLabel) {
+        Icon(Icons.Outlined.Search, searchLabel, tint = ink)
     }
 }
 

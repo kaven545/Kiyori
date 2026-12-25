@@ -48,6 +48,24 @@ enum class KiyoriFeatureIconStyle(val wireName: String) {
 }
 
 /**
+ * 全局顶栏图标色彩倾向（全站顶栏图标唯一色彩政策）：
+ * - [THEME_TINTED]（默认）：由当前全局主题色相经 OKLCH 自动推导低饱和深/浅调和墨色（如蓝雾主题下的通透蓝灰线框）；
+ * - [MONOCHROME]：纯净高对比度中性黑白前景色；
+ * - [SEMANTIC_COLOR]：带语义角色的操作按钮按角色语义色着色，其余沿用主题调和墨色。
+ */
+enum class KiyoriTopBarIconTintMode(val wireName: String) {
+    THEME_TINTED("theme_tinted"),
+    MONOCHROME("monochrome"),
+    SEMANTIC_COLOR("semantic_color"),
+    ;
+
+    companion object {
+        fun parse(raw: String?): KiyoriTopBarIconTintMode =
+            entries.firstOrNull { it.wireName == raw } ?: THEME_TINTED
+    }
+}
+
+/**
  * 全局表格底色风格（对齐 dsh-Go `TableTint`）。
  */
 enum class KiyoriTableTintMode(val wireName: String) {
@@ -95,6 +113,7 @@ data class KiyoriGlobalAppearanceConfig(
     val reduceMotion: Boolean = false,
     val hapticsEnabled: Boolean = true,
     val featureIconStyle: KiyoriFeatureIconStyle = KiyoriFeatureIconStyle.SOFT_TINTED,
+    val topBarIconTintMode: KiyoriTopBarIconTintMode = KiyoriTopBarIconTintMode.THEME_TINTED,
     val tableTintMode: KiyoriTableTintMode = KiyoriTableTintMode.FOLLOW,
     val dynamicMediaAccent: KiyoriDynamicMediaAccentPolicy = KiyoriDynamicMediaAccentPolicy.SUBTLE_AMBIENT,
     val compactDensity: Boolean = false,
@@ -170,8 +189,65 @@ data class KiyoriResolvedAppearance(
     val backdropPatternInk: Color,
     val glowLayout: KiyoriGlowLayout,
     val backdropGradient: KiyoriBackdropGradient,
+    val topBarIconPrimary: Color = colorScheme.onSurface,
+    val topBarIconSecondary: Color = colorScheme.onSurfaceVariant,
     val isPreview: Boolean = false,
 )
+
+/**
+ * 基于当前全局主题与 OKLCH 色相自动推导顶栏主/次图标墨色：
+ * - [KiyoriTopBarIconTintMode.THEME_TINTED]（默认）：与当前主题色相自然融合的低饱和深/浅墨色（蓝雾下呈石板蓝灰）；
+ * - [KiyoriTopBarIconTintMode.MONOCHROME]：中性黑白；
+ * - [KiyoriTopBarIconTintMode.SEMANTIC_COLOR]：无特定语义角色时回退至主题调和墨色。
+ */
+fun resolveKiyoriTopBarIconInks(
+    isDark: Boolean,
+    accent: KiyoriAppAccent,
+    colorScheme: ColorScheme,
+    mode: KiyoriTopBarIconTintMode,
+): Pair<Color, Color> {
+    if (mode == KiyoriTopBarIconTintMode.MONOCHROME) {
+        return colorScheme.onSurface to colorScheme.onSurfaceVariant
+    }
+    val hue = accent.tintHue ?: KiyoriOklch.fromColor(accent.seed).h
+    return if (isDark) {
+        KiyoriOklch(l = 0.89, c = 0.028, h = hue).toColor() to
+            KiyoriOklch(l = 0.74, c = 0.036, h = hue).toColor()
+    } else {
+        KiyoriOklch(l = 0.33, c = 0.042, h = hue).toColor() to
+            KiyoriOklch(l = 0.47, c = 0.048, h = hue).toColor()
+    }
+}
+
+/** 读取当前生效的主题自适应主顶栏图标色（无外观作用域时仍按当前主题色相自动推导）。 */
+@androidx.compose.runtime.Composable
+fun kiyoriTopBarIconPrimary(): Color {
+    val resolved = LocalKiyoriResolvedAppearance.current
+    if (resolved != null) return resolved.topBarIconPrimary
+    val scheme = androidx.compose.material3.MaterialTheme.colorScheme
+    val isDark = resolveKiyoriIsDarkSurface(scheme)
+    val hue = KiyoriOklch.fromColor(scheme.primary).h
+    return if (isDark) {
+        KiyoriOklch(l = 0.89, c = 0.028, h = hue).toColor()
+    } else {
+        KiyoriOklch(l = 0.33, c = 0.042, h = hue).toColor()
+    }
+}
+
+/** 读取当前生效的主题自适应次级/辅助顶栏图标色（如 AI 对话第二行）。 */
+@androidx.compose.runtime.Composable
+fun kiyoriTopBarIconSecondary(): Color {
+    val resolved = LocalKiyoriResolvedAppearance.current
+    if (resolved != null) return resolved.topBarIconSecondary
+    val scheme = androidx.compose.material3.MaterialTheme.colorScheme
+    val isDark = resolveKiyoriIsDarkSurface(scheme)
+    val hue = KiyoriOklch.fromColor(scheme.primary).h
+    return if (isDark) {
+        KiyoriOklch(l = 0.74, c = 0.036, h = hue).toColor()
+    } else {
+        KiyoriOklch(l = 0.47, c = 0.048, h = hue).toColor()
+    }
+}
 
 /** 当前生效的全局外观快照 CompositionLocal；默认回退为标准晨雾浅色。 */
 val LocalKiyoriResolvedAppearance = staticCompositionLocalOf<KiyoriResolvedAppearance?> { null }
@@ -227,6 +303,12 @@ fun resolveKiyoriAppearance(
         cardRadiusOverride = activePack?.shapes?.cardRadius?.toFloat(),
     )
     val patternInk = overrides?.colorOrNull("patternInk") ?: colorScheme.onSurface
+    val (topBarIconPrimary, topBarIconSecondary) = resolveKiyoriTopBarIconInks(
+        isDark = isDark,
+        accent = accent,
+        colorScheme = colorScheme,
+        mode = config.topBarIconTintMode,
+    )
 
     return KiyoriResolvedAppearance(
         isDark = isDark,
@@ -243,6 +325,8 @@ fun resolveKiyoriAppearance(
         backdropPatternInk = patternInk,
         glowLayout = activePack?.surfaces?.glowLayout ?: KiyoriGlowLayout.CORNERS,
         backdropGradient = activePack?.surfaces?.backdropGradient ?: KiyoriBackdropGradient.VERTICAL,
+        topBarIconPrimary = topBarIconPrimary,
+        topBarIconSecondary = topBarIconSecondary,
         isPreview = isPreview,
     )
 }

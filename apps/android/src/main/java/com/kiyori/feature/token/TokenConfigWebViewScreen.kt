@@ -82,8 +82,8 @@ import com.kiyori.feature.token.webview.WebViewConfig
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.RenderProcessSafeWebViewClient
 import com.kiyori.ui.common.copyPlainTextToClipboard
-import com.kiyori.ui.components.KiyoriBottomBarItem
-import com.kiyori.ui.components.KiyoriBottomBarRow
+import com.kiyori.ui.components.KiyoriFloatingCapsuleBottomBarItem
+import com.kiyori.ui.components.KiyoriSafeFloatingBottomBar
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.RegisterRouteBackGuard
@@ -483,29 +483,22 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
                 }
             }
             if (navDestinations.isNotEmpty()) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = surfaces.card,
-                ) {
-                    KiyoriBottomBarRow {
-                        navDestinations.forEachIndexed { index, destination ->
-                            val isSelected = selectedTabIndex == index
-                            val semanticColors = kiyoriSemanticToneForStableId(destination.url).resolveColors()
-                            KiyoriBottomBarItem(
-                                contentDescription = destination.title,
-                                label = destination.title,
-                                selected = isSelected,
-                                role = Role.Tab,
-                                contentColor = if (isSelected) semanticColors.icon else MaterialTheme.colorScheme.onSurfaceVariant,
-                                onClick = { navigateTo(destination.url, index) },
-                            ) { modifier ->
-                                Icon(
-                                    imageVector = destination.icon,
-                                    contentDescription = null,
-                                    modifier = modifier,
-                                )
-                            }
+                KiyoriSafeFloatingBottomBar {
+                    navDestinations.forEachIndexed { index, destination ->
+                        val isSelected = selectedTabIndex == index
+                        KiyoriFloatingCapsuleBottomBarItem(
+                            contentDescription = destination.title,
+                            label = destination.title,
+                            selected = isSelected,
+                            role = Role.Tab,
+                            contentColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            onClick = { navigateTo(destination.url, index) },
+                        ) { modifier ->
+                            Icon(
+                                imageVector = getIconForIndex(index, selected = isSelected),
+                                contentDescription = null,
+                                modifier = modifier,
+                            )
                         }
                     }
                 }

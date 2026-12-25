@@ -1,10 +1,14 @@
 package com.ai.assistance.operit.ui.features.token.model
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CreditCard
-import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.CreditCard
+import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.CreditCard
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.ai.assistance.operit.R
 import com.kiyori.platform.android.ApplicationContextAccess
@@ -35,11 +39,11 @@ data class NavDestination(
     val icon: ImageVector
 )
 
-// 获取导航目标的图标
-fun getIconForIndex(index: Int): ImageVector = when (index) {
-    0 -> Icons.Default.Key
-    1 -> Icons.Default.Dashboard
-    2 -> Icons.Default.CreditCard
-    3 -> Icons.Default.Person
-    else -> Icons.Default.Key
+// 获取导航目标的图标（支持空心↔实心主题色切换）
+fun getIconForIndex(index: Int, selected: Boolean = false): ImageVector = when (index) {
+    0 -> if (selected) Icons.Rounded.Key else Icons.Outlined.Key
+    1 -> if (selected) Icons.Rounded.Dashboard else Icons.Outlined.Dashboard
+    2 -> if (selected) Icons.Rounded.CreditCard else Icons.Outlined.CreditCard
+    3 -> if (selected) Icons.Rounded.AccountCircle else Icons.Outlined.AccountCircle
+    else -> if (selected) Icons.Rounded.Key else Icons.Outlined.Key
 }

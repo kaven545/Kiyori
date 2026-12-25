@@ -99,7 +99,7 @@ private fun LogConsoleSource.supportsLiveStreaming(): Boolean =
         this == LogConsoleSource.EXTENSIONS ||
         this == LogConsoleSource.READER
 
-/** 从 Kiyori 设置直接进入时的标准顶栏包装页，复用唯一统一日志中心内容。 */
+/** 从 Kiyori 设置直接进入时的标准顶栏包装页，复用唯一统一日志中心内容与大标题上滑收起顶栏。 */
 @Composable
 internal fun LogConsoleSettingsPage(
     onBack: () -> Unit,
@@ -110,65 +110,24 @@ internal fun LogConsoleSettingsPage(
     onOpenPlayerDiagnostics: (() -> Unit)? = null,
     onOpenImageGenerationWorkbench: (() -> Unit)? = null,
 ) {
-    com.kiyori.design.theme.KiyoriSettingsTheme {
-        val mist = kiyoriMistBackdropColors()
-        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-            Column(
-                modifier = modifier
-                    .fillMaxSize()
-                    .kiyoriMistBackdrop(mist),
-            ) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = mist.chromeFill,
-                    tonalElevation = 0.dp,
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                            .heightIn(min = 52.dp)
-                            .padding(start = 4.dp, end = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                contentDescription = "返回",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                        Text(
-                            text = LOG_CENTER_PAGE_TITLE,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .weight(1f)
-                                .semantics { heading() },
-                        )
-                    }
-                }
-                HorizontalDivider(
-                    thickness = KiyoriSurfaceTokens.outlineWidth,
-                    color = mist.chromeHairline,
-                )
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
-                ) {
-                    LogConsoleScreen(
-                        hasActiveWebSession = hasActiveWebSession,
-                        onOpenWebDebug = onOpenWebDebug,
-                        hasActivePlayerSession = hasActivePlayerSession,
-                        onOpenPlayerDiagnostics = onOpenPlayerDiagnostics,
-                        onOpenImageGenerationWorkbench = onOpenImageGenerationWorkbench,
-                    )
-                }
-            }
+    com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage(
+        title = LOG_CENTER_PAGE_TITLE,
+        onBack = onBack,
+        modifier = modifier,
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+        ) {
+            LogConsoleScreen(
+                hasActiveWebSession = hasActiveWebSession,
+                onOpenWebDebug = onOpenWebDebug,
+                hasActivePlayerSession = hasActivePlayerSession,
+                onOpenPlayerDiagnostics = onOpenPlayerDiagnostics,
+                onOpenImageGenerationWorkbench = onOpenImageGenerationWorkbench,
+            )
         }
     }
 }

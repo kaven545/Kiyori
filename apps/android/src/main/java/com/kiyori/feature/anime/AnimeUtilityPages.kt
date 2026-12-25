@@ -7,6 +7,7 @@ import android.net.Uri
 import android.widget.FrameLayout
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -28,6 +29,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.runtime.browser.browser.*
 import com.kiyori.runtime.player.*
@@ -483,12 +486,22 @@ internal suspend fun writeAnimeDocument(context: Context,uri: Uri,text: String) 
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         KiyoriDialogOwnsScrim()
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-            Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-                Text(
-                    "${request.rule.name} · 完成站点验证",
-                    Modifier.padding(12.dp).semantics { heading() },
-                    style = MaterialTheme.typography.titleMedium,
+        val mist = kiyoriMistBackdropColors()
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .kiyoriMistBackdrop(mist),
+        ) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                    .imePadding(),
+            ) {
+                com.kiyori.ui.components.KiyoriCompactTopBar(
+                    title = "${request.rule.name} · 完成站点验证",
+                    onBack = onClose,
                 )
                 error?.let { AnimeErrorBanner(it) }
                 AndroidView(factory = { FrameLayout(it).also { frame -> host.attachContainer(frame) } },

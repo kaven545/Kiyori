@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.filled.*
@@ -23,7 +24,9 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FlipToBack
 import androidx.compose.material.icons.outlined.MoreVert
@@ -71,11 +74,10 @@ import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.files.models.*
 import com.kiyori.feature.files.models.FileManagerPane
 import com.kiyori.ui.components.KIYORI_ACTION_BAR_ICON_SIZE_DP
-import com.kiyori.ui.components.KiyoriActionBarAction
-import com.kiyori.ui.components.KiyoriActionBarSlot
 import com.kiyori.ui.components.KiyoriActionRole
-import com.kiyori.ui.components.KiyoriBottomBarRow
 import com.kiyori.ui.components.KiyoriContentTheme
+import com.kiyori.ui.components.KiyoriFloatingCapsuleBottomBar
+import com.kiyori.ui.components.KiyoriFloatingCapsuleBottomBarItem
 import com.kiyori.ui.components.KiyoriFolderIcon
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriToolbarAction
@@ -194,84 +196,65 @@ fun FileManagerTopBar(
                 val titleWidth = with(LocalDensity.current) {
                     rememberTextMeasurer().measure(title, style = titleStyle, maxLines = 1).size.width.toDp()
                 }
-                // 窄屏不再拆出第三层工具条，而是将低频次级操作收纳进溢出菜单，始终保持紧凑双层顶栏。
+                // 刷新已移入底部抽屉「工具箱」，顶栏右侧精简为 4 枚无底框主题调和线框图标（与 AI 对话第一行同款样式 B2）。
                 val actionSize = KiyoriTopBarGeometry.action.dp
-                val inlineWidth = titleWidth + actionSize * 6 + 16.dp
-                val compactActions = maxWidth < maxOf(360.dp, inlineWidth)
-                TopAppBar(
-                    windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-                    title = { Text(title, Modifier.semantics { heading() }, style = titleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    navigationIcon = {
-                        val backInteraction = remember { MutableInteractionSource() }
-                        IconButton(
-                            onClick = onExitFileManager,
-                            interactionSource = backInteraction,
-                            modifier = Modifier.size(48.dp).clip(CircleShape).kiyoriPressScale(backInteraction),
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回文件管理首页", Modifier.size(KiyoriSearchGeometry.icon.dp))
-                        }
-                    },
+                val inlineWidth = titleWidth + actionSize * 4 + 56.dp
+                val compactActions = maxWidth < maxOf(320.dp, inlineWidth)
+                com.kiyori.ui.components.KiyoriCompactTopBar(
+                    title = title,
+                    onBack = onExitFileManager,
+                    backContentDescription = "返回文件管理首页",
+                    encapsulateActions = false,
+                    usePlainNavigationIcon = true,
                     actions = {
-                        KiyoriTopBarActions {
-                            KiyoriToolbarAction(Icons.Outlined.Search, "搜索当前列", KiyoriActionRole.NAVIGATE,
-                                badge = isSearching, onClick = onShowSearchDialog)
-                            if (!compactActions) {
-                                KiyoriToolbarAction(Icons.Outlined.Tune, "筛选当前列", KiyoriActionRole.ORGANIZE,
-                                    selected = hasFilter, badge = hasFilter, onClick = onShowFilter)
-                                KiyoriToolbarAction(Icons.AutoMirrored.Outlined.Sort, "排序当前列", KiyoriActionRole.ARRANGE, onClick = onShowSort)
-                                KiyoriToolbarAction(Icons.Outlined.ArrowUpward, "上一级", KiyoriActionRole.NAVIGATE,
-                                    enabled = canNavigateUp, onClick = onNavigateUp)
-                                KiyoriToolbarAction(Icons.Outlined.Refresh, "刷新当前列", KiyoriActionRole.EXECUTE,
-                                    loading = refreshing, onClick = onRefresh)
-                            } else {
-                                KiyoriToolbarAction(Icons.Outlined.ArrowUpward, "上一级", KiyoriActionRole.NAVIGATE,
-                                    enabled = canNavigateUp, onClick = onNavigateUp)
-                                Box {
-                                    KiyoriToolbarAction(
-                                        Icons.Outlined.MoreVert,
-                                        "更多视图操作",
-                                        KiyoriActionRole.ORGANIZE,
-                                        selected = hasFilter,
-                                        badge = hasFilter,
-                                        loading = refreshing,
-                                        onClick = { overflowMenuExpanded = true },
+                        KiyoriToolbarAction(Icons.Outlined.Search, "搜索当前列", KiyoriActionRole.NAVIGATE,
+                            badge = isSearching, onClick = onShowSearchDialog)
+                        if (!compactActions) {
+                            KiyoriToolbarAction(Icons.Outlined.Tune, "筛选当前列", KiyoriActionRole.ORGANIZE,
+                                selected = hasFilter, badge = hasFilter, onClick = onShowFilter)
+                            KiyoriToolbarAction(Icons.AutoMirrored.Outlined.Sort, "排序当前列", KiyoriActionRole.ARRANGE, onClick = onShowSort)
+                            KiyoriToolbarAction(Icons.Outlined.ArrowUpward, "上一级", KiyoriActionRole.NAVIGATE,
+                                enabled = canNavigateUp, onClick = onNavigateUp)
+                        } else {
+                            KiyoriToolbarAction(Icons.Outlined.ArrowUpward, "上一级", KiyoriActionRole.NAVIGATE,
+                                enabled = canNavigateUp, onClick = onNavigateUp)
+                            Box {
+                                KiyoriToolbarAction(
+                                    Icons.Outlined.MoreVert,
+                                    "更多视图操作",
+                                    KiyoriActionRole.ORGANIZE,
+                                    selected = hasFilter,
+                                    badge = hasFilter,
+                                    loading = refreshing,
+                                    onClick = { overflowMenuExpanded = true },
+                                )
+                                DropdownMenu(
+                                    expanded = overflowMenuExpanded,
+                                    onDismissRequest = { overflowMenuExpanded = false },
+                                    shape = KiyoriUiShapes.card,
+                                    containerColor = kiyoriSurfaceColors().popup,
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text(if (hasFilter) "筛选当前列（已启用）" else "筛选当前列") },
+                                        leadingIcon = { Icon(Icons.Outlined.Tune, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                        onClick = { overflowMenuExpanded = false; onShowFilter() },
                                     )
-                                    DropdownMenu(
-                                        expanded = overflowMenuExpanded,
-                                        onDismissRequest = { overflowMenuExpanded = false },
-                                        shape = KiyoriUiShapes.card,
-                                        containerColor = kiyoriSurfaceColors().popup,
-                                    ) {
-                                        DropdownMenuItem(
-                                            text = { Text(if (hasFilter) "筛选当前列（已启用）" else "筛选当前列") },
-                                            leadingIcon = { Icon(Icons.Outlined.Tune, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                            onClick = { overflowMenuExpanded = false; onShowFilter() },
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text("排序当前列") },
-                                            leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Sort, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                            onClick = { overflowMenuExpanded = false; onShowSort() },
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text(if (refreshing) "正在刷新…" else "刷新当前列") },
-                                            leadingIcon = { Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                            onClick = { overflowMenuExpanded = false; onRefresh() },
-                                        )
-                                    }
+                                    DropdownMenuItem(
+                                        text = { Text("排序当前列") },
+                                        leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Sort, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                        onClick = { overflowMenuExpanded = false; onShowSort() },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(if (refreshing) "正在刷新…" else "刷新当前列") },
+                                        leadingIcon = { Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                        onClick = { overflowMenuExpanded = false; onRefresh() },
+                                    )
                                 }
                             }
                         }
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = mist.chromeFill,
-                        scrolledContainerColor = mist.chromeFill,
-                        titleContentColor = MaterialTheme.colorScheme.onSurface,
-                        navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
-                        actionIconContentColor = MaterialTheme.colorScheme.onSurface,
-                    ),
                 )
             }
-            HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
             // 路径与面包屑导航条：48dp 存储抽屉热区 + 尾段优先横向滚动胶囊面包屑 + 48dp 路径编辑按钮。
             Surface(color = mist.sunkenFill, modifier = Modifier.fillMaxWidth()) {
                 val segments = remember(currentPath) { resolveFileBreadcrumbSegments(currentPath) }
@@ -434,124 +417,170 @@ fun FileManagerBottomBar(
                     onCancelSelection = onCancelSelection,
                 )
             }
-            HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
-            Surface(color = mist.chromeFill, contentColor = MaterialTheme.colorScheme.onSurface) {
-                KiyoriBottomBarRow {
-                    if (selectionMode && hasDirectTransferActions) {
-                        val hasSelected = selectedCount > 0
-                        KiyoriActionBarAction(
-                            icon = Icons.Rounded.ContentCopy,
-                            contentDescription = if (hasSelected) "复制所选项目" else "复制（请先选择项目）",
-                            enabled = hasSelected,
-                            onClick = onCopySelection,
+            KiyoriFloatingCapsuleBottomBar {
+                if (selectionMode && hasDirectTransferActions) {
+                    val hasSelected = selectedCount > 0
+                    KiyoriFloatingCapsuleBottomBarItem(
+                        contentDescription = if (hasSelected) "复制所选项目" else "复制（请先选择项目）",
+                        label = "复制",
+                        enabled = hasSelected,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        onClick = onCopySelection,
+                        iconSize = 20.dp,
+                    ) { iconModifier ->
+                        Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = iconModifier)
+                    }
+                    KiyoriFloatingCapsuleBottomBarItem(
+                        contentDescription = if (hasSelected) "移动所选项目" else "移动（请先选择项目）",
+                        label = "移动",
+                        enabled = hasSelected,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        onClick = onMoveSelection,
+                        iconSize = 20.dp,
+                    ) { iconModifier ->
+                        Icon(Icons.AutoMirrored.Outlined.DriveFileMove, contentDescription = null, modifier = iconModifier)
+                    }
+                    KiyoriFloatingCapsuleBottomBarItem(
+                        contentDescription = if (hasSelected) "删除所选项目" else "删除（请先选择项目）",
+                        label = "删除",
+                        enabled = hasSelected,
+                        contentColor = KiyoriSemanticTone.RED.resolveColors().icon,
+                        onClick = onDeleteSelection,
+                        iconSize = 20.dp,
+                    ) { iconModifier ->
+                        Icon(Icons.Outlined.DeleteOutline, contentDescription = null, modifier = iconModifier)
+                    }
+                    KiyoriFloatingCapsuleBottomBarItem(
+                        contentDescription = "更多操作",
+                        label = "更多",
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        onClick = onOpenMenu,
+                        iconSize = 20.dp,
+                    ) { iconModifier ->
+                        Icon(Icons.Outlined.MoreVert, contentDescription = null, modifier = iconModifier)
+                    }
+                } else if (selectionMode) {
+                    KiyoriFloatingCapsuleBottomBarItem(
+                        contentDescription = if (allSelected) "已全选" else "全选",
+                        label = if (allSelected) "已全选" else "全选",
+                        selected = allSelected,
+                        contentColor = if (allSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        onClick = onSelectAll,
+                        iconSize = 20.dp,
+                    ) { iconModifier ->
+                        Icon(Icons.Outlined.SelectAll, contentDescription = null, modifier = iconModifier)
+                    }
+                    KiyoriFloatingCapsuleBottomBarItem(
+                        contentDescription = "反选",
+                        label = "反选",
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        onClick = onInvertSelection,
+                        iconSize = 20.dp,
+                    ) { iconModifier ->
+                        Icon(Icons.Outlined.FlipToBack, contentDescription = null, modifier = iconModifier)
+                    }
+                    KiyoriFloatingCapsuleBottomBarItem(
+                        contentDescription = "取消选择",
+                        label = "取消",
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        onClick = onCancelSelection,
+                        iconSize = 20.dp,
+                    ) { iconModifier ->
+                        Icon(Icons.Outlined.Close, contentDescription = null, modifier = iconModifier)
+                    }
+                    KiyoriFloatingCapsuleBottomBarItem(
+                        contentDescription = "更多选择",
+                        label = "更多",
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        onClick = onMoreSelection,
+                        iconSize = 20.dp,
+                    ) { iconModifier ->
+                        Icon(Icons.Outlined.Tune, contentDescription = null, modifier = iconModifier)
+                    }
+                    KiyoriFloatingCapsuleBottomBarItem(
+                        contentDescription = "菜单",
+                        label = "菜单",
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        onClick = onOpenMenu,
+                        iconSize = 20.dp,
+                    ) { iconModifier ->
+                        Icon(
+                            painter = painterResource(R.drawable.ic_kiyori_tool_toolbox),
+                            contentDescription = null,
+                            modifier = iconModifier,
                         )
-                        KiyoriActionBarAction(
-                            icon = Icons.Rounded.DriveFileMove,
-                            contentDescription = if (hasSelected) "移动所选项目" else "移动（请先选择项目）",
-                            enabled = hasSelected,
-                            onClick = onMoveSelection,
+                    }
+                } else {
+                    KiyoriFloatingCapsuleBottomBarItem(
+                        contentDescription = if (canGoBack) "后退" else "后退（无上一页历史）",
+                        label = "后退",
+                        enabled = canGoBack,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        onClick = onBack,
+                        iconSize = 20.dp,
+                    ) { iconModifier ->
+                        Icon(
+                            painter = painterResource(R.drawable.ic_kiyori_browser_bottom_back),
+                            contentDescription = null,
+                            modifier = iconModifier,
                         )
-                        KiyoriActionBarAction(
-                            icon = Icons.Rounded.DeleteOutline,
-                            contentDescription = if (hasSelected) "删除所选项目" else "删除（请先选择项目）",
-                            enabled = hasSelected,
-                            contentColor = KiyoriSemanticTone.RED.resolveColors().icon,
-                            onClick = onDeleteSelection,
+                    }
+                    KiyoriFloatingCapsuleBottomBarItem(
+                        contentDescription = if (canGoForward) "前进" else "前进（无下一页历史）",
+                        label = "前进",
+                        enabled = canGoForward,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        onClick = onForward,
+                        iconSize = 20.dp,
+                    ) { iconModifier ->
+                        Icon(
+                            painter = painterResource(R.drawable.ic_kiyori_browser_bottom_forward),
+                            contentDescription = null,
+                            modifier = iconModifier,
                         )
-                        KiyoriActionBarAction(
-                            icon = Icons.Outlined.MoreVert,
-                            contentDescription = "更多操作",
-                            onClick = onOpenMenu,
-                        )
-                    } else if (selectionMode) {
-                        KiyoriActionBarAction(
-                            icon = Icons.Outlined.SelectAll,
-                            contentDescription = if (allSelected) "已全选" else "全选",
-                            selected = allSelected,
-                            contentColor = if (allSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                            onClick = onSelectAll,
-                        )
-                        KiyoriActionBarAction(
-                            icon = Icons.Outlined.FlipToBack,
-                            contentDescription = "反选",
-                            onClick = onInvertSelection,
-                        )
-                        KiyoriActionBarAction(
-                            icon = Icons.Outlined.Close,
-                            contentDescription = "取消选择",
-                            onClick = onCancelSelection,
-                        )
-                        KiyoriActionBarAction(
-                            icon = Icons.Outlined.Tune,
-                            contentDescription = "更多选择",
-                            onClick = onMoreSelection,
-                        )
-                        KiyoriActionBarSlot(
-                            contentDescription = "菜单",
-                            onClick = onOpenMenu,
-                        ) { iconModifier ->
-                            Icon(
-                                painter = painterResource(R.drawable.ic_kiyori_tool_toolbox),
-                                contentDescription = null,
-                                modifier = iconModifier,
-                            )
+                    }
+                    KiyoriFloatingCapsuleBottomBarItem(
+                        contentDescription = if (canCreate) "新建" else "新建（当前目录不可写入）",
+                        label = "新建",
+                        enabled = canCreate,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        onClick = onNew,
+                        iconSize = 20.dp,
+                    ) { iconModifier ->
+                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = iconModifier)
+                    }
+                    KiyoriFloatingCapsuleBottomBarItem(
+                        contentDescription = mirrorDescription,
+                        label = "同步",
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        onClick = onMirrorPath,
+                        iconSize = 20.dp,
+                    ) { iconModifier ->
+                        // 同一 SyncAlt 图标分上下半部着色，保持原有箭头轮廓及位置，清晰表达双栏同步方向。
+                        val ink = LocalContentColor.current
+                        val upper = if (activePane == FileManagerPane.LEFT) ink else ink.copy(alpha = 0.38f)
+                        val lower = if (activePane == FileManagerPane.RIGHT) ink else ink.copy(alpha = 0.38f)
+                        Box(iconModifier.size(KIYORI_ACTION_BAR_ICON_SIZE_DP.dp)) {
+                            Icon(Icons.Rounded.SyncAlt, null, Modifier.fillMaxSize().drawWithContent {
+                                clipRect(bottom = size.height / 2f) { this@drawWithContent.drawContent() }
+                            }, tint = upper)
+                            Icon(Icons.Rounded.SyncAlt, null, Modifier.fillMaxSize().drawWithContent {
+                                clipRect(top = size.height / 2f) { this@drawWithContent.drawContent() }
+                            }, tint = lower)
                         }
-                    } else {
-                        KiyoriActionBarSlot(
-                            contentDescription = if (canGoBack) "后退" else "后退（无上一页历史）",
-                            enabled = canGoBack,
-                            onClick = onBack,
-                        ) { iconModifier ->
-                            Icon(
-                                painter = painterResource(R.drawable.ic_kiyori_browser_bottom_back),
-                                contentDescription = null,
-                                modifier = iconModifier,
-                            )
-                        }
-                        KiyoriActionBarSlot(
-                            contentDescription = if (canGoForward) "前进" else "前进（无下一页历史）",
-                            enabled = canGoForward,
-                            onClick = onForward,
-                        ) { iconModifier ->
-                            Icon(
-                                painter = painterResource(R.drawable.ic_kiyori_browser_bottom_forward),
-                                contentDescription = null,
-                                modifier = iconModifier,
-                            )
-                        }
-                        KiyoriActionBarAction(
-                            icon = Icons.Outlined.Add,
-                            contentDescription = if (canCreate) "新建" else "新建（当前目录不可写入）",
-                            enabled = canCreate,
-                            onClick = onNew,
+                    }
+                    KiyoriFloatingCapsuleBottomBarItem(
+                        contentDescription = "菜单",
+                        label = "菜单",
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        onClick = onOpenMenu,
+                        iconSize = 20.dp,
+                    ) { iconModifier ->
+                        Icon(
+                            painter = painterResource(R.drawable.ic_kiyori_tool_toolbox),
+                            contentDescription = null,
+                            modifier = iconModifier,
                         )
-                        KiyoriActionBarSlot(
-                            contentDescription = mirrorDescription,
-                            onClick = onMirrorPath,
-                        ) { iconModifier ->
-                            // 同一 SyncAlt 图标分上下半部着色，保持原有箭头轮廓及位置，清晰表达双栏同步方向。
-                            val ink = LocalContentColor.current
-                            val upper = if (activePane == FileManagerPane.LEFT) ink else ink.copy(alpha = 0.38f)
-                            val lower = if (activePane == FileManagerPane.RIGHT) ink else ink.copy(alpha = 0.38f)
-                            Box(iconModifier.size(KIYORI_ACTION_BAR_ICON_SIZE_DP.dp)) {
-                                Icon(Icons.Rounded.SyncAlt, null, Modifier.fillMaxSize().drawWithContent {
-                                    clipRect(bottom = size.height / 2f) { this@drawWithContent.drawContent() }
-                                }, tint = upper)
-                                Icon(Icons.Rounded.SyncAlt, null, Modifier.fillMaxSize().drawWithContent {
-                                    clipRect(top = size.height / 2f) { this@drawWithContent.drawContent() }
-                                }, tint = lower)
-                            }
-                        }
-                        KiyoriActionBarSlot(
-                            contentDescription = "菜单",
-                            onClick = onOpenMenu,
-                        ) { iconModifier ->
-                            Icon(
-                                painter = painterResource(R.drawable.ic_kiyori_tool_toolbox),
-                                contentDescription = null,
-                                modifier = iconModifier,
-                            )
-                        }
                     }
                 }
             }

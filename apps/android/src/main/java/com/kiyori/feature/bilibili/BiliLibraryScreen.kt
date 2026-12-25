@@ -202,7 +202,12 @@ internal fun BiliLibraryScreen(onBack: () -> Unit, onRootChanged: (Boolean) -> U
                         }
                     }
                 }
-                state.shelf == null -> LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                state.shelf == null -> {
+                    val bottomClearance = com.kiyori.ui.components.LocalKiyoriFloatingBottomBarClearance.current
+                    LazyColumn(
+                        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + bottomClearance),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
                     item { BiliAccountCard(account, accountLoaded, accountError, active) { login = true } }
                     item { BiliParseField(input, { input = it }, onSubmit = ::parseInput) }
                     item {
@@ -229,6 +234,7 @@ internal fun BiliLibraryScreen(onBack: () -> Unit, onRootChanged: (Boolean) -> U
                         }
                     }
                     item { Text("选择内容后可播放或下载视频、音频与字幕。资源质量以当前账号实际权限为准。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
                 }
                 else -> LazyVerticalGrid(columns = GridCells.Fixed(columns), state = libraryGridState, modifier = Modifier.fillMaxSize().background(com.kiyori.design.theme.kiyoriSurfaceColors().groupedPage), contentPadding = PaddingValues(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

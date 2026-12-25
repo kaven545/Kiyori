@@ -18,8 +18,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
+import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -97,10 +99,11 @@ import com.kiyori.feature.files.viewmodel.FileManagerViewModel
 import com.kiyori.platform.util.ReferentialKey
 import com.kiyori.platform.window.KiyoriStatusBarAppearanceOverride
 import com.kiyori.ui.components.KiyoriAlertDialog
-import com.kiyori.ui.components.KiyoriBottomBarRow
+import com.kiyori.ui.components.KiyoriFloatingCapsuleBottomBar
 import com.kiyori.ui.components.KiyoriDialogOwnsScrim
 import com.kiyori.ui.components.KiyoriFolderIcon
 import com.kiyori.ui.components.KiyoriStateMessage
+import com.kiyori.ui.components.rememberKiyoriFloatingBottomBarClearance
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption
@@ -176,6 +179,7 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
     FileManagerCategoryTheme {
         val mist = kiyoriMistBackdropColors()
         KiyoriStatusBarAppearanceOverride(darkIcons = MaterialTheme.colorScheme.background.luminance() > 0.5f)
+        val selectionFloatingClearance = if (selectionMode) rememberKiyoriFloatingBottomBarClearance() else 0.dp
         Box(modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
         Scaffold(Modifier.fillMaxSize(), containerColor = androidx.compose.ui.graphics.Color.Transparent,
             contentWindowInsets = WindowInsets.safeDrawing,
@@ -185,15 +189,6 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
                 else FileManagerCategoryBrowseTopBar(category, view.grid, catalog.query.isNotEmpty(), catalog.hasFilter,
                     onBack = ::back, onSearch = { searchDrawer = true }, onFilter = { filterDrawer = true },
                     onSort = { sortDrawer = true }, onToggleView = { updateView(view.copy(grid = !view.grid)) }, label = catalog.label)
-            },
-            bottomBar = {
-                if (selectionMode) FileManagerCategorySelectionBar(listOf(
-                    FileManagerCategoryBarAction("分享", Icons.Outlined.Share, WebSessionBrowserMenuTone.NETWORK_LOG, canAct) { manager.shareIndexedFiles(selection) },
-                    FileManagerCategoryBarAction("复制", Icons.Outlined.ContentCopy, WebSessionBrowserMenuTone.ADD_BOOKMARK, canAct) { transfer = selection to false },
-                    FileManagerCategoryBarAction("移动", Icons.AutoMirrored.Rounded.DriveFileMove, WebSessionBrowserMenuTone.BOOKMARKS, canAct) { transfer = selection to true },
-                    FileManagerCategoryBarAction("删除", Icons.Rounded.DeleteOutline, WebSessionBrowserMenuTone.AD_MARKING, canAct) { manager.beginCategoryAction(selection, FileManagerActionKind.DELETE) },
-                    FileManagerCategoryBarAction("更多", Icons.Rounded.MoreHoriz, WebSessionBrowserMenuTone.TOOLBOX, true) { moreMenu = true },
-                ))
             }) { padding ->
             val layoutDirection = LocalLayoutDirection.current
             val bottomInsetPadding = padding.calculateBottomPadding()
@@ -204,7 +199,7 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
                         start = padding.calculateStartPadding(layoutDirection),
                         top = padding.calculateTopPadding(),
                         end = padding.calculateEndPadding(layoutDirection),
-                        bottom = if (selectionMode) bottomInsetPadding else 0.dp,
+                        bottom = 0.dp,
                     ),
             ) {
                 FileManagerCategoryScopeTabs(category, view.folders, label = label) { folders ->
@@ -262,7 +257,7 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
                                     start = 3.dp,
                                     top = 3.dp,
                                     end = 3.dp,
-                                    bottom = if (selectionMode) 6.dp else bottomInsetPadding + 8.dp,
+                                    bottom = if (selectionMode) selectionFloatingClearance + 8.dp else bottomInsetPadding + 8.dp,
                                 ),
                                 horizontalArrangement = Arrangement.spacedBy(1.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                 items(
@@ -341,7 +336,18 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
                         style = MaterialTheme.typography.bodySmall,
                     )
                 else if (manager.transferState.results.isNotEmpty()) TextButton(onClick = { manager.showTransferDetails = true },
-                    shape = KiyoriUiShapes.control, modifier = Modifier.padding(start = 4.dp, bottom = if (selectionMode) 0.dp else bottomInsetPadding)) { Text("查看最近复制 / 移动结果") }
+                    shape = KiyoriUiShapes.control, modifier = Modifier.padding(start = 4.dp, bottom = if (selectionMode) selectionFloatingClearance else bottomInsetPadding)) { Text("查看最近复制 / 移动结果") }
+            }
+        }
+        if (selectionMode) {
+            Box(Modifier.align(Alignment.BottomCenter)) {
+                FileManagerCategorySelectionBar(listOf(
+                    FileManagerCategoryBarAction("分享", Icons.Outlined.Share, WebSessionBrowserMenuTone.NETWORK_LOG, canAct) { manager.shareIndexedFiles(selection) },
+                    FileManagerCategoryBarAction("复制", Icons.Outlined.ContentCopy, WebSessionBrowserMenuTone.ADD_BOOKMARK, canAct) { transfer = selection to false },
+                    FileManagerCategoryBarAction("移动", Icons.AutoMirrored.Outlined.DriveFileMove, WebSessionBrowserMenuTone.BOOKMARKS, canAct) { transfer = selection to true },
+                    FileManagerCategoryBarAction("删除", Icons.Outlined.DeleteOutline, WebSessionBrowserMenuTone.AD_MARKING, canAct) { manager.beginCategoryAction(selection, FileManagerActionKind.DELETE) },
+                    FileManagerCategoryBarAction("更多", Icons.Outlined.MoreHoriz, WebSessionBrowserMenuTone.TOOLBOX, true) { moreMenu = true },
+                ))
             }
         }
         }
@@ -621,49 +627,49 @@ internal fun CategoryDestinationPicker(root: String, move: Boolean, onDismiss: (
                 containerColor = Color.Transparent,
                 contentWindowInsets = WindowInsets.safeDrawing,
                 topBar = {
-                Column {
-                TopAppBar(
-                    windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = mist.chromeFill,
-                        scrolledContainerColor = mist.chromeFill,
-                    ),
-                    title = {
-                    Text(
-                        title,
-                        Modifier.semantics { heading() },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    com.kiyori.ui.components.KiyoriCompactTopBar(
+                        title = title,
+                        onBack = ::up,
+                        backContentDescription = if (path == root) "取消选择目标" else "返回上一级",
                     )
-                }, navigationIcon = {
-                    IconButton(onClick = ::up) { Icon(Icons.AutoMirrored.Filled.ArrowBack, if (path == root) "取消选择目标" else "返回上一级", Modifier.size(KiyoriSearchGeometry.icon.dp), tint = MaterialTheme.colorScheme.onSurface) }
-                })
-                HorizontalDivider(thickness = com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
-                }
-            }, bottomBar = { KiyoriBottomBarRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                TextButton(onClick = onDismiss, shape = KiyoriUiShapes.control) { Text("取消") }
-                Button(enabled = !loading && error == null, onClick = { onChoose(path) }, shape = KiyoriUiShapes.control) { Text(confirmLabel) }
-            } }) { padding ->
-                Column(Modifier.fillMaxSize().padding(padding)) {
-                    FileManagerCategoryPathBar(path.removePrefix(root).trim('/'),
-                        if (loading) "读取中" else "${directories.size} 个文件夹", rootLabel = if (root == "/") "设备目录" else "内部存储") { target ->
-                        path = if (target.isEmpty()) root else File(root, target).path
+                }) { padding ->
+                val pickerBottomClearance = rememberKiyoriFloatingBottomBarClearance()
+                Box(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
+                    Column(Modifier.fillMaxSize()) {
+                        FileManagerCategoryPathBar(path.removePrefix(root).trim('/'),
+                            if (loading) "读取中" else "${directories.size} 个文件夹", rootLabel = if (root == "/") "设备目录" else "内部存储") { target ->
+                            path = if (target.isEmpty()) root else File(root, target).path
+                        }
+                        error?.let {
+                            KiyoriStateMessage(
+                                title = "无法读取目录",
+                                description = it,
+                                icon = Icons.Rounded.ErrorOutline,
+                                iconTint = MaterialTheme.colorScheme.error,
+                                iconContainerColor = MaterialTheme.colorScheme.errorContainer,
+                            )
+                        }
+                        LazyColumn(
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(bottom = pickerBottomClearance),
+                        ) { items(if (loading) emptyList() else directories, key = { it.path }) { directory ->
+                            ListItem(headlineContent = { Text(directory.name) }, leadingContent = { FileManagerIconBadge(Icons.Rounded.Folder, com.kiyori.design.theme.KiyoriSemanticTone.ORANGE) },
+                                modifier = Modifier.clip(KiyoriUiShapes.control).combinedClickable(onClick = { path = directory.path }))
+                        } }
                     }
-                    error?.let {
-                        KiyoriStateMessage(
-                            title = "无法读取目录",
-                            description = it,
-                            icon = Icons.Rounded.ErrorOutline,
-                            iconTint = MaterialTheme.colorScheme.error,
-                            iconContainerColor = MaterialTheme.colorScheme.errorContainer,
-                        )
+                    KiyoriFloatingCapsuleBottomBar(
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                        capsuleHeight = 56.dp,
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TextButton(onClick = onDismiss, shape = KiyoriUiShapes.pill) { Text("取消") }
+                            Button(enabled = !loading && error == null, onClick = { onChoose(path) }, shape = KiyoriUiShapes.pill) { Text(confirmLabel) }
+                        }
                     }
-                    LazyColumn { items(if (loading) emptyList() else directories, key = { it.path }) { directory ->
-                        ListItem(headlineContent = { Text(directory.name) }, leadingContent = { FileManagerIconBadge(Icons.Rounded.Folder, com.kiyori.design.theme.KiyoriSemanticTone.ORANGE) },
-                            modifier = Modifier.clip(KiyoriUiShapes.control).combinedClickable(onClick = { path = directory.path }))
-                    } }
                 }
             }
         }

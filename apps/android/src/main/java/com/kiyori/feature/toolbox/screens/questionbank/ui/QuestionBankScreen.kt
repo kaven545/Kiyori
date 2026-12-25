@@ -7,39 +7,40 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.FindInPage
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.FindInPage
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.ai.assistance.operit.R
 import com.kiyori.app.ai.PendingChatDraftHandler
 import com.kiyori.app.ai.components.LocalKiyoriAiDrawerOpen
 import com.kiyori.design.theme.KiyoriMotion
@@ -48,11 +49,15 @@ import com.kiyori.feature.toolbox.screens.questionbank.LibraryBrowseStyle
 import com.kiyori.feature.toolbox.screens.questionbank.QuestionBankTab
 import com.kiyori.feature.toolbox.screens.questionbank.QuestionBankWorkspace
 import com.kiyori.feature.toolbox.screens.questionbank.StudySubPage
-import com.kiyori.ui.components.KiyoriBottomBarItem
-import com.kiyori.ui.components.KiyoriBottomBarRow
+import com.kiyori.ui.components.KiyoriFloatingCapsuleBottomBarItem
+import com.kiyori.ui.components.KiyoriSplitFloatingBottomBar
 import com.kiyori.ui.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.LocalKiyoriFloatingBottomBarClearance
 import com.kiyori.ui.components.RegisterRouteBackGuard
+import com.kiyori.ui.components.rememberKiyoriFloatingBottomBarClearance
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
 @RequiresApi(Build.VERSION_CODES.O)
 @Composable
@@ -246,17 +251,46 @@ fun QuestionBankScreen(
         selectedTab != QuestionBankTab.AI &&
         !(selectedTab == QuestionBankTab.LIBRARY && state.activeOutline != null) &&
         !(selectedTab == QuestionBankTab.SETTINGS && activeSettingsSubPage != QbSettingsSubPage.HOME)
+    val floatingClearance = if (showBottomBar) rememberKiyoriFloatingBottomBarClearance() else 0.dp
+    // 「AI 助手」已分离为左侧独立圆形悬浮按钮；右侧 3 个常规页面「题库 ⇄ 搜题 ⇄ 设置」构成完整连续可滑分段。
+    val swipeableTabs = remember {
+        listOf(QuestionBankTab.LIBRARY, QuestionBankTab.SEARCH, QuestionBankTab.SETTINGS)
+    }
+    val mainPagerState = rememberPagerState(
+        initialPage = swipeableTabs.indexOf(selectedTab).coerceAtLeast(0),
+        pageCount = { swipeableTabs.size },
+    )
+    val coroutineScope = rememberCoroutineScope()
+    LaunchedEffect(mainPagerState) {
+        snapshotFlow { mainPagerState.settledPage }
+            .distinctUntilChanged()
+            .collect { idx ->
+                val settledTab = swipeableTabs.getOrNull(idx) ?: return@collect
+                if (selectedTab in swipeableTabs && selectedTab != settledTab) {
+                    selectedTab = settledTab
+                }
+            }
+    }
+    LaunchedEffect(selectedTab) {
+        val targetIdx = swipeableTabs.indexOf(selectedTab)
+        if (targetIdx >= 0 && mainPagerState.settledPage != targetIdx && mainPagerState.targetPage != targetIdx) {
+            val jumpDistance = kotlin.math.abs(mainPagerState.settledPage - targetIdx)
+            if (jumpDistance > 1) {
+                mainPagerState.scrollToPage(targetIdx)
+            } else {
+                mainPagerState.animateScrollToPage(targetIdx)
+            }
+        }
+    }
+    val highlightedTab = if (selectedTab in swipeableTabs) {
+        swipeableTabs.getOrElse(mainPagerState.targetPage) { selectedTab }
+    } else {
+        selectedTab
+    }
+    val tabGroupKey = if (selectedTab == QuestionBankTab.AI) "ai" else "main_tabs"
 
-    Column(Modifier.fillMaxSize()) {
-        Box(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .consumeWindowInsets(
-                    if (showBottomBar) WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
-                    else WindowInsets(0, 0, 0, 0),
-                ),
-        ) {
+    CompositionLocalProvider(LocalKiyoriFloatingBottomBarClearance provides floatingClearance) {
+        Box(Modifier.fillMaxSize()) {
             AnimatedContent(
                 targetState = topModeKey,
                 transitionSpec = {
@@ -322,42 +356,75 @@ fun QuestionBankScreen(
                     }
                     else -> {
                         AnimatedContent(
-                            targetState = selectedTab,
+                            targetState = tabGroupKey,
                             transitionSpec = {
-                                val forward = targetState.ordinal >= initialState.ordinal
+                                val forward = targetState == "ai"
                                 KiyoriMotion.sharedHorizontalTransition(
                                     forward = forward,
                                     reducedMotion = reducedMotion,
                                 )
                             },
-                            label = "qb_tab_content",
-                        ) { tab ->
-                            when (tab) {
-                                QuestionBankTab.LIBRARY -> QuestionBankLibraryTab(
-                                    state = state,
-                                    workspace = workspace,
-                                    onBack = onBack,
-                                    onOpenSubPage = ::openSubPage,
-                                    onPickImportFile = ::launchImportPicker,
-                                )
-                                QuestionBankTab.SEARCH -> QuestionBankSearchTab(
-                                    state = state,
-                                    workspace = workspace,
-                                    onBack = onBack,
-                                    onAskAiForQuestion = { q ->
-                                        val prompt = buildString {
-                                            append("请解析这道${q.typeLabel}：\n")
-                                            append(q.stem)
-                                            if (q.options.isNotEmpty()) {
-                                                append("\n")
-                                                q.options.forEach { append("${it.label}. ${it.text}\n") }
-                                            }
+                            label = "qb_tab_group",
+                        ) { groupKey ->
+                            when (groupKey) {
+                                "main_tabs" -> {
+                                    val canSwipeMainTabs = showBottomBar &&
+                                        state.activeOutline == null &&
+                                        activeSettingsSubPage == QbSettingsSubPage.HOME &&
+                                        !(selectedTab == QuestionBankTab.LIBRARY &&
+                                            state.browseStyle == LibraryBrowseStyle.DIRECTORY &&
+                                            state.currentFolderPath.isNotEmpty())
+                                    HorizontalPager(
+                                        state = mainPagerState,
+                                        modifier = Modifier.fillMaxSize(),
+                                        userScrollEnabled = canSwipeMainTabs,
+                                        beyondViewportPageCount = 1,
+                                        key = { idx -> swipeableTabs[idx].name },
+                                    ) { pageIdx ->
+                                        when (swipeableTabs[pageIdx]) {
+                                            QuestionBankTab.LIBRARY -> QuestionBankLibraryTab(
+                                                state = state,
+                                                workspace = workspace,
+                                                onBack = onBack,
+                                                onOpenSubPage = ::openSubPage,
+                                                onPickImportFile = ::launchImportPicker,
+                                            )
+                                            QuestionBankTab.SEARCH -> QuestionBankSearchTab(
+                                                state = state,
+                                                workspace = workspace,
+                                                onBack = onBack,
+                                                onAskAiForQuestion = { q ->
+                                                    val prompt = buildString {
+                                                        append("请解析这道${q.typeLabel}：\n")
+                                                        append(q.stem)
+                                                        if (q.options.isNotEmpty()) {
+                                                            append("\n")
+                                                            q.options.forEach { append("${it.label}. ${it.text}\n") }
+                                                        }
+                                                    }
+                                                    PendingChatDraftHandler.setPendingDraft(prompt, source = "question_bank")
+                                                    switchToTab(QuestionBankTab.AI)
+                                                },
+                                            )
+                                            else -> QuestionBankManageTab(
+                                                state = state,
+                                                workspace = workspace,
+                                                activeSubPage = activeSettingsSubPage,
+                                                onNavigateSubPage = { activeSettingsSubPage = it },
+                                                onRegisterBackHandler = ::registerChildBackHandler,
+                                                onBack = onBack,
+                                                onPickImportFile = ::launchImportPicker,
+                                                onOpenStudySubPage = ::openSubPage,
+                                                onOpenCollectionInLibrary = { colId ->
+                                                    activeSettingsSubPage = QbSettingsSubPage.HOME
+                                                    selectedTab = QuestionBankTab.LIBRARY
+                                                    workspace.openCollectionOutline(colId)
+                                                },
+                                            )
                                         }
-                                        PendingChatDraftHandler.setPendingDraft(prompt, source = "question_bank")
-                                        switchToTab(QuestionBankTab.AI)
-                                    },
-                                )
-                                QuestionBankTab.AI -> QuestionBankAiTab(
+                                    }
+                                }
+                                else -> QuestionBankAiTab(
                                     hasBackgroundImage = hasBackgroundImage,
                                     onNavigateToSettings = onNavigateToSettings,
                                     onNavigateToUserPreferences = onNavigateToUserPreferences,
@@ -367,21 +434,6 @@ fun QuestionBankScreen(
                                     onLoading = onLoading,
                                     onError = onError,
                                     onGestureConsumed = onGestureConsumed,
-                                )
-                                QuestionBankTab.SETTINGS -> QuestionBankManageTab(
-                                    state = state,
-                                    workspace = workspace,
-                                    activeSubPage = activeSettingsSubPage,
-                                    onNavigateSubPage = { activeSettingsSubPage = it },
-                                    onRegisterBackHandler = ::registerChildBackHandler,
-                                    onBack = onBack,
-                                    onPickImportFile = ::launchImportPicker,
-                                    onOpenStudySubPage = ::openSubPage,
-                                    onOpenCollectionInLibrary = { colId ->
-                                        activeSettingsSubPage = QbSettingsSubPage.HOME
-                                        selectedTab = QuestionBankTab.LIBRARY
-                                        workspace.openCollectionOutline(colId)
-                                    },
                                 )
                             }
                         }
@@ -400,40 +452,61 @@ fun QuestionBankScreen(
                 hostState = snackbar.hostState,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
+                    .padding(bottom = if (showBottomBar) floatingClearance else 0.dp)
                     .then(if (showBottomBar) Modifier else Modifier.navigationBarsPadding())
                     .padding(horizontal = 16.dp, vertical = 12.dp),
             )
-        }
 
-        if (showBottomBar) {
-            val qbMist = com.kiyori.design.theme.kiyoriMistBackdropColors()
-            Surface(color = qbMist.chromeFill, tonalElevation = 0.dp) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    androidx.compose.material3.HorizontalDivider(
-                        thickness = com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth,
-                        color = qbMist.chromeHairline,
-                    )
-                    KiyoriBottomBarRow {
-                        QuestionBankTab.entries.forEach { tab ->
-                            val selected = selectedTab == tab
-                            KiyoriBottomBarItem(
-                                contentDescription = tab.label,
-                                onClick = { switchToTab(tab) },
-                                label = tab.label,
-                                selected = selected,
-                                role = Role.Tab,
-                                contentColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            ) { modifier ->
-                                Icon(
-                                    imageVector = when (tab) {
-                                        QuestionBankTab.LIBRARY -> Icons.AutoMirrored.Outlined.MenuBook
-                                        QuestionBankTab.SEARCH -> Icons.Outlined.Search
-                                        QuestionBankTab.AI -> Icons.Outlined.AutoAwesome
-                                        QuestionBankTab.SETTINGS -> Icons.Outlined.Settings
-                                    },
+            if (showBottomBar) {
+                KiyoriSplitFloatingBottomBar(
+                    leadingIcon = Icons.Outlined.AutoAwesome,
+                    leadingContentDescription = QuestionBankTab.AI.label,
+                    onLeadingClick = { switchToTab(QuestionBankTab.AI) },
+                    leadingSelected = highlightedTab == QuestionBankTab.AI,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                ) {
+                    swipeableTabs.forEach { tab ->
+                        val selected = highlightedTab == tab
+                        KiyoriFloatingCapsuleBottomBarItem(
+                            contentDescription = tab.label,
+                            onClick = {
+                                val targetIdx = swipeableTabs.indexOf(tab)
+                                selectedTab = tab
+                                if (targetIdx >= 0) {
+                                    coroutineScope.launch {
+                                        if (kotlin.math.abs(mainPagerState.currentPage - targetIdx) > 1) {
+                                            mainPagerState.scrollToPage(targetIdx)
+                                        } else {
+                                            mainPagerState.animateScrollToPage(targetIdx)
+                                        }
+                                    }
+                                }
+                            },
+                            label = tab.label,
+                            selected = selected,
+                            role = Role.Tab,
+                            contentColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        ) { modifier ->
+                            when (tab) {
+                                QuestionBankTab.LIBRARY -> Icon(
+                                    imageVector = if (selected) Icons.AutoMirrored.Rounded.MenuBook else Icons.AutoMirrored.Outlined.MenuBook,
                                     contentDescription = null,
                                     modifier = modifier,
                                 )
+                                QuestionBankTab.SEARCH -> Icon(
+                                    imageVector = if (selected) Icons.Rounded.FindInPage else Icons.Outlined.FindInPage,
+                                    contentDescription = null,
+                                    modifier = modifier,
+                                )
+                                QuestionBankTab.SETTINGS -> Icon(
+                                    painter = painterResource(
+                                        if (selected) R.drawable.ic_kiyori_tool_settings_selected_fill
+                                        else R.drawable.ic_kiyori_tool_settings,
+                                    ),
+                                    contentDescription = null,
+                                    modifier = modifier,
+                                )
+                                QuestionBankTab.AI -> Unit
                             }
                         }
                     }

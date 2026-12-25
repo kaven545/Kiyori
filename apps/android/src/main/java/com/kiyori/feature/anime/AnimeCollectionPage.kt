@@ -49,8 +49,14 @@ internal fun sortedAnimeCollection(entries: List<AnimeLibraryEntry>,sort: String
                     else selection.orEmpty() + sorted.map { it.subject.id } }) { Text("全选筛选结果") }
                 if(!selection.isNullOrEmpty()) AnimeChoiceMenu("修改 ${selection?.size} 部",collectionFilters.drop(1) + "取消追番",{ action = it })
             }
-            LazyVerticalGrid(GridCells.Fixed(ANIME_COVER_COLUMNS),Modifier.weight(1f),contentPadding = PaddingValues(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            val bottomClearance = com.kiyori.ui.components.LocalKiyoriFloatingBottomBarClearance.current
+            LazyVerticalGrid(
+                GridCells.Fixed(ANIME_COVER_COLUMNS),
+                Modifier.weight(1f),
+                contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 12.dp + bottomClearance),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 items(sorted,key = { it.subject.id }) { entry -> Column {
                     fun select(checked: Boolean) { selection = if(checked) selection.orEmpty() + entry.subject.id else selection.orEmpty() - entry.subject.id }
                     Box {

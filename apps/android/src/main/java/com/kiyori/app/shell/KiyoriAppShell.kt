@@ -24,6 +24,7 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
@@ -102,6 +103,7 @@ import com.kiyori.integration.ai.onboarding.KiyoriOnboardingScreen
 import com.kiyori.integration.ai.onboarding.KiyoriPermissionsSettingsPage
 import com.kiyori.ui.common.gestures.AiContentHorizontalGestureOwnership
 import com.kiyori.ui.common.gestures.LocalAiContentHorizontalGestureOwnership
+import com.kiyori.ui.components.buildKiyoriSwipeableTabSegments
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -481,8 +483,10 @@ internal fun KiyoriAppShell(
             }
         }
 
+        var primarySwipeHighlightDestination by remember { mutableStateOf<PrimaryDestination?>(null) }
         if (state.primaryDestination != PrimaryDestination.SOFTWARE_HOME) {
             if (state.primaryDestination == PrimaryDestination.BROWSER_HOME) {
+                LaunchedEffect(Unit) { primarySwipeHighlightDestination = null }
                 CompositionLocalProvider(
                     com.kiyori.design.theme.LocalKiyoriOpenAppearanceSettings provides onOpenAppearanceSettingsFromKiyoriSettings,
                 ) {
@@ -494,118 +498,186 @@ internal fun KiyoriAppShell(
                     )
                 }
             } else {
-                primaryPageState.SaveableStateProvider(state.primaryDestination.name) {
-                    KiyoriPrimaryRootPage(
-                        destination = state.primaryDestination,
-                        onOpenAccountConnections = onOpenAccountConnectionsFromKiyoriSettings,
-                        onOpenAiAssistant = onOpenAiAssistantFromKiyoriSettings,
-                        onOpenDocumentWorkbench = { DocumentWorkspace.getInstance(catalogContext).showLibrary() },
-                        onOpenMusic = { onStateChange(state.copy(musicVisible = true, musicSessionOpen = true)) },
-                        onOpenWeather = { onStateChange(state.openWeather()) },
-                        onOpenTool = onOpenToolboxEntry,
-                        onToolboxBack = if (state.toolboxReturnToAi) dispatchShellBack else null,
-                        toolboxActive = state.settingsNavigation == null && state.child == null,
-                        toolboxSearching = state.toolboxSearching,
-                        onToolboxSearchChange = { onStateChange(state.setToolboxSearching(it)) },
-                        onOpenMiniAppSettings = {
-                            onStateChange(state.openSettings(
-                                origin = if (state.primaryDestination == PrimaryDestination.MINI_APP_HOME)
-                                    KiyoriSettingsOrigin.MINI_APP_HOME else KiyoriSettingsOrigin.BOTTOM_NAVIGATION,
-                                initialRoute = KiyoriSettingsRoute.MINI_APPS,
-                            ))
+                // 主底栏排除首页与浏览器，仅在「工具箱 ⇄ 文件管理 ⇄ 设置」3 页之间支持跟手左右滑动切换。
+                val swipeablePrimaryTabs = remember {
+                    buildKiyoriSwipeableTabSegments(
+                        tabs = PrimaryDestination.entries,
+                        isStandalone = {
+                            it == PrimaryDestination.SOFTWARE_HOME ||
+                                it == PrimaryDestination.BROWSER_HOME
                         },
-                        onOpenAdBlockSettings = {
-                            onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.AD_BLOCK_OVERVIEW))
-                        },
-                        onOpenSettingsSearch = { onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.SEARCH)) },
-                        onOpenSettingsScanner = { onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.SCANNER)) },
-                        onOpenBrowserSettings = onOpenBrowserSettingsFromKiyoriSettings,
-                        onOpenFileManagerLocation = { path, environment ->
-                            onStateChange(state.openFileManager(path, environment))
-                        },
-                        onOpenCategory = { category ->
-                            fileManagerViewModel?.categoryCatalog?.enter(category)
-                            onStateChange(state.openFileManager(category = category))
-                        },
-                        categoryCounts = fileManagerViewModel?.categoryCatalog?.counts.orEmpty(),
-                        fileManager = fileManagerViewModel,
-                        fileHomePage = state.fileHomePage,
-                        onFileHomePage = { latestOnStateChange(latestState.copy(fileHomePage = it)) },
-                        fileHomeActive = state.settingsNavigation == null && state.child == null && !documentWorkspace.visible,
-                        onFileHomeBrowserUrl = { url ->
-                            onQueueForegroundBrowserUrl(url)
-                            latestOnStateChange(latestState.openBrowser(returnTarget = KiyoriBrowserReturnTarget.FILE_MANAGEMENT_HOME))
-                        },
-                        onFileHomeAiDialogue = onOpenAiHome,
-                        onFileHomeBrowser = {
-                            latestOnStateChange(latestState.openBrowser(returnTarget = KiyoriBrowserReturnTarget.FILE_MANAGEMENT_HOME))
-                        },
-                        onOpenDownloadSettings = {
-                            onStateChange(
-                                state.openSettings(
-                                    origin = KiyoriSettingsOrigin.BOTTOM_NAVIGATION,
-                                    initialRoute = KiyoriSettingsRoute.DOWNLOAD,
-                                ),
-                            )
-                        },
-                        onOpenMusicSettings = { onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.MUSIC)) },
-                        onOpenPlayerSettings = {
-                            onStateChange(
-                                state.openSettings(
-                                    origin = KiyoriSettingsOrigin.BOTTOM_NAVIGATION,
-                                    initialRoute = KiyoriSettingsRoute.PLAYER,
-                                ),
-                            )
-                        },
-                        onOpenAppearanceSettings = onOpenAppearanceSettingsFromKiyoriSettings,
-                        onOpenFileManagerSettings = {
-                            onStateChange(state.openSettings(
-                                origin = if (state.primaryDestination == PrimaryDestination.FILE_MANAGEMENT_HOME)
-                                    KiyoriSettingsOrigin.FILE_MANAGEMENT_HOME else KiyoriSettingsOrigin.BOTTOM_NAVIGATION,
-                                initialRoute = KiyoriSettingsRoute.FILE_MANAGER,
-                            ))
-                        },
-                        onOpenDataSettings = onOpenDataSettingsFromKiyoriSettings,
-                        onOpenMoreFeatures = {
-                            onStateChange(
-                                state.openSettingsSurfaceRoute(KiyoriSettingsRoute.MORE_FEATURES),
-                            )
-                        },
-                        onOpenVoiceCenter = {
-                            onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.VOICE_CENTER))
-                        },
-                        onOpenReadingSettings = {
-                            com.kiyori.integration.reading.ReaderLauncher.openSettings(documentContext)
-                        },
-                        onOpenStoragePaths = {
-                            onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.STORAGE_PATHS))
-                        },
-                        onOpenPermissions = {
-                            onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.PERMISSIONS))
-                        },
-                        onOpenNetworkProxy = {
-                            onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.NETWORK_PROXY))
-                        },
-                        onOpenLogConsole = {
-                            onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.LOG_CONSOLE))
-                        },
-                        onOpenOnboardingReview = {
-                            onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.ONBOARDING_REVIEW))
-                        },
-                        onOpenAbout = {
-                            onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.ABOUT))
-                        },
-                        onOpenOpenSourceLicenses = {
-                            onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.OPEN_SOURCE_LICENSES))
-                        },
-                        onOpenUserAgreement = {
-                            onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.USER_AGREEMENT))
-                        },
-                        onOpenPrivacyPolicy = {
-                            onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.PRIVACY_POLICY))
-                        },
-                        modifier = Modifier.fillMaxSize().zIndex(4f),
+                    ).single().tabs
+                }
+                val targetPrimaryIndex = swipeablePrimaryTabs
+                    .indexOf(state.primaryDestination)
+                    .coerceAtLeast(0)
+                val primaryRootPagerState = rememberPagerState(
+                    initialPage = targetPrimaryIndex,
+                    pageCount = { swipeablePrimaryTabs.size },
+                )
+                LaunchedEffect(targetPrimaryIndex) {
+                    if (primaryRootPagerState.settledPage != targetPrimaryIndex &&
+                        primaryRootPagerState.targetPage != targetPrimaryIndex
+                    ) {
+                        val jumpDistance = kotlin.math.abs(primaryRootPagerState.settledPage - targetPrimaryIndex)
+                        if (jumpDistance > 1) {
+                            primaryRootPagerState.scrollToPage(targetPrimaryIndex)
+                        } else {
+                            primaryRootPagerState.animateScrollToPage(targetPrimaryIndex)
+                        }
+                    }
+                }
+                LaunchedEffect(primaryRootPagerState) {
+                    snapshotFlow { primaryRootPagerState.targetPage }
+                        .distinctUntilChanged()
+                        .collect { targetIdx ->
+                            primarySwipeHighlightDestination = swipeablePrimaryTabs.getOrNull(targetIdx)
+                        }
+                }
+                LaunchedEffect(primaryRootPagerState) {
+                    snapshotFlow { primaryRootPagerState.settledPage }
+                        .distinctUntilChanged()
+                        .collect { settledIdx ->
+                            val settledDest = swipeablePrimaryTabs.getOrNull(settledIdx) ?: return@collect
+                            primarySwipeHighlightDestination = settledDest
+                            if (latestState.primaryDestination in swipeablePrimaryTabs &&
+                                latestState.primaryDestination != settledDest
+                            ) {
+                                latestOnStateChange(latestState.selectPrimary(settledDest))
+                            }
+                        }
+                }
+                DisposableEffect(Unit) {
+                    onDispose { primarySwipeHighlightDestination = null }
+                }
+                val primaryRootSwipeEnabled =
+                    shouldAllowKiyoriPrimaryRootPagerSwipe(
+                        state = state,
+                        documentWorkspaceVisible = documentWorkspace.visible,
                     )
+                HorizontalPager(
+                    state = primaryRootPagerState,
+                    modifier = Modifier.fillMaxSize().zIndex(4f),
+                    userScrollEnabled = primaryRootSwipeEnabled,
+                    beyondViewportPageCount = 1,
+                    key = { index -> swipeablePrimaryTabs[index].name },
+                ) { pageIndex ->
+                    val pageDestination = swipeablePrimaryTabs[pageIndex]
+                    primaryPageState.SaveableStateProvider(pageDestination.name) {
+                        KiyoriPrimaryRootPage(
+                            destination = pageDestination,
+                            onOpenAccountConnections = onOpenAccountConnectionsFromKiyoriSettings,
+                            onOpenAiAssistant = onOpenAiAssistantFromKiyoriSettings,
+                            onOpenDocumentWorkbench = { DocumentWorkspace.getInstance(catalogContext).showLibrary() },
+                            onOpenMusic = { onStateChange(state.copy(musicVisible = true, musicSessionOpen = true)) },
+                            onOpenWeather = { onStateChange(state.openWeather()) },
+                            onOpenTool = onOpenToolboxEntry,
+                            onToolboxBack = if (state.toolboxReturnToAi) dispatchShellBack else null,
+                            toolboxActive = state.primaryDestination == PrimaryDestination.MINI_APP_HOME &&
+                                state.settingsNavigation == null && state.child == null,
+                            toolboxSearching = state.toolboxSearching,
+                            onToolboxSearchChange = { onStateChange(state.setToolboxSearching(it)) },
+                            onOpenMiniAppSettings = {
+                                onStateChange(state.openSettings(
+                                    origin = if (state.primaryDestination == PrimaryDestination.MINI_APP_HOME)
+                                        KiyoriSettingsOrigin.MINI_APP_HOME else KiyoriSettingsOrigin.BOTTOM_NAVIGATION,
+                                    initialRoute = KiyoriSettingsRoute.MINI_APPS,
+                                ))
+                            },
+                            onOpenAdBlockSettings = {
+                                onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.AD_BLOCK_OVERVIEW))
+                            },
+                            onOpenSettingsSearch = { onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.SEARCH)) },
+                            onOpenSettingsScanner = { onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.SCANNER)) },
+                            onOpenBrowserSettings = onOpenBrowserSettingsFromKiyoriSettings,
+                            onOpenFileManagerLocation = { path, environment ->
+                                onStateChange(state.openFileManager(path, environment))
+                            },
+                            onOpenCategory = { category ->
+                                fileManagerViewModel?.categoryCatalog?.enter(category)
+                                onStateChange(state.openFileManager(category = category))
+                            },
+                            categoryCounts = fileManagerViewModel?.categoryCatalog?.counts.orEmpty(),
+                            fileManager = fileManagerViewModel,
+                            fileHomePage = state.fileHomePage,
+                            onFileHomePage = { latestOnStateChange(latestState.copy(fileHomePage = it)) },
+                            fileHomeActive = state.primaryDestination == PrimaryDestination.FILE_MANAGEMENT_HOME &&
+                                state.settingsNavigation == null && state.child == null && !documentWorkspace.visible,
+                            onFileHomeBrowserUrl = { url ->
+                                onQueueForegroundBrowserUrl(url)
+                                latestOnStateChange(latestState.openBrowser(returnTarget = KiyoriBrowserReturnTarget.FILE_MANAGEMENT_HOME))
+                            },
+                            onFileHomeAiDialogue = onOpenAiHome,
+                            onFileHomeBrowser = {
+                                latestOnStateChange(latestState.openBrowser(returnTarget = KiyoriBrowserReturnTarget.FILE_MANAGEMENT_HOME))
+                            },
+                            onOpenDownloadSettings = {
+                                onStateChange(
+                                    state.openSettings(
+                                        origin = KiyoriSettingsOrigin.BOTTOM_NAVIGATION,
+                                        initialRoute = KiyoriSettingsRoute.DOWNLOAD,
+                                    ),
+                                )
+                            },
+                            onOpenMusicSettings = { onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.MUSIC)) },
+                            onOpenPlayerSettings = {
+                                onStateChange(
+                                    state.openSettings(
+                                        origin = KiyoriSettingsOrigin.BOTTOM_NAVIGATION,
+                                        initialRoute = KiyoriSettingsRoute.PLAYER,
+                                    ),
+                                )
+                            },
+                            onOpenAppearanceSettings = onOpenAppearanceSettingsFromKiyoriSettings,
+                            onOpenFileManagerSettings = {
+                                onStateChange(state.openSettings(
+                                    origin = if (state.primaryDestination == PrimaryDestination.FILE_MANAGEMENT_HOME)
+                                        KiyoriSettingsOrigin.FILE_MANAGEMENT_HOME else KiyoriSettingsOrigin.BOTTOM_NAVIGATION,
+                                    initialRoute = KiyoriSettingsRoute.FILE_MANAGER,
+                                ))
+                            },
+                            onOpenDataSettings = onOpenDataSettingsFromKiyoriSettings,
+                            onOpenMoreFeatures = {
+                                onStateChange(
+                                    state.openSettingsSurfaceRoute(KiyoriSettingsRoute.MORE_FEATURES),
+                                )
+                            },
+                            onOpenVoiceCenter = {
+                                onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.VOICE_CENTER))
+                            },
+                            onOpenReadingSettings = {
+                                com.kiyori.integration.reading.ReaderLauncher.openSettings(documentContext)
+                            },
+                            onOpenStoragePaths = {
+                                onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.STORAGE_PATHS))
+                            },
+                            onOpenPermissions = {
+                                onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.PERMISSIONS))
+                            },
+                            onOpenNetworkProxy = {
+                                onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.NETWORK_PROXY))
+                            },
+                            onOpenLogConsole = {
+                                onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.LOG_CONSOLE))
+                            },
+                            onOpenOnboardingReview = {
+                                onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.ONBOARDING_REVIEW))
+                            },
+                            onOpenAbout = {
+                                onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.ABOUT))
+                            },
+                            onOpenOpenSourceLicenses = {
+                                onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.OPEN_SOURCE_LICENSES))
+                            },
+                            onOpenUserAgreement = {
+                                onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.USER_AGREEMENT))
+                            },
+                            onOpenPrivacyPolicy = {
+                                onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.PRIVACY_POLICY))
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
             }
         }
@@ -1167,8 +1239,16 @@ internal fun KiyoriAppShell(
             )
         }
         if (bottomBarAlpha > 0.01f) {
+                val highlightedPrimaryDestination =
+                    if (state.primaryDestination != PrimaryDestination.SOFTWARE_HOME &&
+                        state.primaryDestination != PrimaryDestination.BROWSER_HOME
+                    ) {
+                        primarySwipeHighlightDestination ?: state.primaryDestination
+                    } else {
+                        state.primaryDestination
+                    }
                 KiyoriBottomNavigation(
-                    selectedDestination = state.primaryDestination,
+                    selectedDestination = highlightedPrimaryDestination,
                     alpha = bottomBarAlpha,
                     onDestinationSelected = { destination ->
                     onStateChange(
@@ -1457,6 +1537,32 @@ internal fun shouldNotifyKiyoriAiHomeSettledForInitialPage(
 
 internal fun shouldProvideKiyoriSettingsTheme(route: KiyoriSettingsRoute?): Boolean =
     route != null && route != KiyoriSettingsRoute.HOME
+
+internal fun shouldAllowKiyoriPrimaryRootPagerSwipe(
+    state: KiyoriShellState,
+    documentWorkspaceVisible: Boolean = false,
+): Boolean {
+    // 停留在底部导航的「设置首页」本身允许向右滑回「文件管理」；仅当进入二级设置子页/Operit 详情页时锁定滑动。
+    val settingsBlocksSwipe =
+        state.settingsNavigation != null &&
+            !(
+                state.settingsNavigation.origin == KiyoriSettingsOrigin.BOTTOM_NAVIGATION &&
+                    state.settingsNavigation.presentation == KiyoriSettingsPresentation.PRIMARY_ROOT &&
+                    state.settingsNavigation.currentRoute == KiyoriSettingsRoute.HOME
+            )
+    return state.child == null &&
+        !settingsBlocksSwipe &&
+        !state.toolboxSearching &&
+        !state.toolboxReturnToAi &&
+        state.fileHomePage == null &&
+        !state.isAiDrawerOpen &&
+        !state.isBookmarkDrawerOpen &&
+        !state.isHistoryDrawerOpen &&
+        !state.isDownloadDrawerOpen &&
+        !state.musicVisible &&
+        !state.weatherVisible &&
+        !documentWorkspaceVisible
+}
 
 internal fun shouldPresentKiyoriSettingsOverlay(state: KiyoriShellState): Boolean {
     // Settings 会话在文件管理 child 打开期间仍需保留，但不能继续组合在同一层级抢占绘制和 Back。

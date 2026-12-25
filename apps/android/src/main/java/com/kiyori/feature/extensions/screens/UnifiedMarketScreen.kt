@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -27,7 +29,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Comment
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.outlined.Login
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.filled.AccountCircle
@@ -45,13 +46,18 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.Store
+import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Storefront
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -75,6 +81,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -115,14 +122,17 @@ import com.kiyori.feature.extensions.screens.market.viewmodel.UnifiedMarketBrows
 import com.kiyori.feature.extensions.screens.market.viewmodel.UnifiedMarketBrowseViewModel
 import com.kiyori.feature.github.GitHubLoginWebViewDialog
 import com.kiyori.ui.components.KiyoriAlertDialog
-import com.kiyori.ui.components.KiyoriBottomBarItem
-import com.kiyori.ui.components.KiyoriBottomBarRow
+import com.kiyori.ui.components.KiyoriFloatingCapsuleBottomBar
+import com.kiyori.ui.components.KiyoriFloatingCapsuleBottomBarItem
 import com.kiyori.ui.components.KiyoriFolderIcon
 import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.LocalKiyoriFloatingBottomBarClearance
 import com.kiyori.ui.components.kiyoriIconColor
+import com.kiyori.ui.components.rememberKiyoriFloatingBottomBarClearance
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 enum class MarketHomeTab(@StringRes val labelRes: Int) {
@@ -214,62 +224,91 @@ fun UnifiedMarketScreen(
     }
 
     val openEntry: (MarketV2Entry) -> Unit = onNavigateToDetail
+    val coroutineScope = rememberCoroutineScope()
+    val pagerState = rememberPagerState(
+        initialPage = selectedTab.ordinal,
+        pageCount = { MarketHomeTab.entries.size },
+    )
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }
+            .distinctUntilChanged()
+            .collect { idx ->
+                val settledTab = MarketHomeTab.entries.getOrNull(idx) ?: return@collect
+                if (selectedTab != settledTab) selectedTab = settledTab
+            }
+    }
+    LaunchedEffect(selectedTab) {
+        if (pagerState.settledPage != selectedTab.ordinal && pagerState.targetPage != selectedTab.ordinal) {
+            pagerState.animateScrollToPage(selectedTab.ordinal)
+        }
+    }
+    val activeTab = MarketHomeTab.entries.getOrElse(pagerState.targetPage) { selectedTab }
+    val floatingClearance = rememberKiyoriFloatingBottomBarClearance()
 
     val mist = kiyoriMistBackdropColors()
     androidx.compose.runtime.CompositionLocalProvider(
         androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+        LocalKiyoriFloatingBottomBarClearance provides floatingClearance,
     ) {
-    Column(modifier = Modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
-        Box(modifier = Modifier.weight(1f)) {
-            when (selectedTab) {
-                MarketHomeTab.ALL -> MarketTypedListPane(
-                    stateKey = "market-all-types",
-                    initialArtifactType = initialArtifactType,
-                    scopeFactory = { selectedType ->
-                        if (selectedType == MarketCategoryTypeFilter.ALL) {
-                            UnifiedMarketBrowseScope.All
-                        } else {
-                            UnifiedMarketBrowseScope.type(selectedType.wireType)
-                        }
-                    },
-                    config = UnifiedMarketBrowseConfig,
-                    viewModelKeyFactory = { selectedType -> "market-all-${selectedType.name}" },
-                    onOpenEntry = openEntry
-                )
+        Box(modifier = Modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize(),
+                beyondViewportPageCount = 1,
+                key = { idx -> MarketHomeTab.entries[idx].name },
+            ) { pageIdx ->
+                when (MarketHomeTab.entries[pageIdx]) {
+                    MarketHomeTab.ALL -> MarketTypedListPane(
+                        stateKey = "market-all-types",
+                        initialArtifactType = initialArtifactType,
+                        scopeFactory = { selectedType ->
+                            if (selectedType == MarketCategoryTypeFilter.ALL) {
+                                UnifiedMarketBrowseScope.All
+                            } else {
+                                UnifiedMarketBrowseScope.type(selectedType.wireType)
+                            }
+                        },
+                        config = UnifiedMarketBrowseConfig,
+                        viewModelKeyFactory = { selectedType -> "market-all-${selectedType.name}" },
+                        onOpenEntry = openEntry
+                    )
 
-                MarketHomeTab.CATEGORIES -> MarketCategoryIndexPane(
-                    onOpenCategory = onNavigateToCategory
-                )
+                    MarketHomeTab.CATEGORIES -> MarketCategoryIndexPane(
+                        onOpenCategory = onNavigateToCategory
+                    )
 
-                MarketHomeTab.MINE -> MarketMinePane(
-                    onManage = onNavigateToMarketManage,
-                    onPublishArtifact = onNavigateToArtifactPublish,
-                    onPublishRepo = onNavigateToRepoPublish,
-                    onOpenNotifications = onNavigateToNotifications,
-                    onOpenAgreement = { showMarketAgreementDialog = true }
-                )
+                    MarketHomeTab.MINE -> MarketMinePane(
+                        onManage = onNavigateToMarketManage,
+                        onPublishArtifact = onNavigateToArtifactPublish,
+                        onPublishRepo = onNavigateToRepoPublish,
+                        onOpenNotifications = onNavigateToNotifications,
+                        onOpenAgreement = { showMarketAgreementDialog = true }
+                    )
+                }
             }
-        }
 
-        androidx.compose.material3.HorizontalDivider(
-            thickness = KiyoriSurfaceTokens.outlineWidth,
-            color = mist.chromeHairline,
-        )
-        Surface(color = mist.chromeFill, contentColor = MaterialTheme.colorScheme.onSurface) {
-            KiyoriBottomBarRow {
+            KiyoriFloatingCapsuleBottomBar(
+                modifier = Modifier.align(Alignment.BottomCenter),
+            ) {
                 MarketHomeTab.entries.forEach { tab ->
-                    KiyoriBottomBarItem(
-                        contentDescription = stringResource(tab.labelRes),
-                        selected = selectedTab == tab,
+                    val isSelected = activeTab == tab
+                    val label = stringResource(tab.labelRes)
+                    KiyoriFloatingCapsuleBottomBarItem(
+                        contentDescription = label,
+                        label = label,
+                        selected = isSelected,
                         role = Role.Tab,
-                        contentColor = if (selectedTab == tab) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        onClick = { selectedTab = tab },
+                        contentColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        onClick = {
+                            selectedTab = tab
+                            coroutineScope.launch { pagerState.animateScrollToPage(tab.ordinal) }
+                        },
                     ) { modifier ->
                         Icon(
                             imageVector = when (tab) {
-                                MarketHomeTab.ALL -> Icons.Default.Store
-                                MarketHomeTab.CATEGORIES -> Icons.AutoMirrored.Filled.List
-                                MarketHomeTab.MINE -> Icons.Default.Person
+                                MarketHomeTab.ALL -> if (isSelected) Icons.Rounded.Storefront else Icons.Outlined.Storefront
+                                MarketHomeTab.CATEGORIES -> if (isSelected) Icons.Rounded.Category else Icons.Outlined.Category
+                                MarketHomeTab.MINE -> if (isSelected) Icons.Rounded.AccountCircle else Icons.Outlined.AccountCircle
                             },
                             contentDescription = null,
                             modifier = modifier,
@@ -278,7 +317,6 @@ fun UnifiedMarketScreen(
                 }
             }
         }
-    }
     }
 
     if (showMarketAgreementDialog && isCurrentScreen) {
@@ -458,10 +496,16 @@ private fun MarketCategoryIndexPane(
             )
         }
     } else {
+        val bottomClearance = LocalKiyoriFloatingBottomBarClearance.current
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                start = 16.dp,
+                top = 16.dp,
+                end = 16.dp,
+                bottom = 16.dp + bottomClearance,
+            )
         ) {
             items(categories, key = { it.id }) { category ->
                 MarketCategoryCard(
@@ -851,11 +895,12 @@ private fun MarketMinePane(
         searchPlaceholderRes = UnifiedMarketBrowseConfig.searchPlaceholderRes
     )
 
+    val bottomClearance = LocalKiyoriFloatingBottomBarClearance.current
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + bottomClearance),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (authState.isLoading) {

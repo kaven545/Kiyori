@@ -185,10 +185,11 @@ internal fun QuestionBankLibraryTab(
         )
 
         val activeListState = if (state.browseStyle == LibraryBrowseStyle.DIRECTORY) dirListState else catListState
+        val bottomClearance = com.kiyori.ui.components.LocalKiyoriFloatingBottomBarClearance.current
         LazyColumn(
             state = activeListState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+            contentPadding = PaddingValues(start = 14.dp, top = 12.dp, end = 14.dp, bottom = 12.dp + bottomClearance),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             // 顶部统计卡 + 独立五学习入口卡（还原设计稿层级，支持首页直达「设置目标」）

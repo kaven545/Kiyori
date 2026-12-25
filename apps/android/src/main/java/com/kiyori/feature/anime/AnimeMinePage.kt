@@ -54,7 +54,11 @@ import kotlinx.coroutines.*
     val downloadCount = downloads.count { it.sessionId?.startsWith("anime:") == true }
     val openSettings = LocalAnimeOpenSettingsHome.current
     LaunchedEffect(active,version) { if(active && !offlinePreview) account.refresh(network) }
-    LazyColumn(contentPadding = PaddingValues(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val bottomClearance = com.kiyori.ui.components.LocalKiyoriFloatingBottomBarClearance.current
+    LazyColumn(
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + bottomClearance),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         item("account") { AnimeBangumiAccountCard(accountState) { login = true } }
         item("link") { AnimeVideoLinkField() }
         item("library") {

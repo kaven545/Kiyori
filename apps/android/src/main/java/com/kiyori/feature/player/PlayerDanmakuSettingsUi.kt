@@ -2,6 +2,7 @@ package com.kiyori.feature.player
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -25,6 +26,8 @@ import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.runtime.player.*
 import com.kiyori.ui.components.KiyoriAlertDialog
@@ -302,17 +305,24 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
     val close = { if (draft.isNotBlank()) discard = true else onClose() }
     Dialog(close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         KiyoriDialogOwnsScrim()
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            // 全面屏边到边必须避让状态栏、导航栏与挖孔区域，防止顶部返回栏被遮挡。
-            Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(close) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回屏蔽设置") }
-                    Text("屏蔽规则", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 0.6.dp)
+        val mist = kiyoriMistBackdropColors()
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .kiyoriMistBackdrop(mist),
+        ) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                    .imePadding(),
+            ) {
+                com.kiyori.ui.components.KiyoriCompactTopBar(
+                    title = "屏蔽规则",
+                    onBack = close,
+                    backContentDescription = "返回屏蔽设置",
+                )
                 Column(
                     Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),

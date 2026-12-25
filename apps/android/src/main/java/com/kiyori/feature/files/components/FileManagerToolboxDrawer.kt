@@ -24,8 +24,9 @@ internal fun FileManagerToolboxDrawer(
     onHiddenFiles: () -> Unit,
     onTasks: (Boolean) -> Unit,
     onSwapPanes: (() -> Unit)? = null,
+    onRefresh: (() -> Unit)? = null,
 ) {
-    // 保持 7 项功能角色声明顺序（与 WebSessionEntryIdentityTest 契约一致），按分组渲染到晨雾玻璃卡片。
+    // 保持 8 项功能角色声明顺序（与 WebSessionEntryIdentityTest 契约一致），按分组渲染到晨雾玻璃卡片。
     val actions = listOf(
         KiyoriToolboxAction(
             label = "AI 对话",
@@ -65,6 +66,14 @@ internal fun FileManagerToolboxDrawer(
             enabled = !manager.isWriting && onSwapPanes != null,
             sectionTitle = FILE_TOOLBOX_SECTION_VIEW,
             onClick = { onSwapPanes?.invoke() },
+        ),
+        KiyoriToolboxAction(
+            label = "刷新列表",
+            icon = Icons.Rounded.Refresh,
+            role = KiyoriIconRole.SUCCESS,
+            enabled = !manager.isWriting && onRefresh != null,
+            sectionTitle = FILE_TOOLBOX_SECTION_VIEW,
+            onClick = { onRefresh?.invoke() },
         ),
         KiyoriToolboxAction(
             label = if (manager.transferState.running) "传输任务 · 1" else "传输任务",

@@ -49,6 +49,8 @@ import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriModalSideDrawer
 import com.kiyori.ui.components.KiyoriSettingsIconBadge
 import com.kiyori.ui.components.kiyoriIconColors
+import com.kiyori.ui.components.KiyoriCompactTopBar
+import com.kiyori.ui.components.KiyoriGlassIconButton
 import com.kiyori.ui.components.KiyoriTopBarActions
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.ui.components.KiyoriSearchField
@@ -359,19 +361,25 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
     /** 首页和三个管理页共用导航槽、文字基线与动作槽；采用透明晨雾铬层。 */
     @Composable override fun TopBar(title: String, onMenu: () -> Unit, modifier: Modifier,
         actions: @Composable () -> Unit) {
-        val mist = kiyoriMistBackdropColors()
-        Row(modifier.fillMaxWidth().heightIn(min = 56.dp).background(mist.chromeFill)
-            .padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            KiyoriTopBarIconButton(onClick = onMenu, modifier = Modifier.onGloballyPositioned { coordinates ->
-                val p = coordinates.positionOnScreen()
-                com.abrah.nightmare.ui.ShellAnchors.menu = androidx.compose.ui.geometry.Rect(
-                    p.x, p.y, p.x + coordinates.size.width, p.y + coordinates.size.height)
-            }) { Icon(Icons.Outlined.Menu, "打开左抽屉") }
-            Text(title, Modifier.weight(1f).padding(start = 8.dp).semantics { heading() },
-                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            KiyoriTopBarActions { actions() }
-        }
+        KiyoriCompactTopBar(
+            title = title,
+            modifier = modifier,
+            windowInsets = WindowInsets(0, 0, 0, 0),
+            navigationSlot = {
+                KiyoriGlassIconButton(
+                    icon = Icons.Outlined.Menu,
+                    contentDescription = "打开左抽屉",
+                    onClick = onMenu,
+                    modifier = Modifier.onGloballyPositioned { coordinates ->
+                        val p = coordinates.positionOnScreen()
+                        com.abrah.nightmare.ui.ShellAnchors.menu = androidx.compose.ui.geometry.Rect(
+                            p.x, p.y, p.x + coordinates.size.width, p.y + coordinates.size.height,
+                        )
+                    },
+                )
+            },
+            actions = { actions() },
+        )
     }
 
     @Composable override fun Preview(onDismiss: () -> Unit, content: @Composable () -> Unit) {
@@ -472,17 +480,11 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
                                 WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
                                 TopBar(title, onMenu) { headerAction?.invoke() }
                             } else {
-                                TopAppBar(windowInsets = WindowInsets.safeDrawing.only(
-                                    WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-                                    title = { Text(title, style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.semantics { heading() }) },
-                                    navigationIcon = { KiyoriTopBarIconButton(onClick = back) {
-                                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回")
-                                    } },
-                                    actions = { KiyoriTopBarActions { headerAction?.invoke() } },
-                                    colors = TopAppBarDefaults.topAppBarColors(
-                                        containerColor = androidx.compose.ui.graphics.Color.Transparent))
+                                KiyoriCompactTopBar(
+                                    title = title,
+                                    onBack = back,
+                                    actions = headerAction?.let { action -> { action() } },
+                                )
                             }
                         },
                         content = { padding ->

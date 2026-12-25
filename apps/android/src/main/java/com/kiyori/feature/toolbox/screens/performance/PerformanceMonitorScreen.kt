@@ -144,14 +144,21 @@ internal fun PerformanceMonitorScreen(onBack: () -> Unit) {
         containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface,
         topBar = {
-            TopAppBar(
-                title = {
+            com.kiyori.ui.components.KiyoriCompactTopBar(
+                title = stringResource(R.string.runtime_performance_title),
+                onBack = {
+                    if (tab == 2 && recordSelection != null) recordSelection = null
+                    else onBack()
+                },
+                titleContent = {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
                             text = stringResource(R.string.runtime_performance_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -173,48 +180,32 @@ internal fun PerformanceMonitorScreen(onBack: () -> Unit) {
                         }
                     }
                 },
-                navigationIcon = {
-                    KiyoriGlassIconButton(
-                        icon = Icons.AutoMirrored.Outlined.ArrowBack,
-                        contentDescription = "返回",
-                        onClick = {
-                            if (tab == 2 && recordSelection != null) recordSelection = null
-                            else onBack()
-                        },
-                    )
-                },
                 actions = {
-                    KiyoriTopBarActions {
-                        KiyoriTopBarIconButton(onClick = { showHudDialog = true }) {
-                            Icon(
-                                Icons.Outlined.PictureInPictureAlt,
-                                contentDescription = "悬浮窗设置",
-                                tint = if (state.overlay) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                        KiyoriTopBarIconButton(onClick = { monitor.pauseOrResume() }) {
-                            Icon(
-                                if (state.paused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
-                                contentDescription = if (state.paused) "继续采样" else "暂停采样",
-                            )
-                        }
-                        KiyoriTopBarIconButton(onClick = { showAccessDialog = true }) {
-                            Icon(
-                                Icons.Outlined.Tune,
-                                contentDescription = "权限与采样设置",
-                                tint = if (state.config.access == MonitorAccess.PRIVILEGED) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
-                            )
-                        }
+                    KiyoriTopBarIconButton(onClick = { showHudDialog = true }) {
+                        Icon(
+                            Icons.Outlined.PictureInPictureAlt,
+                            contentDescription = "悬浮窗设置",
+                            tint = if (state.overlay) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    KiyoriTopBarIconButton(onClick = { monitor.pauseOrResume() }) {
+                        Icon(
+                            if (state.paused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
+                            contentDescription = if (state.paused) "继续采样" else "暂停采样",
+                        )
+                    }
+                    KiyoriTopBarIconButton(onClick = { showAccessDialog = true }) {
+                        Icon(
+                            Icons.Outlined.Tune,
+                            contentDescription = "权限与采样设置",
+                            tint = if (state.config.access == MonitorAccess.PRIVILEGED) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                        )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    scrolledContainerColor = Color.Transparent,
-                ),
             )
         },
     ) { insets ->

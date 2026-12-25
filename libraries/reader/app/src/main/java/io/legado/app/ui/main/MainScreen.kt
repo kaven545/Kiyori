@@ -274,7 +274,9 @@ fun MainScreen(
     val labelVisibilityMode = mainUiState.labelVisibilityMode
     val isUnlabeled = labelVisibilityMode == "unlabeled"
     // 主屏状态来自持久化偏好；宿主设计约束也必须在这里生效，避免旧玻璃底栏绕过主题投影。
-    val useFloatingBottomBar = io.legado.app.embedded.LocalReaderDesign.current == null &&
+    val isEmbeddedKiyori = io.legado.app.embedded.LocalReaderDesign.current != null
+    val useEmbeddedKiyoriFloatingBar = isEmbeddedKiyori && !useRail && mainUiState.showBottomView
+    val useFloatingBottomBar = !isEmbeddedKiyori &&
         shouldUseHomePlaybackCapsule(
             onMainRoute = true, showBottomView = mainUiState.showBottomView,
             useFloatingBottomBar = mainUiState.useFloatingBottomBar, useRail = useRail,
@@ -283,6 +285,7 @@ fun MainScreen(
             mainUiState.useFloatingBottomBarLiquidGlass &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     var floatingFooterHeight by remember { mutableStateOf(0.dp) }
+    var embeddedFloatingFooterHeight by remember { mutableStateOf(96.dp) }
     val alwaysShowLabel = labelVisibilityMode == "labeled"
     val showLabel = !isUnlabeled
 
@@ -479,7 +482,7 @@ fun MainScreen(
         AppScaffold(
             modifier = Modifier.weight(1f),
             bottomBar = {
-                if (!useRail && mainUiState.showBottomView && !useFloatingBottomBar) {
+                if (!useRail && mainUiState.showBottomView && !useFloatingBottomBar && !useEmbeddedKiyoriFloatingBar) {
                     AppNavigationBar(
                         showLabel = showLabel,
                         alwaysShowLabel = alwaysShowLabel
@@ -525,7 +528,7 @@ fun MainScreen(
             // Floating content draws to the window edge; only scrollable content's end padding
             // reserves the measured overlay (including the system inset it actually handles).
             contentWindowInsets =
-                if (useFloatingBottomBar) WindowInsets(0)
+                if (useFloatingBottomBar || useEmbeddedKiyoriFloatingBar) WindowInsets(0)
                 else mainAdaptiveInsets.only(WindowInsetsSides.Bottom)
         ) { padding ->
             Box(
@@ -565,8 +568,11 @@ fun MainScreen(
                         )
                         CompositionLocalProvider(
                             LocalLifecycleOwner provides pageLifecycleOwner,
-                            LocalBottomOverlayPadding provides
-                                if (useFloatingBottomBar) floatingFooterHeight + 12.dp else 0.dp,
+                            LocalBottomOverlayPadding provides when {
+                                useFloatingBottomBar -> floatingFooterHeight + 12.dp
+                                useEmbeddedKiyoriFloatingBar -> embeddedFloatingFooterHeight
+                                else -> 0.dp
+                            },
                         ) {
                             when (destination) {
                             MainDestination.Home -> HomeRouteScreen(
@@ -677,6 +683,55 @@ fun MainScreen(
                                 }
                             )
                         }
+                        }
+                    }
+                }
+
+                if (useEmbeddedKiyoriFloatingBar) {
+                    AppNavigationBar(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .onSizeChanged { size ->
+                                val measured = with(density) { size.height.toDp() }
+                                if (measured > 0.dp) embeddedFloatingFooterHeight = measured
+                            },
+                        showLabel = showLabel,
+                        alwaysShowLabel = alwaysShowLabel,
+                    ) {
+                        destinations.forEachIndexed { index, destination ->
+                            val selected = pagerState.targetPage == index
+                            val customIconPath = mainUiState.customIconPath(destination)
+                            val selectedCustomIconPath =
+                                mainUiState.selectedCustomIconPath(destination)
+                            val destinationLabel = stringResource(destination.labelId)
+                            AppNavigationBarItem(
+                                modifier = Modifier.semantics(mergeDescendants = true) {
+                                    contentDescription = destinationLabel
+                                },
+                                selected = selected,
+                                onClick = {
+                                    handleMainDestinationClick(index, destination)
+                                },
+                                labelString = destinationLabel,
+                                iconVector = AppIcons.mainDestination(destination, selected),
+                                m3Icon = {
+                                    NavigationIcon(
+                                        destination = destination,
+                                        selected = selected,
+                                        customIconPath = if (selected) {
+                                            selectedCustomIconPath.ifEmpty { customIconPath }
+                                        } else customIconPath,
+                                    )
+                                },
+                                m3IndicatorColor = GlassDefaults.glassColor(
+                                    noBlurColor = LegadoTheme.colorScheme.secondaryContainer,
+                                    blurAlpha = GlassDefaults.ThickBlurAlpha,
+                                ),
+                                m3ShowLabel = showLabel,
+                                m3AlwaysShowLabel = alwaysShowLabel,
+                                useCustomIcon =
+                                    customIconPath.isNotEmpty() || selectedCustomIconPath.isNotEmpty(),
+                            )
                         }
                     }
                 }
@@ -935,6 +990,15 @@ private fun NavigationIcon(
         )
     } else {
         val icon = AppIcons.mainDestination(destination, selected)
-        AppIcon(icon, contentDescription = null, modifier = modifier)
+        AppIcon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = modifier,
+            tint = if (io.legado.app.embedded.LocalReaderDesign.current != null) {
+                androidx.compose.material3.LocalContentColor.current
+            } else {
+                Color.Unspecified
+            },
+        )
     }
 }

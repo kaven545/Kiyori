@@ -48,8 +48,8 @@ import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.browser.chrome.WebSessionBrowserWindowCountIcon
-import com.kiyori.ui.components.KiyoriBottomBarItem
-import com.kiyori.ui.components.KiyoriBottomBarRow
+import com.kiyori.ui.components.KiyoriFloatingCapsuleBottomBar
+import com.kiyori.ui.components.KiyoriFloatingCapsuleBottomBarItem
 
 /**
  * 沉浸式查看页骨架。
@@ -92,11 +92,11 @@ internal fun DocumentViewerScaffold(
             KiyoriBrowserTheme {
                 DocumentReaderTheme(readingPaper) {
                     val mist = kiyoriMistBackdropColors()
-                    // 状态栏与工具栏共用同一连续材质层，避免状态栏与顶栏之间出现横色带。
+                    // 状态栏与工具栏共用同一连续主题材质层，消除顶部纯白割裂感。
                     val topChromeColor = if (readingPaper != null) {
                         MaterialTheme.colorScheme.surface
                     } else {
-                        mist.chromeFallbackFill
+                        mist.backdropTop.copy(alpha = 0.94f)
                     }
                     Box(Modifier.background(topChromeColor)
                         .windowInsetsPadding(if (hideStatusBar) WindowInsets(0, 0, 0, 0)
@@ -271,10 +271,14 @@ internal fun DocumentViewerBottomChrome(items: List<DocumentViewerBarItem>, onAc
                 if (showMainBar) HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = bottomHairline)
             }
             if (showMainBar) {
-                // Scaffold 已消费系统栏；这里只测量同软件/浏览器一致的50dp内容。
-                KiyoriBottomBarRow(windowInsets = WindowInsets(0, 0, 0, 0)) {
+                // Scaffold 已消费系统栏；安全悬浮圆角胶囊置入文档下方独立承载区，不遮挡文档正文。
+                KiyoriFloatingCapsuleBottomBar(
+                    windowInsets = WindowInsets(0, 0, 0, 0),
+                    topPadding = 6.dp,
+                    bottomMargin = 8.dp,
+                ) {
                     items.forEach { item ->
-                        KiyoriBottomBarItem(
+                        KiyoriFloatingCapsuleBottomBarItem(
                             contentDescription = item.blockedReason?.let { "${item.label}，$it" } ?: item.label,
                             onClick = { item.blockedReason?.let(onBlocked) ?: onAction(item.action) },
                             label = item.label,

@@ -74,8 +74,8 @@ class KiyoriBottomBarLayoutTest {
                 assertEquals(labels, rendered.texts())
                 rendered.assertSeparateActions(5)
                 rendered.actions().forEachIndexed { index, node ->
-                    assertEquals(50f, node.boundsInRoot.height, .1f)
-                    rendered.tap(node.boundsInRoot.center.x, 49f)
+                    assertTrue("Floating slot height >= 48dp", node.boundsInRoot.height >= 48f)
+                    rendered.tap(node.boundsInRoot.center.x, node.boundsInRoot.center.y)
                     assertEquals(index, chosen)
                 }
                 rendered.assertNoVerticalTextOverflow()
@@ -175,7 +175,7 @@ class KiyoriBottomBarLayoutTest {
                 rendered.assertSeparateActions(5)
                 assertEquals(BiliTab.entries.map { it.label }, rendered.texts())
                 rendered.actions().forEachIndexed { index, node ->
-                    assertEquals(50f, node.boundsInRoot.height, .1f)
+                    assertTrue("Floating slot height >= 48dp", node.boundsInRoot.height >= 48f)
                     assertEquals(index == BiliTab.BANGUMI.ordinal, node.config[SemanticsProperties.Selected])
                     assertEquals(Role.Tab, node.config[SemanticsProperties.Role])
                 }
@@ -231,7 +231,7 @@ class KiyoriBottomBarLayoutTest {
                 rendered.assertSeparateActions(5)
                 assertEquals(items.map { it.label }, rendered.texts())
                 rendered.actions().forEachIndexed { index, node ->
-                    assertEquals(50f, node.boundsInRoot.height, .1f)
+                    assertTrue("Floating slot height >= 48dp", node.boundsInRoot.height >= 48f)
                     assertNull(node.config.getOrNull(SemanticsProperties.Disabled))
                     node.config[SemanticsActions.OnClick].action!!.invoke()
                     if (items[index].blockedReason != null) assertEquals(items[index].blockedReason, blocked)
@@ -251,9 +251,9 @@ class KiyoriBottomBarLayoutTest {
         }.use { rendered ->
             rendered.assertSeparateActions(5)
             rendered.assertNoVerticalTextOverflow()
-            assertEquals(50f, rendered.actions().first().boundsInRoot.height, .1f)
+            assertTrue("Floating slot height >= 48dp", rendered.actions().first().boundsInRoot.height >= 48f)
             assertNotNull(rendered.actions().first().config.getOrNull(SemanticsProperties.Disabled))
-            rendered.tap(rendered.actions().first().boundsInRoot.center.x, 49f)
+            rendered.tap(rendered.actions().first().boundsInRoot.center.x, rendered.actions().first().boundsInRoot.center.y)
             assertFalse(clicked)
         }
     }

@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,12 +37,8 @@ import com.kiyori.app.ai.navigation.NavigationEntrySpec
 import com.kiyori.app.ai.shell.KiyoriFileManagementPage
 import com.kiyori.app.ai.shell.KiyoriSettingsHomePage
 import com.kiyori.capability.files.FileManagerCategory
-import com.kiyori.design.theme.KiyoriBottomNavigationSelectedFillColor
 import com.kiyori.design.theme.KiyoriBottomBarGeometry
-import com.kiyori.design.theme.KiyoriSurfaceTokens
-import com.kiyori.design.theme.kiyoriMistBackdropColors
-import com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_CENTER_ICON_SIZE_DP
-import com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.files.viewmodel.FileManagerViewModel
 import com.kiyori.feature.toolbox.ToolboxPage
 import com.kiyori.ui.components.KiyoriFloatingCapsuleBottomBar
@@ -106,25 +101,11 @@ private val primaryDestinationVisuals =
 
 internal fun resolveKiyoriBottomNavigationSelectedStartScale(
     destination: PrimaryDestination,
-): Float =
-    when (destination) {
-        PrimaryDestination.SOFTWARE_HOME,
-        PrimaryDestination.BROWSER_HOME,
-        PrimaryDestination.MINI_APP_HOME,
-        PrimaryDestination.FILE_MANAGEMENT_HOME -> 1f
-        PrimaryDestination.SETTINGS_HOME -> 0.9f
-    }
+): Float = 0.92f
 
 internal fun resolveKiyoriBottomNavigationSelectedFinalScale(
     destination: PrimaryDestination,
-): Float =
-    when (destination) {
-        PrimaryDestination.SOFTWARE_HOME,
-        PrimaryDestination.BROWSER_HOME,
-        PrimaryDestination.FILE_MANAGEMENT_HOME -> 1.1f
-        PrimaryDestination.MINI_APP_HOME -> 1.12f
-        PrimaryDestination.SETTINGS_HOME -> 1f
-    }
+): Float = 1f
 
 internal fun resolveKiyoriBottomNavigationSelectedSpringDampingRatio(
     destination: PrimaryDestination,
@@ -133,7 +114,7 @@ internal fun resolveKiyoriBottomNavigationSelectedSpringDampingRatio(
         PrimaryDestination.SOFTWARE_HOME,
         PrimaryDestination.BROWSER_HOME,
         PrimaryDestination.MINI_APP_HOME,
-        PrimaryDestination.FILE_MANAGEMENT_HOME -> 0.42f
+        PrimaryDestination.FILE_MANAGEMENT_HOME -> 0.48f
         PrimaryDestination.SETTINGS_HOME -> 0.55f
     }
 
@@ -331,7 +312,7 @@ private fun KiyoriBottomNavigationIcon(
     selected: Boolean,
     activationSequence: Int,
 ) {
-    val selectedDetailColor = MaterialTheme.colorScheme.surface
+    val reducedMotion = rememberKiyoriReducedMotion()
     val selectedStartScale =
         resolveKiyoriBottomNavigationSelectedStartScale(visual.destination)
     val selectedFinalScale =
@@ -340,26 +321,27 @@ private fun KiyoriBottomNavigationIcon(
         resolveKiyoriBottomNavigationSelectedSpringDampingRatio(visual.destination)
     val selectedScale =
         remember(visual.destination) {
-            Animatable(if (selected) selectedFinalScale else selectedStartScale)
+            Animatable(selectedFinalScale)
         }
 
     LaunchedEffect(
         selected,
         activationSequence,
+        reducedMotion,
         selectedStartScale,
         selectedFinalScale,
         selectedSpringDampingRatio,
     ) {
         when {
-            !selected -> selectedScale.snapTo(selectedStartScale)
-            activationSequence == 0 -> selectedScale.snapTo(selectedFinalScale)
+            !selected || activationSequence == 0 || reducedMotion ->
+                selectedScale.snapTo(selectedFinalScale)
             else -> {
-                // 前四项使用更低阻尼扩大黄色填充的弹性峰值；设置项保持原峰值，避免齿轮显得过重。
+                // 选中瞬间轻盈弹性回弹并落稳 1.0，不长期放大造成视觉失衡。
                 selectedScale.animateTo(
                     targetValue = selectedStartScale,
                     animationSpec =
                         tween(
-                            durationMillis = 70,
+                            durationMillis = 65,
                             easing = FastOutLinearInEasing,
                         ),
                 )
@@ -368,7 +350,7 @@ private fun KiyoriBottomNavigationIcon(
                     animationSpec =
                         spring(
                             dampingRatio = selectedSpringDampingRatio,
-                            stiffness = 420f,
+                            stiffness = 460f,
                         ),
                 )
             }
@@ -378,39 +360,27 @@ private fun KiyoriBottomNavigationIcon(
     Crossfade(
         targetState = selected,
         modifier = Modifier.size(visual.iconSizeDp.dp),
-        animationSpec = tween(durationMillis = 160),
+        animationSpec = tween(durationMillis = if (reducedMotion) 0 else 150),
         label = "kiyoriBottomNavigationIcon",
     ) { isSelected ->
-        if (isSelected) {
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
+        Icon(
+            painter = painterResource(if (isSelected) visual.selectedFillResId else visual.iconResId),
+            contentDescription = null,
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        if (isSelected) {
                             scaleX = selectedScale.value
                             scaleY = selectedScale.value
-                        },
-            ) {
-                Icon(
-                    painter = painterResource(visual.selectedFillResId),
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    tint = KiyoriBottomNavigationSelectedFillColor,
-                )
-                Icon(
-                    painter = painterResource(visual.selectedDetailResId),
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    tint = selectedDetailColor,
-                )
-            }
-        } else {
-            Icon(
-                painter = painterResource(visual.iconResId),
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+                        }
+                    },
+            tint =
+                if (isSelected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+        )
     }
 }

@@ -30,8 +30,8 @@ import com.kiyori.design.theme.kiyoriGlassCardEdge
 import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.ui.components.KiyoriAlertDialog
-import com.kiyori.ui.components.KiyoriBottomBarItem
-import com.kiyori.ui.components.KiyoriBottomBarRow
+import com.kiyori.ui.components.KiyoriFloatingCapsuleBottomBar
+import com.kiyori.ui.components.KiyoriFloatingCapsuleBottomBarItem
 import com.kiyori.ui.components.KiyoriEmptyState
 import com.kiyori.ui.components.KiyoriInlineNotice
 import com.kiyori.ui.components.KiyoriSegmentedPill
@@ -59,7 +59,12 @@ internal fun DocumentWindowsScreen(workspace: DocumentWorkspace, onBack: () -> U
     BackHandler(onBack = onBack)
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
     Column(modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
-        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+        ) {
             KiyoriSegmentedPill(
                 segments = listOf(
                     false to "已打开 ${opened.size + if (recovery) 1 else 0}",
@@ -81,57 +86,67 @@ internal fun DocumentWindowsScreen(workspace: DocumentWorkspace, onBack: () -> U
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
             )
         }
-        LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.weight(1f).fillMaxWidth(), state = if (closed) closedScroll else openedScroll,
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (!closed && recovery) item(span = { GridItemSpan(maxLineSpan) }) {
-                KiyoriInlineNotice(
-                    title = "待恢复的未保存文档",
-                    message = "上次会话留下了私有草稿，请先恢复或明确丢弃。",
-                    icon = Icons.Outlined.RestorePage,
-                    tone = KiyoriSemanticTone.ORANGE,
-                    actionLabel = "恢复草稿",
-                    onAction = if (!operating) workspace::restoreDraft else null,
-                    onDismiss = if (!operating) { { discardDraft = true } } else null,
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            LazyVerticalGrid(
+                GridCells.Adaptive(150.dp),
+                Modifier.fillMaxSize(),
+                state = if (closed) closedScroll else openedScroll,
+                contentPadding = PaddingValues(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 88.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (!closed && recovery) item(span = { GridItemSpan(maxLineSpan) }) {
+                    KiyoriInlineNotice(
+                        title = "待恢复的未保存文档",
+                        message = "上次会话留下了私有草稿，请先恢复或明确丢弃。",
+                        icon = Icons.Outlined.RestorePage,
+                        tone = KiyoriSemanticTone.ORANGE,
+                        actionLabel = "恢复草稿",
+                        onAction = if (!operating) workspace::restoreDraft else null,
+                        onDismiss = if (!operating) { { discardDraft = true } } else null,
+                    )
+                }
+                if ((!closed && opened.isEmpty() && !recovery) || (closed && history.isEmpty())) item(span = { GridItemSpan(maxLineSpan) }) {
+                    DocumentEmptyState(if (closed) Icons.Outlined.History else Icons.Outlined.Description,
+                        if (closed) "暂无最近关闭的文档" else "暂无已打开的文档",
+                        if (closed) "关闭记录可重新读取源文件，不恢复已丢弃修改。" else "返回工作台搜索、打开或新建文档。")
+                }
+                if (closed) itemsIndexed(history, key = { _, row -> row.recordKey() }) { index, row ->
+                    WindowCard(workspace, row, null, index + 1, false, "重新打开", enabled = !operating && workspace.settingsReady, onClick = {
+                        workspace.open(row.source, row.name, row.environment)
+                        if (workspace.document?.source == row.source && workspace.document?.environment == row.environment) onContinue()
+                    }, onClose = { removing = row }, closeLabel = "移除 ${row.name} 的关闭记录")
+                } else itemsIndexed(opened, key = { _, document -> document.id }) { index, document ->
+                    val active = workspace.document?.id == document.id
+                    val label = when {
+                        document.saveUnknown || active && protection.uncertain -> "保存结果待确认"
+                        document.dirty || active && protection.requiresConfirmation -> "未保存修改"
+                        active && workspace.officeOpenError != null -> "打开失败 · 查看原因"
+                        active -> "当前文档"
+                        else -> "已打开"
+                    }
+                    WindowCard(workspace, RecentDocument(document.name, document.source, document.environment, document.section), document,
+                        index + 1, active, label, !operating, onClick = {
+                            if (active) onContinue() else workspace.open(document.source, document.name, document.environment)
+                        }, onClose = {
+                            if (active && needsRecovery) closing = document else workspace.closeOpened(document.id)
+                        })
+                }
+            }
+            KiyoriFloatingCapsuleBottomBar(
+                modifier = Modifier.align(Alignment.BottomCenter),
+                windowInsets = WindowInsets(0, 0, 0, 0),
+            ) {
+                WindowBottomAction("返回工作台", "返回", Icons.AutoMirrored.Outlined.ArrowBack, true, onBack)
+                WindowBottomAction("新建文档", "新建文档", Icons.Outlined.Add, !operating && !needsRecovery && !recovery && workspace.settingsReady, onCreate, prominent = true)
+                WindowBottomAction(
+                    if (closed) "清空最近关闭" else "关闭全部窗口",
+                    if (closed) "清空记录" else "关闭全部",
+                    Icons.Outlined.DeleteSweep,
+                    (if (closed) history.isNotEmpty() else opened.isNotEmpty()) && !operating && workspace.settingsReady,
+                    { if (closed) clearHistory = true else closeAll = true },
+                    destructive = true,
                 )
-            }
-            if ((!closed && opened.isEmpty() && !recovery) || (closed && history.isEmpty())) item(span = { GridItemSpan(maxLineSpan) }) {
-                DocumentEmptyState(if (closed) Icons.Outlined.History else Icons.Outlined.Description,
-                    if (closed) "暂无最近关闭的文档" else "暂无已打开的文档",
-                    if (closed) "关闭记录可重新读取源文件，不恢复已丢弃修改。" else "返回工作台搜索、打开或新建文档。")
-            }
-            if (closed) itemsIndexed(history, key = { _, row -> row.recordKey() }) { index, row ->
-                WindowCard(workspace, row, null, index + 1, false, "重新打开", enabled = !operating && workspace.settingsReady, onClick = {
-                    workspace.open(row.source, row.name, row.environment)
-                    if (workspace.document?.source == row.source && workspace.document?.environment == row.environment) onContinue()
-                }, onClose = { removing = row }, closeLabel = "移除 ${row.name} 的关闭记录")
-            } else itemsIndexed(opened, key = { _, document -> document.id }) { index, document ->
-                val active = workspace.document?.id == document.id
-                val label = when {
-                    document.saveUnknown || active && protection.uncertain -> "保存结果待确认"
-                    document.dirty || active && protection.requiresConfirmation -> "未保存修改"
-                    active && workspace.officeOpenError != null -> "打开失败 · 查看原因"
-                    active -> "当前文档"
-                    else -> "已打开"
-                }
-                WindowCard(workspace, RecentDocument(document.name, document.source, document.environment, document.section), document,
-                    index + 1, active, label, !operating, onClick = {
-                        if (active) onContinue() else workspace.open(document.source, document.name, document.environment)
-                    }, onClose = {
-                        if (active && needsRecovery) closing = document else workspace.closeOpened(document.id)
-                    })
-            }
-        }
-        Surface(color = mist.chromeFill, tonalElevation = 0.dp) {
-            Column(Modifier.fillMaxWidth()) {
-                HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
-                KiyoriBottomBarRow(windowInsets = WindowInsets(0, 0, 0, 0)) {
-                    WindowBottomAction("返回工作台", Icons.AutoMirrored.Outlined.ArrowBack, true, onBack)
-                    WindowBottomAction("新建文档", Icons.Outlined.Add, !operating && !needsRecovery && !recovery && workspace.settingsReady, onCreate, prominent = true)
-                    WindowBottomAction(if (closed) "清空最近关闭" else "关闭全部窗口", Icons.Outlined.DeleteSweep,
-                        (if (closed) history.isNotEmpty() else opened.isNotEmpty()) && !operating && workspace.settingsReady,
-                        { if (closed) clearHistory = true else closeAll = true }, destructive = true)
-                }
             }
         }
     }
@@ -235,14 +250,29 @@ internal fun DocumentEmptyState(icon: ImageVector, title: String, description: S
 }
 
 @Composable
-private fun RowScope.WindowBottomAction(label: String, icon: ImageVector, enabled: Boolean, onClick: () -> Unit,
-    prominent: Boolean = false, destructive: Boolean = false) {
-    val tint = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-    KiyoriBottomBarItem(label, onClick, enabled = enabled, contentColor = tint, iconSize = 40.dp) { modifier ->
-        Surface(modifier, shape = CircleShape, contentColor = tint,
-            color = if (prominent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-            border = if (prominent) BorderStroke(1.dp, tint.copy(alpha = .56f)) else null, shadowElevation = if (prominent && enabled) 4.dp else 0.dp) {
-            Box(contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(26.dp)) }
-        }
+private fun RowScope.WindowBottomAction(
+    contentDescription: String,
+    label: String,
+    icon: ImageVector,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    prominent: Boolean = false,
+    destructive: Boolean = false,
+) {
+    val tint = when {
+        destructive -> MaterialTheme.colorScheme.error
+        prominent -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    KiyoriFloatingCapsuleBottomBarItem(
+        contentDescription = contentDescription,
+        label = label,
+        onClick = onClick,
+        enabled = enabled,
+        selected = prominent && enabled,
+        contentColor = tint,
+        iconSize = 20.dp,
+    ) { modifier ->
+        Icon(icon, null, modifier)
     }
 }

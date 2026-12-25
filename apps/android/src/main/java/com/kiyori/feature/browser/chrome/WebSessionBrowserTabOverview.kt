@@ -38,7 +38,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.Add
@@ -81,9 +81,10 @@ import com.kiyori.design.theme.resolveColors
 import com.kiyori.runtime.browser.browser.BROWSER_TAB_THUMBNAIL_ASPECT_RATIO
 import com.kiyori.runtime.browser.browser.WebSessionIncognitoAvailability
 import com.kiyori.runtime.browser.browser.WebSessionProfile
-import com.kiyori.ui.components.KiyoriBottomBarItem
-import com.kiyori.ui.components.KiyoriBottomBarRow
+import com.kiyori.ui.components.KiyoriFloatingCapsuleBottomBar
+import com.kiyori.ui.components.KiyoriFloatingCapsuleBottomBarItem
 import com.kiyori.ui.components.KiyoriPrimaryButton
+import com.kiyori.ui.components.rememberKiyoriFloatingBottomBarClearance
 import java.net.URI
 import kotlinx.coroutines.delay
 
@@ -205,104 +206,122 @@ internal fun WebSessionBrowserTabOverview(
                             modifier = Modifier.weight(1f),
                         )
 
-                    else ->
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(columnCount.coerceAtLeast(1)),
-                            modifier =
-                                Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth()
-                                    .windowInsetsPadding(
-                                        WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal),
-                                    ),
-                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            itemsIndexed(
-                                items = visibleTabs,
-                                key = { _, tab -> tab.sessionId },
-                            ) { index, tab ->
-                                BrowserTabOverviewCard(
-                                    tabNumber = index + 1,
-                                    tab = tab,
-                                    onSelect = { onSelectTab(tab.sessionId) },
-                                    onClose = { onCloseTab(tab.sessionId) },
-                                )
+                    else -> {
+                        val bottomClearance = rememberKiyoriFloatingBottomBarClearance()
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            LazyVerticalGrid(
+                                columns = GridCells.Fixed(columnCount.coerceAtLeast(1)),
+                                modifier =
+                                    Modifier
+                                        .fillMaxSize()
+                                        .windowInsetsPadding(
+                                            WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal),
+                                        ),
+                                contentPadding = PaddingValues(start = 18.dp, top = 10.dp, end = 18.dp, bottom = 10.dp + bottomClearance),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                itemsIndexed(
+                                    items = visibleTabs,
+                                    key = { _, tab -> tab.sessionId },
+                                ) { index, tab ->
+                                    BrowserTabOverviewCard(
+                                        tabNumber = index + 1,
+                                        tab = tab,
+                                        onSelect = { onSelectTab(tab.sessionId) },
+                                        onClose = { onCloseTab(tab.sessionId) },
+                                    )
+                                }
                             }
-                        }
-                }
-
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = mistColors.chromeFallbackFill,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    tonalElevation = 0.dp,
-                    shadowElevation = 0.dp,
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .height(KiyoriSurfaceTokens.outlineWidth)
-                                    .background(mistColors.chromeHairline),
-                        )
-                        KiyoriBottomBarRow(
-                            windowInsets =
-                                WindowInsets.navigationBars
-                                    .union(WindowInsets.displayCutout)
-                                    .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
-                        ) {
-                    TabOverviewBottomAction(
-                        icon = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.web_session_back),
-                        enabled = true,
-                        onClick = onDismissRequest,
-                    )
-                    KiyoriBottomBarItem(stringResource(R.string.web_session_new_tab), onNewTab,
-                        enabled = canUseSelectedProfile, iconSize = 40.dp) { modifier ->
-                        Surface(
-                            modifier = modifier,
-                            shape = CircleShape,
-                            color =
-                                if (canUseSelectedProfile) {
-                                    selectedProfileColors.container
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHighest
-                                },
-                            contentColor =
-                                if (canUseSelectedProfile) {
-                                    selectedProfileColors.icon
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            border =
-                                if (canUseSelectedProfile) {
-                                    BorderStroke(1.dp, selectedProfileColors.icon.copy(alpha = 0.56f))
-                                } else {
-                                    null
-                                },
-                            tonalElevation = 1.dp,
-                            shadowElevation = if (canUseSelectedProfile) 4.dp else 0.dp,
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Add,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP.dp),
+                            KiyoriFloatingCapsuleBottomBar(
+                                modifier = Modifier.align(Alignment.BottomCenter),
+                                windowInsets =
+                                    WindowInsets.navigationBars
+                                        .union(WindowInsets.displayCutout)
+                                        .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+                            ) {
+                                TabOverviewBottomAction(
+                                    icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                                    label = "返回",
+                                    contentDescription = stringResource(R.string.web_session_back),
+                                    enabled = true,
+                                    onClick = onDismissRequest,
+                                )
+                                KiyoriFloatingCapsuleBottomBarItem(
+                                    contentDescription = stringResource(R.string.web_session_new_tab),
+                                    label = "新建窗口",
+                                    onClick = onNewTab,
+                                    enabled = canUseSelectedProfile,
+                                    selected = canUseSelectedProfile,
+                                    contentColor = if (canUseSelectedProfile) {
+                                        selectedProfileColors.icon
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    selectedPillColor = selectedProfileColors.container.copy(alpha = 0.72f),
+                                    iconSize = 21.dp,
+                                ) { modifier ->
+                                    Icon(
+                                        imageVector = Icons.Outlined.Add,
+                                        contentDescription = null,
+                                        modifier = modifier,
+                                    )
+                                }
+                                TabOverviewBottomAction(
+                                    icon = Icons.Outlined.DeleteSweep,
+                                    label = "关闭全部",
+                                    contentDescription = stringResource(R.string.web_session_clear_profile_tabs),
+                                    enabled = visibleTabs.isNotEmpty(),
+                                    onClick = onCloseAllTabs,
+                                    isError = true,
                                 )
                             }
                         }
                     }
-                    TabOverviewBottomAction(
-                        icon = Icons.Outlined.DeleteSweep,
-                        contentDescription = stringResource(R.string.web_session_clear_profile_tabs),
-                        enabled = visibleTabs.isNotEmpty(),
-                        onClick = onCloseAllTabs,
-                        isError = true,
-                    )
                 }
+
+                if (visibleTabs.isEmpty() || !canUseSelectedProfile) {
+                    KiyoriFloatingCapsuleBottomBar(
+                        windowInsets =
+                            WindowInsets.navigationBars
+                                .union(WindowInsets.displayCutout)
+                                .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+                    ) {
+                        TabOverviewBottomAction(
+                            icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                            label = "返回",
+                            contentDescription = stringResource(R.string.web_session_back),
+                            enabled = true,
+                            onClick = onDismissRequest,
+                        )
+                        KiyoriFloatingCapsuleBottomBarItem(
+                            contentDescription = stringResource(R.string.web_session_new_tab),
+                            label = "新建窗口",
+                            onClick = onNewTab,
+                            enabled = canUseSelectedProfile,
+                            selected = canUseSelectedProfile,
+                            contentColor = if (canUseSelectedProfile) {
+                                selectedProfileColors.icon
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            selectedPillColor = selectedProfileColors.container.copy(alpha = 0.72f),
+                            iconSize = 21.dp,
+                        ) { modifier ->
+                            Icon(
+                                imageVector = Icons.Outlined.Add,
+                                contentDescription = null,
+                                modifier = modifier,
+                            )
+                        }
+                        TabOverviewBottomAction(
+                            icon = Icons.Outlined.DeleteSweep,
+                            label = "关闭全部",
+                            contentDescription = stringResource(R.string.web_session_clear_profile_tabs),
+                            enabled = visibleTabs.isNotEmpty(),
+                            onClick = onCloseAllTabs,
+                            isError = true,
+                        )
                     }
                 }
             }
@@ -663,6 +682,7 @@ private fun tabIdentity(tab: WebSessionBrowserTab): String {
 @Composable
 private fun RowScope.TabOverviewBottomAction(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
     contentDescription: String,
     enabled: Boolean,
     onClick: () -> Unit,
@@ -670,35 +690,18 @@ private fun RowScope.TabOverviewBottomAction(
 ) {
     val tone = if (isError) KiyoriSemanticTone.RED else KiyoriSemanticTone.BLUE
     val colors = tone.resolveColors()
-    KiyoriBottomBarItem(
+    KiyoriFloatingCapsuleBottomBarItem(
         contentDescription = contentDescription,
+        label = label,
         enabled = enabled,
         onClick = onClick,
-        iconSize = 36.dp,
+        contentColor = if (isError) colors.icon else MaterialTheme.colorScheme.onSurface,
+        iconSize = 20.dp,
     ) { modifier ->
-        Surface(
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
             modifier = modifier,
-            shape = CircleShape,
-            color =
-                if (enabled) {
-                    colors.container
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerHighest
-                },
-            contentColor =
-                if (enabled) {
-                    colors.icon
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(19.dp),
-                )
-            }
-        }
+        )
     }
 }

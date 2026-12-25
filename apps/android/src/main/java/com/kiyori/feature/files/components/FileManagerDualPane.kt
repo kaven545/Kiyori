@@ -243,11 +243,12 @@ private fun FileManagerPaneColumn(
                                 FileManagerDirectoryError(state.path, state.error, onRetry = { onRetry(pane) })
                             }
                             else -> {
+                                val bottomClearance = com.kiyori.ui.components.LocalKiyoriFloatingBottomBarClearance.current
                                 LazyColumn(
                                     state = listState,
                                     overscrollEffect = null,
                                     modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(vertical = 2.dp),
+                                    contentPadding = PaddingValues(top = 2.dp, bottom = 2.dp + bottomClearance),
                                     verticalArrangement = Arrangement.spacedBy(0.dp),
                                 ) {
                                     items(state.files, key = { file -> "${state.environment}:${state.path}:${file.name}" }, contentType = { "file" }) { file ->

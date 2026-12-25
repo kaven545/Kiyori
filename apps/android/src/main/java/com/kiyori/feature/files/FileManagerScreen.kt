@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,6 +32,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -518,82 +520,93 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
                         (viewModel.pendingCopy?.destination == leftLocation && viewModel.leftPaneState.archive == null)
                     val rightIsDropTarget = draftTargetPane == FileManagerPane.RIGHT ||
                         (viewModel.pendingCopy?.destination == rightLocation && viewModel.rightPaneState.archive == null)
-                    FileManagerDualPane(
-                        left = viewModel.leftPaneState,
-                        right = viewModel.rightPaneState,
-                        activePane = viewModel.activePane,
-                        leftListState = leftListState,
-                        rightListState = rightListState,
-                        itemSize = viewModel.itemSize,
-                        leftSelectedFiles = viewModel.selectionForPane(FileManagerPane.LEFT),
-                        rightSelectedFiles = viewModel.selectionForPane(FileManagerPane.RIGHT),
-                        leftSelectionMode = viewModel.selectionModeForPane(FileManagerPane.LEFT),
-                        rightSelectionMode = viewModel.selectionModeForPane(FileManagerPane.RIGHT),
-                        leftIsDropTarget = leftIsDropTarget,
-                        rightIsDropTarget = rightIsDropTarget,
-                        onPaneClick = viewModel::activatePane,
-                        onRetry = { pane -> viewModel.loadPaneDirectory(pane) },
-                        onRefresh = { pane -> viewModel.refreshPane(pane) },
-                        onAdjustFilter = { pane ->
-                            viewModel.activatePane(pane); browsePane = pane; browseState = viewModel.activePaneState; browseKind = "filter"
-                        },
-                        onClearFilter = { pane ->
-                            val state = if (pane == FileManagerPane.LEFT) viewModel.leftPaneState else viewModel.rightPaneState
-                            viewModel.applyDirectoryFilter(pane, FileManagerLocation(state.path, state.environment),
-                                com.kiyori.feature.files.models.FileManagerFilterDraft())
-                        },
-                        onItemClick = { pane, file ->
-                            viewModel.activatePane(pane)
-                            viewModel.clickEntry(file)
-                        },
-                        onItemLongClick = { pane, file ->
-                            viewModel.activatePane(pane)
-                            if (file.name != "..") {
-                                viewModel.contextMenuPane = pane
-                                viewModel.contextMenuFile = file
-                                viewModel.showBottomActionMenu = true
-                            }
-                        },
-                        onItemToggleSelection = { pane, file ->
-                            viewModel.activatePane(pane)
-                            viewModel.toggleSelection(file)
-                        },
-                        onItemSwipeRight = { pane, file ->
-                            viewModel.activatePane(pane)
-                            viewModel.selectFile(file)
-                        },
-                    )
-                    // 放入主内容容器底部，天然悬于剪贴板栏与操作底栏之上，避免硬编码 56dp 遮挡碰撞。
-                    SnackbarHost(
-                        hostState = feedback.hostState,
+                    val floatingClearance = com.kiyori.ui.components.rememberKiyoriFloatingBottomBarClearance()
+                    val extraBottomClearance = floatingClearance + if (viewModel.clipboardFiles.isNotEmpty()) 52.dp else 0.dp
+                    CompositionLocalProvider(
+                        com.kiyori.ui.components.LocalKiyoriFloatingBottomBarClearance provides extraBottomClearance,
+                    ) {
+                        FileManagerDualPane(
+                            left = viewModel.leftPaneState,
+                            right = viewModel.rightPaneState,
+                            activePane = viewModel.activePane,
+                            leftListState = leftListState,
+                            rightListState = rightListState,
+                            itemSize = viewModel.itemSize,
+                            leftSelectedFiles = viewModel.selectionForPane(FileManagerPane.LEFT),
+                            rightSelectedFiles = viewModel.selectionForPane(FileManagerPane.RIGHT),
+                            leftSelectionMode = viewModel.selectionModeForPane(FileManagerPane.LEFT),
+                            rightSelectionMode = viewModel.selectionModeForPane(FileManagerPane.RIGHT),
+                            leftIsDropTarget = leftIsDropTarget,
+                            rightIsDropTarget = rightIsDropTarget,
+                            onPaneClick = viewModel::activatePane,
+                            onRetry = { pane -> viewModel.loadPaneDirectory(pane) },
+                            onRefresh = { pane -> viewModel.refreshPane(pane) },
+                            onAdjustFilter = { pane ->
+                                viewModel.activatePane(pane); browsePane = pane; browseState = viewModel.activePaneState; browseKind = "filter"
+                            },
+                            onClearFilter = { pane ->
+                                val state = if (pane == FileManagerPane.LEFT) viewModel.leftPaneState else viewModel.rightPaneState
+                                viewModel.applyDirectoryFilter(pane, FileManagerLocation(state.path, state.environment),
+                                    com.kiyori.feature.files.models.FileManagerFilterDraft())
+                            },
+                            onItemClick = { pane, file ->
+                                viewModel.activatePane(pane)
+                                viewModel.clickEntry(file)
+                            },
+                            onItemLongClick = { pane, file ->
+                                viewModel.activatePane(pane)
+                                if (file.name != "..") {
+                                    viewModel.contextMenuPane = pane
+                                    viewModel.contextMenuFile = file
+                                    viewModel.showBottomActionMenu = true
+                                }
+                            },
+                            onItemToggleSelection = { pane, file ->
+                                viewModel.activatePane(pane)
+                                viewModel.toggleSelection(file)
+                            },
+                            onItemSwipeRight = { pane, file ->
+                                viewModel.activatePane(pane)
+                                viewModel.selectFile(file)
+                            },
+                        )
+                    }
+                    Column(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                    )
+                            .fillMaxWidth(),
+                    ) {
+                        SnackbarHost(
+                            hostState = feedback.hostState,
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                        )
+                        com.kiyori.feature.files.components.FileManagerClipboardBar(
+                            count = viewModel.clipboardFiles.size, move = viewModel.isCutOperation,
+                            canPaste = viewModel.canPasteHere, writing = viewModel.isWriting,
+                            onPaste = viewModel::requestPaste, onClear = viewModel::clearClipboard,
+                        )
+                        FileManagerBottomBar(
+                            canGoBack = viewModel.paneCanGoBack(),
+                            canGoForward = viewModel.paneCanGoForward(),
+                            activePane = viewModel.activePane,
+                            onBack = { viewModel.navigateBackDirectory() },
+                            onForward = { viewModel.navigateForward() },
+                            onNew = viewModel::beginCreateEntry,
+                            onMirrorPath = viewModel::mirrorActivePaneToOther,
+                            onOpenMenu = viewModel::openActionMenu,
+                            canCreate = viewModel.canCreateHere,
+                            selectionMode = viewModel.selectionModeForPane(viewModel.activePane),
+                            allSelected = fileManagerAllSelected(viewModel.files, viewModel.selectedFiles),
+                            onSelectAll = viewModel::selectAll,
+                            onInvertSelection = viewModel::invertSelection,
+                            onCancelSelection = viewModel::clearSelection,
+                            onMoreSelection = { showSmartSelectionDrawer = true },
+                            selectedCount = selectedCount,
+                        )
+                    }
                 }
-                com.kiyori.feature.files.components.FileManagerClipboardBar(
-                    count = viewModel.clipboardFiles.size, move = viewModel.isCutOperation,
-                    canPaste = viewModel.canPasteHere, writing = viewModel.isWriting,
-                    onPaste = viewModel::requestPaste, onClear = viewModel::clearClipboard,
-                )
-                FileManagerBottomBar(
-                    canGoBack = viewModel.paneCanGoBack(),
-                    canGoForward = viewModel.paneCanGoForward(),
-                    activePane = viewModel.activePane,
-                    onBack = { viewModel.navigateBackDirectory() },
-                    onForward = { viewModel.navigateForward() },
-                    onNew = viewModel::beginCreateEntry,
-                    onMirrorPath = viewModel::mirrorActivePaneToOther,
-                    onOpenMenu = viewModel::openActionMenu,
-                    canCreate = viewModel.canCreateHere,
-                    selectionMode = viewModel.selectionModeForPane(viewModel.activePane),
-                    allSelected = fileManagerAllSelected(viewModel.files, viewModel.selectedFiles),
-                    onSelectAll = viewModel::selectAll,
-                    onInvertSelection = viewModel::invertSelection,
-                    onCancelSelection = viewModel::clearSelection,
-                    onMoreSelection = { showSmartSelectionDrawer = true },
-                    selectedCount = selectedCount,
-                )
             }
 
         }
@@ -1089,7 +1102,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
             viewModel.saveScrollPosition(FileManagerPane.RIGHT, FileManagerLocation(viewModel.rightPaneState.path, viewModel.rightPaneState.environment),
                 FileManagerScrollPosition(rightListState.firstVisibleItemIndex, rightListState.firstVisibleItemScrollOffset))
             viewModel.swapPanes()
-        })
+        }, onRefresh = { viewModel.refreshPane() })
     val contextState = if (viewModel.contextMenuPane == FileManagerPane.LEFT) viewModel.leftPaneState else viewModel.rightPaneState
     val contextItems = viewModel.contextItems()
     val contextPath = viewModel.contextMenuFile?.let { it.recycledOriginalPath ?: fileManagerJoinPath(contextState.path, it.name) } ?: contextState.path

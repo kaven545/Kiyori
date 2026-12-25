@@ -236,7 +236,12 @@ class KiyoriSettingsPagesTest {
             repositoryFile(
                 "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsHomePage.kt",
             ).readText()
-        assertTrue(settingsHomeSource.contains("collapseOnScroll = false"))
+        assertTrue(settingsHomeSource.contains("collapseOnScroll = true"))
+        val logConsoleSource =
+            repositoryFile(
+                "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/logcat/LogConsoleScreen.kt",
+            ).readText()
+        assertTrue(logConsoleSource.contains("KiyoriSettingsWorkspacePage("))
         val permissionSource =
             repositoryFile(
                 "apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriPermissionsSettingsPage.kt",
@@ -1643,7 +1648,7 @@ class KiyoriSettingsPagesTest {
         )
         assertTrue(
             legalDocumentsBlock.contains(
-                ".windowInsetsPadding(WindowInsets.safeDrawing)",
+                "KiyoriCollapsingSettingsPage(",
             ),
         )
         assertTrue(legalDocumentsSource.contains("internal fun KiyoriLegalDocumentScreen("))
@@ -1672,13 +1677,19 @@ class KiyoriSettingsPagesTest {
             repositoryFile(
                 "apps/android/src/main/java/com/kiyori/feature/files/components/FileManagerChrome.kt",
             ).readText()
+        val compactTopBarSource =
+            repositoryFile(
+                "apps/android/src/main/java/com/kiyori/ui/components/KiyoriTopBarActions.kt",
+            ).readText()
         assertTrue(
-            fileManagerChromeSource.contains("windowInsets = WindowInsets.statusBars") ||
-                fileManagerChromeSource.contains(
-                    "windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)",
-                ),
+            fileManagerChromeSource.contains("KiyoriCompactTopBar(") &&
+                compactTopBarSource.contains("WindowInsetsSides.Top + WindowInsetsSides.Horizontal"),
         )
-        assertTrue(fileManagerChromeSource.contains("KiyoriBottomBarRow {"))
+        assertTrue(
+            fileManagerChromeSource.contains("KiyoriFloatingCapsuleBottomBar {") ||
+                fileManagerChromeSource.contains("KiyoriSafeFloatingBottomBar {") ||
+                fileManagerChromeSource.contains("KiyoriBottomBarRow {"),
+        )
         val bottomBarSource = repositoryFile(
             "apps/android/src/main/java/com/kiyori/ui/components/KiyoriBottomBar.kt",
         ).readText()

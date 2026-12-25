@@ -27,6 +27,8 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -35,10 +37,10 @@ import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Handyman
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -98,6 +100,7 @@ import com.webtoapp.ui.theme.ThemeManager
 import com.webtoapp.ui.viewmodel.MainViewModel
 import com.webtoapp.ui.viewmodel.UiState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -189,6 +192,24 @@ fun HomeScreen(
     val currentTab = remember(currentTabName) {
         WorkbenchTab.entries.firstOrNull { it.name == currentTabName } ?: WorkbenchTab.PROJECTS
     }
+    val tabPagerState = rememberPagerState(
+        initialPage = currentTab.ordinal,
+        pageCount = { WorkbenchTab.entries.size },
+    )
+    LaunchedEffect(tabPagerState) {
+        snapshotFlow { tabPagerState.settledPage }
+            .distinctUntilChanged()
+            .collect { idx ->
+                val settled = WorkbenchTab.entries.getOrNull(idx) ?: return@collect
+                if (currentTabName != settled.name) currentTabName = settled.name
+            }
+    }
+    LaunchedEffect(currentTab) {
+        if (tabPagerState.settledPage != currentTab.ordinal && tabPagerState.targetPage != currentTab.ordinal) {
+            tabPagerState.animateScrollToPage(currentTab.ordinal)
+        }
+    }
+    val activeTab = WorkbenchTab.entries.getOrElse(tabPagerState.targetPage) { currentTab }
     var isSearchActive by rememberSaveable { mutableStateOf(false) }
     var showCreateDrawer by remember { mutableStateOf(false) }
     var showSortDrawer by remember { mutableStateOf(false) }
@@ -346,12 +367,12 @@ fun HomeScreen(
     }
 
     WtaScreen(
-        title = when (currentTab) {
+        title = when (activeTab) {
             WorkbenchTab.PROJECTS -> "应用工坊"
             WorkbenchTab.TOOLS -> "工坊工具"
             WorkbenchTab.SETTINGS -> "工坊设置"
         },
-        subtitle = if (currentTab == WorkbenchTab.PROJECTS && allSummaries.isNotEmpty()) {
+        subtitle = if (activeTab == WorkbenchTab.PROJECTS && allSummaries.isNotEmpty()) {
             "${allSummaries.size} 个项目"
         } else {
             null
@@ -369,7 +390,7 @@ fun HomeScreen(
         containerColor = pageBackground,
         snackbarHostState = snackbarHostState,
         actions = {
-            if (currentTab == WorkbenchTab.PROJECTS) {
+            if (activeTab == WorkbenchTab.PROJECTS) {
                 WebToAppDesign.TopBarIconButton(
                     onClick = { WebToAppDesign.openAiChat(context = context) },
                 ) {
@@ -418,8 +439,9 @@ fun HomeScreen(
             }
         },
         floatingActionButton = {
-            if (currentTab == WorkbenchTab.PROJECTS) {
+            if (activeTab == WorkbenchTab.PROJECTS) {
                 ExtendedFloatingActionButton(
+                    modifier = Modifier.padding(bottom = if (WebToAppDesign.isInstalled) 80.dp else 0.dp),
                     onClick = { showCreateDrawer = true },
                     icon = { Icon(Icons.Default.Add, contentDescription = null) },
                     text = { Text("新建项目", style = MaterialTheme.typography.labelLarge) },
@@ -433,155 +455,161 @@ fun HomeScreen(
                 )
             }
         },
-        bottomBar = {
+    ) { _ ->
+        Box(Modifier.fillMaxSize()) {
+            HorizontalPager(
+                state = tabPagerState,
+                modifier = Modifier.fillMaxSize(),
+                userScrollEnabled = !isSearchActive,
+                beyondViewportPageCount = 1,
+                key = { idx -> WorkbenchTab.entries[idx].name },
+            ) { pageIdx ->
+                when (WorkbenchTab.entries[pageIdx]) {
+                    WorkbenchTab.PROJECTS -> {
+                        ProjectsTabContent(
+                            apps = apps,
+                            totalAppCount = allSummaries.size,
+                            searchQuery = searchQuery,
+                            isSearchActive = isSearchActive,
+                            onSearchQueryChange = viewModel::search,
+                            categories = categories,
+                            selectedCategoryId = selectedCategoryId,
+                            onCategorySelected = viewModel::selectCategory,
+                            onAddCategory = {
+                                editingCategory = null
+                                showCategoryEditor = true
+                            },
+                            onEditCategory = { category ->
+                                editingCategory = category
+                                showCategoryEditor = true
+                            },
+                            onDeleteCategory = viewModel::deleteCategory,
+                            onMoveCategory = viewModel::moveCategory,
+                            onOpenSort = { showSortDrawer = true },
+                            homeViewMode = homeViewMode,
+                            buildSessions = buildSessions,
+                            activeBuildSession = activeBuildSession,
+                            activeBuildCount = activeBuildSessions.size,
+                            onOpenActiveBuild = { session -> onBuildApk(session.appId) },
+                            onCancelActiveBuild = { session -> WebToAppBuildSessionManager.cancelBuild(session.appId) },
+                            onPreviewApp = onPreviewApp,
+                            onBuildApk = onBuildApk,
+                            onMoreActions = { actionTargetApp = it },
+                            onOpenCreate = { showCreateDrawer = true },
+                            onQuickCreateWeb = onCreateApp,
+                            onQuickCreateHtml = onCreateHtmlApp,
+                            onQuickCreateFrontend = onCreateFrontendApp,
+                            onOpenAiCreate = { WebToAppDesign.openAiChat(context = context) },
+                            onClearFilters = {
+                                viewModel.search("")
+                                viewModel.selectCategory(null)
+                                isSearchActive = false
+                            },
+                        )
+                    }
+
+                    WorkbenchTab.TOOLS -> {
+                        ToolsTabContent(
+                            onOpenAiChat = { WebToAppDesign.openAiChat(context = context) },
+                            onOpenWindowsExport = { WebToAppDesign.openWindowsExport(context = context) },
+                            onOpenPlayStore = onOpenPlayStore,
+                            onOpenHostFiles = {
+                                val targetDir = publicExportDir?.takeIf { it.isNotBlank() }
+                                    ?: WebToAppBuildSessionManager.resolveBuiltApksDir(context).absolutePath
+                                WebToAppDesign.openFileManager(context, targetDir)
+                            },
+                            publicExportDir = publicExportDir,
+                            onOpenInternalFiles = onOpenFileManager,
+                            onOpenBackup = { showDataBackupDialog = true },
+                            onOpenPlugins = onOpenPlugins,
+                            onOpenAppModifier = onOpenAppModifier,
+                            onOpenBrowserKernel = onOpenBrowserKernel,
+                            onOpenHostsAdBlock = onOpenHostsAdBlock,
+                            onOpenStats = onOpenStats,
+                            onOpenRuntimeDeps = onOpenRuntimeDeps,
+                            onOpenLinuxEnvironment = onOpenLinuxEnvironment,
+                            onOpenPortManager = onOpenPortManager,
+                        )
+                    }
+
+                    WorkbenchTab.SETTINGS -> {
+                        SettingsTabContent(
+                            homeViewMode = homeViewMode,
+                            onToggleViewMode = { next ->
+                                scope.launch { themeManager.setHomeViewMode(next) }
+                            },
+                            showDescriptions = showDescriptions,
+                            onToggleShowDescriptions = { enabled ->
+                                scope.launch { themeManager.setShowDescriptions(enabled) }
+                            },
+                            separateTasks = separateTasks,
+                            onToggleSeparateTasks = hostPrefs::setSeparateTasksEnabled,
+                            advancedFeatures = advancedFeatures,
+                            onToggleAdvancedFeatures = { enabled ->
+                                scope.launch { hostPrefs.setAdvancedFeaturesEnabled(enabled) }
+                            },
+                            mcpEnabled = mcpSettings.enabled,
+                            mcpPort = mcpSettings.port,
+                            mcpToken = mcpSettings.token,
+                            onToggleMcp = { enabled ->
+                                scope.launch { hostPrefs.setMcpEnabled(enabled) }
+                            },
+                            onCopyMcpToken = {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                clipboard?.setPrimaryClip(ClipData.newPlainText("MCP Token", mcpSettings.token))
+                                scope.launch { snackbarHostState.showSnackbar("已复制本地 MCP 访问令牌") }
+                            },
+                            onOpenPermissions = { WebToAppDesign.openPermissions(context) },
+                            onOpenLicenses = { WebToAppDesign.openOpenSourceLicenses(context) },
+                        )
+                    }
+                }
+            }
             if (WebToAppDesign.isInstalled) {
-                WebToAppDesign.BottomBar {
+                WebToAppDesign.BottomBar(
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                ) {
                     with(WebToAppDesign) {
                         BottomBarItem(
-                            selected = currentTab == WorkbenchTab.PROJECTS,
-                            onClick = { currentTabName = WorkbenchTab.PROJECTS.name },
+                            selected = activeTab == WorkbenchTab.PROJECTS,
+                            onClick = {
+                                currentTabName = WorkbenchTab.PROJECTS.name
+                                scope.launch { tabPagerState.animateScrollToPage(WorkbenchTab.PROJECTS.ordinal) }
+                            },
                             label = WorkbenchTab.PROJECTS.label,
                         ) {
                             Icon(
-                                imageVector = if (currentTab == WorkbenchTab.PROJECTS) Icons.Filled.Apps else Icons.Outlined.Apps,
+                                imageVector = if (activeTab == WorkbenchTab.PROJECTS) Icons.Rounded.GridView else Icons.Outlined.GridView,
                                 contentDescription = null,
                             )
                         }
                         BottomBarItem(
-                            selected = currentTab == WorkbenchTab.TOOLS,
-                            onClick = { currentTabName = WorkbenchTab.TOOLS.name },
+                            selected = activeTab == WorkbenchTab.TOOLS,
+                            onClick = {
+                                currentTabName = WorkbenchTab.TOOLS.name
+                                scope.launch { tabPagerState.animateScrollToPage(WorkbenchTab.TOOLS.ordinal) }
+                            },
                             label = WorkbenchTab.TOOLS.label,
                         ) {
                             Icon(
-                                imageVector = if (currentTab == WorkbenchTab.TOOLS) Icons.Filled.Build else Icons.Outlined.Build,
+                                imageVector = if (activeTab == WorkbenchTab.TOOLS) Icons.Rounded.Handyman else Icons.Outlined.Handyman,
                                 contentDescription = null,
                             )
                         }
                         BottomBarItem(
-                            selected = currentTab == WorkbenchTab.SETTINGS,
-                            onClick = { currentTabName = WorkbenchTab.SETTINGS.name },
+                            selected = activeTab == WorkbenchTab.SETTINGS,
+                            onClick = {
+                                currentTabName = WorkbenchTab.SETTINGS.name
+                                scope.launch { tabPagerState.animateScrollToPage(WorkbenchTab.SETTINGS.ordinal) }
+                            },
                             label = WorkbenchTab.SETTINGS.label,
                         ) {
                             Icon(
-                                imageVector = if (currentTab == WorkbenchTab.SETTINGS) Icons.Filled.Settings else Icons.Outlined.Settings,
+                                imageVector = if (activeTab == WorkbenchTab.SETTINGS) Icons.Rounded.Settings else Icons.Outlined.Settings,
                                 contentDescription = null,
                             )
                         }
                     }
-                }
-            }
-        },
-    ) { _ ->
-        AnimatedContent(
-            targetState = currentTab,
-            transitionSpec = {
-                if (reducedMotion) {
-                    fadeIn(snap()) togetherWith fadeOut(snap())
-                } else {
-                    fadeIn(WtaMotion.standardTween(WtaMotion.DurationQuick)) togetherWith
-                        fadeOut(WtaMotion.standardTween(110))
-                }
-            },
-            label = "workbenchTab",
-        ) { tab ->
-            when (tab) {
-                WorkbenchTab.PROJECTS -> {
-                    ProjectsTabContent(
-                        apps = apps,
-                        totalAppCount = allSummaries.size,
-                        searchQuery = searchQuery,
-                        isSearchActive = isSearchActive,
-                        onSearchQueryChange = viewModel::search,
-                        categories = categories,
-                        selectedCategoryId = selectedCategoryId,
-                        onCategorySelected = viewModel::selectCategory,
-                        onAddCategory = {
-                            editingCategory = null
-                            showCategoryEditor = true
-                        },
-                        onEditCategory = { category ->
-                            editingCategory = category
-                            showCategoryEditor = true
-                        },
-                        onDeleteCategory = viewModel::deleteCategory,
-                        onMoveCategory = viewModel::moveCategory,
-                        onOpenSort = { showSortDrawer = true },
-                        homeViewMode = homeViewMode,
-                        buildSessions = buildSessions,
-                        activeBuildSession = activeBuildSession,
-                        activeBuildCount = activeBuildSessions.size,
-                        onOpenActiveBuild = { session -> onBuildApk(session.appId) },
-                        onCancelActiveBuild = { session -> WebToAppBuildSessionManager.cancelBuild(session.appId) },
-                        onPreviewApp = onPreviewApp,
-                        onBuildApk = onBuildApk,
-                        onMoreActions = { actionTargetApp = it },
-                        onOpenCreate = { showCreateDrawer = true },
-                        onQuickCreateWeb = onCreateApp,
-                        onQuickCreateHtml = onCreateHtmlApp,
-                        onQuickCreateFrontend = onCreateFrontendApp,
-                        onOpenAiCreate = { WebToAppDesign.openAiChat(context = context) },
-                        onClearFilters = {
-                            viewModel.search("")
-                            viewModel.selectCategory(null)
-                            isSearchActive = false
-                        },
-                    )
-                }
-
-                WorkbenchTab.TOOLS -> {
-                    ToolsTabContent(
-                        onOpenAiChat = { WebToAppDesign.openAiChat(context = context) },
-                        onOpenWindowsExport = { WebToAppDesign.openWindowsExport(context = context) },
-                        onOpenPlayStore = onOpenPlayStore,
-                        onOpenHostFiles = {
-                            val targetDir = publicExportDir?.takeIf { it.isNotBlank() }
-                                ?: WebToAppBuildSessionManager.resolveBuiltApksDir(context).absolutePath
-                            WebToAppDesign.openFileManager(context, targetDir)
-                        },
-                        publicExportDir = publicExportDir,
-                        onOpenInternalFiles = onOpenFileManager,
-                        onOpenBackup = { showDataBackupDialog = true },
-                        onOpenPlugins = onOpenPlugins,
-                        onOpenAppModifier = onOpenAppModifier,
-                        onOpenBrowserKernel = onOpenBrowserKernel,
-                        onOpenHostsAdBlock = onOpenHostsAdBlock,
-                        onOpenStats = onOpenStats,
-                        onOpenRuntimeDeps = onOpenRuntimeDeps,
-                        onOpenLinuxEnvironment = onOpenLinuxEnvironment,
-                        onOpenPortManager = onOpenPortManager,
-                    )
-                }
-
-                WorkbenchTab.SETTINGS -> {
-                    SettingsTabContent(
-                        homeViewMode = homeViewMode,
-                        onToggleViewMode = { next ->
-                            scope.launch { themeManager.setHomeViewMode(next) }
-                        },
-                        showDescriptions = showDescriptions,
-                        onToggleShowDescriptions = { enabled ->
-                            scope.launch { themeManager.setShowDescriptions(enabled) }
-                        },
-                        separateTasks = separateTasks,
-                        onToggleSeparateTasks = hostPrefs::setSeparateTasksEnabled,
-                        advancedFeatures = advancedFeatures,
-                        onToggleAdvancedFeatures = { enabled ->
-                            scope.launch { hostPrefs.setAdvancedFeaturesEnabled(enabled) }
-                        },
-                        mcpEnabled = mcpSettings.enabled,
-                        mcpPort = mcpSettings.port,
-                        mcpToken = mcpSettings.token,
-                        onToggleMcp = { enabled ->
-                            scope.launch { hostPrefs.setMcpEnabled(enabled) }
-                        },
-                        onCopyMcpToken = {
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            clipboard?.setPrimaryClip(ClipData.newPlainText("MCP Token", mcpSettings.token))
-                            scope.launch { snackbarHostState.showSnackbar("已复制本地 MCP 访问令牌") }
-                        },
-                        onOpenPermissions = { WebToAppDesign.openPermissions(context) },
-                        onOpenLicenses = { WebToAppDesign.openOpenSourceLicenses(context) },
-                    )
                 }
             }
         }
@@ -1522,7 +1550,7 @@ private fun ToolsTabContent(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
@@ -1666,7 +1694,7 @@ private fun SettingsTabContent(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {

@@ -107,10 +107,12 @@ internal fun BiliFeedScreen(feed: BiliFeed, onBack: () -> Unit, onRootChanged: (
             LaunchedEffect(active, nearEnd, state.page, state.loading, searching) {
                 if (active && nearEnd && state.loaded) controller.load(automatic = true)
             }
+            val bottomClearance = com.kiyori.ui.components.LocalKiyoriFloatingBottomBarClearance.current
             PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = controller::refresh) {
                 LazyVerticalGrid(GridCells.Fixed(columns), state = scroll,
                     modifier = Modifier.fillMaxSize().background(com.kiyori.design.theme.kiyoriSurfaceColors().groupedPage),
-                    contentPadding = PaddingValues(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    contentPadding = PaddingValues(start = 6.dp, top = 6.dp, end = 6.dp, bottom = 6.dp + bottomClearance),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(state.items, key = { it.key }) { item -> BiliVideoCard(item) { target = item.target; focus.clearFocus() } }
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         if (accountError != null) BiliError(accountError!!) { accountVersion++ }

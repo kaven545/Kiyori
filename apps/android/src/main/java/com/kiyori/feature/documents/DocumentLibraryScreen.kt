@@ -254,6 +254,7 @@ internal fun DocumentHomeScreen(workspace: DocumentWorkspace, onOpen: () -> Unit
                 interactionSource = createInteraction,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
                     .padding(20.dp)
                     .size(56.dp)
                     .kiyoriPressScale(createInteraction),

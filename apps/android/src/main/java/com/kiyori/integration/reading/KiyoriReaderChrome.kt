@@ -16,8 +16,8 @@ import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.resolveKiyoriMistBackdropColors
-import com.kiyori.ui.components.KiyoriBottomBarItem
-import com.kiyori.ui.components.KiyoriBottomBarRow
+import com.kiyori.ui.components.KiyoriFloatingCapsuleBottomBar
+import com.kiyori.ui.components.KiyoriFloatingCapsuleBottomBarItem
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import io.legado.app.embedded.ReaderChrome
 import kotlin.math.roundToInt
@@ -80,22 +80,23 @@ internal object KiyoriReaderChrome : ReaderChrome {
     }
 
     @Composable override fun NavigationBar(modifier: Modifier, content: @Composable RowScope.() -> Unit) {
-        val mist = kiyoriMistBackdropColors()
-        Surface(modifier, color = mist.chromeFill, tonalElevation = 0.dp) {
-            Column(Modifier.fillMaxWidth()) {
-                androidx.compose.material3.HorizontalDivider(
-                    thickness = KiyoriSurfaceTokens.outlineWidth,
-                    color = mist.chromeHairline,
-                )
-                KiyoriBottomBarRow(content = content)
-            }
-        }
+        KiyoriFloatingCapsuleBottomBar(
+            modifier = modifier,
+            content = content,
+        )
     }
 
     @Composable override fun RowScope.NavigationItem(selected: Boolean, onClick: () -> Unit, label: String,
         modifier: Modifier, icon: @Composable () -> Unit) {
-        KiyoriBottomBarItem(label, onClick, modifier, label = label, selected = selected, role = Role.Tab,
-            contentColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) { size ->
+        KiyoriFloatingCapsuleBottomBarItem(
+            contentDescription = label,
+            onClick = onClick,
+            modifier = modifier,
+            label = label,
+            selected = selected,
+            role = Role.Tab,
+            contentColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        ) { size ->
             Box(size, contentAlignment = Alignment.Center) { icon() }
         }
     }

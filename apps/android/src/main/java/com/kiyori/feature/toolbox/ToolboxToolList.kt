@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -193,6 +194,14 @@ internal fun ToolboxCapsules(
     }
 }
 
+internal fun resolveToolboxGridColumns(maxWidthDp: Float, fontScale: Float): Int =
+    when {
+        maxWidthDp < 260f -> 2
+        fontScale >= 1.8f -> 2
+        fontScale >= 1.45f -> 3
+        else -> 4
+    }
+
 @Composable
 private fun ToolboxGrid(
     tools: List<ToolboxItem>,
@@ -201,28 +210,39 @@ private fun ToolboxGrid(
     onMenu: ((ToolboxItem) -> Unit)?,
 ) {
     val densitySpec = resolveToolboxDensitySpec(LocalKiyoriResolvedAppearance.current?.config?.compactDensity == true)
-    val scale = LocalDensity.current.fontScale.coerceAtLeast(1f) *
-        (MaterialTheme.typography.labelLarge.fontSize.value / 14f).coerceAtLeast(1f)
-    // 外层已在 LazyColumn 内，按可用宽度分行，避免嵌套同向滚动和固定格高裁切。
+    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    // 对齐文件管理首页的 4 列图标网格（超窄分屏或大字号自动降列，避免挤压裁字）。
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns = (maxWidth / (88f * scale).dp).toInt().coerceIn(1, 8)
-        Column {
+        val columns = resolveToolboxGridColumns(maxWidth.value, fontScale)
+        Column(verticalArrangement = Arrangement.spacedBy(densitySpec.gridItemSpacingDp.dp)) {
             tools.chunked(columns).forEach { row ->
-                Row(Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     row.forEach { tool ->
                         key(tool.id) {
                             Column(
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp).clip(KiyoriUiShapes.control)
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clip(KiyoriUiShapes.control)
                                     .toolAction(tool, onOpen, onMenu)
-                                    .padding(horizontal = 4.dp, vertical = densitySpec.gridItemVerticalPaddingDp.dp),
+                                    .padding(
+                                        horizontal = 2.dp,
+                                        vertical = densitySpec.gridItemVerticalPaddingDp.dp,
+                                    ),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(densitySpec.gridItemSpacingDp.dp),
                             ) {
-                                ToolboxToolIcon(tool, palette)
+                                ToolboxToolIcon(tool, palette, tile = true)
+                                Spacer(Modifier.height(6.dp))
                                 Text(
-                                    tool.title, textAlign = TextAlign.Center,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                    text = tool.title,
+                                    textAlign = TextAlign.Center,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }

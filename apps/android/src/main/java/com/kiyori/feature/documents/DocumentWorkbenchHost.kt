@@ -6,6 +6,7 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -27,6 +28,9 @@ import androidx.core.view.WindowCompat
 import com.kiyori.app.ai.navigation.LocalAppNavigationModel
 import com.kiyori.app.ai.navigation.NavigationEntrySpec
 import com.kiyori.design.theme.KiyoriSettingsTheme
+import com.kiyori.design.theme.LocalKiyoriResolvedAppearance
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.files.viewmodel.FileManagerViewModel
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriDialogOwnsScrim
@@ -214,9 +218,17 @@ internal fun DocumentWorkbench(workspace: DocumentWorkspace, onOpenOffice: (() -
         // 设置页面拥有自己的状态栏和背景；放入已消费安全区的列会重复计算顶部留白。
         DocumentSettingsScreen(workspace, onBack = { settings = false })
     } else {
-        val viewing = !search && !windows && !home && current != null
-        // 查看页自己管理系统栏和安全区，其余页面继续消费一次安全区。
-        Column(Modifier.fillMaxSize().then(if (viewing) Modifier else Modifier.safeDrawingPadding()).imePadding()) {
+        val mist = kiyoriMistBackdropColors()
+        val resolvedAppearance = LocalKiyoriResolvedAppearance.current
+        // 晨雾主题背景必须铺满整个窗口（含系统状态栏与导航栏背后），避免顶部露白；
+        // 各子页面顶栏与底栏单次消费对应方向安全区。
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .kiyoriMistBackdrop(mist, appearance = resolvedAppearance)
+                .imePadding(),
+        ) {
             val continueDocument: () -> Unit = { home = false; search = false; windows = false }
             if (search) {
                 pageState.SaveableStateProvider("document_search") {

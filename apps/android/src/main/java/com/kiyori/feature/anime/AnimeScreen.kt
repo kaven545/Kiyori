@@ -16,10 +16,17 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -52,9 +59,12 @@ import kotlinx.coroutines.sync.withPermit
 /** 宿主注入来源保持的设置入口；番剧页面不直接依赖产品壳。 */
 internal val LocalAnimeOpenSettingsHome = staticCompositionLocalOf<(() -> Unit)?> { null }
 
-internal enum class AnimeTab(val label: String,val icon: ImageVector) {
-    INDEX("索引",Icons.Outlined.Tune), TIMELINE("时间表",Icons.Outlined.DateRange),
-    COLLECTION("追番",Icons.Outlined.FavoriteBorder), RULES("规则",Icons.Outlined.Extension), MINE("我的",Icons.Outlined.AccountCircle),
+internal enum class AnimeTab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector) {
+    INDEX("索引", Icons.Outlined.Explore, Icons.Rounded.Explore),
+    TIMELINE("时间表", Icons.Outlined.CalendarMonth, Icons.Rounded.CalendarMonth),
+    COLLECTION("追番", Icons.Outlined.FavoriteBorder, Icons.Rounded.Favorite),
+    RULES("规则", Icons.Outlined.Extension, Icons.Rounded.Extension),
+    MINE("我的", Icons.Outlined.AccountCircle, Icons.Rounded.AccountCircle),
 }
 internal enum class AnimePage(val title: String,val icon: ImageVector,val description: String) {
     SEARCH("搜索番剧",Icons.Outlined.Search,"按名称查找番剧"),
@@ -439,7 +449,30 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
         if(page == AnimePage.SEARCH && searchEditing && subjectId == null && active) { requester.requestFocus(); keyboard?.show() }
     }
     LaunchedEffect(searchFiltersVisible) { if(searchFiltersVisible) searchFiltersMounted = true }
-    CompositionLocalProvider(LocalAnimeBangumiAccess provides library.bangumiAccess) {
+    val showBottomBar = page == null && subjectId == null
+    val tabPagerState = rememberPagerState(
+        initialPage = tab.ordinal,
+        pageCount = { AnimeTab.entries.size },
+    )
+    LaunchedEffect(tabPagerState) {
+        snapshotFlow { tabPagerState.settledPage }
+            .distinctUntilChanged()
+            .collect { settledIdx ->
+                val settledTab = AnimeTab.entries.getOrNull(settledIdx) ?: return@collect
+                if (tab != settledTab) tab = settledTab
+            }
+    }
+    LaunchedEffect(tab) {
+        if (tabPagerState.settledPage != tab.ordinal && tabPagerState.targetPage != tab.ordinal) {
+            tabPagerState.animateScrollToPage(tab.ordinal)
+        }
+    }
+    val activeBottomTab = AnimeTab.entries.getOrElse(tabPagerState.targetPage) { tab }
+    val floatingClearance = if (showBottomBar) rememberKiyoriFloatingBottomBarClearance() else 0.dp
+    CompositionLocalProvider(
+        LocalAnimeBangumiAccess provides library.bangumiAccess,
+        LocalKiyoriFloatingBottomBarClearance provides floatingClearance,
+    ) {
     val mist = kiyoriMistBackdropColors()
     Box(Modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
     Scaffold(modifier = Modifier.imePadding(),containerColor = androidx.compose.ui.graphics.Color.Transparent,topBar = {
@@ -451,16 +484,21 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
             focusRequester = requester,
             onBack = back,
             onSubmit = { submitSearch(keyword) },
-        ) else KiyoriMediaTopBar(title = page?.title ?: "番剧 · ${tab.label}", onBack = back) {
+        ) else KiyoriMediaTopBar(title = page?.title ?: "番剧 · ${activeBottomTab.label}", onBack = back) {
             if(page == null) {
-                KiyoriTopBarIconButton(onClick = { open(AnimePage.SEARCH) }) { Icon(Icons.Outlined.Search,"搜索番剧",tint = kiyoriIconColor(Icons.Outlined.Search)) }
-                KiyoriTopBarIconButton(onClick = { open(AnimePage.HISTORY) }) { Icon(Icons.Outlined.History,"历史记录",tint = kiyoriIconColor(Icons.Outlined.History)) }
-                KiyoriTopBarIconButton(onClick = { open(AnimePage.DOWNLOADS) }) { Icon(Icons.Outlined.Download,"离线下载",tint = kiyoriIconColor(Icons.Outlined.Download)) }
-                KiyoriTopBarIconButton(onClick = { refresh++ }) { Icon(Icons.Outlined.Refresh,"刷新") }
+                val ink = com.kiyori.design.theme.kiyoriTopBarIconPrimary()
+                KiyoriTopBarIconButton(onClick = { open(AnimePage.SEARCH) }, tooltip = "搜索番剧") { Icon(Icons.Outlined.Search,"搜索番剧",tint = ink) }
+                KiyoriTopBarIconButton(onClick = { open(AnimePage.HISTORY) }, tooltip = "历史记录") { Icon(Icons.Outlined.History,"历史记录",tint = ink) }
+                KiyoriTopBarIconButton(onClick = { open(AnimePage.DOWNLOADS) }, tooltip = "离线下载") { Icon(Icons.Outlined.Download,"离线下载",tint = ink) }
+                KiyoriTopBarIconButton(onClick = { refresh++ }, tooltip = "刷新") { Icon(Icons.Outlined.Refresh,"刷新",tint = ink) }
             }
         }
-    },bottomBar = { if(page == null && subjectId == null) AnimeBottomBar(tab) { tab = it } },
-        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+    },
+        contentWindowInsets = if (showBottomBar) {
+            WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+        } else {
+            WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+        },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
             val reducedMotion = rememberKiyoriReducedMotion()
@@ -583,101 +621,120 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
                 page != null -> AnimeUtilityPage(requireNotNull(page),repo,library,network,::run,{ notice = it },{ error = it },
                     onHistory = ::resumeHistory,onOpenPage = open,onBrowserLogin = onBrowserLogin,registerBack = { utilityBack = it },onLeave = back,
                     onOpenSourceWeb = onOpenEpisodeWeb,proxySnapshot = proxySnapshot,onOpenProxyDialog = { proxyDialogVisible = true },onSetHostProxy = setHostProxy)
-                else -> pageStates.SaveableStateProvider(tab.name) {
-                    when(tab) {
-                        AnimeTab.INDEX -> AnimeSubjectList(result,openSubject,loading,error,"暂无索引内容",offset < total,::loadMore,
-                            loadingMore = loadingMore,paginationToken = offset,filters = {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    val latestWatch = library.history.maxByOrNull { it.updated }
-                                    if (latestWatch != null) {
-                                        Surface(
-                                            onClick = { resumeHistory(latestWatch) },
-                                            shape = com.kiyori.design.theme.KiyoriUiShapes.card,
-                                            color = MaterialTheme.colorScheme.secondaryContainer,
-                                        ) {
-                                            Row(
-                                                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                else -> HorizontalPager(
+                    state = tabPagerState,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    userScrollEnabled = showBottomBar,
+                    beyondViewportPageCount = 1,
+                    key = { idx -> AnimeTab.entries[idx].name },
+                ) { pageIdx ->
+                    val pageTab = AnimeTab.entries[pageIdx]
+                    pageStates.SaveableStateProvider(pageTab.name) {
+                        when(pageTab) {
+                            AnimeTab.INDEX -> AnimeSubjectList(result,openSubject,loading,error,"暂无索引内容",offset < total,::loadMore,
+                                loadingMore = loadingMore,paginationToken = offset,filters = {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        val latestWatch = library.history.maxByOrNull { it.updated }
+                                        if (latestWatch != null) {
+                                            Surface(
+                                                onClick = { resumeHistory(latestWatch) },
+                                                shape = com.kiyori.design.theme.KiyoriUiShapes.card,
+                                                color = MaterialTheme.colorScheme.secondaryContainer,
                                             ) {
-                                                Icon(Icons.Outlined.PlayCircleOutline, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
-                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                                    Text(
-                                                        "继续观看 · ${latestWatch.subject.name}",
-                                                        style = MaterialTheme.typography.titleSmall,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                                        maxLines = 1,
-                                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                                    )
-                                                    val mins = latestWatch.position.toInt() / 60
-                                                    val secs = (latestWatch.position.toInt() % 60).toString().padStart(2, '0')
-                                                    Text(
-                                                        "${latestWatch.episodeName} · $mins:$secs",
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
-                                                        maxLines = 1,
-                                                    )
+                                                Row(
+                                                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                ) {
+                                                    Icon(Icons.Outlined.PlayCircleOutline, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                                        Text(
+                                                            "继续观看 · ${latestWatch.subject.name}",
+                                                            style = MaterialTheme.typography.titleSmall,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                            maxLines = 1,
+                                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                                        )
+                                                        val mins = latestWatch.position.toInt() / 60
+                                                        val secs = (latestWatch.position.toInt() % 60).toString().padStart(2, '0')
+                                                        Text(
+                                                            "${latestWatch.episodeName} · $mins:$secs",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
+                                                            maxLines = 1,
+                                                        )
+                                                    }
+                                                    Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
                                                 }
-                                                Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
                                             }
                                         }
+                                        AnimeIndexFilters(indexTags,{ indexTags = ArrayList(it) },indexYear,{ indexYear = it },indexRating,{ indexRating = it },indexSort,{ indexSort = it },
+                                            indexMonths,{ indexMonths = ArrayList(it) },indexWeekdays,{ indexWeekdays = ArrayList(it) },indexExpanded,{ indexExpanded = it })
                                     }
-                                    AnimeIndexFilters(indexTags,{ indexTags = ArrayList(it) },indexYear,{ indexYear = it },indexRating,{ indexRating = it },indexSort,{ indexSort = it },
-                                        indexMonths,{ indexMonths = ArrayList(it) },indexWeekdays,{ indexWeekdays = ArrayList(it) },indexExpanded,{ indexExpanded = it })
+                                })
+                            AnimeTab.TIMELINE -> Column(Modifier.fillMaxSize()) {
+                                val todayIndex = LocalDate.now().dayOfWeek.value - 1
+                                LazyRow(verticalAlignment = Alignment.CenterVertically, contentPadding = PaddingValues(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    item { AnimeChoiceMenu(if(seasonMode) "季度时间表" else "每周放送",listOf("每周放送","季度时间表")) { seasonMode = it == "季度时间表" } }
+                                    if(seasonMode) {
+                                        item { AnimeChoiceMenu("${seasonYear}年",(2000..LocalDate.now().year+1).reversed().map { "${it}年" }) { seasonYear = it.removeSuffix("年").toInt() } }
+                                        item { AnimeChoiceMenu(listOf("冬季","春季","夏季","秋季")[seasonQuarter-1],listOf("冬季","春季","夏季","秋季")) { seasonQuarter = listOf("冬季","春季","夏季","秋季").indexOf(it)+1 } }
+                                    } else if (day != todayIndex) {
+                                        item { TextButton({ day = todayIndex }) { Text("回到今天") } }
+                                    }
+                                    item {
+                                        val count = calendar[day + 1].orEmpty().size
+                                        if (count > 0) Text("${weekdays[day]} · $count 部", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp))
+                                    }
                                 }
-                            })
-                        AnimeTab.TIMELINE -> Column(Modifier.fillMaxSize()) {
-                            val todayIndex = LocalDate.now().dayOfWeek.value - 1
-                            LazyRow(verticalAlignment = Alignment.CenterVertically, contentPadding = PaddingValues(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                item { AnimeChoiceMenu(if(seasonMode) "季度时间表" else "每周放送",listOf("每周放送","季度时间表")) { seasonMode = it == "季度时间表" } }
-                                if(seasonMode) {
-                                    item { AnimeChoiceMenu("${seasonYear}年",(2000..LocalDate.now().year+1).reversed().map { "${it}年" }) { seasonYear = it.removeSuffix("年").toInt() } }
-                                    item { AnimeChoiceMenu(listOf("冬季","春季","夏季","秋季")[seasonQuarter-1],listOf("冬季","春季","夏季","秋季")) { seasonQuarter = listOf("冬季","春季","夏季","秋季").indexOf(it)+1 } }
-                                } else if (day != todayIndex) {
-                                    item { TextButton({ day = todayIndex }) { Text("回到今天") } }
-                                }
-                                item {
-                                    val count = calendar[day + 1].orEmpty().size
-                                    if (count > 0) Text("${weekdays[day]} · $count 部", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp))
-                                }
+                                AnimeFilterStrip(weekdays,weekdays[day],{ day = weekdays.indexOf(it) })
+                                AnimeSubjectList(calendar[day+1].orEmpty(),openSubject,loading,error,"${weekdays[day]}暂无放送",false,{})
                             }
-                            AnimeFilterStrip(weekdays,weekdays[day],{ day = weekdays.indexOf(it) })
-                            AnimeSubjectList(calendar[day+1].orEmpty(),openSubject,loading,error,"${weekdays[day]}暂无放送",false,{})
+                            AnimeTab.COLLECTION -> AnimeCollectionPage(library,collectionQuery,{ collectionQuery = it },
+                                library.collectionPreferences.copy(filter = collectionFilter,sort = sort),{ preferences ->
+                                    collectionFilter = preferences.filter; sort = preferences.sort
+                                    run("保存追番显示设置") { repo.update { it.copy(collectionPreferences = preferences) } }
+                                },openSubject,::run,repo)
+                            AnimeTab.RULES -> AnimeRulesPage(
+                                state = library,
+                                onOpen = { rule -> cancelOperation(); sourceRuleKey = rule.key; initialSourceName = ""; initialSourceUrl = "" },
+                                onManage = { open(AnimePage.RULES) },
+                                onOpenWebsite = { rule -> onOpenEpisodeWeb(rule, rule.base) },
+                                onQuickUpdate = {
+                                    run("检查并更新全部规则") {
+                                        val batch = network.updateAllRules(library.repository, library.rules)
+                                        if (batch.updatedRules.isNotEmpty()) {
+                                            repo.importRules(org.json.JSONArray(batch.updatedRules.map { it.json }).toString())
+                                        }
+                                        notice = buildString {
+                                            append("更新 ${batch.updatedRules.size} 条，已是最新 ${batch.upToDateCount} 条")
+                                            if (batch.notInCatalogCount > 0) append("，不在仓库 ${batch.notInCatalogCount} 条")
+                                            if (batch.failures.isNotEmpty()) append("，失败 ${batch.failures.size} 条")
+                                        }
+                                    }
+                                },
+                                proxySnapshot = proxySnapshot,
+                                onOpenProxyDialog = { proxyDialogVisible = true },
+                                onSetHostProxy = setHostProxy,
+                                verifiedSources = verifiedSources,
+                            )
+                            AnimeTab.MINE -> AnimeMine(open,library,network,offlinePreview,onBrowserLogin,proxySnapshot) { proxyDialogVisible = true }
                         }
-                        AnimeTab.COLLECTION -> AnimeCollectionPage(library,collectionQuery,{ collectionQuery = it },
-                            library.collectionPreferences.copy(filter = collectionFilter,sort = sort),{ preferences ->
-                                collectionFilter = preferences.filter; sort = preferences.sort
-                                run("保存追番显示设置") { repo.update { it.copy(collectionPreferences = preferences) } }
-                            },openSubject,::run,repo)
-                        AnimeTab.RULES -> AnimeRulesPage(
-                            state = library,
-                            onOpen = { rule -> cancelOperation(); sourceRuleKey = rule.key; initialSourceName = ""; initialSourceUrl = "" },
-                            onManage = { open(AnimePage.RULES) },
-                            onOpenWebsite = { rule -> onOpenEpisodeWeb(rule, rule.base) },
-                            onQuickUpdate = {
-                                run("检查并更新全部规则") {
-                                    val batch = network.updateAllRules(library.repository, library.rules)
-                                    if (batch.updatedRules.isNotEmpty()) {
-                                        repo.importRules(org.json.JSONArray(batch.updatedRules.map { it.json }).toString())
-                                    }
-                                    notice = buildString {
-                                        append("更新 ${batch.updatedRules.size} 条，已是最新 ${batch.upToDateCount} 条")
-                                        if (batch.notInCatalogCount > 0) append("，不在仓库 ${batch.notInCatalogCount} 条")
-                                        if (batch.failures.isNotEmpty()) append("，失败 ${batch.failures.size} 条")
-                                    }
-                                }
-                            },
-                            proxySnapshot = proxySnapshot,
-                            onOpenProxyDialog = { proxyDialogVisible = true },
-                            onSetHostProxy = setHostProxy,
-                            verifiedSources = verifiedSources,
-                        )
-                        AnimeTab.MINE -> AnimeMine(open,library,network,offlinePreview,onBrowserLogin,proxySnapshot) { proxyDialogVisible = true }
                     }
                 }
             }
         }
+    }
+    if (showBottomBar) {
+        AnimeBottomBar(
+            selected = activeBottomTab,
+            onSelect = { targetTab ->
+                tab = targetTab
+                scope.launch { tabPagerState.animateScrollToPage(targetTab.ordinal) }
+            },
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
     }
     if(searchFiltersMounted && page == AnimePage.SEARCH && subjectId == null) {
         AnimeSearchFilterDrawer(AnimeSearchFilters(searchTags,searchYear,searchRating,searchMonths,searchWeekdays,hideWatched,hideAbandoned),
@@ -731,14 +788,19 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
 }
 
 private val animeBottomTabs: List<KiyoriMediaBottomTab<AnimeTab>> = AnimeTab.entries.map { tab ->
-    KiyoriMediaBottomTab(id = tab, label = tab.label, icon = tab.icon)
+    KiyoriMediaBottomTab(id = tab, label = tab.label, icon = tab.icon, selectedIcon = tab.selectedIcon)
 }
 
-@Composable internal fun AnimeBottomBar(selected: AnimeTab, onSelect: (AnimeTab) -> Unit) {
+@Composable internal fun AnimeBottomBar(
+    selected: AnimeTab,
+    modifier: Modifier = Modifier,
+    onSelect: (AnimeTab) -> Unit,
+) {
     KiyoriMediaBottomBar(
         tabs = animeBottomTabs,
         selectedId = selected,
         onSelect = onSelect,
+        modifier = modifier,
     )
 }
 @Composable internal fun AnimeFilterStrip(values: List<String>,selected: String,onSelect: (String) -> Unit) {
@@ -859,8 +921,15 @@ internal const val ANIME_COVER_COLUMNS = 3
             grid.layoutInfo.let { it.totalItemsCount > 0 && (it.visibleItemsInfo.lastOrNull()?.index ?: -1) >= it.totalItemsCount - 2 } }
             .distinctUntilChanged().collect { atEnd -> if(atEnd) request() }
     }
-    LazyVerticalGrid(columns = GridCells.Fixed(ANIME_COVER_COLUMNS),state = grid,modifier = Modifier.fillMaxSize(),contentPadding = PaddingValues(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val bottomClearance = LocalKiyoriFloatingBottomBarClearance.current
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(ANIME_COVER_COLUMNS),
+        state = grid,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 12.dp + bottomClearance),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         if(filters != null) item(span = { GridItemSpan(maxLineSpan) }) { filters() }
         if(subjects.isEmpty() && !loading && error == null && !hasMore) item(span = { GridItemSpan(maxLineSpan) }) { AnimeMessage(empty) }
         items(subjects,key = { it.id }) { subject -> AnimeSubjectCard(subject,{ open(subject) }) }

@@ -173,27 +173,32 @@ fun SubagentHeaderCapsule(
     }
 
     if (count == 0) {
+        val resolvedAppearance = com.kiyori.design.theme.LocalKiyoriResolvedAppearance.current
+        val useSemanticColor = resolvedAppearance?.config?.topBarIconTintMode == com.kiyori.design.theme.KiyoriTopBarIconTintMode.SEMANTIC_COLOR
         val idleColors = resolveKiyoriIconColors(KiyoriIconRole.BACKUP, MaterialTheme.colorScheme)
-        Surface(
-            onClick = { drawerOpen = true },
-            modifier = modifier
-                .requiredSize(KIYORI_SECONDARY_BAR_CONTENT_HEIGHT_DP.dp)
-                .semantics {
-                    contentDescription = description
-                    role = Role.Button
-                },
-            shape = KiyoriUiShapes.control,
-            color = Color.Transparent,
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = KiyoriSubagentIcons.SubagentSquad,
-                    contentDescription = null,
-                    tint = idleColors.icon,
-                    modifier = Modifier.size(19.dp),
-                )
+        val idleInk = if (useSemanticColor) idleColors.icon else com.kiyori.design.theme.kiyoriTopBarIconSecondary()
+        com.kiyori.ui.components.KiyoriActionTooltip(description) {
+            Surface(
+                onClick = { drawerOpen = true },
+                modifier = modifier
+                    .requiredSize(KIYORI_SECONDARY_BAR_CONTENT_HEIGHT_DP.dp)
+                    .semantics {
+                        contentDescription = description
+                        role = Role.Button
+                    },
+                shape = KiyoriUiShapes.control,
+                color = Color.Transparent,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = KiyoriSubagentIcons.SubagentSquad,
+                        contentDescription = null,
+                        tint = idleInk,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
             }
         }
     } else {

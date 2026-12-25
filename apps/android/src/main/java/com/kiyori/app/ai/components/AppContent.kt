@@ -14,6 +14,7 @@ import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -274,9 +275,10 @@ fun AppContent(
         val isAiChatScreen = currentScreen is Screen.AiChat
         val rootMist = kiyoriMistBackdropColors()
         val resolvedAppearance = LocalKiyoriResolvedAppearance.current
-        val appBarContainerColor =
-            if (isAiChatScreen) Color.Transparent else MaterialTheme.colorScheme.surface
+        // 全站顶栏统一透明融于晨雾主题画布，无缝延伸至状态栏，消除非对话路由的纯白割裂顶栏。
+        val appBarContainerColor = Color.Transparent
         val appBarContentColor = MaterialTheme.colorScheme.onSurface
+        val appBarIconTint = com.kiyori.design.theme.kiyoriTopBarIconPrimary()
         CompositionLocalProvider(
             LocalAppBarContentColor provides appBarContentColor,
         ) {
@@ -290,17 +292,12 @@ fun AppContent(
                 currentScreenKey = currentScreenKey,
                 valuesByScreenKey = topBarTitleContentByScreen,
             )
-        // AI 对话使用单一全局晨雾画布从状态栏无缝流经两行顶栏、消息列表与输入栏，避免不透明 Surface 割裂。
+        // 所有由 AppContent 承载的路由统一铺设单一全局晨雾画布，从状态栏无缝流经顶栏、正文与底栏。
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(
-                    if (isAiChatScreen) {
-                        Modifier.kiyoriMistBackdrop(rootMist, appearance = resolvedAppearance)
-                    } else {
-                        Modifier
-                    },
-                ),
+                .background(MaterialTheme.colorScheme.background)
+                .kiyoriMistBackdrop(rootMist, appearance = resolvedAppearance),
         ) {
         // 使用Scaffold来正确处理顶部栏和内容的布局
         // contentWindowInsets = WindowInsets(0) 让内容可以延伸到系统栏下方，使背景能够完全填充
@@ -367,33 +364,34 @@ fun AppContent(
                         }
                     },
                     navigationIcon = {
-                        // 导航按钮：48dp 圆形裁切热区 + dsh-Go 90ms 按压缩放反馈
+                        // 导航按钮：48dp 圆形裁切热区 + dsh-Go 90ms 按压缩放反馈 + 主题自适应墨色 + 长按名称提示
                         val navInteraction = remember { MutableInteractionSource() }
-                        IconButton(
-                            onClick = {
-                                if (showNavigationMenu) {
-                                    onOpenNavigation()
-                                } else {
-                                    onGoBack()
-                                }
-                            },
-                            interactionSource = navInteraction,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .kiyoriPressScale(navInteraction),
-                        ) {
-                            Icon(
-                                if (showNavigationMenu) Icons.Default.Menu
-                                else Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription =
-                                when {
-                                    showNavigationMenu -> stringResource(id = R.string.menu)
-                                    else -> stringResource(R.string.app_content_navigate_back)
+                        val navLabel =
+                            if (showNavigationMenu) stringResource(id = R.string.menu)
+                            else stringResource(R.string.app_content_navigate_back)
+                        com.kiyori.ui.components.KiyoriActionTooltip(navLabel) {
+                            IconButton(
+                                onClick = {
+                                    if (showNavigationMenu) {
+                                        onOpenNavigation()
+                                    } else {
+                                        onGoBack()
+                                    }
                                 },
-                                tint = appBarContentColor,
-                                modifier = Modifier.size(KiyoriSearchGeometry.icon.dp)
-                            )
+                                interactionSource = navInteraction,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .kiyoriPressScale(navInteraction),
+                            ) {
+                                Icon(
+                                    if (showNavigationMenu) Icons.Default.Menu
+                                    else Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = navLabel,
+                                    tint = appBarIconTint,
+                                    modifier = Modifier.size(KiyoriSearchGeometry.icon.dp)
+                                )
+                            }
                         }
                     },
                     actions = {

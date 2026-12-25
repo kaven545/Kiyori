@@ -100,9 +100,10 @@ internal fun QuestionBankSearchTab(
         // 切换至搜题 Tab 不自动聚焦、不弹出输入法；顶栏简洁不叠冗余大标题
         QbTopBar(title = "搜题", onBack = onBack)
 
+        val bottomClearance = com.kiyori.ui.components.LocalKiyoriFloatingBottomBarClearance.current
         LazyColumn(
             modifier = Modifier.fillMaxSize().imePadding(),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + bottomClearance),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (state.searchIndexStatus.engine == "fts4_building" || state.searchIndexStatus.engine == "fts4_pending" || state.searchIndexStatus.engine == "fts4_paused") {

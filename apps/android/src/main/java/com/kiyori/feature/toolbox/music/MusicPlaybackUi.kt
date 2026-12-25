@@ -92,8 +92,8 @@ import kotlinx.coroutines.flow.map
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import com.kiyori.ui.components.KiyoriAlertDialog
-import com.kiyori.ui.components.KiyoriBottomBarItem
-import com.kiyori.ui.components.KiyoriBottomBarRow
+import com.kiyori.ui.components.KiyoriFloatingCapsuleBottomBar
+import com.kiyori.ui.components.KiyoriFloatingCapsuleBottomBarItem
 import com.kiyori.ui.components.KiyoriCompactTextField
 import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriTopBarActions
@@ -806,10 +806,13 @@ internal fun ColumnScope.MusicSongPage(
                 .navigationBarsPadding()
                 .then(if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier),
         ) {
-            TopAppBar(
+            com.kiyori.ui.components.KiyoriCompactTopBar(
+                title = track?.title ?: request?.title ?: "歌曲详情",
+                onBack = onBack,
+                backIcon = Icons.Filled.KeyboardArrowDown,
+                backContentDescription = if (listening) "返回来源页面" else "返回音乐列表",
                 windowInsets = WindowInsets(0, 0, 0, 0),
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-                title = {
+                titleContent = {
                     Column {
                         key(track?.key, request?.title) {
                             Text(
@@ -834,40 +837,33 @@ internal fun ColumnScope.MusicSongPage(
                         }
                     }
                 },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.Filled.KeyboardArrowDown, if (listening) "返回来源页面" else "返回音乐列表")
-                    }
-                },
                 actions = {
-                    KiyoriTopBarActions {
-                        if (listening) {
-                            KiyoriTopBarIconButton(
-                                enabled = !state.listeningTransition && state.surfaceLease.nativeState == PlayerNativeSurfaceState.DETACHED,
-                                onClick = { com.kiyori.feature.player.returnFromVideoListening(context, session, onVideoOpened) },
-                            ) { Icon(Icons.Outlined.OndemandVideo, "返回视频") }
+                    if (listening) {
+                        KiyoriTopBarIconButton(
+                            enabled = !state.listeningTransition && state.surfaceLease.nativeState == PlayerNativeSurfaceState.DETACHED,
+                            onClick = { com.kiyori.feature.player.returnFromVideoListening(context, session, onVideoOpened) },
+                        ) { Icon(Icons.Outlined.OndemandVideo, "返回视频") }
+                    }
+                    if (sleepRemainingSec > 0L) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.padding(horizontal = 4.dp).clip(RoundedCornerShape(10.dp)).clickable { timer = true },
+                        ) {
+                            Text(
+                                "%d:%02d".format(sleepRemainingSec / 60, sleepRemainingSec % 60),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
                         }
-                        if (sleepRemainingSec > 0L) {
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { timer = true },
-                            ) {
-                                Text(
-                                    "%d:%02d".format(sleepRemainingSec / 60, sleepRemainingSec % 60),
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                )
-                            }
-                        } else {
-                            KiyoriTopBarIconButton(onClick = { timer = true }) {
-                                Icon(Icons.Outlined.Timer, "定时停止", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+                    } else {
+                        KiyoriTopBarIconButton(onClick = { timer = true }) {
+                            Icon(Icons.Outlined.Timer, "定时停止")
                         }
-                        KiyoriTopBarIconButton(onClick = { settings = true }) {
-                            Icon(Icons.Outlined.Tune, "播放器设置", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+                    }
+                    KiyoriTopBarIconButton(onClick = { settings = true }) {
+                        Icon(Icons.Outlined.Tune, "播放器设置")
                     }
                 },
             )
@@ -1095,39 +1091,53 @@ internal fun ColumnScope.MusicSongPage(
                 if (!wideSplit) {
                     controlsBlock(Modifier.padding(horizontal = 24.dp))
                 }
-                // 与软件/浏览器底栏共用 16dp 边距和五等分槽位，不受进度条的 24dp 内边距影响。
-                KiyoriBottomBarRow(windowInsets = WindowInsets(0, 0, 0, 0)) {
+                // 音乐播放页底部五键操作条统一为悬浮圆角胶囊。
+                KiyoriFloatingCapsuleBottomBar(
+                    windowInsets = WindowInsets(0, 0, 0, 0),
+                    topPadding = 4.dp,
+                    bottomMargin = 8.dp,
+                ) {
                     MusicDesktopLyricButton(workspace, onFeedback = onFeedback)
                     val favorite = workspace.favorites.any { it.key == track?.key }
-                    KiyoriBottomBarItem(
-                        if (favorite) "取消收藏" else "收藏歌曲",
-                        { track?.let(workspace::toggleFavorite) },
+                    KiyoriFloatingCapsuleBottomBarItem(
+                        contentDescription = if (favorite) "取消收藏" else "收藏歌曲",
+                        label = if (favorite) "已收藏" else "收藏",
+                        selected = favorite,
+                        onClick = { track?.let(workspace::toggleFavorite) },
                         enabled = track != null && workspace.canEdit,
                         contentColor = if (favorite) KiyoriSemanticTone.RED.resolveColors().icon else MaterialTheme.colorScheme.onSurfaceVariant,
+                        selectedPillColor = KiyoriSemanticTone.RED.resolveColors().container.copy(alpha = 0.65f),
+                        iconSize = 20.dp,
                     ) {
                         Icon(if (favorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, null, it)
                     }
-                    KiyoriBottomBarItem(
-                        "下载歌曲",
-                        { track?.let(onDownload) },
+                    KiyoriFloatingCapsuleBottomBarItem(
+                        contentDescription = "下载歌曲",
+                        label = "下载",
+                        onClick = { track?.let(onDownload) },
                         enabled = track != null && track.localUri.isBlank(),
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        iconSize = 20.dp,
                     ) {
                         Icon(Icons.Outlined.FileDownload, null, it)
                     }
-                    KiyoriBottomBarItem(
-                        "歌曲评论",
-                        { track?.let(onComments) },
+                    KiyoriFloatingCapsuleBottomBarItem(
+                        contentDescription = "歌曲评论",
+                        label = "评论",
+                        onClick = { track?.let(onComments) },
                         enabled = track != null,
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        iconSize = 20.dp,
                     ) {
                         Icon(Icons.Outlined.ChatBubbleOutline, null, it)
                     }
-                    KiyoriBottomBarItem(
-                        "更多歌曲操作",
-                        { track?.let(onMenu) },
+                    KiyoriFloatingCapsuleBottomBarItem(
+                        contentDescription = "更多歌曲操作",
+                        label = "更多",
+                        onClick = { track?.let(onMenu) },
                         enabled = track != null,
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        iconSize = 20.dp,
                     ) {
                         Icon(Icons.Outlined.MoreHoriz, null, it)
                     }

@@ -176,11 +176,13 @@ internal fun BangumiScreen(onBack: () -> Unit, onRootChanged: (Boolean) -> Unit 
                     info.totalItemsCount > 0 && (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - 6
             } }
             LaunchedEffect(nearEnd, state.page, route, active) { if (active && nearEnd && state.started) pager.loadMore() }
+            val bottomClearance = com.kiyori.ui.components.LocalKiyoriFloatingBottomBarClearance.current
             PullToRefreshBox(isRefreshing = state.loading && state.items.isNotEmpty(), onRefresh = {
                 pager.refresh(); if (route == "home") timelineVersion++
             }) {
                 LazyVerticalGrid(columns = GridCells.Fixed(if (route == "search") 1 else columns), state = scroll,
-                    contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 12.dp + bottomClearance),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (route == "home") {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Column {

@@ -725,57 +725,59 @@ internal fun ChatStatisticsButton(
         label = "ChatContextUsage",
     )
     val tone = contextUsageColor(ringState.ratio)
-    IconButton(
-        onClick = { expanded = true },
-        // 统计入口与顶栏其他控件保持紧凑高度，避免默认 48dp 槽位撑高整行。
-        modifier = Modifier.requiredSize(KIYORI_SECONDARY_BAR_CONTENT_HEIGHT_DP.dp).semantics {
-            contentDescription = description
-        },
-    ) {
-        Box(modifier = Modifier.size(28.dp), contentAlignment = Alignment.Center) {
-            if (ringState.showRing) {
-                CircularProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier.fillMaxSize(),
-                    color = tone,
-                    strokeWidth = 2.5.dp,
-                    trackColor = tone.copy(alpha = 0.22f),
-                )
-            }
-            // On million-token windows one integer step hides about 10,000 tokens.
-            val compactPercentage = if (externalEngineId == com.kiyori.capability.engines.EngineId.ANTIGRAVITY.value &&
-                ringState.ratio != null && ringState.ratio > 0.0 && ringState.ratio < 0.1
-            ) {
-                if (ringState.ratio < 0.001) "<0.1%" else ChatStatisticsFormatter.formatContextUsage(currentTokens, maxTokens)
-            } else ringState.percentageLabel
-            if (compactPercentage != null) {
-                val fittedFontSize = when {
-                    compactPercentage.length >= 5 -> 7.sp
-                    compactPercentage.length >= 4 -> 8.sp
-                    compactPercentage.length == 3 -> 9.sp
-                    else -> 10.sp
+    com.kiyori.ui.components.KiyoriActionTooltip(description) {
+        IconButton(
+            onClick = { expanded = true },
+            // 统计入口与顶栏其他控件保持紧凑高度，避免默认 48dp 槽位撑高整行。
+            modifier = Modifier.requiredSize(KIYORI_SECONDARY_BAR_CONTENT_HEIGHT_DP.dp).semantics {
+                contentDescription = description
+            },
+        ) {
+            Box(modifier = Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+                if (ringState.showRing) {
+                    CircularProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier.fillMaxSize(),
+                        color = tone,
+                        strokeWidth = 2.5.dp,
+                        trackColor = tone.copy(alpha = 0.24f),
+                    )
                 }
-                Text(
-                    text = compactPercentage,
-                    color = tone,
-                    maxLines = 1,
-                    softWrap = false,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = fittedFontSize,
-                        lineHeight = fittedFontSize,
-                        letterSpacing = (-0.3).sp,
-                        fontWeight = FontWeight.SemiBold,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    ),
-                    textAlign = TextAlign.Center,
-                )
-            } else {
-                Icon(
-                    Icons.Outlined.BarChart,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    tint = tone,
-                )
+                // On million-token windows one integer step hides about 10,000 tokens.
+                val compactPercentage = if (externalEngineId == com.kiyori.capability.engines.EngineId.ANTIGRAVITY.value &&
+                    ringState.ratio != null && ringState.ratio > 0.0 && ringState.ratio < 0.1
+                ) {
+                    if (ringState.ratio < 0.001) "<0.1%" else ChatStatisticsFormatter.formatContextUsage(currentTokens, maxTokens)
+                } else ringState.percentageLabel
+                if (compactPercentage != null) {
+                    val fittedFontSize = when {
+                        compactPercentage.length >= 5 -> 7.sp
+                        compactPercentage.length >= 4 -> 8.sp
+                        compactPercentage.length == 3 -> 9.sp
+                        else -> 10.sp
+                    }
+                    Text(
+                        text = compactPercentage,
+                        color = tone,
+                        maxLines = 1,
+                        softWrap = false,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = fittedFontSize,
+                            lineHeight = fittedFontSize,
+                            letterSpacing = (-0.3).sp,
+                            fontWeight = FontWeight.SemiBold,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        ),
+                        textAlign = TextAlign.Center,
+                    )
+                } else {
+                    Icon(
+                        Icons.Outlined.BarChart,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = tone,
+                    )
+                }
             }
         }
     }
@@ -1617,11 +1619,18 @@ private fun ExternalStatRow(label: String, value: String) {
 @Composable
 private fun contextUsageColor(ratio: Double?): Color {
     val scheme = MaterialTheme.colorScheme
+    val resolved = com.kiyori.design.theme.LocalKiyoriResolvedAppearance.current
+    val useSemanticColor = resolved?.config?.topBarIconTintMode == com.kiyori.design.theme.KiyoriTopBarIconTintMode.SEMANTIC_COLOR
+    val normalTone = if (useSemanticColor) {
+        resolveKiyoriIconColors(KiyoriIconRole.BROWSER, scheme).icon
+    } else {
+        com.kiyori.design.theme.kiyoriTopBarIconSecondary()
+    }
     return when {
-        ratio == null -> resolveKiyoriIconColors(KiyoriIconRole.BROWSER, scheme).icon
+        ratio == null -> normalTone
         ratio > 0.90 -> resolveKiyoriIconColors(KiyoriIconRole.DANGER, scheme).icon
         ratio > 0.75 -> resolveKiyoriIconColors(KiyoriIconRole.VIDEO, scheme).icon
-        else -> resolveKiyoriIconColors(KiyoriIconRole.BROWSER, scheme).icon
+        else -> normalTone
     }
 }
 

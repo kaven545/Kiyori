@@ -338,8 +338,7 @@ internal fun KiyoriLegalDocumentsScreen(
         modifier =
             modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .windowInsetsPadding(WindowInsets.safeDrawing),
+                .background(MaterialTheme.colorScheme.background),
     ) {
         if (document != null) {
             KiyoriAgreementDocumentScreen(
@@ -351,13 +350,12 @@ internal fun KiyoriLegalDocumentsScreen(
                 title = stringResource(R.string.kiyori_onboarding_legal_documents_title),
                 onBack = onBack,
                 body = {
-                    HorizontalDivider()
                     Column(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
                                 .verticalScroll(rememberScrollState())
-                                .padding(horizontal = 20.dp, vertical = 20.dp),
+                                .padding(horizontal = 20.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         Text(

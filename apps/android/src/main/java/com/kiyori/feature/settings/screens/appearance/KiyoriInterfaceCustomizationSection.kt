@@ -26,15 +26,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FormatSize
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.RadioButtonChecked
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -141,6 +144,23 @@ internal fun KiyoriInterfaceCustomizationSection(
                 onSelectStyle = { style ->
                     onUpdateConfig(
                         config.copy(featureIconStyle = style),
+                        true,
+                        null,
+                    )
+                },
+            )
+        }
+
+        // ── 2.5 顶栏图标色彩倾向（全站顶栏唯一着色策略） ─────────────────────────
+        KiyoriSettingsSection(
+            title = "顶栏图标色彩",
+            footer = "默认按当前主题色相自动调和为低饱和墨色（如蓝雾下的通透蓝灰线框）；长按任意无文字顶栏图标可查看名称提示。",
+        ) {
+            KiyoriTopBarIconTintPicker(
+                selectedMode = config.topBarIconTintMode,
+                onSelectMode = { mode ->
+                    onUpdateConfig(
+                        config.copy(topBarIconTintMode = mode),
                         true,
                         null,
                     )
@@ -269,6 +289,104 @@ internal fun KiyoriInterfaceCustomizationSection(
 }
 
 // ── 4 格功能图标样式选择器（对齐 DSH Go TileStylePicker） ────────────────────
+
+@Composable
+private fun KiyoriTopBarIconTintPicker(
+    selectedMode: com.kiyori.design.theme.KiyoriTopBarIconTintMode,
+    onSelectMode: (com.kiyori.design.theme.KiyoriTopBarIconTintMode) -> Unit,
+) {
+    val mistColors = kiyoriMistBackdropColors()
+    val scheme = MaterialTheme.colorScheme
+    val resolved = com.kiyori.design.theme.LocalKiyoriResolvedAppearance.current
+    val options = listOf(
+        Triple(com.kiyori.design.theme.KiyoriTopBarIconTintMode.THEME_TINTED, "主题调和", "随主题自动推导"),
+        Triple(com.kiyori.design.theme.KiyoriTopBarIconTintMode.MONOCHROME, "经典黑白", "纯净中性对比"),
+        Triple(com.kiyori.design.theme.KiyoriTopBarIconTintMode.SEMANTIC_COLOR, "语义彩色", "按功能角色区分"),
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 14.dp)
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        options.forEach { (mode, title, subtitle) ->
+            val selected = mode == selectedMode
+            val sampleTints = when (mode) {
+                com.kiyori.design.theme.KiyoriTopBarIconTintMode.THEME_TINTED -> {
+                    val primaryInk = resolved?.let {
+                        com.kiyori.design.theme.resolveKiyoriTopBarIconInks(
+                            isDark = it.isDark,
+                            accent = it.accent,
+                            colorScheme = scheme,
+                            mode = com.kiyori.design.theme.KiyoriTopBarIconTintMode.THEME_TINTED,
+                        ).first
+                    } ?: com.kiyori.design.theme.kiyoriTopBarIconPrimary()
+                    listOf(primaryInk, primaryInk, primaryInk)
+                }
+                com.kiyori.design.theme.KiyoriTopBarIconTintMode.MONOCHROME ->
+                    listOf(scheme.onSurface, scheme.onSurface, scheme.onSurface)
+                com.kiyori.design.theme.KiyoriTopBarIconTintMode.SEMANTIC_COLOR -> listOf(
+                    KiyoriSemanticTone.BLUE.resolveColors().icon,
+                    KiyoriSemanticTone.ORANGE.resolveColors().icon,
+                    KiyoriSemanticTone.PURPLE.resolveColors().icon,
+                )
+            }
+            val interaction = remember { MutableInteractionSource() }
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .kiyoriPressableScale(interaction)
+                    .clip(KiyoriUiShapes.card)
+                    .selectable(
+                        selected = selected,
+                        interactionSource = interaction,
+                        indication = ripple(bounded = true),
+                        role = Role.RadioButton,
+                        onClick = { onSelectMode(mode) },
+                    ),
+                shape = KiyoriUiShapes.card,
+                color = if (selected) scheme.primary.copy(alpha = 0.11f) else mistColors.sunkenFill,
+                border = BorderStroke(
+                    width = if (selected) 1.5.dp else KiyoriSurfaceTokens.outlineWidth,
+                    color = if (selected) scheme.primary else mistColors.cardHairline,
+                ),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Outlined.Language, null, Modifier.size(16.dp), tint = sampleTints[0])
+                        Icon(Icons.Outlined.Folder, null, Modifier.size(16.dp), tint = sampleTints[1])
+                        Icon(Icons.Outlined.Tune, null, Modifier.size(16.dp), tint = sampleTints[2])
+                    }
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (selected) scheme.primary else scheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun KiyoriFeatureIconStylePicker(

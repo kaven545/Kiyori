@@ -58,37 +58,24 @@ import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.KiyoriToolbarAction
 import com.kiyori.ui.components.kiyoriIconColor
 
-/** 图片分类页的浏览顶栏：与文件管理器右上角相同的四个语义色动作，选择从长按进入。 */
-@OptIn(ExperimentalMaterial3Api::class)
+/** 分类浏览顶栏：复用标准紧凑顶栏（40dp 悬浮圆钮返回 + 右侧悬浮胶囊四动作，黑白中性 + 激活主题色）。 */
 @Composable
 internal fun FileManagerCategoryBrowseTopBar(category: FileManagerCategory, grid: Boolean, hasQuery: Boolean, hasFilter: Boolean,
     onBack: () -> Unit, onSearch: () -> Unit, onFilter: () -> Unit, onSort: () -> Unit, onToggleView: () -> Unit, label: String = category.label,
 ) {
-    val mist = kiyoriMistBackdropColors()
-    Column(Modifier.fillMaxWidth()) {
-        TopAppBar(
-            windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-            expandedHeight = TopAppBarDefaults.TopAppBarExpandedHeight,
-            title = { Text(label, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回上一级", Modifier.size(KiyoriSearchGeometry.icon.dp)) } },
-            actions = { com.kiyori.ui.components.KiyoriTopBarActions {
-                KiyoriToolbarAction(Icons.Outlined.Search, "搜索${label}", KiyoriActionRole.NAVIGATE, badge = hasQuery, onClick = onSearch)
-                KiyoriToolbarAction(Icons.Outlined.Tune, "筛选${label}", KiyoriActionRole.ORGANIZE, selected = hasFilter, badge = hasFilter, onClick = onFilter)
-                KiyoriToolbarAction(Icons.AutoMirrored.Outlined.Sort, "排序${label}", KiyoriActionRole.ARRANGE, onClick = onSort)
-                // 刷新交给下拉手势；扫描只在下拉指示器上体现，不占用动作位也不禁用视图切换。
-                KiyoriToolbarAction(if (grid) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
-                    if (grid) "切换详细列表" else "切换四列图标", KiyoriActionRole.CONFIGURE, onClick = onToggleView)
-            } },
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = mist.chromeFill,
-                scrolledContainerColor = mist.chromeFill,
-                titleContentColor = MaterialTheme.colorScheme.onSurface,
-                navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
-                actionIconContentColor = MaterialTheme.colorScheme.onSurface,
-            ),
-        )
-        HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
-    }
+    com.kiyori.ui.components.KiyoriCompactTopBar(
+        title = label,
+        onBack = onBack,
+        backContentDescription = "返回上一级",
+        actions = {
+            KiyoriToolbarAction(Icons.Outlined.Search, "搜索${label}", KiyoriActionRole.NAVIGATE, badge = hasQuery, onClick = onSearch)
+            KiyoriToolbarAction(Icons.Outlined.Tune, "筛选${label}", KiyoriActionRole.ORGANIZE, selected = hasFilter, badge = hasFilter, onClick = onFilter)
+            KiyoriToolbarAction(Icons.AutoMirrored.Outlined.Sort, "排序${label}", KiyoriActionRole.ARRANGE, onClick = onSort)
+            // 刷新交给下拉手势；扫描只在下拉指示器上体现，不占用动作位也不禁用视图切换。
+            KiyoriToolbarAction(if (grid) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
+                if (grid) "切换详细列表" else "切换四列图标", KiyoriActionRole.CONFIGURE, onClick = onToggleView)
+        },
+    )
 }
 
 /** 选择态顶栏：左“全选”、中“已选择 N 项”、右“取消”，三个槽位独立对齐使标题保持真正居中。 */
