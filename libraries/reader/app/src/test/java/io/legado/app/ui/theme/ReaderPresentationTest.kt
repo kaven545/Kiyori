@@ -1,14 +1,17 @@
 package io.legado.app.ui.theme
 
 import android.app.Application
+import android.content.Intent
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -23,11 +26,19 @@ import java.io.File
 import io.legado.app.R
 import io.legado.app.domain.model.settings.AppUiConfiguration
 import io.legado.app.embedded.LocalReaderDesign
+import io.legado.app.embedded.LocalReaderMistTokens
 import io.legado.app.embedded.ReaderDesign
+import io.legado.app.embedded.ReaderDesignOwner
+import io.legado.app.embedded.ReaderMistTokens
 import io.legado.app.ui.main.my.*
 import io.legado.app.ui.about.*
+import io.legado.app.ui.config.ConfigNavScreen
+import io.legado.app.ui.config.otherConfig.OtherConfigIntent
+import io.legado.app.ui.config.otherConfig.OtherConfigScreen
+import io.legado.app.ui.config.otherConfig.OtherConfigUiState
 import io.legado.app.ui.config.themeConfig.*
 import io.legado.app.ui.widget.components.modalBottomSheet.OptionCard
+import org.junit.After
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -45,6 +56,11 @@ import splitties.init.injectAsAppCtx
 @LooperMode(LooperMode.Mode.PAUSED)
 class ReaderPresentationTest {
     @get:Rule val compose = createComposeRule()
+
+    @After
+    fun resetHostAppearance() {
+        ReaderDesignOwner.resetForTest()
+    }
 
     private fun content(dark: Boolean = false, scale: Float = 1f,
         chrome: io.legado.app.embedded.ReaderChrome? = null, block: @Composable () -> Unit) {
@@ -799,5 +815,185 @@ class ReaderPresentationTest {
         compose.runOnIdle { requireNotNull(hostDismiss).invoke() }
         compose.onNodeWithText("保留阅读内容").assertDoesNotExist()
         compose.runOnIdle { assertEquals(1, dismissed) }
+    }
+
+    @Test fun configNavReorganizesIntoEightGroupsAndPreservesAllDestinations() {
+        val visited = mutableListOf<String>()
+        content {
+            ConfigNavScreen(
+                onBackClick = { visited += "back" },
+                onNavigateToOther = { visited += "other" },
+                onNavigateToRead = { visited += "read" },
+                onNavigateToManga = { visited += "manga" },
+                onNavigateToReadAloud = { visited += "aloud" },
+                onNavigateToCover = { visited += "cover" },
+                onNavigateToTheme = { visited += "theme" },
+                onNavigateToBackup = { visited += "backup" },
+                onNavigateToAi = { visited += "ai" },
+                onNavigateToDownloadCache = { visited += "cache" },
+                onNavigateToTranslation = { visited += "translation" },
+                onNavigateToLab = { visited += "lab" },
+                onNavigateToPrivate = { visited += "private" },
+                onNavigateToBubble = { visited += "bubble" },
+                onNavigateToBookSourceManage = { visited += "source" },
+                onNavigateToReplaceRules = { visited += "replace" },
+                onNavigateToTxtTocRule = { visited += "txtToc" },
+                onNavigateToDictRule = { visited += "dict" },
+            )
+        }
+
+        val expectedGroups = listOf(
+            "书架与封面",
+            "正文与翻页",
+            "漫画",
+            "朗读与听书",
+            "书源与内容处理",
+            "AI 与翻译",
+            "下载与缓存",
+            "数据与隐私",
+        )
+        expectedGroups.forEach { heading ->
+            compose.onNode(hasText(heading) and isHeading()).performScrollTo().assertExists()
+        }
+
+        listOf(
+            "界面与交互",
+            "封面外观",
+            label(R.string.read_config),
+            "段评气泡",
+            label(R.string.manga_config),
+            "朗读与听书",
+            label(R.string.book_source_manage),
+            label(R.string.replace_purify),
+            label(R.string.txt_toc_rule),
+            label(R.string.dict_rule),
+            "常规与高级",
+            "AI 助手",
+            "正文翻译",
+            "下载与缓存",
+            "备份与恢复",
+            "隐私与锁屏",
+        ).forEach(::click)
+
+        assertEquals(
+            listOf(
+                "theme", "cover", "read", "bubble", "manga", "aloud",
+                "source", "replace", "txtToc", "dict", "other",
+                "ai", "translation", "cache", "backup", "private",
+            ),
+            visited,
+        )
+    }
+
+    @Test fun otherConfigOmitsConflictingLocalLanguageSelectorInEmbeddedMode() {
+        val intents = mutableListOf<OtherConfigIntent>()
+        content {
+            OtherConfigScreen(
+                state = OtherConfigUiState(),
+                onIntent = intents::add,
+                onBackClick = {},
+            )
+        }
+        compose.onNodeWithText("界面语言由 Kiyori「设置 › 界面定制 › 语言」统一管理")
+            .performScrollTo()
+            .assertExists()
+            .assertHasNoClickAction()
+        compose.onNode(hasText(label(R.string.language)) and hasClickAction()).assertDoesNotExist()
+        click(label(R.string.pt_auto_refresh))
+        assertEquals(listOf(OtherConfigIntent.AutoRefreshChanged(true)), intents)
+    }
+
+    @Test fun otherConfigRetainsLocalLanguageSelectorInStandaloneMode() {
+        RuntimeEnvironment.getApplication().injectAsAppCtx()
+        val intents = mutableListOf<OtherConfigIntent>()
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalReaderDesign provides null,
+                LocalInspectionMode provides true,
+            ) {
+                AppTheme(AppUiConfiguration()) {
+                    OtherConfigScreen(
+                        state = OtherConfigUiState(),
+                        onIntent = intents::add,
+                        onBackClick = {},
+                    )
+                }
+            }
+        }
+        compose.onNode(hasText(label(R.string.language)) and hasClickAction())
+            .performScrollTo()
+            .assertExists()
+        compose.onNodeWithText("界面语言由 Kiyori「设置 › 界面定制 › 语言」统一管理").assertDoesNotExist()
+    }
+
+    @Test fun appThemeReactsLiveToHostAppearanceUpdatesForColorMistAndShapes() {
+        RuntimeEnvironment.getApplication().injectAsAppCtx()
+        val packAPrimary = Color(0xFF1A73E8)
+        val packBPrimary = Color(0xFFD81B60)
+        val packABackdrop = Color(0xFFE0ECFF)
+        val packBBackdrop = Color(0xFFFFE6F0)
+        val design = ReaderDesign(
+            colorScheme = { lightColorScheme() },
+            typography = Typography(),
+            shapes = Shapes(medium = RoundedCornerShape(12.dp)),
+            resolvedColorScheme = { dark, appearance ->
+                val primary = if (appearance?.activeThemePackId == "sakura") packBPrimary else packAPrimary
+                if (dark) darkColorScheme(primary = primary) else lightColorScheme(primary = primary)
+            },
+            resolvedMistTokens = { dark, appearance ->
+                val base = ReaderMistTokens.forDarkTheme(dark)
+                val top = if (appearance?.activeThemePackId == "sakura") packBBackdrop else packABackdrop
+                base.copy(backdropTop = top)
+            },
+            resolvedShapes = { appearance ->
+                val scale = appearance?.cornerScale ?: 1f
+                Shapes(medium = RoundedCornerShape((12.dp * scale).coerceAtLeast(0.dp)))
+            },
+        )
+        var observedPrimary: Color? = null
+        var observedBackdrop: Color? = null
+        var observedMediumShape: androidx.compose.ui.graphics.Shape? = null
+
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalReaderDesign provides design,
+                LocalInspectionMode provides true,
+            ) {
+                AppTheme(AppUiConfiguration()) {
+                    val primary = LegadoTheme.colorScheme.primary
+                    val mist = LocalReaderMistTokens.current
+                    val medium = MaterialTheme.shapes.medium
+                    SideEffect {
+                        observedPrimary = primary
+                        observedBackdrop = mist?.backdropTop
+                        observedMediumShape = medium
+                    }
+                    Text("实时外观")
+                }
+            }
+        }
+
+        compose.runOnIdle {
+            assertEquals(packAPrimary, observedPrimary)
+            assertEquals(packABackdrop, observedBackdrop)
+            assertEquals(RoundedCornerShape(12.dp), observedMediumShape)
+        }
+
+        compose.runOnIdle {
+            ReaderDesignOwner.accept(
+                Intent("com.kiyori.action.APPEARANCE_CHANGED").apply {
+                    putExtra("kiyori.appearance.revision", 10L)
+                    putExtra("kiyori.appearance.dark", false)
+                    putExtra("kiyori.appearance.themePackId", "sakura")
+                    putExtra("kiyori.appearance.cornerScale", 1.5f)
+                }
+            )
+        }
+
+        compose.runOnIdle {
+            assertEquals(packBPrimary, observedPrimary)
+            assertEquals(packBBackdrop, observedBackdrop)
+            assertEquals(RoundedCornerShape(18.dp), observedMediumShape)
+        }
     }
 }

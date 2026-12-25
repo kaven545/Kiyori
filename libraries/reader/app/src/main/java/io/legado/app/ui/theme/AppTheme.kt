@@ -61,17 +61,28 @@ private fun AppThemePreview(
     content: @Composable () -> Unit
 ) {
     val hostDesign = LocalReaderDesign.current
-    val colorScheme = hostDesign?.colorScheme?.invoke(darkTheme)
-        ?: if (darkTheme) darkColorScheme() else lightColorScheme()
-    val mistTokens = remember(hostDesign, darkTheme) {
-        hostDesign?.resolveMistTokens(darkTheme)
+    val hostAppearance = ReaderDesignOwner.appearance
+    val effectiveDarkTheme = if (hostDesign != null && hostAppearance != null) {
+        hostAppearance.resolveDarkTheme(darkTheme)
+    } else {
+        darkTheme
+    }
+    val colorScheme = remember(hostDesign, hostAppearance, effectiveDarkTheme) {
+        hostDesign?.resolveColorScheme(effectiveDarkTheme, hostAppearance)
+            ?: if (effectiveDarkTheme) darkColorScheme() else lightColorScheme()
+    }
+    val mistTokens = remember(hostDesign, hostAppearance, effectiveDarkTheme) {
+        hostDesign?.resolveMistTokens(effectiveDarkTheme, hostAppearance)
+    }
+    val hostShapes = remember(hostDesign, hostAppearance) {
+        hostDesign?.resolveShapes(hostAppearance)
     }
     val themeColors = LegadoThemeMode(
         colorScheme = colorScheme,
-        isDark = darkTheme,
+        isDark = effectiveDarkTheme,
         seedColor = Color.Unspecified,
         paletteStyle = PaletteStyle.TonalSpot,
-        themeMode = if (darkTheme) ColorSchemeMode.Dark else ColorSchemeMode.Light,
+        themeMode = if (effectiveDarkTheme) ColorSchemeMode.Dark else ColorSchemeMode.Light,
         useDynamicColor = false,
         composeEngine = "material"
     )
@@ -83,6 +94,7 @@ private fun AppThemePreview(
             themeColors = themeColors,
             customFontFamily = null,
             applyBackground = applyBackground,
+            shapes = hostShapes,
             content = content
         )
     }
@@ -138,10 +150,10 @@ private fun AppThemeActual(
     val colorScheme = remember(
         context, appThemeMode, effectiveDarkTheme, isPureBlack, customPrimary, customNightPrimary,
         enableDeepPersonalization, customColors,
-        paletteStyleValue, materialVersion, customContrast, hostDesign,
+        paletteStyleValue, materialVersion, customContrast, hostDesign, hostAppearance,
     ) {
         if (hostDesign != null) {
-            hostDesign.colorScheme(effectiveDarkTheme)
+            hostDesign.resolveColorScheme(effectiveDarkTheme, hostAppearance)
         } else if (appThemeMode == AppThemeMode.Custom &&
             enableDeepPersonalization &&
             customColors.hasCustomColor
@@ -204,8 +216,11 @@ private fun AppThemeActual(
         )
     }
 
-    val mistTokens = remember(hostDesign, effectiveDarkTheme) {
-        hostDesign?.resolveMistTokens(effectiveDarkTheme)
+    val mistTokens = remember(hostDesign, hostAppearance, effectiveDarkTheme) {
+        hostDesign?.resolveMistTokens(effectiveDarkTheme, hostAppearance)
+    }
+    val hostShapes = remember(hostDesign, hostAppearance) {
+        hostDesign?.resolveShapes(hostAppearance)
     }
 
     // 7. 提供主题数据并根据引擎渲染
@@ -226,6 +241,7 @@ private fun AppThemeActual(
                 themeColors = themeColors,
                 customFontFamily = customFontFamily,
                 applyBackground = applyBackground,
+                shapes = hostShapes,
                 content = content
             )
         }

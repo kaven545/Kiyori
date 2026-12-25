@@ -4,11 +4,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import io.legado.app.R
+import io.legado.app.embedded.LocalReaderDesign
 import io.legado.app.ui.widget.components.ReaderSettingsPage
+import io.legado.app.ui.widget.components.SplicedColumnDivider
 import io.legado.app.ui.widget.components.SplicedColumnGroup
 import io.legado.app.ui.widget.components.settingItem.ClickableSettingItem
 import io.legado.app.ui.widget.components.settingItem.DropdownListSettingItem
 import io.legado.app.ui.widget.components.settingItem.InputSettingItem
+import io.legado.app.ui.widget.components.settingItem.SettingItem
 import io.legado.app.ui.widget.components.settingItem.SwitchSettingItem
 
 @Composable
@@ -18,18 +21,28 @@ fun OtherConfigScreen(
     onBackClick: () -> Unit,
     onNavigateToLab: () -> Unit = {},
 ) {
+    val embeddedKiyori = LocalReaderDesign.current != null
     ReaderSettingsPage(
         title = "常规与高级",
         onBack = onBackClick,
     ) {
         SplicedColumnGroup(title = "语言与启动") {
-            DropdownListSettingItem(
-                title = stringResource(R.string.language),
-                selectedValue = state.language,
-                displayEntries = stringArrayResource(R.array.language),
-                entryValues = stringArrayResource(R.array.language_value),
-                onValueChange = { onIntent(OtherConfigIntent.LanguageChanged(it)) }
-            )
+            if (embeddedKiyori) {
+                // 嵌入 Kiyori 时界面语言由宿主全局外观中心跨进程统一下发，避免本地语言选择器冲突。
+                SplicedColumnDivider()
+                SettingItem(
+                    title = "界面语言",
+                    description = "界面语言由 Kiyori「设置 › 界面定制 › 语言」统一管理",
+                )
+            } else {
+                DropdownListSettingItem(
+                    title = stringResource(R.string.language),
+                    selectedValue = state.language,
+                    displayEntries = stringArrayResource(R.array.language),
+                    entryValues = stringArrayResource(R.array.language_value),
+                    onValueChange = { onIntent(OtherConfigIntent.LanguageChanged(it)) }
+                )
+            }
             SwitchSettingItem(
                 title = stringResource(R.string.pt_auto_refresh),
                 description = stringResource(R.string.ps_auto_refresh),

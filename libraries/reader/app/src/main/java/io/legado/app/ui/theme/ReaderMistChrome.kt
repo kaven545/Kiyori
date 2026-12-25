@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.legado.app.embedded.LocalReaderDesign
 import io.legado.app.embedded.LocalReaderMistTokens
+import io.legado.app.embedded.ReaderDesignOwner
 import io.legado.app.embedded.ReaderMistTokens
 import kotlin.math.max
 
@@ -38,9 +39,20 @@ internal fun rememberReaderMistTokens(
     val provided = LocalReaderMistTokens.current
     if (provided != null) return provided
     val design = LocalReaderDesign.current ?: return null
-    return remember(design, darkTheme) {
-        design.resolveMistTokens(darkTheme)
+    val hostAppearance = ReaderDesignOwner.appearance
+    return remember(design, hostAppearance, darkTheme) {
+        design.resolveMistTokens(darkTheme, hostAppearance)
     }
+}
+
+/** 按宿主全局圆角比例缩放晨雾卡片圆角；未下发或比例为 1f 时保持默认几何尺寸不变。 */
+@Composable
+internal fun rememberScaledMistCornerRadius(
+    base: Dp,
+    maxDp: Dp = 28.dp,
+): Dp {
+    val cornerScale = ReaderDesignOwner.appearance?.cornerScale ?: 1f
+    return (base * cornerScale).coerceIn(0.dp, maxDp)
 }
 
 /**

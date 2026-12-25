@@ -693,7 +693,11 @@ fun MainActivity.mainEntryProvider(
             onNavigateToTranslation = { pushRoute(MainRouteSettingsTranslation) },
             onNavigateToLab = { pushRoute(MainRouteSettingsLabConfig) },
             onNavigateToPrivate = { pushRoute(MainRouteSettingsPrivate) },
-            onNavigateToBubble = { pushRoute(MainRouteSettingsBubble) }
+            onNavigateToBubble = { pushRoute(MainRouteSettingsBubble) },
+            onNavigateToBookSourceManage = { pushRoute(MainRouteBookSourceManage()) },
+            onNavigateToReplaceRules = { pushRoute(MainRouteReplaceRules()) },
+            onNavigateToTxtTocRule = { pushRoute(MainRouteTxtTocRule()) },
+            onNavigateToDictRule = { pushRoute(MainRouteDictRule) },
         )
     }
 

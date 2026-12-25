@@ -12,8 +12,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -31,10 +37,21 @@ import io.legado.app.ui.theme.rememberReaderMistTokens
 private fun ReaderSettingsTopBar(
     title: String,
     onBack: (() -> Unit)?,
+    scrolledFraction: Float = 0f,
     actions: @Composable RowScope.() -> Unit,
 ) {
     val mistTokens = rememberReaderMistTokens()
-    val barBg = mistTokens?.chromeFill ?: LegadoTheme.colorScheme.surface
+    // 嵌入晨雾模式下静止时透出连续画布消除状态栏色带，内容开始滚动后平滑浮现半透顶栏与底部分割线。
+    val barBg = if (mistTokens != null) {
+        lerp(Color.Transparent, mistTokens.chromeFill, scrolledFraction)
+    } else {
+        LegadoTheme.colorScheme.surface
+    }
+    val dividerColor = if (mistTokens != null) {
+        lerp(Color.Transparent, mistTokens.chromeHairline, scrolledFraction)
+    } else {
+        LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+    }
     val barFg = LegadoTheme.colorScheme.onSurface
     Row(
         Modifier.fillMaxWidth().background(barBg)
@@ -58,7 +75,7 @@ private fun ReaderSettingsTopBar(
     }
     HorizontalDivider(
         thickness = ReaderMistDimensions.outlineWidth,
-        color = mistTokens?.chromeHairline ?: LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+        color = dividerColor,
     )
 }
 
@@ -73,6 +90,11 @@ internal fun ReaderSettingsPage(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val mistTokens = rememberReaderMistTokens()
+    val scrollState = rememberScrollState()
+    val scrollThresholdPx = with(LocalDensity.current) { 24.dp.toPx() }.coerceAtLeast(1f)
+    val scrolledFraction by remember(scrollState, scrollThresholdPx) {
+        derivedStateOf { (scrollState.value / scrollThresholdPx).coerceIn(0f, 1f) }
+    }
     val rootModifier = if (mistTokens != null) {
         Modifier.fillMaxSize().readerMistBackdrop(mistTokens)
     } else {
@@ -82,11 +104,16 @@ internal fun ReaderSettingsPage(
     }
     Box(rootModifier) {
         Column(Modifier.fillMaxSize()) {
-            ReaderSettingsTopBar(title = title, onBack = onBack, actions = actions)
+            ReaderSettingsTopBar(
+                title = title,
+                onBack = onBack,
+                scrolledFraction = scrolledFraction,
+                actions = actions,
+            )
             Box(Modifier.weight(1f).fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
                 .imePadding(), contentAlignment = Alignment.TopCenter) {
-                Column(Modifier.widthIn(max = 840.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+                Column(Modifier.widthIn(max = 840.dp).fillMaxWidth().verticalScroll(scrollState)
                     .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding + 24.dp),
                     content = content)
             }
@@ -110,6 +137,13 @@ internal fun ReaderSettingsLazyPage(
     content: LazyListScope.() -> Unit,
 ) {
     val mistTokens = rememberReaderMistTokens()
+    val scrollThresholdPx = with(LocalDensity.current) { 24.dp.toPx() }.coerceAtLeast(1f)
+    val scrolledFraction by remember(listState, scrollThresholdPx) {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) 1f
+            else (listState.firstVisibleItemScrollOffset / scrollThresholdPx).coerceIn(0f, 1f)
+        }
+    }
     val rootModifier = if (mistTokens != null) {
         Modifier.fillMaxSize().readerMistBackdrop(mistTokens)
     } else {
@@ -119,7 +153,12 @@ internal fun ReaderSettingsLazyPage(
     }
     Box(rootModifier) {
         Column(Modifier.fillMaxSize()) {
-            ReaderSettingsTopBar(title = title, onBack = onBack, actions = actions)
+            ReaderSettingsTopBar(
+                title = title,
+                onBack = onBack,
+                scrolledFraction = scrolledFraction,
+                actions = actions,
+            )
             Box(Modifier.weight(1f).fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
                 .imePadding(), contentAlignment = Alignment.TopCenter) {

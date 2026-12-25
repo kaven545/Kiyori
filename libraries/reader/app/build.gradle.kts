@@ -84,16 +84,84 @@ kotlin {
     compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
 }
 
-// 保留每类独立测试进程边界（forkEvery = 1），避免旧 Compose/Looper 队列和
-// 已缓存的 Main dispatcher 跨类残留；同时按主机逻辑核数并行调度独立进程（上限 4），
-// 将全量单测从单进程 21 分钟降至约 5-6 分钟，并支持属性覆盖。
+// 将 470 个阅读测试套件按真实隔离需求做精确补集分池：
+// - 含 Robolectric / Compose / Looper / MainDispatcher / Android 框架 / Room / Koin / 全局 Locale-TimeZone-Property
+//   变更的测试类严格保留 forkEvery = 1 进程隔离；
+// - 其余纯 JVM 逻辑测试（约 326 套，占比 69%）复用热 JVM 进程（forkEvery = 0），
+//   显著消除冷启 JVM 开销；当显式传入 --tests 定向过滤时保持单任务 forkEvery = 1 以兼顾单测调试。
+val readerIsolatedTestMarkers = Regex(
+    """@RunWith\(|Robolectric|@Config\(|createComposeRule|createAndroidComposeRule|androidx\.compose\.ui\.test|Looper|Handler|Shadows\.shadowOf|shadowOf\(|Dispatchers\.setMain|Dispatchers\.resetMain|^\s*import\s+android\.|androidx\.(test|lifecycle|room|fragment|appcompat|activity|webkit|recyclerview|viewpager)|startKoin|stopKoin|GlobalContext|inMemoryDatabaseBuilder|InMemoryAppDatabaseFixture|LiveEventBus|RuntimeEnvironment|ApplicationProvider|System\.setProperty|Locale\.setDefault|TimeZone\.setDefault""",
+    RegexOption.MULTILINE,
+)
+
+fun collectReaderIsolatedTestPatterns(): Set<String> {
+    val roots = listOf(file("src/test/java"), file("src/testComic/java"))
+    val patterns = linkedSetOf<String>()
+    for (root in roots) {
+        if (!root.isDirectory) continue
+        root.walkTopDown()
+            .filter { it.isFile && (it.extension == "kt" || it.extension == "java") }
+            .forEach { src ->
+                val text = src.readText(Charsets.UTF_8)
+                if (!text.contains("@Test")) return@forEach
+                if (readerIsolatedTestMarkers.containsMatchIn(text)) {
+                    val rel = src.relativeTo(root).invariantSeparatorsPath
+                    val base = rel.removeSuffix(".kt").removeSuffix(".java")
+                    patterns += "$base.class"
+                    patterns += "$base$*.class"
+                }
+            }
+    }
+    return patterns
+}
+
+val readerHasCliTestFilter = gradle.startParameter.taskRequests.any { req ->
+    req.args.any { it == "--tests" || it.startsWith("--tests=") }
+}
+val readerRequestedForks = providers.gradleProperty("kiyori.reader.test.maxParallelForks").orNull?.toIntOrNull()
+val readerParallelForks = (readerRequestedForks ?: (Runtime.getRuntime().availableProcessors() / 4).coerceIn(1, 4)).coerceAtLeast(1)
+
 tasks.withType<Test>().configureEach {
     // Robolectric 加载 native runtime、Gson 还原不可变配置均为测试 JVM 的明确许可；
     // JDK27 默认开始警告，不能让未来运行时把这些既有测试能力直接阻断。
     jvmArgs("--enable-native-access=ALL-UNNAMED", "--enable-final-field-mutation=ALL-UNNAMED")
     forkEvery = 1
-    val requestedForks = providers.gradleProperty("kiyori.reader.test.maxParallelForks").orNull?.toIntOrNull()
-    maxParallelForks = (requestedForks ?: (Runtime.getRuntime().availableProcessors() / 4).coerceIn(1, 4)).coerceAtLeast(1)
+    maxParallelForks = readerParallelForks
+}
+
+afterEvaluate {
+    val debugTestTask = tasks.findByName("testDebugUnitTest") as? Test
+    if (debugTestTask != null && !readerHasCliTestFilter) {
+        val isolatedPatterns = collectReaderIsolatedTestPatterns()
+        if (isolatedPatterns.isNotEmpty()) {
+            // 先快照 AGP AndroidUnitTest 完整前置依赖、JVM 参数与系统属性，避免循环依赖并保留全部 --add-opens 配置。
+            val snapshotDependsOn = debugTestTask.dependsOn.toList()
+            val snapshotJvmArgs = debugTestTask.jvmArgs.toList()
+            val snapshotSystemProperties = LinkedHashMap(debugTestTask.systemProperties)
+            val snapshotJvmArgProviders = debugTestTask.jvmArgumentProviders.toList()
+            val pureJvmTask = tasks.register<Test>("testDebugPureJvmUnitTest") {
+                group = JavaBasePlugin.VERIFICATION_GROUP
+                description = "Runs pure-JVM reader unit tests in warm reused JVM workers (forkEvery = 0)."
+                testClassesDirs = debugTestTask.testClassesDirs
+                classpath = debugTestTask.classpath
+                jvmArgs(snapshotJvmArgs)
+                systemProperties.putAll(snapshotSystemProperties)
+                jvmArgumentProviders.addAll(snapshotJvmArgProviders)
+                forkEvery = 0
+                maxParallelForks = readerParallelForks
+                exclude(isolatedPatterns)
+                filter { isFailOnNoMatchingTests = false }
+                dependsOn(snapshotDependsOn)
+            }
+            debugTestTask.apply {
+                // 由 AGP 原生 AndroidUnitTest 严格承载全部 Robolectric/Compose/Android 隔离套件（forkEvery = 1），
+                // 纯 JVM 补集交由前置热进程池 testDebugPureJvmUnitTest 执行，保证全量零遗漏、零重复。
+                forkEvery = 1
+                include(isolatedPatterns)
+                dependsOn(pureJvmTask)
+            }
+        }
+    }
 }
 
 room { schemaDirectory("$projectDir/schemas") }

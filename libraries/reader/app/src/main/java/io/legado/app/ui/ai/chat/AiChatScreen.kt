@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +32,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
@@ -43,8 +45,10 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalDrawerSheet
@@ -68,9 +72,13 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.onSizeChanged
 import android.content.ClipData
@@ -87,6 +95,9 @@ import io.legado.app.domain.model.AiMessageRole
 import io.legado.app.domain.model.AiReasoningLevel
 import io.legado.app.ui.ai.AiReasoningModeButton
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.ReaderMistDimensions
+import io.legado.app.ui.theme.rememberReaderMistTokens
+import io.legado.app.ui.theme.rememberScaledMistCornerRadius
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.AppTextField
 import io.legado.app.ui.widget.components.alert.AppAlertDialog
@@ -104,6 +115,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import kotlin.math.max
 
 @Composable
 fun AiChatRouteScreen(
@@ -180,8 +192,10 @@ fun AiChatScreen(
     } else {
         0f
     }
+    val mistTokens = rememberReaderMistTokens()
+    val bottomBaseColor = mistTokens?.backdropBottom ?: LegadoTheme.colorScheme.surface
     val bottomGradientColor = lerp(
-        LegadoTheme.colorScheme.surface,
+        bottomBaseColor,
         LegadoTheme.colorScheme.secondaryContainer,
         generationGradientProgress
     )
@@ -456,7 +470,10 @@ fun AiChatScreen(
                                         modifier = Modifier
                                             .size(36.dp)
                                             .clip(RoundedCornerShape(18.dp))
-                                            .background(LegadoTheme.colorScheme.surfaceVariant)
+                                            .background(
+                                                mistTokens?.chromeFill
+                                                    ?: LegadoTheme.colorScheme.surfaceVariant
+                                            )
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(8.dp))
@@ -499,6 +516,7 @@ fun AiChatScreen(
                 }
 
                 // Top controls draw above the list while keeping actions below the status bar.
+                val topFadeColor = mistTokens?.backdropTop ?: LegadoTheme.colorScheme.surface
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
@@ -511,10 +529,10 @@ fun AiChatScreen(
                             .background(
                                 Brush.verticalGradient(
                                     colorStops = arrayOf(
-                                        0f to LegadoTheme.colorScheme.surface.copy(alpha = 0.88f),
-                                        0.38f to LegadoTheme.colorScheme.surface.copy(alpha = 0.72f),
-                                        0.72f to LegadoTheme.colorScheme.surface.copy(alpha = 0.40f),
-                                        1f to LegadoTheme.colorScheme.surface.copy(alpha = 0f)
+                                        0f to topFadeColor.copy(alpha = 0.92f),
+                                        0.38f to topFadeColor.copy(alpha = 0.74f),
+                                        0.72f to topFadeColor.copy(alpha = 0.40f),
+                                        1f to topFadeColor.copy(alpha = 0f)
                                     )
                                 )
                             )
@@ -539,7 +557,11 @@ fun AiChatScreen(
                             Surface(
                                 modifier = Modifier.heightIn(min = 48.dp),
                                 shape = RoundedCornerShape(50),
-                                color = LegadoTheme.colorScheme.surfaceContainerLow
+                                color = mistTokens?.chromeFill
+                                    ?: LegadoTheme.colorScheme.surfaceContainerLow,
+                                border = mistTokens?.let {
+                                    BorderStroke(ReaderMistDimensions.outlineWidth, it.chromeHairline)
+                                }
                             ) {
                                 Column(
                                     modifier = Modifier
@@ -648,6 +670,7 @@ private fun RecentChatsDrawer(
     onSelectConversation: (String) -> Unit,
     onDeleteConversation: (String) -> Unit
 ) {
+    val mistTokens = rememberReaderMistTokens()
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var showSearch by rememberSaveable { mutableStateOf(false) }
     var conversationToDelete by remember { mutableStateOf<AiChatConversationUi?>(null) }
@@ -668,96 +691,235 @@ private fun RecentChatsDrawer(
         }
     }
 
-    ModalDrawerSheet(
-        modifier = Modifier.width(280.dp),
-        drawerContainerColor = LegadoTheme.colorScheme.surfaceContainerLow
-    ) {
-        Row(
+    val drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)
+    val itemCornerRadius = if (mistTokens != null) {
+        rememberScaledMistCornerRadius(ReaderMistDimensions.controlCardRadius)
+    } else {
+        12.dp
+    }
+
+    val drawerBody: @Composable () -> Unit = {
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            AppText(
-                text = stringResource(R.string.ai_recent_chats),
-                style = LegadoTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            MediumTonalButton(
-                onClick = {
-                    showSearch = !showSearch
-                    if (!showSearch) {
-                        searchQuery = ""
+                .fillMaxSize()
+                .then(
+                    if (mistTokens != null) {
+                        Modifier.statusBarsPadding().navigationBarsPadding()
+                    } else {
+                        Modifier
                     }
-                },
-                icon = Icons.Default.Search,
-                selected = showSearch,
-                contentDescription = stringResource(R.string.legado_md3_search)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            MediumTonalButton(
-                onClick = onNewChat,
-                icon = Icons.Default.Add,
-                contentDescription = stringResource(R.string.ai_new_chat)
-            )
-        }
-        AnimatedVisibility(visible = showSearch) {
-            AppTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
+                )
+        ) {
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp)
-                    .focusRequester(searchFocusRequester),
-                backgroundColor = LegadoTheme.colorScheme.surface,
-                label = stringResource(R.string.legado_md3_search),
-                singleLine = true
-            )
-        }
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            items(filteredConversations, key = { it.id }) { conversation ->
-                val isSelected = conversation.isSelected
-                NormalCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = { onSelectConversation(conversation.id) },
-                    onLongClick = { conversationToDelete = conversation },
-                    containerColor = if (isSelected) {
-                        LegadoTheme.colorScheme.primaryContainer
-                    } else {
-                        LegadoTheme.colorScheme.surface
-                    }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AppText(
+                    text = stringResource(R.string.ai_recent_chats),
+                    style = LegadoTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                MediumTonalButton(
+                    onClick = {
+                        showSearch = !showSearch
+                        if (!showSearch) {
+                            searchQuery = ""
+                        }
+                    },
+                    icon = Icons.Default.Search,
+                    selected = showSearch,
+                    contentDescription = stringResource(R.string.legado_md3_search)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                MediumTonalButton(
+                    onClick = onNewChat,
+                    icon = Icons.Default.Add,
+                    contentDescription = stringResource(R.string.ai_new_chat)
+                )
+            }
+            if (mistTokens != null) {
+                HorizontalDivider(
+                    thickness = ReaderMistDimensions.outlineWidth,
+                    color = mistTokens.chromeHairline
+                )
+            }
+            AnimatedVisibility(visible = showSearch) {
+                AppTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .focusRequester(searchFocusRequester),
+                    backgroundColor = mistTokens?.sunkenFill ?: LegadoTheme.colorScheme.surface,
+                    label = stringResource(R.string.legado_md3_search),
+                    singleLine = true
+                )
+            }
+            if (filteredConversations.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        AppText(
-                            text = conversation.title,
-                            style = LegadoTheme.typography.bodyMedium,
-                            maxLines = 2,
-                            color = if (isSelected) {
-                                LegadoTheme.colorScheme.onPrimaryContainer
+                        Icon(
+                            imageVector = if (searchQuery.isNotBlank()) {
+                                Icons.Default.Search
                             } else {
-                                LegadoTheme.colorScheme.onSurface
-                            }
+                                Icons.Outlined.ChatBubbleOutline
+                            },
+                            contentDescription = null,
+                            modifier = Modifier.size(32.dp),
+                            tint = LegadoTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
                         )
-                        Spacer(modifier = Modifier.height(2.dp))
                         AppText(
-                            text = formatRelativeTime(conversation.updatedAt),
-                            style = LegadoTheme.typography.labelSmall,
-                            color = LegadoTheme.colorScheme.outline
+                            text = if (searchQuery.isNotBlank()) "未找到匹配的对话" else "暂无历史对话",
+                            style = LegadoTheme.typography.bodyMedium,
+                            color = LegadoTheme.colorScheme.onSurfaceVariant
                         )
+                        if (searchQuery.isBlank()) {
+                            AppText(
+                                text = "点击右上角 + 开启新对话",
+                                style = LegadoTheme.typography.labelSmall,
+                                color = LegadoTheme.colorScheme.outline
+                            )
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(filteredConversations, key = { it.id }) { conversation ->
+                        val isSelected = conversation.isSelected
+                        val selectedContainer = if (mistTokens != null) {
+                            LegadoTheme.colorScheme.primaryContainer.copy(
+                                alpha = if (LegadoTheme.isDark) 0.44f else 0.72f
+                            )
+                        } else {
+                            LegadoTheme.colorScheme.primaryContainer
+                        }
+                        val itemBorder = when {
+                            mistTokens != null && isSelected -> BorderStroke(
+                                ReaderMistDimensions.outlineWidth,
+                                LegadoTheme.colorScheme.primary.copy(alpha = 0.36f)
+                            )
+                            else -> null
+                        }
+                        NormalCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { onSelectConversation(conversation.id) },
+                            onLongClick = { conversationToDelete = conversation },
+                            cornerRadius = itemCornerRadius,
+                            containerColor = if (isSelected) {
+                                selectedContainer
+                            } else {
+                                mistTokens?.cardFill ?: LegadoTheme.colorScheme.surface
+                            },
+                            border = itemBorder
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                if (isSelected && mistTokens != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(3.dp)
+                                            .height(22.dp)
+                                            .clip(CircleShape)
+                                            .background(LegadoTheme.colorScheme.primary)
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    AppText(
+                                        text = conversation.title,
+                                        style = LegadoTheme.typography.bodyMedium,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        color = if (isSelected) {
+                                            LegadoTheme.colorScheme.onPrimaryContainer
+                                        } else {
+                                            LegadoTheme.colorScheme.onSurface
+                                        }
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    AppText(
+                                        text = formatRelativeTime(conversation.updatedAt),
+                                        style = LegadoTheme.typography.labelSmall,
+                                        color = if (isSelected) {
+                                            LegadoTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
+                                        } else {
+                                            LegadoTheme.colorScheme.outline
+                                        }
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
+        }
+    }
+
+    if (mistTokens != null) {
+        ModalDrawerSheet(
+            modifier = Modifier.width(296.dp),
+            drawerShape = drawerShape,
+            drawerContainerColor = Color.Transparent,
+            drawerContentColor = LegadoTheme.colorScheme.onSurface,
+            drawerTonalElevation = 0.dp,
+            windowInsets = WindowInsets(0)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(drawerShape)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(mistTokens.backdropTop, mistTokens.backdropBottom)
+                        )
+                    )
+                    .background(mistTokens.sheetFill)
+                    .drawWithContent {
+                        drawContent()
+                        if (mistTokens.sheetHairline.alpha > 0f) {
+                            val strokePx = max(ReaderMistDimensions.outlineWidth.toPx(), 0.5f * density)
+                            val outline = drawerShape.createOutline(size, layoutDirection, this)
+                            drawOutline(
+                                outline = outline,
+                                color = mistTokens.sheetHairline,
+                                style = Stroke(width = strokePx)
+                            )
+                        }
+                    }
+            ) {
+                drawerBody()
+            }
+        }
+    } else {
+        ModalDrawerSheet(
+            modifier = Modifier.width(280.dp),
+            drawerContainerColor = LegadoTheme.colorScheme.surfaceContainerLow
+        ) {
+            drawerBody()
         }
     }
 
@@ -939,6 +1101,8 @@ private fun ChatInputBar(
         label = "AiChatInputBottomPadding"
     )
 
+    val mistTokens = rememberReaderMistTokens()
+
     // Floating capsule input bar
     Surface(
         modifier = Modifier
@@ -949,7 +1113,10 @@ private fun ChatInputBar(
                 bottom = bottomPadding
             ),
         shape = RoundedCornerShape(32.dp),
-        color = LegadoTheme.colorScheme.surfaceContainerLow
+        color = mistTokens?.chromeFill ?: LegadoTheme.colorScheme.surfaceContainerLow,
+        border = mistTokens?.let {
+            BorderStroke(ReaderMistDimensions.outlineWidth, it.chromeHairline)
+        }
     ) {
         Row(
             modifier = Modifier

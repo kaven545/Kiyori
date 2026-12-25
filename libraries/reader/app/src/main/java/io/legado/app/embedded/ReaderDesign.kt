@@ -1,7 +1,9 @@
 package io.legado.app.embedded
 
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material3.ColorScheme
@@ -15,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.core.content.ContextCompat
 
 /**
  * 晨雾玻璃（Mist Glass）无状态设计令牌：由宿主按明暗模式注入，阅读模块不反向依赖宿主。
@@ -82,9 +85,10 @@ data class ReaderMistTokens(
     }
 }
 
-/** 由宿主「设置 - 界面定制」统一下发的跨进程全局外观快照。 */
+/** 由宿主「设置 - 界面定制」统一下发的跨进程全局外观快照（带单调修订号防旧 Intent 倒退）。 */
 @Immutable
 data class ReaderHostAppearance(
+    val revision: Long = 0L,
     val useSystemTheme: Boolean = false,
     val darkTheme: Boolean = false,
     val useCustomFont: Boolean = false,
@@ -93,6 +97,18 @@ data class ReaderHostAppearance(
     val customFontPath: String? = null,
     val fontScale: Float = 1f,
     val statusBarHidden: Boolean = false,
+    val languageCode: String = "auto",
+    val accentSource: String = "preset",
+    val accentPresetId: String = "mist",
+    val customAccentArgb: Int = 0xFF256DB0.toInt(),
+    val wallpaperAccentArgb: Int = 0,
+    val activeThemePackId: String? = null,
+    val surfacePreset: String = "glass",
+    val cornerScale: Float = 1.0f,
+    val reduceTransparency: Boolean = false,
+    val reduceMotion: Boolean = false,
+    val hapticsEnabled: Boolean = true,
+    val compactDensity: Boolean = false,
 ) {
     fun resolveDarkTheme(systemDark: Boolean): Boolean =
         if (useSystemTheme) systemDark else darkTheme
@@ -109,9 +125,20 @@ class ReaderDesign(
     val legacySheetTheme: Int = 0,
     val typographyFactory: ((Context, ReaderHostAppearance) -> Typography)? = null,
     val mistTokens: ((darkTheme: Boolean) -> ReaderMistTokens)? = null,
+    val resolvedColorScheme: ((darkTheme: Boolean, appearance: ReaderHostAppearance?) -> ColorScheme)? = null,
+    val resolvedMistTokens: ((darkTheme: Boolean, appearance: ReaderHostAppearance?) -> ReaderMistTokens)? = null,
+    val resolvedShapes: ((appearance: ReaderHostAppearance?) -> Shapes)? = null,
 ) {
-    fun resolveMistTokens(darkTheme: Boolean): ReaderMistTokens =
-        mistTokens?.invoke(darkTheme) ?: ReaderMistTokens.forDarkTheme(darkTheme)
+    fun resolveColorScheme(darkTheme: Boolean, appearance: ReaderHostAppearance? = ReaderDesignOwner.appearance): ColorScheme =
+        resolvedColorScheme?.invoke(darkTheme, appearance) ?: colorScheme(darkTheme)
+
+    fun resolveMistTokens(darkTheme: Boolean, appearance: ReaderHostAppearance? = ReaderDesignOwner.appearance): ReaderMistTokens =
+        resolvedMistTokens?.invoke(darkTheme, appearance)
+            ?: mistTokens?.invoke(darkTheme)
+            ?: ReaderMistTokens.forDarkTheme(darkTheme)
+
+    fun resolveShapes(appearance: ReaderHostAppearance? = ReaderDesignOwner.appearance): Shapes =
+        resolvedShapes?.invoke(appearance) ?: shapes
 }
 
 /** 宿主无状态 UI 插槽；阅读仍持有导航、弹层与配置，库不反向依赖宿主模块。 */
@@ -128,35 +155,87 @@ interface ReaderChrome {
 }
 
 internal object ReaderDesignOwner {
+    private const val ACTION_APPEARANCE_CHANGED = "com.kiyori.action.APPEARANCE_CHANGED"
+
     var design: ReaderDesign? = null
         private set
 
     var appearance by mutableStateOf<ReaderHostAppearance?>(null)
         private set
 
+    private var liveReceiverRegistered = false
+
     fun install(design: ReaderDesign) {
         check(this.design == null) { "阅读设计只能在进程初始化时安装一次" }
         this.design = design
     }
 
+    /** 注册仅限本包的实时外观广播接收器，确保已打开的阅读窗口在宿主换肤或改语言时即时同步。 */
+    fun registerLiveReceiver(context: Context) {
+        if (liveReceiverRegistered) return
+        liveReceiverRegistered = true
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                if (intent?.action == ACTION_APPEARANCE_CHANGED) {
+                    val previousLang = appearance?.languageCode
+                    accept(intent)
+                    val nextLang = appearance?.languageCode
+                    if (nextLang != null && nextLang != previousLang) {
+                        runCatching { ReaderLocale.applyToProcessResources() }
+                    }
+                }
+            }
+        }
+        runCatching {
+            ContextCompat.registerReceiver(
+                context.applicationContext,
+                receiver,
+                IntentFilter(ACTION_APPEARANCE_CHANGED),
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+        }
+    }
+
     fun accept(intent: Intent?) {
         if (intent == null) return
-        if (!intent.hasExtra("kiyori.appearance.system") && !intent.hasExtra("kiyori.appearance.dark")) return
+        if (!intent.hasExtra("kiyori.appearance.system") &&
+            !intent.hasExtra("kiyori.appearance.dark") &&
+            !intent.hasExtra("kiyori.appearance.revision")
+        ) return
+        val incomingRevision = intent.getLongExtra("kiyori.appearance.revision", 0L)
+        val currentRevision = appearance?.revision
+        if (currentRevision != null && currentRevision > 0L && incomingRevision in 1L until currentRevision) {
+            return
+        }
         appearance = ReaderHostAppearance(
+            revision = incomingRevision,
             useSystemTheme = intent.getBooleanExtra("kiyori.appearance.system", false),
             darkTheme = intent.getBooleanExtra("kiyori.appearance.dark", false),
             useCustomFont = intent.getBooleanExtra("kiyori.appearance.custom", false),
             fontType = intent.getStringExtra("kiyori.appearance.fontType") ?: "system",
             systemFontName = intent.getStringExtra("kiyori.appearance.systemFont") ?: "default",
             customFontPath = intent.getStringExtra("kiyori.appearance.fontPath"),
-            fontScale = intent.getFloatExtra("kiyori.appearance.scale", 1f).coerceIn(0.8f, 2.0f),
+            fontScale = intent.getFloatExtra("kiyori.appearance.scale", 1f).coerceIn(0.75f, 2.0f),
             statusBarHidden = intent.getBooleanExtra("kiyori.appearance.hideStatus", false),
+            languageCode = intent.getStringExtra("kiyori.appearance.language") ?: "auto",
+            accentSource = intent.getStringExtra("kiyori.appearance.accentSource") ?: "preset",
+            accentPresetId = intent.getStringExtra("kiyori.appearance.accentPreset") ?: "mist",
+            customAccentArgb = intent.getIntExtra("kiyori.appearance.customAccentArgb", 0xFF256DB0.toInt()),
+            wallpaperAccentArgb = intent.getIntExtra("kiyori.appearance.wallpaperAccentArgb", 0),
+            activeThemePackId = intent.getStringExtra("kiyori.appearance.themePackId"),
+            surfacePreset = intent.getStringExtra("kiyori.appearance.surfacePreset") ?: "glass",
+            cornerScale = intent.getFloatExtra("kiyori.appearance.cornerScale", 1.0f).coerceIn(0f, 1.6f),
+            reduceTransparency = intent.getBooleanExtra("kiyori.appearance.reduceTransparency", false),
+            reduceMotion = intent.getBooleanExtra("kiyori.appearance.reduceMotion", false),
+            hapticsEnabled = intent.getBooleanExtra("kiyori.appearance.hapticsEnabled", true),
+            compactDensity = intent.getBooleanExtra("kiyori.appearance.compactDensity", false),
         )
     }
 
     internal fun resetForTest() {
         design = null
         appearance = null
+        liveReceiverRegistered = false
     }
 }
 

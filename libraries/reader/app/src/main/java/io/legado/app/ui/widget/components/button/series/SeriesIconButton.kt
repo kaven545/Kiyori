@@ -10,6 +10,7 @@ import androidx.compose.foundation.Indication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -126,11 +127,12 @@ internal fun SeriesButton(
     Box(
         modifier = Modifier
             // 实际点击节点占满48dp，视觉表面可保持紧凑；不能只扩大布局再让内部32dp接收点击。
+            // 水波纹反馈转移至内层已按 shape 裁剪的表面，避免圆形/胶囊按钮四周出现未裁剪矩形按压块。
             .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
             .then(modifier)
             .combinedClickable(
                 interactionSource = interactionSource,
-                indication = indication,
+                indication = null,
                 enabled = enabled,
                 role = Role.Button,
                 onLongClickLabel = onLongClickLabel,
@@ -148,7 +150,8 @@ internal fun SeriesButton(
             Modifier.then(if (size != null) Modifier.size(size) else Modifier)
                 .then(if (clipToShape) Modifier.clip(shape) else Modifier)
                 .background(containerColor, shape)
-                .then(if (border != null) Modifier.border(border, shape) else Modifier),
+                .then(if (border != null) Modifier.border(border, shape) else Modifier)
+                .indication(interactionSource, indication),
             contentAlignment = Alignment.Center,
         ) { content(resolvedContentColor) }
     }

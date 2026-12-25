@@ -22,6 +22,7 @@ import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.ReaderMistDimensions
 import io.legado.app.ui.theme.readerGlassCardEdge
 import io.legado.app.ui.theme.rememberReaderMistTokens
+import io.legado.app.ui.theme.rememberScaledMistCornerRadius
 import io.legado.app.ui.widget.components.AppContainerBackgroundType
 import io.legado.app.ui.widget.components.appContainerBackground
 import top.yukonga.miuix.kmp.basic.CardDefaults as MiuixCardDefaults
@@ -92,7 +93,8 @@ private fun BaseCard(
     }
     val resolvedCornerRadius = when {
         themeSettings.overrideBaseCardCornerRadius -> themeSettings.baseCardCornerRadius.dp
-        useMistCardStyle && cornerRadius == MiuixCardDefaults.CornerRadius -> ReaderMistDimensions.controlCardRadius
+        useMistCardStyle && cornerRadius == MiuixCardDefaults.CornerRadius ->
+            rememberScaledMistCornerRadius(ReaderMistDimensions.controlCardRadius)
         else -> cornerRadius
     }
     val resolvedBorder = if (themeSettings.overrideBaseCardBorder) {

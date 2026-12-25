@@ -31,6 +31,7 @@ import io.legado.app.ui.theme.ReaderMistDimensions
 import io.legado.app.ui.theme.ThemeResolver
 import io.legado.app.ui.theme.readerGlassCardEdge
 import io.legado.app.ui.theme.rememberReaderMistTokens
+import io.legado.app.ui.theme.rememberScaledMistCornerRadius
 import io.legado.app.ui.widget.components.divider.SettingItemDivider
 import io.legado.app.ui.widget.components.title.AdaptiveTitle
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
@@ -44,7 +45,8 @@ val LocalSplicedColumnGroupState = compositionLocalOf { SplicedColumnGroupState(
 data class SplicedColumnGroupState(
     val enableItemDivider: Boolean,
     val currentIndex: () -> Int,
-    val incrementIndex: () -> Unit
+    val incrementIndex: () -> Unit,
+    val insideGroup: Boolean = false,
 )
 
 @Composable
@@ -59,7 +61,7 @@ fun SplicedColumnGroup(
     val themeSettings = LocalAppUiConfiguration.current.theme
     val enableItemDivider = embeddedKiyori || themeSettings.enableItemDivider
     val cornerRadius = when {
-        embeddedKiyori -> ReaderMistDimensions.groupCardRadius
+        embeddedKiyori -> rememberScaledMistCornerRadius(ReaderMistDimensions.groupCardRadius)
         themeSettings.disableSplicedColumnGroupCornerRadius -> 0.dp
         themeSettings.overrideBaseCardCornerRadius -> themeSettings.baseCardCornerRadius.dp
         else -> 16.dp
@@ -86,7 +88,8 @@ fun SplicedColumnGroup(
         SplicedColumnGroupState(
             enableItemDivider = enableItemDivider,
             currentIndex = { currentIndex[0] },
-            incrementIndex = { currentIndex[0]++ }
+            incrementIndex = { currentIndex[0]++ },
+            insideGroup = true,
         )
     }
 

@@ -37,7 +37,9 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.rememberReaderMistTokens
 import io.legado.app.ui.widget.components.CompactPreferenceLayout
+import io.legado.app.ui.widget.components.LocalSplicedColumnGroupState
 import io.legado.app.ui.widget.components.card.SettingCard
 import io.legado.app.ui.widget.components.menuItem.RoundDropdownMenu
 import io.legado.app.ui.widget.components.text.AppText
@@ -69,13 +71,21 @@ fun SettingItem(
     var showMenu by remember { mutableStateOf(false) }
     val isExpandable = expandContent != null && onExpandChange != null
     val hasAction = onClick != null || onLongClick != null || dropdownMenu != null || isExpandable
+    // 嵌入晨雾分组内由 SplicedColumnGroup 统一绘制毛玻璃底与 20dp 边线，行内不再叠画第二层卡片底与 4dp 边框。
+    val useFlatMistGroupRow = LocalSplicedColumnGroupState.current.insideGroup &&
+        color == null &&
+        rememberReaderMistTokens() != null
 
     SettingCard(
         modifier = modifier
             .fillMaxWidth(),
-        cornerRadius = cornerRadius,
+        cornerRadius = if (useFlatMistGroupRow) 0.dp else cornerRadius,
         colors = CardDefaults.cardColors(
-            containerColor = color ?: MaterialTheme.colorScheme.surfaceContainerLow
+            containerColor = when {
+                color != null -> color
+                useFlatMistGroupRow -> Color.Transparent
+                else -> MaterialTheme.colorScheme.surfaceContainerLow
+            }
         ),
     ) {
         Column {

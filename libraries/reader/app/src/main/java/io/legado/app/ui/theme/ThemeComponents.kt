@@ -269,6 +269,7 @@ fun MaterialThemeWrapper(
     themeColors: LegadoThemeMode,
     customFontFamily: FontFamily?,
     applyBackground: Boolean = true,
+    shapes: Shapes? = null,
     content: @Composable () -> Unit
 ) {
     val themeSettings = LocalAppUiConfiguration.current.theme
@@ -305,11 +306,15 @@ fun MaterialThemeWrapper(
         }
     }
 
+    val resolvedShapes = remember(shapes, hostDesign, hostAppearance) {
+        shapes ?: hostDesign?.resolveShapes(hostAppearance) ?: Shapes()
+    }
+
     MaterialExpressiveTheme(
         colorScheme = colorScheme,
         typography = materialTypography,
         motionScheme = MotionScheme.expressive(),
-        shapes = hostDesign?.shapes ?: Shapes()
+        shapes = resolvedShapes
     ) {
         val legadoTypography = remember(materialTypography, customFontFamily) {
             materialTypography.toLegadoTypography().withFont(customFontFamily)
