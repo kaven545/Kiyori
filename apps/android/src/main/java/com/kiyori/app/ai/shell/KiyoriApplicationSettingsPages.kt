@@ -190,163 +190,23 @@ internal val kiyoriDataSettingsGroups =
         ),
     )
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun KiyoriAppearanceSettingsPage(
     onAction: (KiyoriAppearanceSettingsAction) -> Unit,
     showChatAppearanceLink: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
     val navigation = LocalKiyoriEmbeddedSettingsNavigation.current
-    val scope = rememberCoroutineScope()
-    val preferencesManager =
-        remember(context) { UserPreferencesManager.getInstance(context.applicationContext) }
-    val displayPreferencesManager =
-        remember(context) { DisplayPreferencesManager.getInstance(context.applicationContext) }
-    val useSystemTheme by preferencesManager.useSystemTheme.collectAsState(initial = false)
-    val themeMode by
-        preferencesManager.themeMode.collectAsState(initial = UserPreferencesManager.THEME_MODE_LIGHT)
-    val fontScale by preferencesManager.fontScale.collectAsState(initial = 1.0f)
-    val statusBarHidden by preferencesManager.statusBarHidden.collectAsState(initial = false)
-    val enableNavigationAnimation by displayPreferencesManager.enableNavigationAnimation.collectAsState(initial = true)
-    val showFpsCounter by displayPreferencesManager.showFpsCounter.collectAsState(initial = false)
-
-    val preferredLanguageCode = remember(context) { LocaleUtils.getPreferredLanguageCode(context) }
-    val resolvedLanguageCode = remember(context) { LocaleUtils.getCurrentLanguage(context) }
-    val supportedLanguages = remember { LocaleUtils.getSupportedLanguages() }
-    val resolvedLanguageName = remember(resolvedLanguageCode, supportedLanguages) {
-        supportedLanguages.firstOrNull { it.code == resolvedLanguageCode }?.nativeName ?: resolvedLanguageCode
-    }
-    val currentLanguageLabel = if (preferredLanguageCode == LocaleUtils.LanguageCodes.AUTO) {
-        stringResource(R.string.ki_lang_summary_system, resolvedLanguageName)
-    } else {
-        supportedLanguages.firstOrNull { it.code == preferredLanguageCode }?.nativeName ?: resolvedLanguageName
-    }
-    val fontScaleLabel = "${(fontScale * 100f).roundToInt()}%"
-
-    KiyoriCollapsingSettingsPage(
-        title = stringResource(R.string.kiyori_appearance_settings_title),
+    com.kiyori.feature.settings.screens.appearance.KiyoriAppearanceCenterPage(
         onBack = navigation.onClick,
         navigationIcon = navigation.icon,
+        title = stringResource(R.string.kiyori_appearance_settings_title),
+        onOpenGlobalFont = { onAction(KiyoriAppearanceSettingsAction.OPEN_GLOBAL_FONT) },
+        onOpenLanguage = { onAction(KiyoriAppearanceSettingsAction.OPEN_LANGUAGE) },
+        onOpenChatAppearance = { onAction(KiyoriAppearanceSettingsAction.OPEN_CHAT_APPEARANCE) },
+        showChatAppearanceLink = showChatAppearanceLink,
         modifier = modifier,
-    ) {
-        item(key = "appearance_quick_theme_switcher") {
-            val selectedQuick = when {
-                useSystemTheme -> 0
-                themeMode == UserPreferencesManager.THEME_MODE_DARK -> 2
-                else -> 1
-            }
-            KiyoriHubSettingsSection(
-                title = stringResource(R.string.appearance_group_theme),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    KiyoriSegmentedPill(
-                        segments = listOf(
-                            0 to stringResource(R.string.kiyori_appearance_summary_follow_system),
-                            1 to stringResource(R.string.kiyori_appearance_summary_light),
-                            2 to stringResource(R.string.kiyori_appearance_summary_dark),
-                        ),
-                        selected = selectedQuick,
-                        enabled = true,
-                        onSelect = { choice ->
-                            scope.launch {
-                                when (choice) {
-                                    0 -> preferencesManager.saveThemeSettings(useSystemTheme = true)
-                                    1 -> preferencesManager.saveThemeSettings(
-                                        themeMode = UserPreferencesManager.THEME_MODE_LIGHT,
-                                        useSystemTheme = false,
-                                    )
-                                    2 -> preferencesManager.saveThemeSettings(
-                                        themeMode = UserPreferencesManager.THEME_MODE_DARK,
-                                        useSystemTheme = false,
-                                    )
-                                }
-                            }
-                        },
-                    )
-                }
-            }
-        }
-
-        item(key = "appearance_text_and_language") {
-            KiyoriHubSettingsSection(
-                title = stringResource(R.string.appearance_group_text_lang),
-            ) {
-                KiyoriHubSettingsRow(
-                    title = stringResource(R.string.appearance_row_global_font),
-                    subtitle = stringResource(R.string.appearance_row_global_font_desc),
-                    value = fontScaleLabel,
-                    icon = Icons.Outlined.FormatSize,
-                    tinted = false,
-                    onClick = { onAction(KiyoriAppearanceSettingsAction.OPEN_GLOBAL_FONT) },
-                )
-                KiyoriHubRowDivider(hasLeadingIcon = true)
-                KiyoriHubSettingsRow(
-                    title = stringResource(R.string.kiyori_appearance_settings_language_title),
-                    subtitle = stringResource(R.string.kiyori_appearance_settings_language_desc),
-                    value = currentLanguageLabel,
-                    icon = Icons.Outlined.Language,
-                    tinted = false,
-                    onClick = { onAction(KiyoriAppearanceSettingsAction.OPEN_LANGUAGE) },
-                )
-            }
-        }
-
-        item(key = "appearance_display_and_motion") {
-            KiyoriHubSettingsSection(
-                title = stringResource(R.string.appearance_group_display_motion),
-            ) {
-                KiyoriHubSwitchRow(
-                    title = stringResource(R.string.theme_statusbar_hidden),
-                    subtitle = stringResource(R.string.theme_statusbar_hidden_desc),
-                    checked = statusBarHidden,
-                    onCheckedChange = { hidden ->
-                        scope.launch { preferencesManager.saveThemeSettings(statusBarHidden = hidden) }
-                    },
-                )
-                KiyoriHubRowDivider(hasLeadingIcon = false)
-                KiyoriHubSwitchRow(
-                    title = stringResource(R.string.enable_navigation_animation),
-                    subtitle = stringResource(R.string.enable_navigation_animation_description),
-                    checked = enableNavigationAnimation,
-                    onCheckedChange = { enabled ->
-                        scope.launch { displayPreferencesManager.saveDisplaySettings(enableNavigationAnimation = enabled) }
-                    },
-                )
-                KiyoriHubRowDivider(hasLeadingIcon = false)
-                KiyoriHubSwitchRow(
-                    title = stringResource(R.string.show_fps_counter),
-                    subtitle = stringResource(R.string.show_fps_counter_description),
-                    checked = showFpsCounter,
-                    onCheckedChange = { enabled ->
-                        scope.launch { displayPreferencesManager.saveDisplaySettings(showFpsCounter = enabled) }
-                    },
-                )
-            }
-        }
-
-        if (showChatAppearanceLink) {
-            item(key = "appearance_related_chat") {
-                KiyoriHubSettingsSection(
-                    title = stringResource(R.string.appearance_group_related),
-                ) {
-                    KiyoriHubSettingsRow(
-                        title = stringResource(R.string.appearance_row_chat_appearance_link),
-                        subtitle = stringResource(R.string.appearance_row_chat_appearance_link_desc),
-                        icon = Icons.Outlined.Palette,
-                        tinted = false,
-                        onClick = { onAction(KiyoriAppearanceSettingsAction.OPEN_CHAT_APPEARANCE) },
-                    )
-                }
-            }
-        }
-    }
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
