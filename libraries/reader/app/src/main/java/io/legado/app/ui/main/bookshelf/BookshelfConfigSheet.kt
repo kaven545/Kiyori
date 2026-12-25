@@ -16,7 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +35,7 @@ import io.legado.app.domain.model.settings.BookshelfSettings
 import io.legado.app.ui.config.themeConfig.LabelColorManageSheet
 import io.legado.app.ui.config.themeConfig.TagColorPair
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.rememberReaderMistTokens
 import io.legado.app.ui.widget.components.alert.AppAlertDialog
 import io.legado.app.ui.widget.components.checkBox.CheckboxItem
 import io.legado.app.ui.widget.components.dialog.ColorPickerSheet
@@ -62,6 +62,8 @@ fun BookshelfConfigSheet(
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val mistTokens = rememberReaderMistTokens()
+    val itemCardColor = mistTokens?.cardFill ?: LegadoTheme.colorScheme.surface
     var showLabelColorManage by remember { mutableStateOf(false) }
     var showColorPicker by remember { mutableStateOf(false) }
     var showColorPickerDark by remember { mutableStateOf(false) }
@@ -94,7 +96,7 @@ fun BookshelfConfigSheet(
             CompactSwitchSettingItem(
                 title = stringResource(R.string.hide_empty_groups),
                 checked = settings.hideEmptyGroups,
-                color = LegadoTheme.colorScheme.surface,
+                color = itemCardColor,
                 onCheckedChange = { value ->
                     onUpdate { it.copy(hideEmptyGroups = value) }
                 }
@@ -289,7 +291,7 @@ fun BookshelfConfigSheet(
                         title = stringResource(R.string.bookshelf_grid_fixed_columns),
                         description = stringResource(R.string.bookshelf_grid_fixed_columns_summary),
                         checked = settings.bookshelfGridFixedColumns,
-                        color = LegadoTheme.colorScheme.surface,
+                        color = itemCardColor,
                         onCheckedChange = { checked ->
                             onUpdate { current ->
                                 // 两个开关至少要开一个：都关掉就没有决定尺寸的基准
@@ -325,7 +327,7 @@ fun BookshelfConfigSheet(
                         title = stringResource(R.string.bookshelf_grid_fixed_cover_width),
                         description = stringResource(R.string.bookshelf_grid_fixed_cover_width_summary),
                         checked = settings.bookshelfGridFixedCoverWidth,
-                        color = LegadoTheme.colorScheme.surface,
+                        color = itemCardColor,
                         onCheckedChange = { checked ->
                             onUpdate { current ->
                                 val next = current.copy(bookshelfGridFixedCoverWidth = checked)
@@ -353,7 +355,7 @@ fun BookshelfConfigSheet(
                     CompactSwitchSettingItem(
                         title = stringResource(R.string.compact_title_font),
                         checked = settings.bookshelfTitleSmallFont,
-                        color = LegadoTheme.colorScheme.surface,
+                        color = itemCardColor,
                         onCheckedChange = { value ->
                             onUpdate { it.copy(bookshelfTitleSmallFont = value) }
                         }
@@ -362,7 +364,7 @@ fun BookshelfConfigSheet(
                     CompactSwitchSettingItem(
                         title = stringResource(R.string.center_aligned_title),
                         checked = settings.bookshelfTitleCenter,
-                        color = LegadoTheme.colorScheme.surface,
+                        color = itemCardColor,
                         onCheckedChange = { value ->
                             onUpdate { it.copy(bookshelfTitleCenter = value) }
                         }
@@ -379,7 +381,7 @@ fun BookshelfConfigSheet(
                     CompactSwitchSettingItem(
                         title = stringResource(R.string.show_divider_line),
                         checked = settings.bookshelfShowDivider,
-                        color = LegadoTheme.colorScheme.surface,
+                        color = itemCardColor,
                         onCheckedChange = { value ->
                             onUpdate { it.copy(bookshelfShowDivider = value) }
                         }
@@ -387,7 +389,7 @@ fun BookshelfConfigSheet(
 
                     CompactClickableSettingItem(
                         title = stringResource(R.string.day_card_bg_color),
-                        color = LegadoTheme.colorScheme.surface,
+                        color = itemCardColor,
                         onClick = { showColorPicker = true },
                         trailingContent = {
                             if (settings.bookshelfCardColor != 0) {
@@ -398,7 +400,7 @@ fun BookshelfConfigSheet(
                                         .background(Color(settings.bookshelfCardColor))
                                         .border(
                                             1.dp,
-                                            MaterialTheme.colorScheme.outlineVariant,
+                                            LegadoTheme.colorScheme.outlineVariant,
                                             CircleShape
                                         )
                                 )
@@ -408,7 +410,7 @@ fun BookshelfConfigSheet(
 
                     CompactClickableSettingItem(
                         title = stringResource(R.string.night_card_bg_color),
-                        color = LegadoTheme.colorScheme.surface,
+                        color = itemCardColor,
                         onClick = { showColorPickerDark = true },
                         trailingContent = {
                             if (settings.bookshelfCardColorDark != 0) {
@@ -419,7 +421,7 @@ fun BookshelfConfigSheet(
                                         .background(Color(settings.bookshelfCardColorDark))
                                         .border(
                                             1.dp,
-                                            MaterialTheme.colorScheme.outlineVariant,
+                                            LegadoTheme.colorScheme.outlineVariant,
                                             CircleShape
                                         )
                                 )
@@ -430,7 +432,7 @@ fun BookshelfConfigSheet(
                     CompactSwitchSettingItem(
                         title = stringResource(R.string.compact_details),
                         checked = settings.bookshelfLayoutCompact,
-                        color = LegadoTheme.colorScheme.surface,
+                        color = itemCardColor,
                         onCheckedChange = { value ->
                             onUpdate { it.copy(bookshelfLayoutCompact = value) }
                         }
@@ -467,7 +469,7 @@ fun BookshelfConfigSheet(
                     CompactSwitchSettingItem(
                         title = stringResource(R.string.show_more_info),
                         checked = settings.showBookIntro,
-                        color = LegadoTheme.colorScheme.surface,
+                        color = itemCardColor,
                         onCheckedChange = { value ->
                             onUpdate { it.copy(showBookIntro = value) }
                         }
@@ -481,7 +483,7 @@ fun BookshelfConfigSheet(
                                 title = stringResource(R.string.center_cover_vertically),
                                 description = stringResource(R.string.center_cover_vertically_description),
                                 checked = settings.bookshelfListCoverCenter,
-                                color = LegadoTheme.colorScheme.surface,
+                                color = itemCardColor,
                                 onCheckedChange = { value ->
                                     onUpdate { it.copy(bookshelfListCoverCenter = value) }
                                 }
@@ -489,7 +491,7 @@ fun BookshelfConfigSheet(
                             CompactSwitchSettingItem(
                                 title = stringResource(R.string.show_latest_chapter),
                                 checked = settings.bookshelfShowLatestChapter,
-                                color = LegadoTheme.colorScheme.surface,
+                                color = itemCardColor,
                                 onCheckedChange = { value ->
                                     onUpdate { it.copy(bookshelfShowLatestChapter = value) }
                                 }
@@ -498,7 +500,7 @@ fun BookshelfConfigSheet(
                             CompactSwitchSettingItem(
                                 title = stringResource(R.string.show_synopsis),
                                 checked = settings.bookshelfShowIntro,
-                                color = LegadoTheme.colorScheme.surface,
+                                color = itemCardColor,
                                 onCheckedChange = { value ->
                                     onUpdate { it.copy(bookshelfShowIntro = value) }
                                 }
@@ -507,7 +509,7 @@ fun BookshelfConfigSheet(
                                 CompactSwitchSettingItem(
                                     title = stringResource(R.string.show_synopsis_below_content),
                                     checked = settings.bookshelfListIntroBelowContent,
-                                    color = LegadoTheme.colorScheme.surface,
+                                    color = itemCardColor,
                                     onCheckedChange = { value ->
                                         onUpdate { it.copy(bookshelfListIntroBelowContent = value) }
                                     }
@@ -530,7 +532,7 @@ fun BookshelfConfigSheet(
                             CompactSwitchSettingItem(
                                 title = stringResource(R.string.show_tags),
                                 checked = settings.bookshelfShowTag,
-                                color = LegadoTheme.colorScheme.surface,
+                                color = itemCardColor,
                                 onCheckedChange = { value ->
                                     onUpdate { it.copy(bookshelfShowTag = value) }
                                 }
@@ -553,19 +555,19 @@ fun BookshelfConfigSheet(
                                         title = stringResource(R.string.bookshelf_tag_content),
                                         description = selectedTagSources.joinToString(" · ")
                                             .ifEmpty { stringResource(R.string.bookshelf_tag_none) },
-                                        color = LegadoTheme.colorScheme.surface,
+                                        color = itemCardColor,
                                         onClick = { showTagContentDialog = true },
                                     )
                                     CompactSwitchSettingItem(
                                         title = stringResource(R.string.custom_tag_colors),
                                         checked = enableCustomTagColors,
-                                        color = LegadoTheme.colorScheme.surface,
+                                        color = itemCardColor,
                                         onCheckedChange = onCustomTagColorsEnabledChange
                                     )
                                     AnimatedVisibility(visible = enableCustomTagColors) {
                                         CompactClickableSettingItem(
                                             title = stringResource(R.string.manage_tag_colors),
-                                            color = LegadoTheme.colorScheme.surface,
+                                            color = itemCardColor,
                                             onClick = { showLabelColorManage = true }
                                         )
                                     }
@@ -591,7 +593,7 @@ fun BookshelfConfigSheet(
             CompactSwitchSettingItem(
                 title = stringResource(R.string.cover_shadow),
                 checked = settings.bookshelfCoverShadow,
-                color = LegadoTheme.colorScheme.surface,
+                color = itemCardColor,
                 onCheckedChange = { value ->
                     onUpdate { it.copy(bookshelfCoverShadow = value) }
                 }
@@ -602,7 +604,7 @@ fun BookshelfConfigSheet(
             CompactSwitchSettingItem(
                 title = stringResource(R.string.show_unread),
                 checked = settings.showUnread,
-                color = LegadoTheme.colorScheme.surface,
+                color = itemCardColor,
                 onCheckedChange = { value ->
                     onUpdate { it.copy(showUnread = value) }
                 }
@@ -611,7 +613,7 @@ fun BookshelfConfigSheet(
             CompactSwitchSettingItem(
                 title = stringResource(R.string.show_unread_new),
                 checked = settings.showUnreadNew,
-                color = LegadoTheme.colorScheme.surface,
+                color = itemCardColor,
                 onCheckedChange = { value ->
                     onUpdate { it.copy(showUnreadNew = value) }
                 }
@@ -620,7 +622,7 @@ fun BookshelfConfigSheet(
             CompactSwitchSettingItem(
                 title = stringResource(R.string.show_wait_up_count),
                 checked = settings.showWaitUpCount,
-                color = LegadoTheme.colorScheme.surface,
+                color = itemCardColor,
                 onCheckedChange = { value ->
                     onUpdate { it.copy(showWaitUpCount = value) }
                 }
@@ -629,7 +631,7 @@ fun BookshelfConfigSheet(
             CompactSwitchSettingItem(
                 title = stringResource(R.string.show_book_count),
                 checked = settings.showBookCount,
-                color = LegadoTheme.colorScheme.surface,
+                color = itemCardColor,
                 onCheckedChange = { value ->
                     onUpdate { it.copy(showBookCount = value) }
                 }
@@ -638,7 +640,7 @@ fun BookshelfConfigSheet(
             CompactSwitchSettingItem(
                 title = stringResource(R.string.show_last_update_time),
                 checked = settings.showLastUpdateTime,
-                color = LegadoTheme.colorScheme.surface,
+                color = itemCardColor,
                 onCheckedChange = { value ->
                     onUpdate { it.copy(showLastUpdateTime = value) }
                 }
@@ -647,7 +649,7 @@ fun BookshelfConfigSheet(
             CompactSwitchSettingItem(
                 title = stringResource(R.string.show_tip),
                 checked = settings.showTip,
-                color = LegadoTheme.colorScheme.surface,
+                color = itemCardColor,
                 onCheckedChange = { value ->
                     onUpdate { it.copy(showTip = value) }
                 }
@@ -659,7 +661,7 @@ fun BookshelfConfigSheet(
                 title = stringResource(R.string.search_filter_first),
                 description = stringResource(R.string.bookshelf_search_button_hint),
                 checked = settings.bookshelfSearchActionDirectToSearch,
-                color = LegadoTheme.colorScheme.surface,
+                color = itemCardColor,
                 onCheckedChange = { value ->
                     onUpdate { it.copy(bookshelfSearchActionDirectToSearch = value) }
                 }
@@ -668,7 +670,7 @@ fun BookshelfConfigSheet(
             CompactSwitchSettingItem(
                 title = stringResource(R.string.show_bookshelf_fast_scroller),
                 checked = settings.showBookshelfFastScroller,
-                color = LegadoTheme.colorScheme.surface,
+                color = itemCardColor,
                 onCheckedChange = { value ->
                     onUpdate { it.copy(showBookshelfFastScroller = value) }
                 }
@@ -677,7 +679,7 @@ fun BookshelfConfigSheet(
             CompactSwitchSettingItem(
                 title = stringResource(R.string.show_bookshelf_tab_menu),
                 checked = settings.shouldShowExpandButton,
-                color = LegadoTheme.colorScheme.surface,
+                color = itemCardColor,
                 onCheckedChange = { value ->
                     onUpdate { it.copy(shouldShowExpandButton = value) }
                 }

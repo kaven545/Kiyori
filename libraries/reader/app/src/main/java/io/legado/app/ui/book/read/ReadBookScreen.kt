@@ -3,6 +3,7 @@ package io.legado.app.ui.book.read
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -61,7 +62,53 @@ import io.legado.app.ui.widget.components.log.AppLogSheet
 import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
 import io.legado.app.utils.openUrl
 import io.legado.app.utils.toastOnUi
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
+
+/**
+ * 标定阅读器弹层各自依赖的子状态流作用域。
+ * 子流采集严格限定在对应弹层的叶子组合内：弹层退场卸载后立即退订，
+ * 避免后台子状态更新持续触发整棵 [ReadBookScreen] 重组或永久占用流订阅。
+ */
+internal enum class ReaderPanelFlowScope {
+    NONE,
+    AI,
+    HIGHLIGHT_RULE,
+    MARKING,
+    CONTENT_EDIT,
+    CONTENT_PROCESS,
+    READ_ALOUD_CONFIG,
+}
+
+internal fun resolveReaderPanelFlowScope(sheet: ReadBookSheet): ReaderPanelFlowScope = when (sheet) {
+    is ReadBookSheet.ChapterSummary,
+    is ReadBookSheet.AiTextClean,
+    is ReadBookSheet.AiTextRewrite,
+    is ReadBookSheet.AiRewritePresetConfig -> ReaderPanelFlowScope.AI
+    is ReadBookSheet.HighlightRuleConfig -> ReaderPanelFlowScope.HIGHLIGHT_RULE
+    is ReadBookSheet.Marking -> ReaderPanelFlowScope.MARKING
+    is ReadBookSheet.ContentEdit -> ReaderPanelFlowScope.CONTENT_EDIT
+    is ReadBookSheet.TextProcessing -> ReaderPanelFlowScope.CONTENT_PROCESS
+    is ReadBookSheet.ReadAloudConfig -> ReaderPanelFlowScope.READ_ALOUD_CONFIG
+    else -> ReaderPanelFlowScope.NONE
+}
+
+internal fun activeReaderPanelFlowScopes(
+    sheetStack: List<ReadBookSheet>,
+): Set<ReaderPanelFlowScope> =
+    sheetStack.asSequence()
+        .map(::resolveReaderPanelFlowScope)
+        .filter { it != ReaderPanelFlowScope.NONE }
+        .toSet()
+
+@Immutable
+internal data class ReadBookPanelFlowProviders(
+    val aiStateFlow: (() -> StateFlow<ReadAiUiState>)? = null,
+    val highlightRuleStateFlow: (() -> StateFlow<HighlightRuleConfigUiState>)? = null,
+    val markingStateFlow: (() -> StateFlow<MarkingUiState>)? = null,
+    val contentEditStateFlow: (() -> StateFlow<ContentEditUiState>)? = null,
+    val contentProcessStateFlow: (() -> StateFlow<ContentProcessConfigUiState>)? = null,
+)
 
 /**
  * Stateless reader overlays: back handling, dialogs and sheets.
@@ -79,45 +126,27 @@ fun ReadBookOverlayRoute(
     sheetsVisible: Boolean = true,
     additionalSheetContent: @Composable (ReadBookSheet, Boolean, () -> Unit) -> Unit = { _, _, _ -> },
 ) {
-    val aiActive = rememberFeatureActivated(
-        state.findSheet<ReadBookSheet.ChapterSummary>() != null ||
-                state.findSheet<ReadBookSheet.AiTextClean>() != null ||
-                state.findSheet<ReadBookSheet.AiTextRewrite>() != null ||
-                state.findSheet<ReadBookSheet.AiRewritePresetConfig>() != null
-    )
-    val highlightActive = rememberFeatureActivated(
-        state.findSheet<ReadBookSheet.HighlightRuleConfig>() != null
-    )
-    val markingActive = rememberFeatureActivated(state.findSheet<ReadBookSheet.Marking>() != null)
-    val contentEditActive =
-        rememberFeatureActivated(state.findSheet<ReadBookSheet.ContentEdit>() != null)
-    val contentProcessActive = rememberFeatureActivated(
-        state.findSheet<ReadBookSheet.TextProcessing>() != null
-    )
-    val aiState = if (aiActive) {
-        viewModel.aiState.collectAsStateWithLifecycle().value
-    } else ReadAiUiState()
-    val highlightRuleState = if (highlightActive) {
-        viewModel.highlightRuleState.collectAsStateWithLifecycle().value
-    } else HighlightRuleConfigUiState()
-    val markingState = if (markingActive) {
-        viewModel.markingState.collectAsStateWithLifecycle().value
-    } else MarkingUiState()
-    val contentEditState = if (contentEditActive) {
-        viewModel.contentEditState.collectAsStateWithLifecycle().value
-    } else ContentEditUiState()
-    val contentProcessState = if (contentProcessActive) {
-        viewModel.contentProcessState.collectAsStateWithLifecycle().value
-    } else ContentProcessConfigUiState()
-    ReadBookScreen(
+    // 延迟按需提供子流引用：既不提前初始化 ViewModel 的 lazy delegate，
+    // 也不在根层长期订阅子流；订阅生命周期严格跟随对应弹层叶子组合的挂载与卸载。
+    val panelFlowProviders = remember(viewModel) {
+        ReadBookPanelFlowProviders(
+            aiStateFlow = { viewModel.aiState },
+            highlightRuleStateFlow = { viewModel.highlightRuleState },
+            markingStateFlow = { viewModel.markingState },
+            contentEditStateFlow = { viewModel.contentEditState },
+            contentProcessStateFlow = { viewModel.contentProcessState },
+        )
+    }
+    ReadBookScreenContent(
         state = state,
         sheetsVisible = sheetsVisible,
         additionalSheetContent = additionalSheetContent,
-        aiState = aiState,
-        highlightRuleState = highlightRuleState,
-        markingState = markingState,
-        contentEditState = contentEditState,
-        contentProcessState = contentProcessState,
+        aiState = ReadAiUiState(),
+        highlightRuleState = HighlightRuleConfigUiState(),
+        markingState = MarkingUiState(),
+        contentEditState = ContentEditUiState(),
+        contentProcessState = ContentProcessConfigUiState(),
+        panelFlowProviders = panelFlowProviders,
         preferences = preferences,
         onIntent = viewModel::onIntent,
         onOpenTextSelectMenuConfig = onOpenTextSelectMenuConfig,
@@ -125,15 +154,6 @@ fun ReadBookOverlayRoute(
         onResetBookmarkBadge = onResetBookmarkBadge,
         onOpenBubbleManage = onOpenBubbleManage,
     )
-}
-
-@Composable
-private fun rememberFeatureActivated(active: Boolean): Boolean {
-    var activated by remember { mutableStateOf(active) }
-    LaunchedEffect(active) {
-        if (active) activated = true
-    }
-    return active || activated
 }
 
 @Composable
@@ -146,6 +166,43 @@ fun ReadBookScreen(
     markingState: MarkingUiState,
     contentEditState: ContentEditUiState,
     contentProcessState: ContentProcessConfigUiState,
+    preferences: ReadPreferences,
+    onIntent: (ReadBookIntent) -> Unit,
+    onOpenTextSelectMenuConfig: () -> Unit,
+    onPickBookmarkBadgeImage: () -> Unit,
+    onResetBookmarkBadge: () -> Unit,
+    onOpenBubbleManage: () -> Unit = {},
+) {
+    ReadBookScreenContent(
+        state = state,
+        sheetsVisible = sheetsVisible,
+        additionalSheetContent = additionalSheetContent,
+        aiState = aiState,
+        highlightRuleState = highlightRuleState,
+        markingState = markingState,
+        contentEditState = contentEditState,
+        contentProcessState = contentProcessState,
+        panelFlowProviders = ReadBookPanelFlowProviders(),
+        preferences = preferences,
+        onIntent = onIntent,
+        onOpenTextSelectMenuConfig = onOpenTextSelectMenuConfig,
+        onPickBookmarkBadgeImage = onPickBookmarkBadgeImage,
+        onResetBookmarkBadge = onResetBookmarkBadge,
+        onOpenBubbleManage = onOpenBubbleManage,
+    )
+}
+
+@Composable
+private fun ReadBookScreenContent(
+    state: ReadBookUiState,
+    sheetsVisible: Boolean = true,
+    additionalSheetContent: @Composable (ReadBookSheet, Boolean, () -> Unit) -> Unit = { _, _, _ -> },
+    aiState: ReadAiUiState,
+    highlightRuleState: HighlightRuleConfigUiState,
+    markingState: MarkingUiState,
+    contentEditState: ContentEditUiState,
+    contentProcessState: ContentProcessConfigUiState,
+    panelFlowProviders: ReadBookPanelFlowProviders,
     preferences: ReadPreferences,
     onIntent: (ReadBookIntent) -> Unit,
     onOpenTextSelectMenuConfig: () -> Unit,
@@ -382,6 +439,7 @@ fun ReadBookScreen(
                     markingState = markingState,
                     contentEditState = contentEditState,
                     contentProcessState = contentProcessState,
+                    panelFlowProviders = panelFlowProviders,
                     preferences = preferences,
                     onIntent = layerIntent,
                     onOpenTextSelectMenuConfig = onOpenTextSelectMenuConfig,
@@ -429,6 +487,7 @@ private fun ReadBookSheetContent(
     markingState: MarkingUiState,
     contentEditState: ContentEditUiState,
     contentProcessState: ContentProcessConfigUiState,
+    panelFlowProviders: ReadBookPanelFlowProviders,
     preferences: ReadPreferences,
     onIntent: (ReadBookIntent) -> Unit,
     onOpenTextSelectMenuConfig: () -> Unit,
@@ -501,13 +560,14 @@ private fun ReadBookSheetContent(
         )
     }
     if (state.activeSheet is ReadBookSheet.TextProcessing) {
-        TextProcessingSheet(
+        ScopedTextProcessingSheet(
             show = visibleState.findSheet<ReadBookSheet.TextProcessing>() != null,
             book = state.book,
             allRules = state.allReplaceRules,
             effectiveRules = state.effectiveReplaceRules,
             replaceEnabled = state.useReplaceRule,
-            contentProcessState = contentProcessState,
+            fallbackState = contentProcessState,
+            provideStateFlow = panelFlowProviders.contentProcessStateFlow,
             onIntent = onIntent,
             onDismissRequest = dismissSheet(visibleState.findSheet<ReadBookSheet.TextProcessing>()),
         )
@@ -528,35 +588,37 @@ private fun ReadBookSheetContent(
             onIntent = onIntent,
         )
     }
-    val fontSelectFolderState = remember(preferences.fontFolder) {
-        FontFolderState.Loaded(preferences.fontFolder.takeIf { it.isNotEmpty() }?.toUri())
-    }
-    val fontSelectSystemTypefaces = stringArrayResource(R.array.system_typefaces)
-    if (state.activeSheet is ReadBookSheet.FontSelect) {
-        FontSelectSheet(
-            show = visibleState.findSheet<ReadBookSheet.FontSelect>() != null,
-            title = stringResource(R.string.select_font),
-            folderState = fontSelectFolderState,
-            selectedFontPath = state.styleConfig.textFont,
-            onDismissRequest = dismissSheet(visibleState.findSheet<ReadBookSheet.FontSelect>()),
-            onSelectFont = { onIntent(ReadBookIntent.SelectFont(it.uri.toString())) },
-            onSelectSystemTypeface = { onIntent(ReadBookIntent.SelectSystemTypeface(it)) },
-            onOpenFolderPicker = { onIntent(ReadBookIntent.OpenFontFolderPicker) },
-            systemTypefaces = fontSelectSystemTypefaces,
-        )
-    }
-    if (state.activeSheet is ReadBookSheet.TitleFontSelect) {
-        FontSelectSheet(
-            show = visibleState.findSheet<ReadBookSheet.TitleFontSelect>() != null,
-            title = stringResource(R.string.read_config_title_settings),
-            folderState = fontSelectFolderState,
-            selectedFontPath = state.styleConfig.titleFont,
-            onDismissRequest = dismissSheet(visibleState.findSheet<ReadBookSheet.TitleFontSelect>()),
-            onSelectFont = { onIntent(ReadBookIntent.SelectTitleFont(it.uri.toString())) },
-            onSelectSystemTypeface = { onIntent(ReadBookIntent.SelectTitleSystemTypeface(it)) },
-            onOpenFolderPicker = { onIntent(ReadBookIntent.OpenFontFolderPicker) },
-            systemTypefaces = fontSelectSystemTypefaces,
-        )
+    if (state.activeSheet is ReadBookSheet.FontSelect || state.activeSheet is ReadBookSheet.TitleFontSelect) {
+        val fontSelectFolderState = remember(preferences.fontFolder) {
+            FontFolderState.Loaded(preferences.fontFolder.takeIf { it.isNotEmpty() }?.toUri())
+        }
+        val fontSelectSystemTypefaces = stringArrayResource(R.array.system_typefaces)
+        if (state.activeSheet is ReadBookSheet.FontSelect) {
+            FontSelectSheet(
+                show = visibleState.findSheet<ReadBookSheet.FontSelect>() != null,
+                title = stringResource(R.string.select_font),
+                folderState = fontSelectFolderState,
+                selectedFontPath = state.styleConfig.textFont,
+                onDismissRequest = dismissSheet(visibleState.findSheet<ReadBookSheet.FontSelect>()),
+                onSelectFont = { onIntent(ReadBookIntent.SelectFont(it.uri.toString())) },
+                onSelectSystemTypeface = { onIntent(ReadBookIntent.SelectSystemTypeface(it)) },
+                onOpenFolderPicker = { onIntent(ReadBookIntent.OpenFontFolderPicker) },
+                systemTypefaces = fontSelectSystemTypefaces,
+            )
+        }
+        if (state.activeSheet is ReadBookSheet.TitleFontSelect) {
+            FontSelectSheet(
+                show = visibleState.findSheet<ReadBookSheet.TitleFontSelect>() != null,
+                title = stringResource(R.string.read_config_title_settings),
+                folderState = fontSelectFolderState,
+                selectedFontPath = state.styleConfig.titleFont,
+                onDismissRequest = dismissSheet(visibleState.findSheet<ReadBookSheet.TitleFontSelect>()),
+                onSelectFont = { onIntent(ReadBookIntent.SelectTitleFont(it.uri.toString())) },
+                onSelectSystemTypeface = { onIntent(ReadBookIntent.SelectTitleSystemTypeface(it)) },
+                onOpenFolderPicker = { onIntent(ReadBookIntent.OpenFontFolderPicker) },
+                systemTypefaces = fontSelectSystemTypefaces,
+            )
+        }
     }
     if (state.activeSheet is ReadBookSheet.ToolButtonConfig) {
         ToolButtonConfigSheet(
@@ -614,9 +676,10 @@ private fun ReadBookSheetContent(
         )
     }
     if (state.activeSheet is ReadBookSheet.HighlightRuleConfig) {
-        HighlightRuleConfigSheet(
+        ScopedHighlightRuleConfigSheet(
             show = visibleState.findSheet<ReadBookSheet.HighlightRuleConfig>() != null,
-            state = highlightRuleState,
+            fallbackState = highlightRuleState,
+            provideStateFlow = panelFlowProviders.highlightRuleStateFlow,
             allConfigNames = state.sheetConfig.configNames,
             config = state.sheetConfig,
             onDismissRequest = dismissSheet(visibleState.findSheet<ReadBookSheet.HighlightRuleConfig>()),
@@ -624,9 +687,10 @@ private fun ReadBookSheetContent(
         )
     }
     if (state.activeSheet is ReadBookSheet.Marking) {
-        MarkingSheet(
+        ScopedMarkingSheet(
             show = visibleState.findSheet<ReadBookSheet.Marking>() != null,
-            state = markingState,
+            fallbackState = markingState,
+            provideStateFlow = panelFlowProviders.markingStateFlow,
             onDismissRequest = dismissSheet(visibleState.findSheet<ReadBookSheet.Marking>()),
             onSave = { style, note ->
                 onIntent(ReadBookIntent.SaveMarking(style, note))
@@ -635,41 +699,46 @@ private fun ReadBookSheetContent(
         )
     }
     if (state.activeSheet is ReadBookSheet.ContentEdit) {
-        ContentEditSheet(
+        ScopedContentEditSheet(
             show = visibleState.findSheet<ReadBookSheet.ContentEdit>() != null,
-            state = contentEditState,
+            fallbackState = contentEditState,
+            provideStateFlow = panelFlowProviders.contentEditStateFlow,
             onIntent = onIntent,
             onDismissRequest = dismissSheet(visibleState.findSheet<ReadBookSheet.ContentEdit>()),
         )
     }
     if (state.activeSheet is ReadBookSheet.ChapterSummary) {
-        ChapterSummarySheet(
+        ScopedChapterSummarySheet(
             show = visibleState.findSheet<ReadBookSheet.ChapterSummary>() != null,
-            state = aiState.chapterSummary,
+            fallbackState = aiState,
+            provideStateFlow = panelFlowProviders.aiStateFlow,
             onIntent = onIntent,
             onDismissRequest = dismissSheet(visibleState.findSheet<ReadBookSheet.ChapterSummary>()),
         )
     }
     if (state.activeSheet is ReadBookSheet.AiTextClean) {
-        AiTextCleanSheet(
+        ScopedAiTextCleanSheet(
             show = visibleState.findSheet<ReadBookSheet.AiTextClean>() != null,
-            state = aiState.aiTextClean,
+            fallbackState = aiState,
+            provideStateFlow = panelFlowProviders.aiStateFlow,
             onIntent = onIntent,
             onDismissRequest = dismissSheet(visibleState.findSheet<ReadBookSheet.AiTextClean>()),
         )
     }
     if (state.activeSheet is ReadBookSheet.AiTextRewrite) {
-        AiTextRewriteSheet(
+        ScopedAiTextRewriteSheet(
             show = visibleState.findSheet<ReadBookSheet.AiTextRewrite>() != null,
-            state = aiState.aiTextRewrite,
+            fallbackState = aiState,
+            provideStateFlow = panelFlowProviders.aiStateFlow,
             onIntent = onIntent,
             onDismissRequest = dismissSheet(visibleState.findSheet<ReadBookSheet.AiTextRewrite>()),
         )
     }
     if (state.activeSheet is ReadBookSheet.AiRewritePresetConfig) {
-        AiRewritePresetConfigSheet(
+        ScopedAiRewritePresetConfigSheet(
             show = visibleState.findSheet<ReadBookSheet.AiRewritePresetConfig>() != null,
-            state = aiState.aiRewritePresetConfig,
+            fallbackState = aiState,
+            provideStateFlow = panelFlowProviders.aiStateFlow,
             onIntent = onIntent,
             onDismissRequest = { onIntent(ReadBookIntent.CloseAiRewritePresetConfig) },
         )
@@ -767,35 +836,15 @@ private fun ReadBookSheetContent(
         )
     }
 
-    val aloudPlayerViewModel: ReadAloudPlayerViewModel =
-        org.koin.compose.koinInject()
-    val aloudPlayerShellState by aloudPlayerViewModel.uiState.collectAsStateWithLifecycle()
-    /*
-     * 朗读设置是窗口级浮层（AppModalBottomSheet 在 miuix 引擎下走独立窗口），压上整屏页时它
-     * 不会跟着下沉，于是从「引擎与音色」「角色与配乐」里那几个跳转项进新页面时，朗读设置
-     * 还悬在新页面上面。导航栈顶不是阅读页就把它收起来；返回后栈顶回到阅读页，弹层自己摊回来，
-     * 停在哪个 tab 由 readAloudConfigTab 记着（见 ReadBookContract 里的注释）。
-     */
-    val navRouteTracker: io.legado.app.ui.main.MainNavRouteTracker = org.koin.compose.koinInject()
-    val readerIsTop = navRouteTracker.backStack.collectAsStateWithLifecycle()
-        .value.lastOrNull() is io.legado.app.ui.main.MainRouteReadBook
     // 听书播放页是 Activity 级 morph 浮层（见 ReadAloudPlayerMorphHost），阅读器内
     // 只保留经典控制面板自己的朗读配置卡片；两者共用同一份配置内容。
     if (state.activeSheet is ReadBookSheet.ReadAloudConfig) {
-        AppModalBottomSheet(
-            show = visibleState.findSheet<ReadBookSheet.ReadAloudConfig>() != null && readerIsTop,
+        ScopedReadAloudConfigSheet(
+            visible = visibleState.findSheet<ReadBookSheet.ReadAloudConfig>() != null,
+            state = state,
             onDismissRequest = dismissSheet(visibleState.findSheet<ReadBookSheet.ReadAloudConfig>()),
-            title = stringResource(R.string.aloud_config),
-        ) {
-            ReadAloudConfigContent(
-                state = state,
-                playerState = aloudPlayerShellState,
-                onIntent = onIntent,
-                onPlayerIntent = aloudPlayerViewModel::onIntent,
-                selectedTab = state.readAloudConfigTab,
-                onTabSelected = { onIntent(ReadBookIntent.SetReadAloudConfigTab(it)) },
-            )
-        }
+            onIntent = onIntent,
+        )
     }
 
     val dictSheet = state.findSheet<ReadBookSheet.Dict>()
@@ -1015,5 +1064,198 @@ private fun ReadBookSheetContent(
                 else -> {}
             }
         }
+    }
+}
+
+@Composable
+private fun ScopedTextProcessingSheet(
+    show: Boolean,
+    book: io.legado.app.data.entities.Book?,
+    allRules: kotlinx.collections.immutable.ImmutableList<ReplaceRuleItemUi>,
+    effectiveRules: kotlinx.collections.immutable.ImmutableList<io.legado.app.data.entities.ReplaceRule>,
+    replaceEnabled: Boolean,
+    fallbackState: ContentProcessConfigUiState,
+    provideStateFlow: (() -> StateFlow<ContentProcessConfigUiState>)?,
+    onIntent: (ReadBookIntent) -> Unit,
+    onDismissRequest: () -> Unit,
+) {
+    val flow = remember(provideStateFlow) { provideStateFlow?.invoke() }
+    val state = flow?.collectAsStateWithLifecycle()?.value ?: fallbackState
+    TextProcessingSheet(
+        show = show,
+        book = book,
+        allRules = allRules,
+        effectiveRules = effectiveRules,
+        replaceEnabled = replaceEnabled,
+        contentProcessState = state,
+        onIntent = onIntent,
+        onDismissRequest = onDismissRequest,
+    )
+}
+
+@Composable
+private fun ScopedHighlightRuleConfigSheet(
+    show: Boolean,
+    fallbackState: HighlightRuleConfigUiState,
+    provideStateFlow: (() -> StateFlow<HighlightRuleConfigUiState>)?,
+    allConfigNames: List<String>,
+    config: ReadSheetConfigUiState,
+    onDismissRequest: () -> Unit,
+    onIntent: (ReadBookIntent) -> Unit,
+) {
+    val flow = remember(provideStateFlow) { provideStateFlow?.invoke() }
+    val state = flow?.collectAsStateWithLifecycle()?.value ?: fallbackState
+    HighlightRuleConfigSheet(
+        show = show,
+        state = state,
+        allConfigNames = allConfigNames,
+        config = config,
+        onDismissRequest = onDismissRequest,
+        onIntent = onIntent,
+    )
+}
+
+@Composable
+private fun ScopedMarkingSheet(
+    show: Boolean,
+    fallbackState: MarkingUiState,
+    provideStateFlow: (() -> StateFlow<MarkingUiState>)?,
+    onDismissRequest: () -> Unit,
+    onSave: (io.legado.app.domain.model.TextProcessStyle, String) -> Unit,
+    onDelete: () -> Unit,
+) {
+    val flow = remember(provideStateFlow) { provideStateFlow?.invoke() }
+    val state = flow?.collectAsStateWithLifecycle()?.value ?: fallbackState
+    MarkingSheet(
+        show = show,
+        state = state,
+        onDismissRequest = onDismissRequest,
+        onSave = onSave,
+        onDelete = onDelete,
+    )
+}
+
+@Composable
+private fun ScopedContentEditSheet(
+    show: Boolean,
+    fallbackState: ContentEditUiState,
+    provideStateFlow: (() -> StateFlow<ContentEditUiState>)?,
+    onIntent: (ReadBookIntent) -> Unit,
+    onDismissRequest: () -> Unit,
+) {
+    val flow = remember(provideStateFlow) { provideStateFlow?.invoke() }
+    val state = flow?.collectAsStateWithLifecycle()?.value ?: fallbackState
+    ContentEditSheet(
+        show = show,
+        state = state,
+        onIntent = onIntent,
+        onDismissRequest = onDismissRequest,
+    )
+}
+
+@Composable
+private fun ScopedChapterSummarySheet(
+    show: Boolean,
+    fallbackState: ReadAiUiState,
+    provideStateFlow: (() -> StateFlow<ReadAiUiState>)?,
+    onIntent: (ReadBookIntent) -> Unit,
+    onDismissRequest: () -> Unit,
+) {
+    val flow = remember(provideStateFlow) { provideStateFlow?.invoke() }
+    val aiState = flow?.collectAsStateWithLifecycle()?.value ?: fallbackState
+    ChapterSummarySheet(
+        show = show,
+        state = aiState.chapterSummary,
+        onIntent = onIntent,
+        onDismissRequest = onDismissRequest,
+    )
+}
+
+@Composable
+private fun ScopedAiTextCleanSheet(
+    show: Boolean,
+    fallbackState: ReadAiUiState,
+    provideStateFlow: (() -> StateFlow<ReadAiUiState>)?,
+    onIntent: (ReadBookIntent) -> Unit,
+    onDismissRequest: () -> Unit,
+) {
+    val flow = remember(provideStateFlow) { provideStateFlow?.invoke() }
+    val aiState = flow?.collectAsStateWithLifecycle()?.value ?: fallbackState
+    AiTextCleanSheet(
+        show = show,
+        state = aiState.aiTextClean,
+        onIntent = onIntent,
+        onDismissRequest = onDismissRequest,
+    )
+}
+
+@Composable
+private fun ScopedAiTextRewriteSheet(
+    show: Boolean,
+    fallbackState: ReadAiUiState,
+    provideStateFlow: (() -> StateFlow<ReadAiUiState>)?,
+    onIntent: (ReadBookIntent) -> Unit,
+    onDismissRequest: () -> Unit,
+) {
+    val flow = remember(provideStateFlow) { provideStateFlow?.invoke() }
+    val aiState = flow?.collectAsStateWithLifecycle()?.value ?: fallbackState
+    AiTextRewriteSheet(
+        show = show,
+        state = aiState.aiTextRewrite,
+        onIntent = onIntent,
+        onDismissRequest = onDismissRequest,
+    )
+}
+
+@Composable
+private fun ScopedAiRewritePresetConfigSheet(
+    show: Boolean,
+    fallbackState: ReadAiUiState,
+    provideStateFlow: (() -> StateFlow<ReadAiUiState>)?,
+    onIntent: (ReadBookIntent) -> Unit,
+    onDismissRequest: () -> Unit,
+) {
+    val flow = remember(provideStateFlow) { provideStateFlow?.invoke() }
+    val aiState = flow?.collectAsStateWithLifecycle()?.value ?: fallbackState
+    AiRewritePresetConfigSheet(
+        show = show,
+        state = aiState.aiRewritePresetConfig,
+        onIntent = onIntent,
+        onDismissRequest = onDismissRequest,
+    )
+}
+
+@Composable
+private fun ScopedReadAloudConfigSheet(
+    visible: Boolean,
+    state: ReadBookUiState,
+    onDismissRequest: () -> Unit,
+    onIntent: (ReadBookIntent) -> Unit,
+) {
+    val aloudPlayerViewModel: ReadAloudPlayerViewModel =
+        org.koin.compose.koinInject()
+    val aloudPlayerShellState by aloudPlayerViewModel.uiState.collectAsStateWithLifecycle()
+    /*
+     * 朗读设置是窗口级浮层（AppModalBottomSheet 在 miuix 引擎下走独立窗口），压上整屏页时它
+     * 不会跟着下沉，于是从「引擎与音色」「角色与配乐」里那几个跳转项进新页面时，朗读设置
+     * 还悬在新页面上面。导航栈顶不是阅读页就把它收起来；返回后栈顶回到阅读页，弹层自己摊回来，
+     * 停在哪个 tab 由 readAloudConfigTab 记着（见 ReadBookContract 里的注释）。
+     */
+    val navRouteTracker: io.legado.app.ui.main.MainNavRouteTracker = org.koin.compose.koinInject()
+    val readerIsTop = navRouteTracker.backStack.collectAsStateWithLifecycle()
+        .value.lastOrNull() is io.legado.app.ui.main.MainRouteReadBook
+    AppModalBottomSheet(
+        show = visible && readerIsTop,
+        onDismissRequest = onDismissRequest,
+        title = stringResource(R.string.aloud_config),
+    ) {
+        ReadAloudConfigContent(
+            state = state,
+            playerState = aloudPlayerShellState,
+            onIntent = onIntent,
+            onPlayerIntent = aloudPlayerViewModel::onIntent,
+            selectedTab = state.readAloudConfigTab,
+            onTabSelected = { onIntent(ReadBookIntent.SetReadAloudConfigTab(it)) },
+        )
     }
 }

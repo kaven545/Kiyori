@@ -21,8 +21,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.R
+import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.ReaderMistDimensions
+import io.legado.app.ui.theme.readerMistBackdrop
+import io.legado.app.ui.theme.rememberReaderMistTokens
 
 @Composable
 private fun ReaderSettingsTopBar(
@@ -30,30 +33,36 @@ private fun ReaderSettingsTopBar(
     onBack: (() -> Unit)?,
     actions: @Composable RowScope.() -> Unit,
 ) {
+    val mistTokens = rememberReaderMistTokens()
+    val barBg = mistTokens?.chromeFill ?: LegadoTheme.colorScheme.surface
+    val barFg = LegadoTheme.colorScheme.onSurface
     Row(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
+        Modifier.fillMaxWidth().background(barBg)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
             .heightIn(min = 52.dp).padding(start = if (onBack == null) 16.dp else 4.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-            Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.legado_md3_back), tint = MaterialTheme.colorScheme.onSurface)
+            Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.legado_md3_back), tint = barFg)
         }
         Text(
             title,
             Modifier.weight(1f).padding(vertical = 8.dp).semantics { heading() },
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurface,
+            style = LegadoTheme.typography.titleLarge,
+            color = barFg,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         actions()
     }
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+    HorizontalDivider(
+        thickness = ReaderMistDimensions.outlineWidth,
+        color = mistTokens?.chromeHairline ?: LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+    )
 }
 
-/** 与宿主设置同样的白色顶栏、分组画布、16dp内容边距；不持有任何业务状态。 */
+/** 与宿主设置同样的晨雾顶栏、连续晨雾画布、16dp内容边距；不持有任何业务状态。 */
 @Composable
 internal fun ReaderSettingsPage(
     title: String,
@@ -63,9 +72,15 @@ internal fun ReaderSettingsPage(
     snackbarHost: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Box(Modifier.fillMaxSize().background(
-        if (LegadoTheme.isDark) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.surfaceContainer,
-    )) {
+    val mistTokens = rememberReaderMistTokens()
+    val rootModifier = if (mistTokens != null) {
+        Modifier.fillMaxSize().readerMistBackdrop(mistTokens)
+    } else {
+        Modifier.fillMaxSize().background(
+            if (LegadoTheme.isDark) LegadoTheme.colorScheme.background else LegadoTheme.colorScheme.surfaceContainer,
+        )
+    }
+    Box(rootModifier) {
         Column(Modifier.fillMaxSize()) {
             ReaderSettingsTopBar(title = title, onBack = onBack, actions = actions)
             Box(Modifier.weight(1f).fillMaxWidth()
@@ -94,9 +109,15 @@ internal fun ReaderSettingsLazyPage(
     snackbarHost: @Composable () -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
-    Box(Modifier.fillMaxSize().background(
-        if (LegadoTheme.isDark) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.surfaceContainer,
-    )) {
+    val mistTokens = rememberReaderMistTokens()
+    val rootModifier = if (mistTokens != null) {
+        Modifier.fillMaxSize().readerMistBackdrop(mistTokens)
+    } else {
+        Modifier.fillMaxSize().background(
+            if (LegadoTheme.isDark) LegadoTheme.colorScheme.background else LegadoTheme.colorScheme.surfaceContainer,
+        )
+    }
+    Box(rootModifier) {
         Column(Modifier.fillMaxSize()) {
             ReaderSettingsTopBar(title = title, onBack = onBack, actions = actions)
             Box(Modifier.weight(1f).fillMaxWidth()

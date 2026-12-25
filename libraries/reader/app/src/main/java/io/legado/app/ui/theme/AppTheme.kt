@@ -16,6 +16,7 @@ import com.materialkolor.PaletteStyle
 import io.legado.app.domain.model.settings.AppUiConfiguration
 import io.legado.app.domain.model.settings.customColors
 import io.legado.app.embedded.LocalReaderDesign
+import io.legado.app.embedded.LocalReaderMistTokens
 import io.legado.app.embedded.ReaderDesignOwner
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 
@@ -59,8 +60,12 @@ private fun AppThemePreview(
     applyBackground: Boolean,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = LocalReaderDesign.current?.colorScheme?.invoke(darkTheme)
+    val hostDesign = LocalReaderDesign.current
+    val colorScheme = hostDesign?.colorScheme?.invoke(darkTheme)
         ?: if (darkTheme) darkColorScheme() else lightColorScheme()
+    val mistTokens = remember(hostDesign, darkTheme) {
+        hostDesign?.resolveMistTokens(darkTheme)
+    }
     val themeColors = LegadoThemeMode(
         colorScheme = colorScheme,
         isDark = darkTheme,
@@ -72,6 +77,7 @@ private fun AppThemePreview(
     )
     CompositionLocalProvider(
         LocalLegadoThemeColors provides themeColors,
+        LocalReaderMistTokens provides mistTokens,
     ) {
         MaterialThemeWrapper(
             themeColors = themeColors,
@@ -198,9 +204,14 @@ private fun AppThemeActual(
         )
     }
 
+    val mistTokens = remember(hostDesign, effectiveDarkTheme) {
+        hostDesign?.resolveMistTokens(effectiveDarkTheme)
+    }
+
     // 7. 提供主题数据并根据引擎渲染
     CompositionLocalProvider(
         LocalLegadoThemeColors provides themeColors,
+        LocalReaderMistTokens provides mistTokens,
         LocalDensity provides appDensity,
     ) {
         if (ThemeResolver.isMiuixEngine(themeColors.composeEngine)) {

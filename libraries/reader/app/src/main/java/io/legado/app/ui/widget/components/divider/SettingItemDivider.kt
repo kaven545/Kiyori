@@ -14,16 +14,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.legado.app.ui.theme.LocalAppUiConfiguration
+import io.legado.app.ui.theme.ReaderMistDimensions
+import io.legado.app.ui.theme.rememberReaderMistTokens
 
 @Composable
 fun SettingItemDivider(
     modifier: Modifier = Modifier
 ) {
-    if (io.legado.app.embedded.LocalReaderDesign.current != null) {
+    val mistTokens = rememberReaderMistTokens()
+    if (mistTokens != null) {
         androidx.compose.material3.HorizontalDivider(
             modifier = modifier.padding(horizontal = 16.dp),
-            thickness = 0.5.dp,
-            color = androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+            thickness = ReaderMistDimensions.outlineWidth,
+            color = mistTokens.rowDivider,
         )
         return
     }

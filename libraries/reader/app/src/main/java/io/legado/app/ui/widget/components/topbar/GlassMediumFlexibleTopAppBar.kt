@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarColors
@@ -28,7 +28,9 @@ import androidx.compose.ui.unit.isSpecified
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.LocalHazeState
+import io.legado.app.ui.theme.ReaderMistDimensions
 import io.legado.app.ui.theme.ThemeResolver
+import io.legado.app.ui.theme.rememberReaderMistTokens
 import io.legado.app.ui.theme.responsiveHazeEffect
 import io.legado.app.ui.widget.components.GlassDefaults
 import io.legado.app.ui.widget.components.text.AdaptiveAnimatedText
@@ -58,24 +60,25 @@ fun GlassMediumFlexibleTopAppBar(
     val themeSettings = LocalAppUiConfiguration.current.theme
     val composeEngine = LegadoTheme.composeEngine
     val isMiuix = ThemeResolver.isMiuixEngine(composeEngine)
+    val mistTokens = rememberReaderMistTokens()
 
-    val containerColor = if (!isMiuix) {
-        GlassDefaults.secondaryColorOr { GlassTopAppBarDefaults.containerColor() }
+    val scrollFraction = if (scrollBehavior != null) {
+        maxOf(scrollBehavior.collapsedFraction, scrollBehavior.overlappedFraction).coerceIn(0f, 1f)
     } else {
-        GlassDefaults.secondaryColorOr { GlassTopAppBarDefaults.getMiuixAppBarColor() }
+        0f
     }
 
-    val scrolledColor = if (!isMiuix) {
-        GlassDefaults.secondaryColorOr { GlassTopAppBarDefaults.scrolledContainerColor() }
-    } else {
-        GlassDefaults.secondaryColorOr { GlassTopAppBarDefaults.getMiuixAppBarColor() }
-    }
-
-    val animatedColor = if (!isMiuix) {
-        val fraction = scrollBehavior?.collapsedFraction ?: 0f
-        lerp(containerColor, scrolledColor, fraction)
-    } else {
-        containerColor
+    val animatedColor = when {
+        mistTokens != null -> {
+            // 嵌入晨雾模式：静止时透出连续晨雾画布，内容滚动重叠后平滑过渡到半透磨砂顶栏。
+            lerp(Color.Transparent, mistTokens.chromeFill, scrollFraction)
+        }
+        !isMiuix -> {
+            val containerColor = GlassDefaults.secondaryColorOr { GlassTopAppBarDefaults.containerColor() }
+            val scrolledColor = GlassDefaults.secondaryColorOr { GlassTopAppBarDefaults.scrolledContainerColor() }
+            lerp(containerColor, scrolledColor, scrollBehavior?.collapsedFraction ?: 0f)
+        }
+        else -> GlassDefaults.secondaryColorOr { GlassTopAppBarDefaults.getMiuixAppBarColor() }
     }
 
     val finalModifier = if (hazeState != null) {
@@ -86,14 +89,18 @@ fun GlassMediumFlexibleTopAppBar(
         modifier.background(color = animatedColor)
     }
 
+    val contentColor = LegadoTheme.colorScheme.onSurface
     val transparentColors = TopAppBarDefaults.topAppBarColors(
         containerColor = Color.Transparent,
-        scrolledContainerColor = Color.Transparent
+        scrolledContainerColor = Color.Transparent,
+        titleContentColor = contentColor,
+        navigationIconContentColor = contentColor,
+        actionIconContentColor = contentColor,
     )
     val subtitleText = subtitle?.takeIf { it.isNotBlank() }
     // 固定表示不随内容滚动折叠，不能把系统大字体也锁进60dp；副标题同样计入所需行高。
-    val titleStyle = MaterialTheme.typography.titleLarge
-    val subtitleStyle = MaterialTheme.typography.labelSmall
+    val titleStyle = LegadoTheme.typography.titleLarge
+    val subtitleStyle = LegadoTheme.typography.labelSmall
     val pinnedBarHeight = with(LocalDensity.current) {
         val titleHeight = (if (titleStyle.lineHeight.isSpecified) titleStyle.lineHeight else titleStyle.fontSize).toDp()
         val subtitleHeight = if (subtitleText == null) 0.dp else
@@ -160,15 +167,16 @@ fun GlassMediumFlexibleTopAppBar(
                                 AdaptiveAnimatedText(
                                     text = title,
                                     useCharMode = useCharMode,
-                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    style = LegadoTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = contentColor,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 subtitleText?.let { text ->
                                     AnimatedTextLine(
                                         text = text,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = LegadoTheme.typography.labelSmall,
+                                        color = LegadoTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -189,10 +197,15 @@ fun GlassMediumFlexibleTopAppBar(
         }
 
         bottomContent?.invoke(this)
-        if (io.legado.app.embedded.LocalReaderDesign.current != null) {
-            androidx.compose.material3.HorizontalDivider(
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+        if (mistTokens != null) {
+            val hairlineColor = lerp(
+                mistTokens.chromeHairline.copy(alpha = mistTokens.chromeHairline.alpha * 0.55f),
+                mistTokens.chromeHairline,
+                scrollFraction,
+            )
+            HorizontalDivider(
+                thickness = ReaderMistDimensions.outlineWidth,
+                color = hairlineColor,
             )
         }
     }
@@ -229,9 +242,19 @@ object GlassTopAppBarDefaults {
 
     @Composable
     fun glassColors(): TopAppBarColors {
+        val mistTokens = rememberReaderMistTokens()
+        if (mistTokens != null) {
+            return TopAppBarDefaults.topAppBarColors(
+                containerColor = Color.Transparent,
+                scrolledContainerColor = mistTokens.chromeFill,
+                titleContentColor = LegadoTheme.colorScheme.onSurface,
+                navigationIconContentColor = LegadoTheme.colorScheme.onSurface,
+                actionIconContentColor = LegadoTheme.colorScheme.onSurface,
+            )
+        }
 
         val containerBaseColor = GlassDefaults.secondaryColorOr {
-            MaterialTheme.colorScheme.surface
+            LegadoTheme.colorScheme.surface
         }
         val containerColor = GlassDefaults.glassColor(
             noBlurColor = containerBaseColor,
@@ -239,7 +262,7 @@ object GlassTopAppBarDefaults {
         )
 
         val scrolledBaseColor = GlassDefaults.secondaryColorOr {
-            MaterialTheme.colorScheme.surface
+            LegadoTheme.colorScheme.surface
         }
         val scrolledContainerColor = if (LocalAppUiConfiguration.current.theme.enableBlur) {
             scrolledBaseColor.copy(alpha = GlassDefaults.TransparentAlpha)
@@ -255,7 +278,9 @@ object GlassTopAppBarDefaults {
 
     @Composable
     fun containerColor(): Color {
-        val baseColor = GlassDefaults.secondaryColorOr { MaterialTheme.colorScheme.surface }
+        val mistTokens = rememberReaderMistTokens()
+        if (mistTokens != null) return mistTokens.chromeFill
+        val baseColor = GlassDefaults.secondaryColorOr { LegadoTheme.colorScheme.surface }
         val glassColor = GlassDefaults.glassColor(
             noBlurColor = baseColor,
             blurAlpha = GlassDefaults.TransparentAlpha
@@ -265,8 +290,10 @@ object GlassTopAppBarDefaults {
 
     @Composable
     fun scrolledContainerColor(): Color {
+        val mistTokens = rememberReaderMistTokens()
+        if (mistTokens != null) return mistTokens.chromeFill
         val baseColor = GlassDefaults.secondaryColorOr {
-            MaterialTheme.colorScheme.surface
+            LegadoTheme.colorScheme.surface
         }
         val glassColor = GlassDefaults.glassColor(
             noBlurColor = baseColor,
@@ -277,8 +304,10 @@ object GlassTopAppBarDefaults {
 
     @Composable
     fun controlContainerColor(): Color {
+        val mistTokens = rememberReaderMistTokens()
+        if (mistTokens != null) return mistTokens.sunkenFill
         val baseColor = GlassDefaults.glassColor(
-            noBlurColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            noBlurColor = LegadoTheme.colorScheme.surfaceContainerHighest,
             blurAlpha = GlassDefaults.DefaultBlurAlpha
         )
         return applyTopBarOpacity(baseColor)

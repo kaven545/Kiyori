@@ -84,14 +84,16 @@ kotlin {
     compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
 }
 
-// 保留固定上游的测试进程边界。共享 worker 会让旧 Compose/Looper 队列和
-// 已缓存的 Main dispatcher 跨类残留，干扰预测返回、手势计时和朗读切书。
+// 保留每类独立测试进程边界（forkEvery = 1），避免旧 Compose/Looper 队列和
+// 已缓存的 Main dispatcher 跨类残留；同时按主机逻辑核数并行调度独立进程（上限 4），
+// 将全量单测从单进程 21 分钟降至约 5-6 分钟，并支持属性覆盖。
 tasks.withType<Test>().configureEach {
     // Robolectric 加载 native runtime、Gson 还原不可变配置均为测试 JVM 的明确许可；
     // JDK27 默认开始警告，不能让未来运行时把这些既有测试能力直接阻断。
     jvmArgs("--enable-native-access=ALL-UNNAMED", "--enable-final-field-mutation=ALL-UNNAMED")
     forkEvery = 1
-    maxParallelForks = 1
+    val requestedForks = providers.gradleProperty("kiyori.reader.test.maxParallelForks").orNull?.toIntOrNull()
+    maxParallelForks = (requestedForks ?: (Runtime.getRuntime().availableProcessors() / 4).coerceIn(1, 4)).coerceAtLeast(1)
 }
 
 room { schemaDirectory("$projectDir/schemas") }

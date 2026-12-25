@@ -1,17 +1,26 @@
 package com.kiyori.integration.reading
 
+import android.content.res.Configuration
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.resolveKiyoriMistBackdropColors
 import com.kiyori.ui.components.KiyoriBottomBarItem
 import com.kiyori.ui.components.KiyoriBottomBarRow
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import io.legado.app.embedded.ReaderChrome
+import kotlin.math.roundToInt
 
 /** 进程内纯 UI 适配，不初始化宿主的数据库、偏好、网络或下载 owner。 */
 internal object KiyoriReaderChrome : ReaderChrome {
@@ -22,30 +31,46 @@ internal object KiyoriReaderChrome : ReaderChrome {
         val sheet = dialog.findViewById<android.widget.FrameLayout>(com.google.android.material.R.id.design_bottom_sheet) ?: return
         if (sheet.findViewWithTag<android.view.View>("kiyori-sheet-handle") != null) return
         val density = sheet.resources.displayMetrics.density
+        val isDark = (sheet.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        val mist = resolveKiyoriMistBackdropColors(isDark)
         val cornerPx = 28f * density
-        val sheetBg = com.google.android.material.color.MaterialColors.getColor(
-            sheet,
-            com.google.android.material.R.attr.colorSurfaceContainerLow,
-            android.graphics.Color.WHITE,
-        )
-        sheet.background = android.graphics.drawable.GradientDrawable().apply {
-            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-            cornerRadii = floatArrayOf(cornerPx, cornerPx, cornerPx, cornerPx, 0f, 0f, 0f, 0f)
-            setColor(sheetBg)
+        val topCorners = floatArrayOf(cornerPx, cornerPx, cornerPx, cornerPx, 0f, 0f, 0f, 0f)
+        val sheetFillArgb = mist.sheetFill.compositeOver(mist.sheetFallbackFill).toArgb()
+        val hairlineStrokePx = (0.5f * density).roundToInt().coerceAtLeast(1)
+        val hairlineLayer = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadii = topCorners
+            setColor(android.graphics.Color.TRANSPARENT)
+            setStroke(hairlineStrokePx, mist.sheetHairline.toArgb())
+        }
+        val fillLayer = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadii = topCorners
+            setColor(sheetFillArgb)
+        }
+        sheet.background = LayerDrawable(arrayOf(fillLayer, hairlineLayer)).apply {
+            // 仅保留顶部 0.5dp 发丝描边与顶角圆弧，左右与底部外扩隐藏。
+            setLayerInset(1, -hairlineStrokePx, 0, -hairlineStrokePx, -hairlineStrokePx)
         }
         val height = (28 * density).toInt()
         sheet.setPadding(sheet.paddingLeft, sheet.paddingTop + height, sheet.paddingRight, sheet.paddingBottom)
         // 兼容原生书源窗口的 behavior 与脚本 API；仅增加与 Compose 相同的可访问拉柄。
+        val handleColor = if (isDark) {
+            androidx.compose.ui.graphics.Color.White.copy(alpha = 0.28f).toArgb()
+        } else {
+            androidx.compose.ui.graphics.Color(0xFF0B152D).copy(alpha = 0.22f).toArgb()
+        }
         val handle = com.google.android.material.bottomsheet.BottomSheetDragHandleView(dialog.context).apply {
             tag = "kiyori-sheet-handle"
             minimumHeight = 0
             minimumWidth = 0
             scaleType = android.widget.ImageView.ScaleType.CENTER
-            val drawable = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            val drawable = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
                 cornerRadius = 2 * density
                 setSize((36 * density).toInt(), (4 * density).toInt())
-                setColor(com.google.android.material.color.MaterialColors.getColor(sheet, com.google.android.material.R.attr.colorOutlineVariant))
+                setColor(handleColor)
             }
             setImageDrawable(drawable)
             translationY = -height.toFloat()
@@ -55,11 +80,11 @@ internal object KiyoriReaderChrome : ReaderChrome {
     }
 
     @Composable override fun NavigationBar(modifier: Modifier, content: @Composable RowScope.() -> Unit) {
-        val mist = com.kiyori.design.theme.kiyoriMistBackdropColors()
+        val mist = kiyoriMistBackdropColors()
         Surface(modifier, color = mist.chromeFill, tonalElevation = 0.dp) {
             Column(Modifier.fillMaxWidth()) {
                 androidx.compose.material3.HorizontalDivider(
-                    thickness = com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth,
+                    thickness = KiyoriSurfaceTokens.outlineWidth,
                     color = mist.chromeHairline,
                 )
                 KiyoriBottomBarRow(content = content)

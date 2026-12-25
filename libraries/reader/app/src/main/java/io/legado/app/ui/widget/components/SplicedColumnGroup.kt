@@ -27,7 +27,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalAppUiConfiguration
+import io.legado.app.ui.theme.ReaderMistDimensions
 import io.legado.app.ui.theme.ThemeResolver
+import io.legado.app.ui.theme.readerGlassCardEdge
+import io.legado.app.ui.theme.rememberReaderMistTokens
 import io.legado.app.ui.widget.components.divider.SettingItemDivider
 import io.legado.app.ui.widget.components.title.AdaptiveTitle
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
@@ -50,19 +53,18 @@ fun SplicedColumnGroup(
     title: String = "",
     items: @Composable ColumnScope.() -> Unit,
 ) {
-    val embeddedKiyori = io.legado.app.embedded.LocalReaderDesign.current != null
+    val mistTokens = rememberReaderMistTokens()
+    val embeddedKiyori = mistTokens != null
     val composeEngine = LegadoTheme.composeEngine
     val themeSettings = LocalAppUiConfiguration.current.theme
     val enableItemDivider = embeddedKiyori || themeSettings.enableItemDivider
     val cornerRadius = when {
-        embeddedKiyori -> 20.dp
+        embeddedKiyori -> ReaderMistDimensions.groupCardRadius
         themeSettings.disableSplicedColumnGroupCornerRadius -> 0.dp
         themeSettings.overrideBaseCardCornerRadius -> themeSettings.baseCardCornerRadius.dp
         else -> 16.dp
     }
-    val border = if (embeddedKiyori) {
-        BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-    } else if (themeSettings.overrideBaseCardBorder) {
+    val border = if (!embeddedKiyori && themeSettings.overrideBaseCardBorder) {
         val configuredColor = if (LegadoTheme.isDark) {
             themeSettings.baseCardBorderColorNight
         } else {
@@ -92,8 +94,8 @@ fun SplicedColumnGroup(
         if (title.isNotEmpty()) {
             Text(
                 text = title,
-                color = if (embeddedKiyori) MaterialTheme.colorScheme.onSurfaceVariant else LegadoTheme.colorScheme.primary,
-                style = if (embeddedKiyori) MaterialTheme.typography.labelLarge else LegadoTheme.typography.titleSmall,
+                color = if (embeddedKiyori) LegadoTheme.colorScheme.onSurfaceVariant else LegadoTheme.colorScheme.primary,
+                style = if (embeddedKiyori) LegadoTheme.typography.labelLarge else LegadoTheme.typography.titleSmall,
                 fontWeight = if (embeddedKiyori) FontWeight.Medium else FontWeight.SemiBold,
                 modifier = Modifier.padding(start = 16.dp, bottom = 8.dp).semantics { heading() },
             )
@@ -126,22 +128,28 @@ fun SplicedColumnGroup(
                     }
                 }
             } else {
+                val shape = RoundedCornerShape(cornerRadius)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .animateContentSize()
-                        .clip(RoundedCornerShape(cornerRadius))
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .clip(shape)
+                        .background(mistTokens?.cardFill ?: LegadoTheme.colorScheme.surfaceContainerLow)
                         .then(
-                            border?.let { Modifier.border(it, RoundedCornerShape(cornerRadius)) }
-                                ?: Modifier
+                            when {
+                                mistTokens != null -> Modifier.readerGlassCardEdge(cornerRadius, mistTokens)
+                                border != null -> Modifier.border(border, shape)
+                                else -> Modifier
+                            }
                         )
                 ) {
-                    Spacer(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .appContainerBackground(AppContainerBackgroundType.Large)
-                    )
+                    if (!embeddedKiyori) {
+                        Spacer(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .appContainerBackground(AppContainerBackgroundType.Large)
+                        )
+                    }
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(0.dp)

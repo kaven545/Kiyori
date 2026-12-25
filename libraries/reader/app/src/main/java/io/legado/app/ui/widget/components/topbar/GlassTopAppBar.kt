@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -19,7 +19,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalHazeState
+import io.legado.app.ui.theme.ReaderMistDimensions
 import io.legado.app.ui.theme.ThemeResolver
+import io.legado.app.ui.theme.rememberReaderMistTokens
 import io.legado.app.ui.theme.responsiveHazeEffect
 import top.yukonga.miuix.kmp.basic.TopAppBar as MiuixTopAppBar
 
@@ -34,11 +36,12 @@ fun GlassTopAppBar(
     val hazeState = LocalHazeState.current
     val composeEngine = LegadoTheme.composeEngine
     val isMiuix = ThemeResolver.isMiuixEngine(composeEngine)
+    val mistTokens = rememberReaderMistTokens()
 
-    val containerColor = if (!isMiuix) {
-        GlassTopAppBarDefaults.containerColor()
-    } else {
-        GlassTopAppBarDefaults.getMiuixAppBarColor()
+    val containerColor = when {
+        mistTokens != null -> mistTokens.chromeFill
+        !isMiuix -> GlassTopAppBarDefaults.containerColor()
+        else -> GlassTopAppBarDefaults.getMiuixAppBarColor()
     }
 
     val finalModifier = if (hazeState != null) {
@@ -67,13 +70,15 @@ fun GlassTopAppBar(
                 actionIconPadding = miuixTopBarSlotPadding(),
             )
         } else {
+            val contentColor = LegadoTheme.colorScheme.onSurface
             TopAppBar(
                 title = {
                     Text(
                         text = title,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleLarge
+                        style = LegadoTheme.typography.titleLarge,
+                        color = contentColor,
                     )
                 },
                 navigationIcon = navigationIcon,
@@ -84,14 +89,17 @@ fun GlassTopAppBar(
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = Color.Transparent,
-                    scrolledContainerColor = Color.Transparent
+                    scrolledContainerColor = Color.Transparent,
+                    titleContentColor = contentColor,
+                    navigationIconContentColor = contentColor,
+                    actionIconContentColor = contentColor,
                 )
             )
         }
-        if (io.legado.app.embedded.LocalReaderDesign.current != null) {
-            androidx.compose.material3.HorizontalDivider(
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+        if (mistTokens != null) {
+            HorizontalDivider(
+                thickness = ReaderMistDimensions.outlineWidth,
+                color = mistTokens.chromeHairline,
             )
         }
     }

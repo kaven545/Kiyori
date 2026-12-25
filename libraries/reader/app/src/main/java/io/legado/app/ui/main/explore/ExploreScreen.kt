@@ -6,6 +6,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -32,7 +33,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -63,8 +63,10 @@ import io.legado.app.ui.book.search.SearchScope
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalBottomOverlayPadding
 import io.legado.app.ui.theme.LegadoTheme.composeEngine
+import io.legado.app.ui.theme.ReaderMistDimensions
 import io.legado.app.ui.theme.ThemeResolver
 import io.legado.app.ui.theme.adaptiveContentPadding
+import io.legado.app.ui.theme.rememberReaderMistTokens
 import io.legado.app.ui.widget.components.EmptyMessage
 import io.legado.app.ui.widget.components.CompactPreferenceLayout
 import io.legado.app.ui.widget.components.alert.AppAlertDialog
@@ -83,7 +85,6 @@ import io.legado.app.ui.widget.components.text.AppText
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @OptIn(
     ExperimentalMaterial3Api::class,
@@ -172,6 +173,7 @@ fun ExploreScreen(
     }
 
     val composeEngine = ThemeResolver.isMiuixEngine(composeEngine)
+    val mistTokens = rememberReaderMistTokens()
 
     val sourceContent: @Composable (PaddingValues) -> Unit = { paddingValues ->
         Box(modifier = Modifier.fillMaxSize()) {
@@ -198,7 +200,13 @@ fun ExploreScreen(
             ) {
                 items(
                     items = listItems,
-                    key = { it.key }
+                    key = { it.key },
+                    contentType = { listItem ->
+                        when (listItem) {
+                            is ExploreListItem.Header -> "explore_header"
+                            is ExploreListItem.KindRow -> "explore_kind_row"
+                        }
+                    },
                 ) { listItem ->
                     when (listItem) {
                         is ExploreListItem.Header -> {
@@ -277,6 +285,11 @@ fun ExploreScreen(
                 TextCard(
                     text = item.bookSourceName,
                     textStyle = LegadoTheme.typography.labelMediumEmphasized,
+                    backgroundColor = mistTokens?.chromeFill ?: LegadoTheme.colorScheme.surfaceContainer,
+                    contentColor = LegadoTheme.colorScheme.onSurface,
+                    border = mistTokens?.let {
+                        BorderStroke(ReaderMistDimensions.outlineWidth, it.chromeHairline)
+                    },
                     cornerRadius = 12.dp,
                     horizontalPadding = 12.dp,
                     verticalPadding = 8.dp,
@@ -364,30 +377,33 @@ fun ExploreSourceHeader(
     val expandActionLabel = stringResource(if (isExpanded) R.string.legado_md3_collapse else R.string.legado_md3_expand)
     val loadingLabel = stringResource(R.string.legado_md3_loading)
     val moreMenuLabel = stringResource(R.string.more_menu)
+    val mistTokens = rememberReaderMistTokens()
 
     val containerColor by animateColorAsState(
-        targetValue = if (isExpanded)
-            if (isMiuix) MiuixTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.secondaryContainer
-        else
-            if (isMiuix) MiuixTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        targetValue = if (isExpanded) {
+            LegadoTheme.colorScheme.secondaryContainer
+        } else {
+            mistTokens?.cardFill ?: LegadoTheme.colorScheme.surfaceContainerLow
+        },
         animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
-        label = "CardColor"
+        label = "ExploreSourceHeaderContainer"
     )
 
     val contentColor by animateColorAsState(
-        targetValue = if (isExpanded)
-            if (isMiuix) MiuixTheme.colorScheme.primary else MaterialTheme.colorScheme.primary
-        else
-            if (isMiuix) MiuixTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface,
+        targetValue = if (isExpanded) {
+            LegadoTheme.colorScheme.primary
+        } else {
+            LegadoTheme.colorScheme.onSurface
+        },
         animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
-        label = "CardColor"
+        label = "ExploreSourceHeaderContent"
     )
 
     GlassCard(
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp),
-        cornerRadius = 12.dp,
+        cornerRadius = if (mistTokens != null) ReaderMistDimensions.controlCardRadius else 12.dp,
         containerColor = containerColor,
     ) {
         CompactPreferenceLayout(
@@ -423,7 +439,7 @@ fun ExploreSourceHeader(
                             modifier = Modifier
                                 .rotate(rotation)
                                 .size(20.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = LegadoTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -460,7 +476,7 @@ fun ExploreSourceHeader(
                         leadingIcon = {
                             MenuItemIcon(
                                 Icons.Default.Delete,
-                                tint = MaterialTheme.colorScheme.error
+                                tint = LegadoTheme.colorScheme.error
                             )
                         },
                         text = stringResource(R.string.legado_md3_delete),

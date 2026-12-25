@@ -31,6 +31,8 @@ import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.LocalHazeState
 import io.legado.app.ui.theme.LocalTopBarBackdrop
 import io.legado.app.ui.theme.ThemeResolver
+import io.legado.app.ui.theme.readerMistBackdrop
+import io.legado.app.ui.theme.rememberReaderMistTokens
 import io.legado.app.ui.theme.responsiveHazeSource
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.basic.FabPosition as MiuixFabPosition
@@ -65,38 +67,69 @@ fun AppScaffold(
     val configuration = LocalAppUiConfiguration.current
     val themeSettings = configuration.theme
     val hasImageBg = themeSettings.hasBackgroundImage(isDark)
+    val mistTokens = rememberReaderMistTokens(isDark)
+    val useMistBackdrop = mistTokens != null && !hasImageBg
     val hazeState = remember { HazeState() }
     val liquidGlassEnabled = configuration.theme.topBarButtonStyle == "liquid"
     val composeEngine = LegadoTheme.composeEngine
     val contentDrawsBehindBars =
         alwaysDrawBehindBars || themeSettings.enableBlur || themeSettings.enableProgressiveBlur
 
-    val containerColor = if (hasImageBg) {
+    val containerColor = if (hasImageBg || useMistBackdrop) {
         Color.Transparent
     } else {
         if (grouped && !isDark) LegadoTheme.colorScheme.surfaceContainer else LegadoTheme.colorScheme.background
     }
 
-    val miuixContainerColor = if (hasImageBg) {
+    val miuixContainerColor = if (hasImageBg || useMistBackdrop) {
         Color.Transparent
     } else {
         MiuixTheme.colorScheme.surface
     }
-    val topBarBackdropBaseColor = LegadoTheme.colorScheme.background
-    val topBarBackgroundBackdrop = rememberLayerBackdrop {
-        drawRect(topBarBackdropBaseColor)
-        drawContent()
+    // 仅在启用液态玻璃顶栏按钮时分配离屏 Backdrop 图层状态，避免常规页面每次进入白分配 3 个 GraphicsLayer 持有者。
+    val topBarBackgroundBackdrop = if (liquidGlassEnabled) {
+        val topBarBackdropBaseColor = LegadoTheme.colorScheme.background
+        rememberLayerBackdrop {
+            drawRect(topBarBackdropBaseColor)
+            drawContent()
+        }
+    } else {
+        null
     }
-    val topBarContentBackdrop = rememberLayerBackdrop { drawContent() }
-    val topBarBackdrop = rememberCombinedBackdrop(
-        topBarBackgroundBackdrop,
-        topBarContentBackdrop
-    )
+    val topBarContentBackdrop = if (liquidGlassEnabled) {
+        rememberLayerBackdrop { drawContent() }
+    } else {
+        null
+    }
+    val topBarBackdrop = if (topBarBackgroundBackdrop != null && topBarContentBackdrop != null) {
+        rememberCombinedBackdrop(
+            topBarBackgroundBackdrop,
+            topBarContentBackdrop
+        )
+    } else {
+        null
+    }
 
     CompositionLocalProvider(
         LocalHazeState provides if (themeSettings.enableBlur) hazeState else null,
-        LocalTopBarBackdrop provides if (liquidGlassEnabled) topBarBackdrop else null,
+        LocalTopBarBackdrop provides topBarBackdrop,
     ) {
+        val backgroundLayerModifier = Modifier
+            .fillMaxSize()
+            .then(
+                if (mistTokens != null && !hasImageBg) {
+                    Modifier.readerMistBackdrop(mistTokens)
+                } else {
+                    Modifier
+                }
+            )
+            .then(
+                if (topBarBackgroundBackdrop != null) {
+                    Modifier.layerBackdrop(topBarBackgroundBackdrop)
+                } else {
+                    Modifier
+                }
+            )
         when {
             ThemeResolver.isMiuixEngine(composeEngine) -> {
                 val miuixFabPosition = when (floatingActionButtonPosition) {
@@ -105,17 +138,7 @@ fun AppScaffold(
                     else -> MiuixFabPosition.End
                 }
                 Box(modifier = modifier.fillMaxSize()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .then(
-                                if (liquidGlassEnabled) {
-                                    Modifier.layerBackdrop(topBarBackgroundBackdrop)
-                                } else {
-                                    Modifier
-                                }
-                            )
-                    ) {
+                    Box(modifier = backgroundLayerModifier) {
                         BackgroundImageContent(isDark = isDark, hazeState = hazeState)
                     }
                     MiuixScaffold(
@@ -136,7 +159,7 @@ fun AppScaffold(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .then(
-                                    if (liquidGlassEnabled && !disableContentSampling) {
+                                    if (topBarContentBackdrop != null && !disableContentSampling) {
                                         Modifier.layerBackdrop(topBarContentBackdrop)
                                     } else {
                                         Modifier
@@ -166,17 +189,7 @@ fun AppScaffold(
 
             else -> {
                 Box(modifier = modifier.fillMaxSize()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .then(
-                                if (liquidGlassEnabled) {
-                                    Modifier.layerBackdrop(topBarBackgroundBackdrop)
-                                } else {
-                                    Modifier
-                                }
-                            )
-                    ) {
+                    Box(modifier = backgroundLayerModifier) {
                         BackgroundImageContent(isDark = isDark, hazeState = hazeState)
                     }
                     Scaffold(
@@ -197,7 +210,7 @@ fun AppScaffold(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .then(
-                                    if (liquidGlassEnabled && !disableContentSampling) {
+                                    if (topBarContentBackdrop != null && !disableContentSampling) {
                                         Modifier.layerBackdrop(topBarContentBackdrop)
                                     } else {
                                         Modifier

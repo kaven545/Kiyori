@@ -19,6 +19,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalAppUiConfiguration
+import io.legado.app.ui.theme.ReaderMistDimensions
+import io.legado.app.ui.theme.readerGlassCardEdge
+import io.legado.app.ui.theme.rememberReaderMistTokens
 import io.legado.app.ui.widget.components.AppContainerBackgroundType
 import io.legado.app.ui.widget.components.appContainerBackground
 import top.yukonga.miuix.kmp.basic.CardDefaults as MiuixCardDefaults
@@ -72,14 +75,25 @@ private fun BaseCard(
     useItemBackground: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val resolvedContainerColor = (containerColor ?: LegadoTheme.colorScheme.surfaceContainer)
-        .let { it.copy(alpha = it.alpha * alpha) }
+    val mistTokens = rememberReaderMistTokens()
     val themeSettings = LocalAppUiConfiguration.current.theme
     val isTransparent = containerColor == Color.Transparent
-    val resolvedCornerRadius = if (themeSettings.overrideBaseCardCornerRadius) {
-        themeSettings.baseCardCornerRadius.dp
+    val useMistCardStyle = mistTokens != null && !isTransparent
+    val useMistDefaultFill = useMistCardStyle && (
+        containerColor == null ||
+            containerColor == LegadoTheme.colorScheme.surfaceContainer ||
+            containerColor == LegadoTheme.colorScheme.surfaceContainerLow
+        )
+    val resolvedContainerColor = if (mistTokens != null && useMistDefaultFill) {
+        mistTokens.cardFill.copy(alpha = mistTokens.cardFill.alpha * alpha)
     } else {
-        cornerRadius
+        (containerColor ?: LegadoTheme.colorScheme.surfaceContainer)
+            .let { it.copy(alpha = it.alpha * alpha) }
+    }
+    val resolvedCornerRadius = when {
+        themeSettings.overrideBaseCardCornerRadius -> themeSettings.baseCardCornerRadius.dp
+        useMistCardStyle && cornerRadius == MiuixCardDefaults.CornerRadius -> ReaderMistDimensions.controlCardRadius
+        else -> cornerRadius
     }
     val resolvedBorder = if (themeSettings.overrideBaseCardBorder) {
         val configuredColor = if (LegadoTheme.isDark) {
@@ -97,6 +111,8 @@ private fun BaseCard(
     } else {
         border
     }
+    val useMistEdge = useMistCardStyle && resolvedBorder == null && !themeSettings.overrideBaseCardBorder
+    val resolvedElevation = if (useMistCardStyle) ReaderMistDimensions.flatElevation else elevation
     val resolvedShape = RoundedCornerShape(resolvedCornerRadius)
     val clickableModifier = if (onClick != null || onLongClick != null) {
         // 紧凑的是可视卡片与内边距，不能让样式预览等40/44dp卡片成为独立的小命中区。
@@ -110,18 +126,23 @@ private fun BaseCard(
     } else {
         modifier
     }
+    val surfaceModifier = if (mistTokens != null && useMistEdge) {
+        clickableModifier.readerGlassCardEdge(resolvedCornerRadius, mistTokens)
+    } else {
+        clickableModifier
+    }
     Surface(
-        modifier = clickableModifier,
+        modifier = surfaceModifier,
         shape = resolvedShape,
         color = if (isTransparent) Color.Transparent else resolvedContainerColor,
         contentColor = contentColor ?: LegadoTheme.colorScheme.onSurface,
         tonalElevation = 0.dp,
-        shadowElevation = elevation,
+        shadowElevation = resolvedElevation,
         border = resolvedBorder
     ) {
         BaseCardContent(
             shape = resolvedShape,
-            useItemBackground = useItemBackground,
+            useItemBackground = useItemBackground && !useMistCardStyle,
             content = content,
         )
     }

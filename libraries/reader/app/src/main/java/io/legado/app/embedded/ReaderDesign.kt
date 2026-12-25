@@ -14,6 +14,73 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+
+/**
+ * 晨雾玻璃（Mist Glass）无状态设计令牌：由宿主按明暗模式注入，阅读模块不反向依赖宿主。
+ * 未注入时提供与 Kiyori 晨雾玻璃完全一致的默认浅色 / 深色色阶。
+ */
+@Immutable
+data class ReaderMistTokens(
+    val backdropTop: Color,
+    val backdropBottom: Color,
+    val backdropTopGlow: Color,
+    val backdropBottomGlow: Color,
+    val cardFill: Color,
+    val cardHairline: Color,
+    val cardTopHighlight: Color,
+    val chromeFill: Color,
+    val chromeHairline: Color,
+    val sheetFill: Color,
+    val sheetHairline: Color,
+    val sunkenFill: Color,
+    val rowDivider: Color,
+) {
+    companion object {
+        fun light(): ReaderMistTokens {
+            val ink = Color(0xFF0B152D)
+            val mistLow = Color(0xFFF6F9FE)
+            return ReaderMistTokens(
+                backdropTop = Color(0xFFEBF1FE),
+                backdropBottom = Color(0xFFF6F7FC),
+                backdropTopGlow = Color(0xFFABC3FC).copy(alpha = 0.42f),
+                backdropBottomGlow = Color(0xFFD5CBEB).copy(alpha = 0.38f),
+                cardFill = Color.White.copy(alpha = 0.62f),
+                cardHairline = ink.copy(alpha = 0.06f),
+                cardTopHighlight = Color.White.copy(alpha = 0.70f),
+                chromeFill = Color.White.copy(alpha = 0.70f),
+                chromeHairline = ink.copy(alpha = 0.08f),
+                sheetFill = mistLow.copy(alpha = 0.82f),
+                sheetHairline = ink.copy(alpha = 0.07f),
+                sunkenFill = Color(0xFF1E232E).copy(alpha = 0.05f),
+                rowDivider = ink.copy(alpha = 0.06f),
+            )
+        }
+
+        fun dark(): ReaderMistTokens {
+            val smoke = Color(0xFF292E39)
+            val sheetDark = Color(0xFF232730)
+            return ReaderMistTokens(
+                backdropTop = Color(0xFF1D222C),
+                backdropBottom = Color(0xFF1B1C23),
+                backdropTopGlow = Color(0xFF51679D).copy(alpha = 0.28f),
+                backdropBottomGlow = Color(0xFF514765).copy(alpha = 0.24f),
+                cardFill = Color.White.copy(alpha = 0.05f),
+                cardHairline = Color.White.copy(alpha = 0.07f),
+                cardTopHighlight = Color.White.copy(alpha = 0.06f),
+                chromeFill = smoke.copy(alpha = 0.72f),
+                chromeHairline = Color.White.copy(alpha = 0.09f),
+                sheetFill = sheetDark.copy(alpha = 0.86f),
+                sheetHairline = Color.White.copy(alpha = 0.08f),
+                sunkenFill = Color.White.copy(alpha = 0.07f),
+                rowDivider = Color.White.copy(alpha = 0.07f),
+            )
+        }
+
+        fun forDarkTheme(darkTheme: Boolean): ReaderMistTokens =
+            if (darkTheme) dark() else light()
+    }
+}
 
 /** 由宿主「设置 - 界面定制」统一下发的跨进程全局外观快照。 */
 @Immutable
@@ -41,7 +108,11 @@ class ReaderDesign(
     val chrome: ReaderChrome? = null,
     val legacySheetTheme: Int = 0,
     val typographyFactory: ((Context, ReaderHostAppearance) -> Typography)? = null,
-)
+    val mistTokens: ((darkTheme: Boolean) -> ReaderMistTokens)? = null,
+) {
+    fun resolveMistTokens(darkTheme: Boolean): ReaderMistTokens =
+        mistTokens?.invoke(darkTheme) ?: ReaderMistTokens.forDarkTheme(darkTheme)
+}
 
 /** 宿主无状态 UI 插槽；阅读仍持有导航、弹层与配置，库不反向依赖宿主模块。 */
 interface ReaderChrome {
@@ -82,9 +153,17 @@ internal object ReaderDesignOwner {
             statusBarHidden = intent.getBooleanExtra("kiyori.appearance.hideStatus", false),
         )
     }
+
+    internal fun resetForTest() {
+        design = null
+        appearance = null
+    }
 }
 
 internal val LocalReaderDesign = staticCompositionLocalOf { ReaderDesignOwner.design }
+
+/** 仅在嵌入模式下提供非空晨雾玻璃令牌；独立运行模式下为 null。 */
+internal val LocalReaderMistTokens = staticCompositionLocalOf<ReaderMistTokens?> { null }
 
 /** 仅在“我的”入口使用设置首页图标，不改变正文工具图标。 */
 internal val LocalReaderSettingsIcons = staticCompositionLocalOf { false }

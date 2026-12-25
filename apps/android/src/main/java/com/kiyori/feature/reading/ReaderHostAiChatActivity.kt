@@ -10,7 +10,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -53,7 +52,10 @@ import com.kiyori.data.repository.ChatHistoryManager
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.KiyoriSettingsTheme
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.chat.screens.AIChatScreen
 import com.kiyori.feature.chat.viewmodel.ChatViewModel
@@ -64,6 +66,7 @@ import com.kiyori.platform.lifecycle.MainApplicationInitialization
 import com.kiyori.platform.util.NetworkUtils
 import com.kiyori.runtime.extensions.toolpkg.PackageManager
 import com.kiyori.runtime.tools.AIToolHandler
+import com.kiyori.ui.components.KiyoriCapsuleChip
 import com.kiyori.ui.components.KiyoriTopBarActions
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import kotlinx.coroutines.Dispatchers
@@ -254,7 +257,7 @@ private fun ReaderHostAiChatContent(
 
     var topBarActions by remember { mutableStateOf<@Composable RowScope.() -> Unit>({}) }
     val reducedMotion = rememberKiyoriReducedMotion()
-    val mist = com.kiyori.design.theme.kiyoriMistBackdropColors()
+    val mist = kiyoriMistBackdropColors()
     val barBg = mist.chromeFill
     val barFg = MaterialTheme.colorScheme.onSurface
 
@@ -262,9 +265,10 @@ private fun ReaderHostAiChatContent(
         LocalAppNavigationModel provides navigationModel,
         LocalKiyoriAiDrawerOpen provides isAiDrawerOpen,
         LocalKiyoriOpenAiDrawer provides { isAiDrawerOpen = true },
+        LocalContentColor provides MaterialTheme.colorScheme.onBackground,
     ) {
         Box(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            Column(Modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
                 Column {
                     TopAppBar(
                         windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
@@ -313,7 +317,7 @@ private fun ReaderHostAiChatContent(
                             actionIconContentColor = barFg,
                         ),
                     )
-                    HorizontalDivider(thickness = com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
+                    HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
                 }
 
                 AnimatedVisibility(
@@ -328,7 +332,7 @@ private fun ReaderHostAiChatContent(
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         shape = KiyoriUiShapes.card,
                         color = mist.cardFill,
-                        border = BorderStroke(com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
+                        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
                     ) {
                         Column(
                             modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 10.dp),
@@ -392,17 +396,12 @@ private fun ReaderHostAiChatContent(
                                     }
                                 }
                                 quickPrompts.forEach { (label, prompt) ->
-                                    AssistChip(
+                                    KiyoriCapsuleChip(
+                                        label = label,
+                                        selected = false,
                                         onClick = { applyPromptToInput(prompt) },
-                                        label = { Text(label, style = MaterialTheme.typography.labelMedium) },
-                                        leadingIcon = {
-                                            Icon(
-                                                Icons.Outlined.AutoAwesome,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(15.dp),
-                                            )
-                                        },
-                                        shape = KiyoriUiShapes.control,
+                                        icon = Icons.Outlined.AutoAwesome,
+                                        compact = true,
                                     )
                                 }
                             }

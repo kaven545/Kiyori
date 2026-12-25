@@ -100,9 +100,11 @@ fun AppModalBottomSheet(
                             if (endAction != null) endAction()
                             else IconButton(onClick = dismiss) { Icon(Icons.Outlined.Close, "关闭") }
                         }
+                        val mistTokens = io.legado.app.ui.theme.rememberReaderMistTokens()
                         androidx.compose.material3.HorizontalDivider(
-                            thickness = 0.5.dp,
-                            color = androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                            thickness = io.legado.app.ui.theme.ReaderMistDimensions.outlineWidth,
+                            color = mistTokens?.sheetHairline
+                                ?: androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
                         )
                     }
                     Column(Modifier.fillMaxWidth().weight(1f, fill = false).let {

@@ -127,10 +127,14 @@ class ReaderPresentationTest {
         content { ThemeConfigScreen(ThemeConfigUiState(), events::add, {}) }
         compose.runOnIdle { assertTrue("Hidden sheets must not persist settings", events.isEmpty()) }
         capture("appearance-light")
-        click(label(R.string.show_status))
+        // 全局状态栏、明暗模式与字体缩放由宿主「设置 - 界面定制」唯一接管，阅读内部不再重复提供。
+        compose.onNodeWithText(label(R.string.show_status)).assertDoesNotExist()
         click(label(R.string.reader_shared_element))
-        assertEquals(listOf(ThemeConfigIntent.SetShowStatusBar(false),
-            ThemeConfigIntent.SetReaderSharedElementEnabled(false)), events)
+        click(label(R.string.show_swipe_animation))
+        assertEquals(listOf(
+            ThemeConfigIntent.SetReaderSharedElementEnabled(false),
+            ThemeConfigIntent.SetSwipeAnimation(false),
+        ), events)
         compose.onNodeWithText(label(R.string.predictive_back)).assertDoesNotExist()
         compose.onNodeWithText(label(R.string.eye_protection_enabled)).assertDoesNotExist()
         compose.onNodeWithText(label(R.string.compose_engine)).assertDoesNotExist()

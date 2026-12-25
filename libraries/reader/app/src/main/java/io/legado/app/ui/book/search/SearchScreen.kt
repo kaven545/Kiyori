@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,10 +65,12 @@ import io.legado.app.domain.model.MatchMode
 import io.legado.app.ui.main.bookCoverSharedElementKey
 import io.legado.app.ui.main.bookshelf.BookShelfItem
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.ReaderMistDimensions
 import io.legado.app.ui.theme.ThemeResolver
 import io.legado.app.ui.theme.adaptiveContentPadding
 import io.legado.app.ui.theme.adaptiveContentPaddingOnlyVertical
 import io.legado.app.ui.theme.adaptiveHorizontalPadding
+import io.legado.app.ui.theme.rememberReaderMistTokens
 import io.legado.app.ui.widget.components.AppFloatingActionButton
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.LoadMoreFooter
@@ -483,7 +486,10 @@ fun SearchScreen(
                                         verticalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
                                         sourceGroupedResults.forEachIndexed { groupIndex, group ->
-                                            item(key = "header_${group.origin}") {
+                                            item(
+                                                key = "header_${group.origin}",
+                                                contentType = "source_section",
+                                            ) {
                                                 SearchSourceSection(
                                                     sourceName = group.sourceName,
                                                     items = group.items,
@@ -517,7 +523,10 @@ fun SearchScreen(
                                             }
                                         }
 
-                                        item {
+                                        item(
+                                            key = "search_grouped_footer",
+                                            contentType = "search_footer",
+                                        ) {
                                             SearchResultFooter(
                                                 isSearching = state.isSearching,
                                                 hasMore = state.hasMore,
@@ -539,7 +548,8 @@ fun SearchScreen(
                                     ) {
                                         itemsIndexed(
                                             items = state.results,
-                                            key = { _, item -> "${item.book.origin}:${item.book.bookUrl}" }
+                                            key = { _, item -> "${item.book.origin}:${item.book.bookUrl}" },
+                                            contentType = { _, _ -> "search_book_item" },
                                         ) { index, item ->
                                             val sharedCoverKey = bookCoverSharedElementKey(
                                                 item.book.bookUrl,
@@ -575,7 +585,10 @@ fun SearchScreen(
                                             )
                                         }
 
-                                        item {
+                                        item(
+                                            key = "search_flat_footer",
+                                            contentType = "search_footer",
+                                        ) {
                                             SearchResultFooter(
                                                 isSearching = state.isSearching,
                                                 hasMore = state.hasMore,
@@ -589,6 +602,7 @@ fun SearchScreen(
                             }
                         }
 
+                        val mistTokens = rememberReaderMistTokens()
                         TopFloatingStickyItem(
                             item = if (showResultCountCard || showSourceProgressCard) {
                                 SearchFloatingSummary(
@@ -602,19 +616,26 @@ fun SearchScreen(
                                 .align(Alignment.TopCenter)
                                 .padding(top = 6.dp),
                         ) { summary ->
+                            val tabularSummaryStyle = LegadoTheme.typography.labelSmallEmphasized.copy(
+                                fontFeatureSettings = "tnum",
+                            )
                             NormalCard(
                                 cornerRadius = 16.dp,
-                                containerColor = LegadoTheme.colorScheme.surfaceContainer,
-                                contentColor = LegadoTheme.colorScheme.onCardContainer
+                                containerColor = mistTokens?.chromeFill ?: LegadoTheme.colorScheme.surfaceContainer,
+                                contentColor = LegadoTheme.colorScheme.onSurface,
+                                border = mistTokens?.let {
+                                    BorderStroke(ReaderMistDimensions.outlineWidth, it.chromeHairline)
+                                },
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     summary.resultText?.let { text ->
-                                        AppText(text = text, style = LegadoTheme.typography.labelSmallEmphasized)
+                                        AppText(text = text, style = tabularSummaryStyle)
                                     }
                                     summary.sourceText?.let { text ->
-                                        AppText(text = text, style = LegadoTheme.typography.labelSmallEmphasized)
+                                        AppText(text = text, style = tabularSummaryStyle)
                                     }
                                 }
                             }
@@ -965,8 +986,11 @@ private fun SearchSuggestionPanel(
 ) {
     // 私密且未获准的书不进搜索提示：这一块没有封面可供模糊，"空文本"会留下一个没有意义的
     // 空行，所以直接不出现——顺带也就不会泄露书名/作者
-    val lockedUrls = rememberPrivateLockedBookUrls(state.bookshelfHints.map { it.bookUrl })
-    val visibleHints = state.bookshelfHints.filterNot { it.bookUrl in lockedUrls }
+    val hintBookUrls = remember(state.bookshelfHints) { state.bookshelfHints.map { it.bookUrl } }
+    val lockedUrls = rememberPrivateLockedBookUrls(hintBookUrls)
+    val visibleHints = remember(state.bookshelfHints, lockedUrls) {
+        state.bookshelfHints.filterNot { it.bookUrl in lockedUrls }
+    }
     LazyColumn(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -976,7 +1000,7 @@ private fun SearchSuggestionPanel(
         )
     ) {
         if (visibleHints.isNotEmpty()) {
-            item {
+            item(key = "bookshelf_hints_header", contentType = "section_header") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AppIcon(Icons.Default.Book, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
@@ -987,7 +1011,11 @@ private fun SearchSuggestionPanel(
                 }
             }
 
-            items(visibleHints, key = { it.bookUrl }) { book ->
+            items(
+                items = visibleHints,
+                key = { it.bookUrl },
+                contentType = { "bookshelf_hint" },
+            ) { book ->
                 SelectionItemCard(
                     modifier = Modifier.animateItem(),
                     title = book.name,
@@ -997,7 +1025,7 @@ private fun SearchSuggestionPanel(
             }
         }
 
-        item {
+        item(key = "search_history_header", contentType = "section_header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1026,7 +1054,7 @@ private fun SearchSuggestionPanel(
         }
 
         if (state.history.isEmpty()) {
-            item {
+            item(key = "search_history_empty", contentType = "empty_state") {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1042,7 +1070,11 @@ private fun SearchSuggestionPanel(
                 }
             }
         } else {
-            items(state.history, key = { it.word }) { history ->
+            items(
+                items = state.history,
+                key = { it.word },
+                contentType = { "history_item" },
+            ) { history ->
                 SelectionItemCard(
                     modifier = Modifier.animateItem(),
                     title = history.word,
@@ -1184,6 +1216,7 @@ private fun ExpandedSourceSheet(
             items(
                 items = books,
                 key = { it.bookUrl },
+                contentType = { "expanded_source_book" },
             ) { book ->
                 SearchBookListItem(
                     book = book,
@@ -1195,7 +1228,7 @@ private fun ExpandedSourceSheet(
             }
 
             if (showLoadMoreFooter) {
-                item {
+                item(key = "expanded_load_more_footer", contentType = "search_footer") {
                     LoadMoreFooter(
                         isLoading = isLoading,
                         errorMsg = errorMsg,

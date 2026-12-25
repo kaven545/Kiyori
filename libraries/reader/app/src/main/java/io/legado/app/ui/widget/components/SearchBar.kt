@@ -1,5 +1,6 @@
 package io.legado.app.ui.widget.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
@@ -30,7 +31,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.ReaderMistDimensions
 import io.legado.app.ui.theme.ThemeResolver
+import io.legado.app.ui.theme.rememberReaderMistTokens
 import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.icon.AppIcons
 import io.legado.app.ui.widget.components.text.AppText
@@ -101,10 +104,14 @@ fun SearchBar(
     }
 
     val isMiuix = ThemeResolver.isMiuixEngine(LegadoTheme.composeEngine)
-    val resolvedBackgroundColor = if (backgroundColor != Color.Unspecified) {
-        backgroundColor
-    } else {
-        if (isMiuix) MiuixTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLow
+    val mistTokens = rememberReaderMistTokens()
+    val defaultBackgroundColor = MaterialTheme.colorScheme.surfaceContainerLow
+    val resolvedBackgroundColor = when {
+        mistTokens != null && (backgroundColor == defaultBackgroundColor || backgroundColor == Color.Unspecified) ->
+            mistTokens.sunkenFill
+        backgroundColor != Color.Unspecified -> backgroundColor
+        isMiuix -> MiuixTheme.colorScheme.surfaceContainer
+        else -> LegadoTheme.colorScheme.surfaceContainerLow
     }
     val resolvedPlaceholder = placeholder ?: stringResource(R.string.search_placeholder)
 
@@ -134,7 +141,8 @@ fun SearchBar(
                 .fillMaxWidth()
                 .padding(bottom = 4.dp),
             shape = RoundedCornerShape(32.dp),
-            color = resolvedBackgroundColor
+            color = resolvedBackgroundColor,
+            border = mistTokens?.let { BorderStroke(ReaderMistDimensions.outlineWidth, it.cardHairline) },
         ) {
             AppDenseTextField(
                 state = textFieldState,

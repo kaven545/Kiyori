@@ -28,6 +28,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -117,10 +118,12 @@ import io.legado.app.ui.main.bookCoverSharedElementKey
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalBottomOverlayPadding
 import io.legado.app.ui.theme.ProvideAppDensity
+import io.legado.app.ui.theme.ReaderMistDimensions
 import io.legado.app.ui.theme.ThemeResolver
 import io.legado.app.ui.theme.adaptiveContentPaddingBookshelf
 import io.legado.app.ui.theme.adaptiveHorizontalPadding
 import io.legado.app.ui.theme.adaptiveHorizontalPaddingTab
+import io.legado.app.ui.theme.rememberReaderMistTokens
 import io.legado.app.ui.widget.components.AppPullToRefresh
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.AppTextField
@@ -645,8 +648,11 @@ fun BookshelfScreen(
                         )
                     }
                     AnimatedVisibility(visible = isEditMode && uiState.privateAccess.hasPassword) {
-                        val selected = uiState.items.filter { it.book.bookUrl in selectedBookUrls }
-                        val targetPrivate = selected.none { it.isPrivate }
+                        val targetPrivate = remember(uiState.items, selectedBookUrls) {
+                            uiState.items.asSequence()
+                                .filter { it.book.bookUrl in selectedBookUrls }
+                                .none { it.isPrivate }
+                        }
                         TopBarActionButton(
                             onClick = {
                                 if (selectedBookUrls.isNotEmpty()) {
@@ -856,11 +862,15 @@ fun BookshelfScreen(
                                         }
 
                                         if (uiState.isSearch) {
-                                            val allGroup = uiState.allGroups.firstOrNull {
-                                                it.groupId == BookGroup.IdAll
+                                            val allGroup = remember(uiState.allGroups) {
+                                                uiState.allGroups.firstOrNull {
+                                                    it.groupId == BookGroup.IdAll
+                                                }
                                             }
-                                            val hiddenGroups = uiState.allGroups.filter {
-                                                !it.show && it.groupId != BookGroup.IdAll
+                                            val hiddenGroups = remember(uiState.allGroups) {
+                                                uiState.allGroups.filter {
+                                                    !it.show && it.groupId != BookGroup.IdAll
+                                                }
                                             }
 
                                             if (allGroup != null || hiddenGroups.isNotEmpty()) {
@@ -1011,8 +1021,12 @@ fun BookshelfScreen(
                         showFastScroll = uiState.settings.showBookshelfFastScroller
                     ) {
                         itemsIndexed(
-                            uiState.groups,
-                            key = { _, it -> it.groupId }) { index, group ->
+                            items = uiState.groups,
+                            key = { _, it -> it.groupId },
+                            contentType = { _, _ ->
+                                if (bookshelfFolderLayoutMode == 0) "folder_list" else "folder_grid"
+                            },
+                        ) { index, group ->
                             // 私密分组在文件夹根目录也不露出预览封面与书籍数量
                             val groupLocked = uiState.isGroupLocked(group)
                             val countText = if (uiState.settings.showBookCount && !groupLocked) {
@@ -1195,6 +1209,7 @@ fun BookshelfScreen(
             }
             }
 
+            val mistTokens = rememberReaderMistTokens()
             TopFloatingStickyItem(
                 item = editStickySummary,
                 modifier = Modifier
@@ -1202,11 +1217,18 @@ fun BookshelfScreen(
                     .padding(top = paddingValues.calculateTopPadding() + 6.dp),
             ) { summary ->
                 val closeDescription = stringResource(R.string.legado_md3_close)
+                val tabularLabelStyle = LegadoTheme.typography.labelSmallEmphasized.copy(
+                    fontFeatureSettings = "tnum",
+                )
+                val chipBackground = mistTokens?.sunkenFill ?: LegadoTheme.colorScheme.surfaceContainerHighest
                 Box {
                     NormalCard(
                         cornerRadius = 32.dp,
-                        containerColor = LegadoTheme.colorScheme.surfaceContainer,
-                        contentColor = LegadoTheme.colorScheme.onCardContainer
+                        containerColor = mistTokens?.chromeFill ?: LegadoTheme.colorScheme.surfaceContainer,
+                        contentColor = LegadoTheme.colorScheme.onSurface,
+                        border = mistTokens?.let {
+                            BorderStroke(ReaderMistDimensions.outlineWidth, it.chromeHairline)
+                        },
                     ) {
                         Row(
                             modifier = Modifier.padding(all = 8.dp),
@@ -1218,7 +1240,7 @@ fun BookshelfScreen(
                                     contentDescription = closeDescription
                                     role = Role.Button
                                 },
-                                backgroundColor = LegadoTheme.colorScheme.surfaceContainerHighest,
+                                backgroundColor = chipBackground,
                                 cornerRadius = 16.dp,
                                 verticalPadding = 8.dp,
                                 horizontalPadding = 8.dp,
@@ -1230,7 +1252,7 @@ fun BookshelfScreen(
                                     R.string.bookshelf_selected_count,
                                     summary.selectedCount
                                 ),
-                                style = LegadoTheme.typography.labelSmallEmphasized
+                                style = tabularLabelStyle
                             )
                             AppText(
                                 text = " · ${
@@ -1239,14 +1261,14 @@ fun BookshelfScreen(
                                         summary.currentGroupTotalCount
                                     )
                                 }",
-                                style = LegadoTheme.typography.labelSmallEmphasized
+                                style = tabularLabelStyle
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             if (summary.showGroupName && !summary.groupName.isNullOrBlank()) {
                                 TextCard(
                                     text = summary.groupName,
                                     textStyle = LegadoTheme.typography.labelSmallEmphasized,
-                                    backgroundColor = LegadoTheme.colorScheme.surfaceContainerHighest,
+                                    backgroundColor = chipBackground,
                                     cornerRadius = 16.dp,
                                     verticalPadding = 8.dp,
                                     horizontalPadding = 12.dp,
@@ -1475,9 +1497,10 @@ private fun BookshelfOverlays(
         }
     }
 
+    val selectableGroups = remember(allGroups) { allGroups.filter { it.groupId > 0 } }
     GroupSelectSheet(
         show = activeOverlay == BookshelfOverlay.GroupSelectSheet,
-        groups = allGroups.filter { it.groupId > 0 },
+        groups = selectableGroups,
         currentGroupId = 0L,
         onDismissRequest = { onIntent(BookshelfIntent.DismissOverlay) },
         onConfirm = { groupId ->
@@ -1581,14 +1604,18 @@ private fun BookshelfOverlays(
 
     if (uiState.isLoading) {
         val loadingDescription = uiState.loadingText ?: stringResource(R.string.legado_md3_loading)
+        val mistTokens = rememberReaderMistTokens()
         Dialog(onDismissRequest = {}) {
             ProvideAppDensity {
                 NormalCard(
                     modifier = Modifier.semantics {
                         contentDescription = loadingDescription
                     },
-                    cornerRadius = 12.dp,
-                    containerColor = LegadoTheme.colorScheme.surfaceContainerHigh
+                    cornerRadius = if (mistTokens != null) ReaderMistDimensions.groupCardRadius else 12.dp,
+                    containerColor = mistTokens?.sheetFill ?: LegadoTheme.colorScheme.surfaceContainerHigh,
+                    border = mistTokens?.let {
+                        BorderStroke(ReaderMistDimensions.outlineWidth, it.sheetHairline)
+                    },
                 ) {
                     Column(
                         modifier = Modifier.padding(24.dp),
@@ -1796,7 +1823,11 @@ fun BookshelfPage(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             showFastScroll = showFastScroll
         ) {
-            itemsIndexed(displayBooks, key = { _, item -> item.book.bookUrl }) { index, bookUi ->
+            itemsIndexed(
+                items = displayBooks,
+                key = { _, item -> item.book.bookUrl },
+                contentType = { _, _ -> if (isGridMode) "book_grid" else "book_list" },
+            ) { index, bookUi ->
                 val isSelected = selectedBookUrls.contains(bookUi.book.bookUrl)
                 val sharedCoverKey = bookCoverSharedElementKey(
                     bookUi.book.bookUrl,

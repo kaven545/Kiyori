@@ -12,6 +12,10 @@ interface GlassTopAppBarScrollBehavior {
 
     // 折叠进度：0f 表示完全展开，1f 表示完全折叠。
     val collapsedFraction: Float
+
+    // 内容滚入顶栏下方的重叠进度：pinned 顶栏下 collapsedFraction 恒为 0，依赖此值驱动雾面过渡。
+    val overlappedFraction: Float
+        get() = 0f
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -23,6 +27,9 @@ class M3GlassScrollBehavior(
 
     override val collapsedFraction: Float
         get() = m3Behavior.state.collapsedFraction
+
+    override val overlappedFraction: Float
+        get() = m3Behavior.state.overlappedFraction.coerceIn(0f, 1f)
 }
 
 class MiuixGlassScrollBehavior(
