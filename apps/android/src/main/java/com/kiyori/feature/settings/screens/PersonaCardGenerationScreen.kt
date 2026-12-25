@@ -53,6 +53,7 @@ import com.kiyori.platform.util.stream.Stream
 import com.kiyori.runtime.api.chat.llmprovider.AIService
 import com.kiyori.runtime.config.FunctionalPrompts
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriModalSideDrawer
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
@@ -157,7 +158,7 @@ fun PersonaCardGenerationScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    var isDrawerOpen by remember { mutableStateOf(false) }
     val TAG = "CharacterCardGeneration"
 
 
@@ -545,501 +546,531 @@ fun PersonaCardGenerationScreen(
         }
     }
 
-    KiyoriSettingsWorkspacePage(
-        title = stringResource(R.string.screen_title_persona_card_generation),
-        onBack = onBackPressed,
-        snackbarHostState = snackbarHostState,
-    ) { paddingValues ->
-        ModalNavigationDrawer(
-            modifier = Modifier.padding(paddingValues),
-            drawerState = drawerState,
-            gesturesEnabled = !isGenerating && !clearingHistory,
-            drawerContent = {
-            ModalDrawerSheet(windowInsets = WindowInsets(0, 0, 0, 0)) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .verticalScroll(rememberScrollState())
-                        .padding(16.dp)
+    Box(modifier = Modifier.fillMaxSize()) {
+        KiyoriSettingsWorkspacePage(
+            title = stringResource(R.string.screen_title_persona_card_generation),
+            onBack = onBackPressed,
+            snackbarHostState = snackbarHostState,
+        ) { paddingValues ->
+            val settingsColors = LocalKiyoriSettingsColors.current
+            val filledFieldsCount = fields.count { it.isNotBlank() }
+            val fieldProgress = if (fields.isNotEmpty()) filledFieldsCount.toFloat() / fields.size else 0f
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues),
+            ) {
+                KiyoriSettingsGroupCard(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 ) {
-                    // 关闭按钮
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable(enabled = !isGenerating && !clearingHistory) {
+                                        isDrawerOpen = true
+                                    }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                KiyoriSemanticIconBadge(
+                                    imageVector = Icons.Outlined.AutoAwesome,
+                                    tone = KiyoriSemanticTone.PURPLE,
+                                    contentDescription = null,
+                                    containerSize = 36.dp,
+                                    iconSize = 19.dp,
+                                    toneIsAuthoritative = true,
+                                )
+                                AssistantHeading(
+                                    title = activeCard?.name ?: stringResource(R.string.no_character_card),
+                                    detail = stringResource(
+                                        R.string.assistant_ws_card_status,
+                                        filledFieldsCount,
+                                        fields.size,
+                                        chatMessages.size,
+                                        MESSAGE_LIMIT,
+                                    ),
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Icon(
+                                    Icons.Default.KeyboardArrowDown,
+                                    contentDescription = stringResource(R.string.character_card_config),
+                                    tint = settingsColors.secondaryText,
+                                )
+                            }
+                            IconButton(enabled = ready && !isGenerating, onClick = { showClearHistoryConfirm = true }) {
+                                Icon(Icons.Outlined.DeleteSweep, stringResource(R.string.clear_chat_history))
+                            }
+                        }
+                        LinearProgressIndicator(
+                            progress = { fieldProgress },
+                            strokeCap = StrokeCap.Round,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 12.dp, bottom = 10.dp)
+                                .height(4.dp),
+                        )
+                    }
+                }
+                if (isGenerating) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (!isGenerating && chatMessages.size + 2 > MESSAGE_LIMIT) {
+                    AssistantInlineBanner(
+                        message = stringResource(R.string.message_limit_reached_message, MESSAGE_LIMIT),
+                        isError = true,
+                        actionLabel = stringResource(R.string.clear_chat_history),
+                        onAction = { showMessageLimitWarning = true },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                }
+
+                // 聊天列表
+                val timeFormatter = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
+                LaunchedEffect(chatMessages.size) {
+                    if (chatMessages.isNotEmpty()) {
+                        listState.animateScrollToItem(chatMessages.lastIndex)
+                    }
+                }
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp),
+                ) {
+                    items(chatMessages) { msg ->
+                        val isUser = msg.role == "user"
+                        val bubbleContainer = if (isUser) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant
+                        }
+                        val bubbleTextColor = if (isUser) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
+                        ) {
+                            Surface(
+                                shape = KiyoriUiShapes.card,
+                                color = bubbleContainer,
+                                modifier = Modifier.widthIn(max = 560.dp),
+                            ) {
+                                Column(Modifier.padding(14.dp)) {
+                                    SelectionContainer { Text(msg.content, color = bubbleTextColor) }
+                                    Text(
+                                        timeFormatter.format(Date(msg.timestamp)),
+                                        color = bubbleTextColor.copy(alpha = 0.75f),
+                                        modifier = Modifier.align(Alignment.End).padding(top = 6.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    item { Spacer(Modifier.height(8.dp)) }
+                }
+
+                // 底部输入栏
+                Surface(color = Color.Transparent) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 8.dp),
-                        horizontalArrangement = Arrangement.End
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(
-                            onClick = { scope.launch { drawerState.close() } }
+                        Box(modifier = Modifier.weight(1f)) {
+                            KiyoriOutlinedTextField(
+                                value = userInput,
+                                onValueChange = { userInput = it },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp),
+                                placeholder = { Text(if (isGenerating) context.getString(R.string.currently_generating) else context.getString(R.string.describe_character_hint)) },
+                                enabled = canSend,
+                                maxLines = 4,
+                                colors = kiyoriSettingsOutlinedTextFieldColors(),
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        FilledIconButton(
+                            onClick = { if (!isGenerating) sendMessage() },
+                            enabled = canSend && userInput.isNotBlank()
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.Close,
-                                contentDescription = context.getString(R.string.close)
+                                imageVector = if (isGenerating) Icons.Filled.HourglassBottom else Icons.AutoMirrored.Filled.Send,
+                                contentDescription = if (isGenerating) context.getString(R.string.generating) else context.getString(R.string.send)
                             )
                         }
                     }
-
-                    Text(context.getString(R.string.character_card_config), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(12.dp))
-
-                    // 人设生成依赖模型、用户资料与角色卡绑定，提供同一设置会话内的直达入口。
-                    Text(
-                        text = stringResource(R.string.assistant_ws_persona_links),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        AssistChip(
-                            onClick = onNavigateToModelConfig,
-                            label = { Text(stringResource(R.string.screen_title_model_config)) },
-                        )
-                        AssistChip(
-                            onClick = onNavigateToModelPrompts,
-                            label = { Text(stringResource(R.string.screen_title_model_prompts_settings)) },
-                        )
-                        AssistChip(
-                            onClick = onNavigateToUserPreferences,
-                            label = { Text(stringResource(R.string.screen_title_user_preferences_settings)) },
-                        )
-                        AssistChip(
-                            onClick = onNavigateToSettings,
-                            label = { Text(stringResource(R.string.settings_title)) },
-                        )
-                    }
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
-
-                    // 选择不同角色卡
-                    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
-                        KiyoriOutlinedTextField(
-                            value = activeCard?.name ?: context.getString(R.string.no_character_card),
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text(context.getString(R.string.current_character_card)) },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-                            colors = kiyoriSettingsOutlinedTextFieldColors(),
-                        )
-                        DropdownMenu(
-                            expanded = expanded,
-                            onDismissRequest = { expanded = false }
-                        ) {
-                            allCharacterCards.forEach { card ->
-                                DropdownMenuItem(
-                                    text = { Text(card.name) },
-                                    onClick = {
-                                        expanded = false
-                                        scope.launch {
-                                            activePromptManager.setActivePrompt(ActivePrompt.CharacterCard(card.id))
-                                            activeCardId = card.id // 更新ID以触发Effect
-                                        }
-                                    }
-                                )
-                            }
-                            DropdownMenuItem(
-                                text = { Text(context.getString(R.string.create_new_character_card)) },
-                                onClick = {
-                                    expanded = false
-                                    cardOperationFailed = false
-                                    showCreateDialog = true
-                                }
-                            )
-                        }
-                    }
-
-                    // 删除当前角色卡（默认卡不可删）
-                    if (activeCard?.isDefault == false) {
-                        Spacer(Modifier.height(8.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(enabled = !cardOperationBusy, onClick = { cardOperationFailed = false; showDeleteConfirm = true }) {
-                                Icon(Icons.Outlined.Delete, contentDescription = null)
-                                Spacer(Modifier.width(6.dp))
-                                Text(context.getString(R.string.delete_current_character_card))
-                            }
-                        }
-                    }
-
-                    // 新建角色卡弹窗
-                    if (showCreateDialog) {
-                        KiyoriAlertDialog(
-                            onDismissRequest = { if (!cardOperationBusy) showCreateDialog = false },
-                            title = { Text(context.getString(R.string.new_character_card)) },
-                            text = {
-                                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
-                                    if (cardOperationFailed) Text(context.getString(R.string.kiyori_settings_operation_failed), color = MaterialTheme.colorScheme.error)
-                                    KiyoriOutlinedTextField(
-                                        value = newCardName,
-                                        onValueChange = { newCardName = it; cardOperationFailed = false },
-                                        enabled = !cardOperationBusy,
-                                        singleLine = true,
-                                        label = { Text(context.getString(R.string.character_card_name)) },
-                                        placeholder = { Text(context.getString(R.string.character_card_name_example)) },
-                                        colors = kiyoriSettingsOutlinedTextFieldColors(),
-                                    )
-                                }
-                            },
-                            confirmButton = {
-                                TextButton(enabled = !cardOperationBusy, onClick = {
-                                    val name = newCardName.trim().ifBlank { context.getString(R.string.new_character) }
-                                    cardOperationBusy = true
-                                    cardOperationFailed = false
-                                    scope.launch {
-                                        try {
-                                            withContext(Dispatchers.IO) {
-                                                val newCard = CharacterCard(
-                                                    id = "",
-                                                    name = name,
-                                                    description = "",
-                                                    characterSetting = CharacterCardBilingualData.getDefaultCharacterSetting(context),
-                                                    otherContentChat = CharacterCardBilingualData.getDefaultOtherContentChat(context),
-                                                    otherContentVoice = "",
-                                                    attachedTagIds = emptyList(),
-                                                    advancedCustomPrompt = "",
-                                                    isDefault = false
-                                                )
-                                                val newId = characterCardManager.createCharacterCard(newCard)
-                                                activePromptManager.setActivePrompt(ActivePrompt.CharacterCard(newId))
-                                            }
-                                            refreshData()
-                                            showCreateDialog = false
-                                            newCardName = ""
-                                        } catch (cancelled: CancellationException) { throw cancelled
-                                        } catch (error: Exception) {
-                                            AppLogger.e(TAG, "Character creation failed", error)
-                                            cardOperationFailed = true
-                                        } finally { cardOperationBusy = false }
-                                    }
-                                }) { Text(context.getString(R.string.create)) }
-                            },
-                            dismissButton = {
-                                TextButton(enabled = !cardOperationBusy, onClick = { showCreateDialog = false }) { Text(context.getString(R.string.cancel)) }
-                            }
-                        )
-                    }
-
-                    // 删除角色卡确认对话框
-                    if (showDeleteConfirm) {
-                        KiyoriAlertDialog(
-                            onDismissRequest = { if (!cardOperationBusy) showDeleteConfirm = false },
-                            title = { Text(context.getString(R.string.delete_character_card)) },
-                            text = { Column {
-                                Text(context.getString(R.string.confirm_delete_character_card))
-                                if (cardOperationFailed) Text(context.getString(R.string.kiyori_settings_operation_failed), color = MaterialTheme.colorScheme.error)
-                            } },
-                            confirmButton = {
-                                TextButton(enabled = !cardOperationBusy && activeCard != null, onClick = {
-                                    val card = requireNotNull(activeCard)
-                                    cardOperationBusy = true
-                                    cardOperationFailed = false
-                                    scope.launch {
-                                        try {
-                                            withContext(Dispatchers.IO) {
-                                                characterCardManager.deleteCharacterCard(card.id)
-                                                // 删除后，如果没有活跃角色卡，则会回退到列表中的第一项
-                                            }
-                                            refreshData()
-                                            showDeleteConfirm = false
-                                        } catch (cancelled: CancellationException) { throw cancelled
-                                        } catch (error: Exception) {
-                                            AppLogger.e(TAG, "Character deletion failed", error)
-                                            cardOperationFailed = true
-                                        } finally { cardOperationBusy = false }
-                                    }
-                                }) { Text(context.getString(R.string.delete)) }
-                            },
-                            dismissButton = {
-                                TextButton(enabled = !cardOperationBusy, onClick = { showDeleteConfirm = false }) { Text(context.getString(R.string.cancel)) }
-                            }
-                        )
-                    }
-
-                    Spacer(Modifier.height(16.dp))
-                    Text(context.getString(R.string.current_character_card_content), style = MaterialTheme.typography.titleSmall)
-                    Spacer(Modifier.height(8.dp))
-                    
-                    // 角色名称
-                    KiyoriOutlinedTextField(
-                        value = editName,
-                        onValueChange = { newValue ->
-                            editName = newValue
-                            saveCardField { it.copy(name = newValue) }
-                        },
-                        label = { Text(context.getString(R.string.character_name)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        maxLines = 1,
-                        colors = kiyoriSettingsOutlinedTextFieldColors(),
-                    )
-                    
-                    Spacer(Modifier.height(8.dp))
-                    
-                    // 角色描述
-                    KiyoriOutlinedTextField(
-                        value = editDescription,
-                        onValueChange = { newValue ->
-                            editDescription = newValue
-                            saveCardField { it.copy(description = newValue) }
-                        },
-                        label = { Text(context.getString(R.string.character_description)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        maxLines = 3,
-                        colors = kiyoriSettingsOutlinedTextFieldColors(),
-                    )
-                    
-                    Spacer(Modifier.height(8.dp))
-                    
-                    // 角色设定
-                    KiyoriOutlinedTextField(
-                        value = editCharacterSetting,
-                        onValueChange = { newValue ->
-                            editCharacterSetting = newValue
-                            saveCardField { it.copy(characterSetting = newValue) }
-                        },
-                        label = { Text(context.getString(R.string.character_setting)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        maxLines = 6,
-                        colors = kiyoriSettingsOutlinedTextFieldColors(),
-                    )
-                    
-                    Spacer(Modifier.height(8.dp))
-                    
-                    // 开场白
-                    KiyoriOutlinedTextField(
-                        value = editOpeningStatement,
-                        onValueChange = { newValue ->
-                            editOpeningStatement = newValue
-                            saveCardField { it.copy(openingStatement = newValue) }
-                        },
-                        label = { Text(context.getString(R.string.opening_statement)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        maxLines = 4,
-                        colors = kiyoriSettingsOutlinedTextFieldColors(),
-                    )
-                    
-                    Spacer(Modifier.height(8.dp))
-                    
-                    // 其他内容（聊天）
-                    KiyoriOutlinedTextField(
-                        value = editOtherContentChat,
-                        onValueChange = { newValue ->
-                            editOtherContentChat = newValue
-                            saveCardField { it.copy(otherContentChat = newValue) }
-                        },
-                        label = { Text(context.getString(R.string.other_content_chat)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        maxLines = 6,
-                        colors = kiyoriSettingsOutlinedTextFieldColors(),
-                    )
-
-                    Spacer(Modifier.height(8.dp))
-
-                    // 其他内容（语音）
-                    KiyoriOutlinedTextField(
-                        value = editOtherContentVoice,
-                        onValueChange = { newValue ->
-                            editOtherContentVoice = newValue
-                            saveCardField { it.copy(otherContentVoice = newValue) }
-                        },
-                        label = { Text(context.getString(R.string.other_content_voice)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        maxLines = 6,
-                        colors = kiyoriSettingsOutlinedTextFieldColors(),
-                    )
-                    
-                    Spacer(Modifier.height(8.dp))
-                    
-                    // 高级自定义提示词
-                    KiyoriOutlinedTextField(
-                        value = editAdvancedCustomPrompt,
-                        onValueChange = { newValue ->
-                            editAdvancedCustomPrompt = newValue
-                            saveCardField { it.copy(advancedCustomPrompt = newValue) }
-                        },
-                        label = { Text(context.getString(R.string.advanced_custom_prompt)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        maxLines = 6,
-                        colors = kiyoriSettingsOutlinedTextFieldColors(),
-                    )
-                    
-                    Spacer(Modifier.height(8.dp))
-                    
-                    // 备注信息
-                    KiyoriOutlinedTextField(
-                        value = editMarks,
-                        onValueChange = { newValue ->
-                            editMarks = newValue
-                            saveCardField { it.copy(marks = newValue) }
-                        },
-                        label = { Text(context.getString(R.string.character_marks)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        maxLines = 4,
-                        colors = kiyoriSettingsOutlinedTextFieldColors(),
-                    )
                 }
             }
         }
-    ) {
-        val settingsColors = LocalKiyoriSettingsColors.current
-        val filledFieldsCount = fields.count { it.isNotBlank() }
-        val fieldProgress = if (fields.isNotEmpty()) filledFieldsCount.toFloat() / fields.size else 0f
-        Column(modifier = Modifier.fillMaxSize()) {
-            KiyoriSettingsGroupCard(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable(enabled = !isGenerating && !clearingHistory) {
-                                    scope.launch { drawerState.open() }
-                                }
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            KiyoriSemanticIconBadge(
-                                imageVector = Icons.Outlined.AutoAwesome,
-                                tone = KiyoriSemanticTone.PURPLE,
-                                contentDescription = null,
-                                containerSize = 36.dp,
-                                iconSize = 19.dp,
-                                toneIsAuthoritative = true,
-                            )
-                            AssistantHeading(
-                                title = activeCard?.name ?: stringResource(R.string.no_character_card),
-                                detail = stringResource(
-                                    R.string.assistant_ws_card_status,
-                                    filledFieldsCount,
-                                    fields.size,
-                                    chatMessages.size,
-                                    MESSAGE_LIMIT,
-                                ),
-                                modifier = Modifier.weight(1f),
-                            )
-                            Icon(
-                                Icons.Default.KeyboardArrowDown,
-                                contentDescription = stringResource(R.string.character_card_config),
-                                tint = settingsColors.secondaryText,
-                            )
-                        }
-                        IconButton(enabled = ready && !isGenerating, onClick = { showClearHistoryConfirm = true }) {
-                            Icon(Icons.Outlined.DeleteSweep, stringResource(R.string.clear_chat_history))
-                        }
-                    }
-                    LinearProgressIndicator(
-                        progress = { fieldProgress },
-                        strokeCap = StrokeCap.Round,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 12.dp, end = 12.dp, bottom = 10.dp)
-                            .height(4.dp),
-                    )
-                }
-            }
-            if (isGenerating) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (!isGenerating && chatMessages.size + 2 > MESSAGE_LIMIT) {
-                AssistantInlineBanner(
-                    message = stringResource(R.string.message_limit_reached_message, MESSAGE_LIMIT),
-                    isError = true,
-                    actionLabel = stringResource(R.string.clear_chat_history),
-                    onAction = { showMessageLimitWarning = true },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                )
-            }
 
-            // 聊天列表
-            val timeFormatter = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
-            LaunchedEffect(chatMessages.size) {
-                if (chatMessages.isNotEmpty()) {
-                    listState.animateScrollToItem(chatMessages.lastIndex)
+        // 统一晨雾玻璃侧抽屉：KiyoriModalSideDrawer 内部消费 statusBars 顶部安全区并托管 BackHandler，
+        // 抽屉内容消费底部导航栏/IME 安全区，保证边缘到边缘布局不遮挡表单末尾。
+        KiyoriModalSideDrawer(
+            isOpen = isDrawerOpen,
+            onDismiss = {
+                if (!cardOperationBusy) {
+                    isDrawerOpen = false
                 }
-            }
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp),
+            },
         ) {
-                items(chatMessages) { msg ->
-                    val isUser = msg.role == "user"
-                    val bubbleContainer = if (isUser) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant
-                    }
-                    val bubbleTextColor = if (isUser) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
-                    ) {
-                        Surface(
-                            shape = KiyoriUiShapes.card,
-                            color = bubbleContainer,
-                            modifier = Modifier.widthIn(max = 560.dp),
-                        ) {
-                            Column(Modifier.padding(14.dp)) {
-                                SelectionContainer { Text(msg.content, color = bubbleTextColor) }
-                                Text(
-                                    timeFormatter.format(Date(msg.timestamp)),
-                                    color = bubbleTextColor.copy(alpha = 0.75f),
-                                    modifier = Modifier.align(Alignment.End).padding(top = 6.dp),
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            }
-                        }
-                    }
-                }
-                item { Spacer(Modifier.height(8.dp)) }
-            }
-
-            // 底部输入栏
-            Surface(color = Color.Transparent) {
+            Column(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+            ) {
+                // 关闭按钮
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.End,
                 ) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        KiyoriOutlinedTextField(
-                            value = userInput,
-                            onValueChange = { userInput = it },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp),
-                            placeholder = { Text(if (isGenerating) context.getString(R.string.currently_generating) else context.getString(R.string.describe_character_hint)) },
-                            enabled = canSend,
-                            maxLines = 4,
-                            colors = kiyoriSettingsOutlinedTextFieldColors(),
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    FilledIconButton(
-                        onClick = { if (!isGenerating) sendMessage() },
-                        enabled = canSend && userInput.isNotBlank()
+                    IconButton(
+                        enabled = !cardOperationBusy,
+                        onClick = { isDrawerOpen = false },
                     ) {
                         Icon(
-                            imageVector = if (isGenerating) Icons.Filled.HourglassBottom else Icons.AutoMirrored.Filled.Send,
-                            contentDescription = if (isGenerating) context.getString(R.string.generating) else context.getString(R.string.send)
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = context.getString(R.string.close),
                         )
                     }
                 }
+
+                Text(
+                    context.getString(R.string.character_card_config),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.height(12.dp))
+
+                // 人设生成依赖模型、用户资料与角色卡绑定，提供同一设置会话内的直达入口。
+                Text(
+                    text = stringResource(R.string.assistant_ws_persona_links),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(6.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    AssistChip(
+                        onClick = {
+                            isDrawerOpen = false
+                            onNavigateToModelConfig()
+                        },
+                        label = { Text(stringResource(R.string.screen_title_model_config)) },
+                    )
+                    AssistChip(
+                        onClick = {
+                            isDrawerOpen = false
+                            onNavigateToModelPrompts()
+                        },
+                        label = { Text(stringResource(R.string.screen_title_model_prompts_settings)) },
+                    )
+                    AssistChip(
+                        onClick = {
+                            isDrawerOpen = false
+                            onNavigateToUserPreferences()
+                        },
+                        label = { Text(stringResource(R.string.screen_title_user_preferences_settings)) },
+                    )
+                    AssistChip(
+                        onClick = {
+                            isDrawerOpen = false
+                            onNavigateToSettings()
+                        },
+                        label = { Text(stringResource(R.string.settings_title)) },
+                    )
+                }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+
+                // 选择不同角色卡
+                ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
+                    KiyoriOutlinedTextField(
+                        value = activeCard?.name ?: context.getString(R.string.no_character_card),
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text(context.getString(R.string.current_character_card)) },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+                        colors = kiyoriSettingsOutlinedTextFieldColors(),
+                    )
+                    DropdownMenu(
+                        expanded = expanded,
+                        onDismissRequest = { expanded = false },
+                    ) {
+                        allCharacterCards.forEach { card ->
+                            DropdownMenuItem(
+                                text = { Text(card.name) },
+                                onClick = {
+                                    expanded = false
+                                    scope.launch {
+                                        activePromptManager.setActivePrompt(ActivePrompt.CharacterCard(card.id))
+                                        activeCardId = card.id // 更新ID以触发Effect
+                                    }
+                                },
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text(context.getString(R.string.create_new_character_card)) },
+                            onClick = {
+                                expanded = false
+                                cardOperationFailed = false
+                                showCreateDialog = true
+                            },
+                        )
+                    }
+                }
+
+                // 删除当前角色卡（默认卡不可删）
+                if (activeCard?.isDefault == false) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(
+                            enabled = !cardOperationBusy,
+                            onClick = { cardOperationFailed = false; showDeleteConfirm = true },
+                        ) {
+                            Icon(Icons.Outlined.Delete, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text(context.getString(R.string.delete_current_character_card))
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(16.dp))
+                Text(context.getString(R.string.current_character_card_content), style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(8.dp))
+
+                // 角色名称
+                KiyoriOutlinedTextField(
+                    value = editName,
+                    onValueChange = { newValue ->
+                        editName = newValue
+                        saveCardField { it.copy(name = newValue) }
+                    },
+                    label = { Text(context.getString(R.string.character_name)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 1,
+                    colors = kiyoriSettingsOutlinedTextFieldColors(),
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                // 角色描述
+                KiyoriOutlinedTextField(
+                    value = editDescription,
+                    onValueChange = { newValue ->
+                        editDescription = newValue
+                        saveCardField { it.copy(description = newValue) }
+                    },
+                    label = { Text(context.getString(R.string.character_description)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 3,
+                    colors = kiyoriSettingsOutlinedTextFieldColors(),
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                // 角色设定
+                KiyoriOutlinedTextField(
+                    value = editCharacterSetting,
+                    onValueChange = { newValue ->
+                        editCharacterSetting = newValue
+                        saveCardField { it.copy(characterSetting = newValue) }
+                    },
+                    label = { Text(context.getString(R.string.character_setting)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 6,
+                    colors = kiyoriSettingsOutlinedTextFieldColors(),
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                // 开场白
+                KiyoriOutlinedTextField(
+                    value = editOpeningStatement,
+                    onValueChange = { newValue ->
+                        editOpeningStatement = newValue
+                        saveCardField { it.copy(openingStatement = newValue) }
+                    },
+                    label = { Text(context.getString(R.string.opening_statement)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 4,
+                    colors = kiyoriSettingsOutlinedTextFieldColors(),
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                // 其他内容（聊天）
+                KiyoriOutlinedTextField(
+                    value = editOtherContentChat,
+                    onValueChange = { newValue ->
+                        editOtherContentChat = newValue
+                        saveCardField { it.copy(otherContentChat = newValue) }
+                    },
+                    label = { Text(context.getString(R.string.other_content_chat)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 6,
+                    colors = kiyoriSettingsOutlinedTextFieldColors(),
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                // 其他内容（语音）
+                KiyoriOutlinedTextField(
+                    value = editOtherContentVoice,
+                    onValueChange = { newValue ->
+                        editOtherContentVoice = newValue
+                        saveCardField { it.copy(otherContentVoice = newValue) }
+                    },
+                    label = { Text(context.getString(R.string.other_content_voice)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 6,
+                    colors = kiyoriSettingsOutlinedTextFieldColors(),
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                // 高级自定义提示词
+                KiyoriOutlinedTextField(
+                    value = editAdvancedCustomPrompt,
+                    onValueChange = { newValue ->
+                        editAdvancedCustomPrompt = newValue
+                        saveCardField { it.copy(advancedCustomPrompt = newValue) }
+                    },
+                    label = { Text(context.getString(R.string.advanced_custom_prompt)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 6,
+                    colors = kiyoriSettingsOutlinedTextFieldColors(),
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                // 备注信息
+                KiyoriOutlinedTextField(
+                    value = editMarks,
+                    onValueChange = { newValue ->
+                        editMarks = newValue
+                        saveCardField { it.copy(marks = newValue) }
+                    },
+                    label = { Text(context.getString(R.string.character_marks)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 4,
+                    colors = kiyoriSettingsOutlinedTextFieldColors(),
+                )
             }
         }
-        }
+    }
+
+    // 新建角色卡弹窗
+    if (showCreateDialog) {
+        KiyoriAlertDialog(
+            onDismissRequest = { if (!cardOperationBusy) showCreateDialog = false },
+            title = { Text(context.getString(R.string.new_character_card)) },
+            text = {
+                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                    if (cardOperationFailed) Text(context.getString(R.string.kiyori_settings_operation_failed), color = MaterialTheme.colorScheme.error)
+                    KiyoriOutlinedTextField(
+                        value = newCardName,
+                        onValueChange = { newCardName = it; cardOperationFailed = false },
+                        enabled = !cardOperationBusy,
+                        singleLine = true,
+                        label = { Text(context.getString(R.string.character_card_name)) },
+                        placeholder = { Text(context.getString(R.string.character_card_name_example)) },
+                        colors = kiyoriSettingsOutlinedTextFieldColors(),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !cardOperationBusy, onClick = {
+                    val name = newCardName.trim().ifBlank { context.getString(R.string.new_character) }
+                    cardOperationBusy = true
+                    cardOperationFailed = false
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) {
+                                val newCard = CharacterCard(
+                                    id = "",
+                                    name = name,
+                                    description = "",
+                                    characterSetting = CharacterCardBilingualData.getDefaultCharacterSetting(context),
+                                    otherContentChat = CharacterCardBilingualData.getDefaultOtherContentChat(context),
+                                    otherContentVoice = "",
+                                    attachedTagIds = emptyList(),
+                                    advancedCustomPrompt = "",
+                                    isDefault = false,
+                                )
+                                val newId = characterCardManager.createCharacterCard(newCard)
+                                activePromptManager.setActivePrompt(ActivePrompt.CharacterCard(newId))
+                            }
+                            refreshData()
+                            showCreateDialog = false
+                            newCardName = ""
+                        } catch (cancelled: CancellationException) { throw cancelled
+                        } catch (error: Exception) {
+                            AppLogger.e(TAG, "Character creation failed", error)
+                            cardOperationFailed = true
+                        } finally { cardOperationBusy = false }
+                    }
+                }) { Text(context.getString(R.string.create)) }
+            },
+            dismissButton = {
+                TextButton(enabled = !cardOperationBusy, onClick = { showCreateDialog = false }) { Text(context.getString(R.string.cancel)) }
+            },
+        )
+    }
+
+    // 删除角色卡确认对话框
+    if (showDeleteConfirm) {
+        KiyoriAlertDialog(
+            onDismissRequest = { if (!cardOperationBusy) showDeleteConfirm = false },
+            title = { Text(context.getString(R.string.delete_character_card)) },
+            text = { Column {
+                Text(context.getString(R.string.confirm_delete_character_card))
+                if (cardOperationFailed) Text(context.getString(R.string.kiyori_settings_operation_failed), color = MaterialTheme.colorScheme.error)
+            } },
+            confirmButton = {
+                TextButton(enabled = !cardOperationBusy && activeCard != null, onClick = {
+                    val card = requireNotNull(activeCard)
+                    cardOperationBusy = true
+                    cardOperationFailed = false
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) {
+                                characterCardManager.deleteCharacterCard(card.id)
+                                // 删除后，如果没有活跃角色卡，则会回退到列表中的第一项
+                            }
+                            refreshData()
+                            showDeleteConfirm = false
+                        } catch (cancelled: CancellationException) { throw cancelled
+                        } catch (error: Exception) {
+                            AppLogger.e(TAG, "Character deletion failed", error)
+                            cardOperationFailed = true
+                        } finally { cardOperationBusy = false }
+                    }
+                }) { Text(context.getString(R.string.delete)) }
+            },
+            dismissButton = {
+                TextButton(enabled = !cardOperationBusy, onClick = { showDeleteConfirm = false }) { Text(context.getString(R.string.cancel)) }
+            },
+        )
     }
     
     // 对话数量限制警告对话框

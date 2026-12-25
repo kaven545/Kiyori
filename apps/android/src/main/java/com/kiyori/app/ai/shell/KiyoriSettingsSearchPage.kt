@@ -1,16 +1,14 @@
 package com.kiyori.app.ai.shell
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
@@ -25,26 +23,32 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.data.preferences.SettingsSearchHistoryStore
+import com.kiyori.design.theme.KiyoriPressableMotion
 import com.kiyori.design.theme.KiyoriSettingsTheme
+import com.kiyori.design.theme.KiyoriSurfaceTier
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
-import com.kiyori.ui.components.KiyoriSearchHistoryHeader
-import com.kiyori.ui.components.SearchHistoryClearConfirmationDialog
-import com.kiyori.ui.components.SearchHistoryTag
+import com.kiyori.design.theme.kiyoriTactileClickable
+import com.kiyori.design.theme.resolveKiyoriGroupedRowContour
 import com.kiyori.platform.logging.KiyoriLogger
+import com.kiyori.ui.components.KiyoriGlassCard
 import com.kiyori.ui.components.KiyoriSearchField
+import com.kiyori.ui.components.KiyoriSearchHistoryHeader
 import com.kiyori.ui.components.KiyoriSearchTopBar
 import com.kiyori.ui.components.KiyoriStateMessage
-import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
+import com.kiyori.ui.components.SearchHistoryClearConfirmationDialog
+import com.kiyori.ui.components.SearchHistoryTag
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -228,7 +232,11 @@ internal fun KiyoriSettingsSearchPage(
                                 )
                             }
                             item("results_group") {
-                                KiyoriSettingsGroupCard(modifier = Modifier.fillMaxWidth()) {
+                                KiyoriGlassCard(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    tier = KiyoriSurfaceTier.CARD,
+                                    cornerRadius = 20.dp,
+                                ) {
                                     results.forEachIndexed { index, entry ->
                                         if (index > 0) {
                                             HorizontalDivider(
@@ -237,21 +245,64 @@ internal fun KiyoriSettingsSearchPage(
                                                 color = mist.rowDivider,
                                             )
                                         }
-                                        Column(
-                                            Modifier
+                                        val rowContour = resolveKiyoriGroupedRowContour(index, results.size)
+                                        Row(
+                                            modifier = Modifier
                                                 .fillMaxWidth()
-                                                .heightIn(min = 64.dp)
-                                                .clickable(enabled = !saving) {
-                                                    hideKeyboard()
-                                                    if (historyReady) updateHistory({ store.record(query) }) { onOpen(entry.target) }
-                                                    else onOpen(entry.target)
-                                                }
+                                                .heightIn(min = 66.dp)
+                                                .kiyoriTactileClickable(
+                                                    shape = rowContour.toShape(),
+                                                    enabled = !saving,
+                                                    role = Role.Button,
+                                                    inScrollable = true,
+                                                    pressedScale = KiyoriPressableMotion.CARD_PRESS_SCALE,
+                                                    onClick = {
+                                                        hideKeyboard()
+                                                        if (historyReady) {
+                                                            updateHistory({ store.record(query) }) { onOpen(entry.target) }
+                                                        } else {
+                                                            onOpen(entry.target)
+                                                        }
+                                                    },
+                                                )
                                                 .padding(horizontal = 16.dp, vertical = 12.dp),
-                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                                         ) {
-                                            Text(entry.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                                            Text(entry.path, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                                            Text(entry.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                                            ) {
+                                                Text(
+                                                    text = entry.title,
+                                                    style = MaterialTheme.typography.bodyLarge,
+                                                    fontWeight = FontWeight.Medium,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                Text(
+                                                    text = entry.path,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                if (entry.description.isNotBlank()) {
+                                                    Text(
+                                                        text = entry.description,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
+                                            }
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                                modifier = Modifier.size(18.dp),
+                                            )
                                         }
                                     }
                                 }

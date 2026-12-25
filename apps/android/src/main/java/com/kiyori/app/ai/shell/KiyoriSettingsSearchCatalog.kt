@@ -461,10 +461,112 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
         addEntry("toolbox.${target.id}", resolveString(target.title), "$settingsRoot › $toolboxRoot › ${resolveString(section)}",
             resolveString(target.description), KiyoriSettingsSearchTarget.Tool(target), target.aliases)
     }
-    // 瘦身后的全局「界面定制」索引
+    // 全局「界面定制」完整索引（主题模式、强调色、表面材质、主题包、界面细节、动效与语言）
     val appearanceRoot = "$settingsRoot › ${resolveString(R.string.kiyori_appearance_settings_title)}"
+    val themePath = "$appearanceRoot › ${resolveString(R.string.appearance_group_theme)}"
+    val surfaceShapePath = themePath
+    val themePackPath = themePath
     val textLangPath = "$appearanceRoot › ${resolveString(R.string.appearance_group_text_lang)}"
     val displayMotionPath = "$appearanceRoot › ${resolveString(R.string.appearance_group_display_motion)}"
+    val interfaceDetailPath = displayMotionPath
+    val relatedAppearancePath = "$appearanceRoot › ${resolveString(R.string.appearance_group_related)}"
+
+    addEntry(
+        "appearance.theme_mode",
+        "主题模式",
+        themePath,
+        "切换跟随系统、浅色模式与深色模式",
+        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
+        "深色 浅色 跟随系统 暗黑 夜间 日间 theme mode dark light system",
+    )
+    addEntry(
+        "appearance.accent_presets",
+        "强调色预设",
+        themePath,
+        "在雾蓝、黛青、暮紫、松石、琥珀与石墨等预设强调色之间切换",
+        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
+        "强调色 配色 预设 雾蓝 黛青 暮紫 松石 琥珀 石墨 accent preset color",
+    )
+    addEntry(
+        "appearance.custom_hue",
+        "自定义色相",
+        themePath,
+        "通过色相滑块自定义全局强调色并实时保持对比度可读性",
+        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
+        "自定义色相 自定义颜色 取色器 色相 强调色 custom hue color picker oklch",
+    )
+    addEntry(
+        "appearance.wallpaper_color",
+        "壁纸取色",
+        themePath,
+        "从系统壁纸动态提取主色调并应用至全软件界面",
+        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
+        "壁纸取色 动态取色 莫奈 Material You wallpaper color dynamic monet",
+    )
+    addEntry(
+        "appearance.surface_material",
+        "表面材质",
+        surfaceShapePath,
+        "在晨雾玻璃、宣纸、扁平、描边与浮雕表面材质之间切换",
+        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
+        "表面材质 晨雾玻璃 宣纸 扁平 描边 浮雕 surface material glass paper flat outlined elevated",
+    )
+    addEntry(
+        "appearance.corner_scale",
+        "圆角比例",
+        surfaceShapePath,
+        "全局调整卡片、输入框与控件的圆角曲率比例",
+        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
+        "圆角比例 卡片圆角 方正 柔和 形状 corner scale radius shape",
+    )
+    addEntry(
+        "appearance.theme_packs",
+        "主题包",
+        themePackPath,
+        "浏览并预览内置及自定义主题包（纸墨书卷、竹韵青瓷、极夜终端、落樱手账等）",
+        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
+        "主题包 皮肤 纸墨书卷 竹韵青瓷 极夜终端 落樱手账 琥珀咖啡馆 theme pack showcase",
+    )
+    addEntry(
+        "appearance.theme_pack_import_edit",
+        "导入与编辑主题包",
+        themePackPath,
+        "导入、导出、分享或可视化编辑声明式主题包配置",
+        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
+        "导入主题包 导出主题包 编辑主题包 JSON 分享 import export edit theme pack",
+    )
+    addEntry(
+        "appearance.feature_icon_style",
+        "功能图标风格",
+        interfaceDetailPath,
+        "切换全局功能图标样式（柔和着色、单色、线性或鲜明填充）",
+        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
+        "功能图标风格 图标样式 柔和着色 单色 线性 鲜明填充 feature icon style monochrome outlined",
+    )
+    addEntry(
+        "appearance.table_tint",
+        "表格底色风格",
+        interfaceDetailPath,
+        "设置 Markdown 与内容表格的着色方式（跟随主题、柔和填充或无底色）",
+        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
+        "表格底色 表格风格 着色 填充 无底色 table tint markdown",
+    )
+    addEntry(
+        "appearance.compact_density",
+        "紧凑信息密度",
+        interfaceDetailPath,
+        "在列表与详情卡片中采用更紧凑的垂直间距以呈现更多信息",
+        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
+        "紧凑密度 信息密度 列表间距 行高 compact density spacing",
+    )
+    addEntry(
+        "appearance.dynamic_media_accent",
+        "媒体封面动态取色",
+        interfaceDetailPath,
+        "控制音乐与媒体播放器的封面动态取色策略（柔和氛围、跟随全局或关闭）",
+        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
+        "媒体封面 动态取色 音乐封面 氛围取色 dynamic media accent cover",
+    )
     addEntry(
         "appearance.${KiyoriAppearanceSettingsAction.OPEN_GLOBAL_FONT}",
         resolveString(R.string.appearance_row_global_font),
@@ -484,10 +586,42 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
     addEntry(
         "appearance.${KiyoriAppearanceSettingsAction.OPEN_CHAT_APPEARANCE}",
         resolveString(R.string.appearance_row_chat_appearance_link),
-        "$appearanceRoot › ${resolveString(R.string.appearance_group_related)}",
+        relatedAppearancePath,
         resolveString(R.string.appearance_row_chat_appearance_link_desc),
         detail(KiyoriSettingsDetail.SETTINGS, KiyoriSettingsAnchor.AGENT_APPEARANCE_GROUP),
         "对话外观 气泡 背景 输入框 排版 chat appearance",
+    )
+    addEntry(
+        "appearance.reading_settings_bridge",
+        "阅读排版与外观",
+        relatedAppearancePath,
+        "前往阅读器调整书籍正文排版、背景主题、翻页与字距行高",
+        KiyoriSettingsSearchTarget.Tool(ToolSettingsDestination.READER),
+        "阅读设置 阅读排版 书籍主题 正文字体 翻页 reading settings reader appearance bridge",
+    )
+    addEntry(
+        "appearance.reduce_transparency",
+        "降低透明度",
+        displayMotionPath,
+        "提高玻璃卡片与弹层不透明度以增强文本对比度与可读性",
+        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
+        "降低透明度 不透明 磨砂 高对比 无障碍 reduce transparency accessibility",
+    )
+    addEntry(
+        "appearance.reduce_motion",
+        "减弱动效",
+        displayMotionPath,
+        "简化页面切换、按压缩放与聚焦高亮动画以减少视觉干扰",
+        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
+        "减弱动效 减少动画 无障碍 省电 reduce motion animation accessibility",
+    )
+    addEntry(
+        "appearance.haptics",
+        "触觉反馈",
+        displayMotionPath,
+        "开关按键、开关切换与长按菜单的震动触感反馈",
+        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
+        "触觉反馈 震动 振动 触感 点击反馈 haptics vibration tactile",
     )
     addEntry(
         "display.status_bar",
@@ -512,6 +646,33 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
         resolveString(R.string.show_fps_counter_description),
         detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
         "帧率 浮标 FPS 全局显示 显示与行为 fps counter",
+    )
+
+    // 重组后的数据与系统直达索引（存储与清理、诊断与日志、关于）
+    val dataSystemPath = "$settingsRoot › 数据与系统"
+    addEntry(
+        "system.storage_cleanup",
+        "存储与清理",
+        "$dataSystemPath › 数据与存储",
+        "查看存储路径、工作区、下载目录与产物占用并管理清理",
+        page(KiyoriSettingsRoute.STORAGE_PATHS),
+        "存储 清理 缓存 磁盘 空间 目录 产物 storage cleanup cache paths",
+    )
+    addEntry(
+        "system.diagnostics_logs",
+        "诊断与日志",
+        "$dataSystemPath › 帮助与关于",
+        "实时查看、筛选并导出应用、扩展、阅读与崩溃诊断日志",
+        page(KiyoriSettingsRoute.LOG_CONSOLE),
+        "诊断 日志 控制台 崩溃 排查 导出 diagnostics logs console crash",
+    )
+    addEntry(
+        "system.about",
+        "关于 Kiyori",
+        "$dataSystemPath › 帮助与关于",
+        "查看版本信息、首次引导、用户协议、隐私政策与开源许可",
+        page(KiyoriSettingsRoute.MORE_FEATURES),
+        "关于 版本 许可 协议 隐私政策 开源 about version license legal",
     )
 
     kiyoriDataSettingsGroups.forEach { group -> group.entries.forEach { entry ->

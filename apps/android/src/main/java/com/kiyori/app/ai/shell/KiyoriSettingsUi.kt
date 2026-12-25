@@ -1,9 +1,9 @@
 package com.kiyori.app.ai.shell
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,9 +34,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,14 +47,12 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kiyori.design.theme.KiyoriFeedbackContour
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSettingsTheme
@@ -64,14 +60,15 @@ import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.kiyoriPressableScale
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.KiyoriStateMessage
+import com.kiyori.ui.components.KiyoriSwitch
 import com.kiyori.ui.components.settings.KiyoriSearchCapsuleButton
-import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import com.kiyori.ui.components.settings.KiyoriSettingsLineIcon
 import com.kiyori.ui.components.settings.KiyoriSettingsNavRow
 import com.kiyori.ui.components.settings.KiyoriSettingsRowDivider
@@ -130,10 +127,22 @@ internal fun KiyoriSettingsRow(
     onClick: () -> Unit,
 ) {
     val colors = LocalKiyoriSettingsColors.current
+    val interactionSource = remember { MutableInteractionSource() }
     val interaction = when (kind) {
-        KiyoriSettingsRowKind.NAVIGATION -> Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        KiyoriSettingsRowKind.NAVIGATION -> Modifier.clickable(
+            interactionSource = interactionSource,
+            indication = ripple(bounded = true),
+            enabled = enabled,
+            role = Role.Button,
+            onClick = onClick,
+        )
         KiyoriSettingsRowKind.TOGGLE -> Modifier.toggleable(
-            value = checked, enabled = enabled, role = Role.Switch, onValueChange = { onClick() },
+            value = checked,
+            interactionSource = interactionSource,
+            indication = ripple(bounded = true),
+            enabled = enabled,
+            role = Role.Switch,
+            onValueChange = { onClick() },
         )
     }
     Row(
@@ -197,18 +206,11 @@ internal fun KiyoriSettingsRow(
                 )
             }
             KiyoriSettingsRowKind.TOGGLE ->
-                Switch(
+                KiyoriSwitch(
                     checked = checked,
                     onCheckedChange = null,
                     enabled = enabled,
-                    colors =
-                        SwitchDefaults.colors(
-                            checkedThumbColor = colors.accentContent,
-                            checkedTrackColor = colors.accent,
-                            uncheckedThumbColor = colors.cardBackground,
-                            uncheckedTrackColor = colors.disabledTrack,
-                            uncheckedBorderColor = Color.Transparent,
-                        ),
+                    accentColor = colors.accent,
                     modifier = Modifier.padding(start = 12.dp),
                 )
         }
@@ -572,7 +574,8 @@ internal fun KiyoriHubLineIcon(
 }
 
 /**
- * DSH Go 风格目录/详情导航行：直接委托给唯一真源 [KiyoriSettingsNavRow]。
+ * DSH Go 风格目录/详情导航行：默认委托给唯一真源 [KiyoriSettingsNavRow]；
+ * 当传入原色品牌图标槽 [leadingContent] 或分组轮廓 [contour] 时，保留原色呈现与严格圆角裁切反馈。
  */
 @Composable
 internal fun KiyoriHubSettingsRow(
@@ -587,28 +590,136 @@ internal fun KiyoriHubSettingsRow(
     enabled: Boolean = true,
     chevron: Boolean = true,
     highlighted: Boolean = false,
+    leadingContent: (@Composable () -> Unit)? = null,
+    contour: KiyoriFeedbackContour? = null,
     trailing: (@Composable () -> Unit)? = null,
+    modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
 ) {
-    KiyoriSettingsNavRow(
-        title = title,
-        subtitle = subtitle,
-        icon = icon,
-        iconTone = iconTone,
-        tinted = tinted,
-        value = value,
-        valueTone = valueTone,
-        danger = danger,
-        enabled = enabled,
-        chevron = chevron,
-        highlighted = highlighted,
-        trailing = trailing,
-        onClick = onClick,
+    if (leadingContent == null) {
+        val clippedModifier = if (contour != null) modifier.clip(contour.toShape()) else modifier
+        KiyoriSettingsNavRow(
+            title = title,
+            subtitle = subtitle,
+            icon = icon,
+            iconTone = iconTone,
+            tinted = tinted,
+            value = value,
+            valueTone = valueTone,
+            danger = danger,
+            enabled = enabled,
+            chevron = chevron,
+            highlighted = highlighted,
+            trailing = trailing,
+            onClick = onClick,
+            modifier = clippedModifier,
+        )
+        return
+    }
+
+    val colors = LocalKiyoriSettingsColors.current
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val interactionSource = remember { MutableInteractionSource() }
+    val highlightColor by animateColorAsState(
+        targetValue = if (highlighted) colors.accent.copy(alpha = 0.10f) else Color.Transparent,
+        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+        label = "hub_brand_row_highlight",
     )
+    val valueColor = when {
+        valueTone == KiyoriSemanticTone.RED || danger -> MaterialTheme.colorScheme.error
+        valueTone != null -> valueTone.resolveColors().icon
+        else -> colors.secondaryText
+    }
+    val clipModifier = if (contour != null) Modifier.clip(contour.toShape()) else Modifier
+    val clickModifier = if (onClick != null) {
+        Modifier
+            .kiyoriPressableScale(
+                interactionSource = interactionSource,
+                enabled = enabled,
+                inScrollable = true,
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(bounded = true),
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            )
+    } else {
+        Modifier
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(clipModifier)
+            .background(highlightColor)
+            .heightIn(
+                min = if (!subtitle.isNullOrBlank()) {
+                    KIYORI_HUB_ROW_TWO_LINE_MIN_HEIGHT_DP.dp
+                } else {
+                    KIYORI_HUB_ROW_MIN_HEIGHT_DP.dp
+                },
+            )
+            .alpha(if (enabled) 1f else 0.42f)
+            .then(clickModifier)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier.size(KIYORI_HUB_ICON_SLOT_DP.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            leadingContent()
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Normal,
+                color = if (danger) MaterialTheme.colorScheme.error else colors.primaryText,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.secondaryText,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
+        if (!value.isNullOrBlank()) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyMedium,
+                color = valueColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.End,
+                modifier = Modifier.padding(start = 12.dp).widthIn(max = 156.dp),
+            )
+        }
+        if (trailing != null) {
+            Spacer(Modifier.width(8.dp))
+            trailing()
+        } else if (chevron && onClick != null) {
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = colors.mutedIcon,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
 }
 
 /**
- * 整行可切换的开关行：遵循无障碍 Role.Switch，子 Switch 不单独抢占点击。
+ * 整行可切换的开关行：遵循无障碍 Role.Switch，使用单一 InteractionSource 与 [KiyoriSwitch]，
+ * 杜绝整行与开关的双重水波纹叠加。
  */
 @Composable
 internal fun KiyoriHubSwitchRow(
@@ -621,22 +732,29 @@ internal fun KiyoriHubSwitchRow(
     tinted: Boolean = false,
     enabled: Boolean = true,
     highlighted: Boolean = false,
+    contour: KiyoriFeedbackContour? = null,
+    modifier: Modifier = Modifier,
 ) {
     val colors = LocalKiyoriSettingsColors.current
     val reducedMotion = rememberKiyoriReducedMotion()
+    val interactionSource = remember { MutableInteractionSource() }
     val highlightColor by animateColorAsState(
         targetValue = if (highlighted) colors.accent.copy(alpha = 0.10f) else Color.Transparent,
         animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
         label = "hub_switch_highlight",
     )
+    val clipModifier = if (contour != null) Modifier.clip(contour.toShape()) else Modifier
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
+            .then(clipModifier)
             .background(highlightColor)
             .heightIn(min = if (subtitle.isNullOrBlank()) KIYORI_HUB_ROW_MIN_HEIGHT_DP.dp else KIYORI_HUB_ROW_TWO_LINE_MIN_HEIGHT_DP.dp)
             .alpha(if (enabled) 1f else 0.42f)
             .toggleable(
                 value = checked,
+                interactionSource = interactionSource,
+                indication = ripple(bounded = true),
                 enabled = enabled,
                 role = Role.Switch,
                 onValueChange = onCheckedChange,
@@ -679,17 +797,11 @@ internal fun KiyoriHubSwitchRow(
                 )
             }
         }
-        Switch(
+        KiyoriSwitch(
             checked = checked,
             onCheckedChange = null,
             enabled = enabled,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = colors.accentContent,
-                checkedTrackColor = colors.accent,
-                uncheckedThumbColor = colors.cardBackground,
-                uncheckedTrackColor = colors.disabledTrack,
-                uncheckedBorderColor = Color.Transparent,
-            ),
+            accentColor = colors.accent,
             modifier = Modifier.padding(start = 12.dp),
         )
     }

@@ -1,7 +1,13 @@
 package com.kiyori.app.ai.shell
 
 import androidx.annotation.StringRes
+import com.kiyori.design.theme.KiyoriAppAccent
+import com.kiyori.design.theme.KiyoriAccentSource
+import com.kiyori.design.theme.KiyoriGlobalAppearanceConfig
 import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriThemePack
+import com.kiyori.design.theme.resolveKiyoriGroupedRowContour
+import com.kiyori.platform.util.LocaleUtils
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import com.kiyori.ui.components.settings.KiyoriSettingsSection
 import androidx.activity.compose.BackHandler
@@ -21,7 +27,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
@@ -65,24 +72,21 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.data.preferences.UserPreferencesManager
-import com.kiyori.design.theme.KiyoriSemanticTone
-import com.kiyori.design.theme.KiyoriSettingsHomeIconPalette
 import com.kiyori.design.theme.KiyoriIconRole
-import com.kiyori.design.theme.resolveKiyoriIconColors
+import com.kiyori.design.theme.KiyoriSettingsHomeIconPalette
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.kiyoriMistBackdropColors
-import com.kiyori.design.theme.kiyoriPressScale
-import com.kiyori.design.theme.resolveKiyoriSettingsThemeShortcutIconColor
+import com.kiyori.design.theme.kiyoriPressableScale
 import com.kiyori.design.theme.resolveSettingsHomeIconColors
 import com.kiyori.ui.common.icons.KiyoriActionIcons
-import com.kiyori.ui.components.KiyoriFolderIcon
 import kotlinx.coroutines.launch
 
 internal data class KiyoriSettingsHomeEntry(
@@ -233,6 +237,88 @@ internal val kiyoriSettingsHomeGroups =
         ),
     )
 
+internal data class KiyoriSettingsHomeSectionSpec(
+    val id: String,
+    val title: String,
+    val entries: List<KiyoriSettingsHomeEntry>,
+)
+
+private val settingsHomeEntriesByAction: Map<KiyoriSettingsHomeAction, KiyoriSettingsHomeEntry> =
+    kiyoriSettingsHomeGroups.flatten().associateBy(KiyoriSettingsHomeEntry::action)
+
+private fun homeEntry(action: KiyoriSettingsHomeAction): KiyoriSettingsHomeEntry =
+    requireNotNull(settingsHomeEntriesByAction[action]) { "Missing settings home entry for $action" }
+
+/**
+ * 重组后的设置首页视觉信息架构（4 个语义分区，保留全部既有条目与导航回调，不破坏 `kiyoriSettingsHomeGroups` 契约）：
+ * 1. 账号与智能体（我的账号、智能体）
+ * 2. 界面定制（展示当前主题包/强调色 · 明暗模式 · 应用语言实时摘要）
+ * 3. 工具与内容（工具箱、网页浏览器、文件下载器、文件管理器、视频播放器、音乐播放器、广告拦截器）
+ * 4. 数据与系统（数据备份、更多功能）
+ */
+internal val kiyoriSettingsHomeSections: List<KiyoriSettingsHomeSectionSpec> =
+    listOf(
+        KiyoriSettingsHomeSectionSpec(
+            id = "account_and_agent",
+            title = "账号与智能体",
+            entries = listOf(
+                homeEntry(KiyoriSettingsHomeAction.OPEN_ACCOUNT_CONNECTIONS),
+                homeEntry(KiyoriSettingsHomeAction.OPEN_AI_ASSISTANT),
+            ),
+        ),
+        KiyoriSettingsHomeSectionSpec(
+            id = "appearance",
+            title = "界面定制",
+            entries = listOf(
+                homeEntry(KiyoriSettingsHomeAction.OPEN_APPEARANCE_SETTINGS),
+            ),
+        ),
+        KiyoriSettingsHomeSectionSpec(
+            id = "tools_and_content",
+            title = "工具与内容",
+            entries = listOf(
+                homeEntry(KiyoriSettingsHomeAction.OPEN_MINI_APP_SETTINGS),
+                homeEntry(KiyoriSettingsHomeAction.OPEN_BROWSER_SETTINGS),
+                homeEntry(KiyoriSettingsHomeAction.OPEN_DOWNLOAD_SETTINGS),
+                homeEntry(KiyoriSettingsHomeAction.OPEN_FILE_MANAGER_SETTINGS),
+                homeEntry(KiyoriSettingsHomeAction.OPEN_PLAYER_SETTINGS),
+                homeEntry(KiyoriSettingsHomeAction.OPEN_MUSIC_SETTINGS),
+                homeEntry(KiyoriSettingsHomeAction.OPEN_AD_BLOCK_SETTINGS),
+            ),
+        ),
+        KiyoriSettingsHomeSectionSpec(
+            id = "data_and_system",
+            title = "数据与系统",
+            entries = listOf(
+                homeEntry(KiyoriSettingsHomeAction.OPEN_DATA_SETTINGS),
+                homeEntry(KiyoriSettingsHomeAction.OPEN_MORE_FEATURES),
+            ),
+        ),
+    )
+
+internal fun formatKiyoriSettingsAppearanceSummary(
+    appearanceConfig: KiyoriGlobalAppearanceConfig,
+    quickTheme: KiyoriSettingsQuickTheme,
+    languageLabel: String,
+): String {
+    val activePack = KiyoriThemePack.builtInById(appearanceConfig.activeThemePackId)
+    val styleLabel = when {
+        activePack != null -> activePack.displayName("zh")
+        appearanceConfig.activeThemePackId != null -> "自定义主题包"
+        appearanceConfig.accentSource == KiyoriAccentSource.CUSTOM -> "自定义色相"
+        appearanceConfig.accentSource == KiyoriAccentSource.WALLPAPER -> "壁纸取色"
+        else -> KiyoriAppAccent.preset(appearanceConfig.accentPresetId).labelZh
+    }
+    val modeLabel = when (quickTheme) {
+        KiyoriSettingsQuickTheme.FOLLOW_SYSTEM -> "自动"
+        KiyoriSettingsQuickTheme.LIGHT -> "浅色"
+        KiyoriSettingsQuickTheme.DARK -> "深色"
+    }
+    return listOf(styleLabel, modeLabel, languageLabel)
+        .filter { it.isNotBlank() }
+        .joinToString(" · ")
+}
+
 @Composable
 internal fun KiyoriSettingsHomePage(
     onOpenSearch: () -> Unit,
@@ -251,6 +337,7 @@ internal fun KiyoriSettingsHomePage(
     onOpenMoreFeatures: () -> Unit,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
+    bottomContentPadding: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
     BackHandler(enabled = onBack != null) {
         onBack?.invoke()
@@ -264,6 +351,10 @@ internal fun KiyoriSettingsHomePage(
             preferencesManager.themeMode.collectAsState(
                 initial = UserPreferencesManager.THEME_MODE_LIGHT,
             )
+        val appearanceConfig by
+            preferencesManager.globalAppearanceConfigFlow.collectAsState(
+                initial = KiyoriGlobalAppearanceConfig(),
+            )
         val systemDarkTheme = isSystemInDarkTheme()
         val effectiveDarkTheme =
             resolveKiyoriSettingsEffectiveDarkTheme(
@@ -276,6 +367,24 @@ internal fun KiyoriSettingsHomePage(
                 useSystemTheme = useSystemTheme,
                 themeMode = themeMode,
             )
+        val preferredLanguageCode = remember(context) { LocaleUtils.getPreferredLanguageCode(context) }
+        val resolvedLanguageCode = remember(context) { LocaleUtils.getCurrentLanguage(context) }
+        val supportedLanguages = remember { LocaleUtils.getSupportedLanguages() }
+        val languageLabel = remember(preferredLanguageCode, resolvedLanguageCode, supportedLanguages) {
+            val code = if (preferredLanguageCode == LocaleUtils.LanguageCodes.AUTO) {
+                resolvedLanguageCode
+            } else {
+                preferredLanguageCode
+            }
+            supportedLanguages.firstOrNull { it.code == code }?.nativeName ?: code
+        }
+        val appearanceSummary = remember(appearanceConfig, selectedQuickTheme, languageLabel) {
+            formatKiyoriSettingsAppearanceSummary(
+                appearanceConfig = appearanceConfig,
+                quickTheme = selectedQuickTheme,
+                languageLabel = languageLabel,
+            )
+        }
         val scope = rememberCoroutineScope()
         var showThemeMenu by remember { mutableStateOf(false) }
         var showVersionInfoDialog by remember { mutableStateOf(false) }
@@ -326,6 +435,7 @@ internal fun KiyoriSettingsHomePage(
                     )
                 }
             },
+            bottomContentPadding = bottomContentPadding,
             modifier = modifier,
         ) {
             item(key = "settings_home_search_capsule") {
@@ -336,13 +446,15 @@ internal fun KiyoriSettingsHomePage(
                     )
                 }
             }
-            itemsIndexed(
-                items = kiyoriSettingsHomeGroups,
-                key = { index, _ -> "settings_home_group_$index" },
-                contentType = { _, _ -> "settings_group_card" },
-            ) { _, group ->
+            items(
+                items = kiyoriSettingsHomeSections,
+                key = { section -> "settings_home_section_${section.id}" },
+                contentType = { "settings_group_card" },
+            ) { section ->
                 KiyoriSettingsHomeGroupCard(
-                    entries = group,
+                    sectionTitle = section.title,
+                    entries = section.entries,
+                    appearanceSummary = appearanceSummary,
                     onOpenAccountConnections = onOpenAccountConnections,
                     onOpenAiAssistant = onOpenAiAssistant,
                     onOpenMiniAppSettings = onOpenMiniAppSettings,
@@ -522,7 +634,9 @@ private fun KiyoriSettingsHeaderAction(
 
 @Composable
 private fun KiyoriSettingsHomeGroupCard(
+    sectionTitle: String,
     entries: List<KiyoriSettingsHomeEntry>,
+    appearanceSummary: String,
     onOpenAccountConnections: () -> Unit,
     onOpenAiAssistant: () -> Unit,
     onOpenMiniAppSettings: () -> Unit,
@@ -537,13 +651,20 @@ private fun KiyoriSettingsHomeGroupCard(
     onOpenMoreFeatures: () -> Unit,
 ) {
     val mistColors = kiyoriMistBackdropColors()
-    // 四个分组左上角不显示文字标题，保持纯粹克制的分组玻璃卡片间距
     KiyoriSettingsSection(
-        title = null,
+        title = sectionTitle,
     ) {
         entries.forEachIndexed { index, entry ->
+            val contour = resolveKiyoriGroupedRowContour(index, entries.size)
+            val trailingSummary = when (entry.action) {
+                KiyoriSettingsHomeAction.OPEN_APPEARANCE_SETTINGS -> appearanceSummary
+                KiyoriSettingsHomeAction.OPEN_MORE_FEATURES -> "存储 · 代理 · 权限 · 诊断"
+                else -> null
+            }
             KiyoriSettingsHomeRow(
                 entry = entry,
+                trailingSummary = trailingSummary,
+                rowShape = contour.toShape(),
                 onOpenAccountConnections = onOpenAccountConnections,
                 onOpenAiAssistant = onOpenAiAssistant,
                 onOpenMiniAppSettings = onOpenMiniAppSettings,
@@ -574,6 +695,8 @@ private fun KiyoriSettingsHomeGroupCard(
 @Composable
 private fun KiyoriSettingsHomeRow(
     entry: KiyoriSettingsHomeEntry,
+    trailingSummary: String?,
+    rowShape: androidx.compose.ui.graphics.Shape,
     onOpenAccountConnections: () -> Unit,
     onOpenAiAssistant: () -> Unit,
     onOpenMiniAppSettings: () -> Unit,
@@ -596,10 +719,15 @@ private fun KiyoriSettingsHomeRow(
             Modifier
                 .fillMaxWidth()
                 .alpha(if (isInteractive) 1f else 0.58f)
-                .kiyoriPressScale(interactionSource, enabled = isInteractive)
+                .clip(rowShape)
+                .kiyoriPressableScale(
+                    interactionSource = interactionSource,
+                    enabled = isInteractive,
+                    inScrollable = true,
+                )
                 .clickable(
                     interactionSource = interactionSource,
-                    indication = ripple(),
+                    indication = ripple(bounded = true),
                     enabled = isInteractive,
                 ) {
                     when (entry.action) {
@@ -644,7 +772,20 @@ private fun KiyoriSettingsHomeRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        if (!trailingSummary.isNullOrBlank()) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = trailingSummary,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.secondaryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.End,
+                modifier = Modifier.widthIn(max = 176.dp),
+            )
+        }
         if (isInteractive) {
+            Spacer(modifier = Modifier.width(4.dp))
             Icon(
                 imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                 contentDescription = null,

@@ -1669,7 +1669,12 @@ class KiyoriSettingsPagesTest {
             repositoryFile(
                 "apps/android/src/main/java/com/kiyori/feature/files/components/FileManagerChrome.kt",
             ).readText()
-        assertTrue(fileManagerChromeSource.contains("windowInsets = WindowInsets.statusBars"))
+        assertTrue(
+            fileManagerChromeSource.contains("windowInsets = WindowInsets.statusBars") ||
+                fileManagerChromeSource.contains(
+                    "windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)",
+                ),
+        )
         assertTrue(fileManagerChromeSource.contains("KiyoriBottomBarRow {"))
         val bottomBarSource = repositoryFile(
             "apps/android/src/main/java/com/kiyori/ui/components/KiyoriBottomBar.kt",

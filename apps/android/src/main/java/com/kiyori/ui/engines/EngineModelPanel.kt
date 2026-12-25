@@ -10,14 +10,10 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.DataObject
-import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.RocketLaunch
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.*
@@ -25,7 +21,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -225,7 +220,6 @@ private fun KiyoriRuntimeHeaderCard(
         title = "Kiyori 原生运行时",
         subtitle = subtitle,
         badgeText = if (execution.isKiyori) "当前使用 · 就绪" else "内置就绪",
-        icon = Icons.Outlined.DataObject,
         isReady = true,
         isError = false,
         busy = false,
@@ -360,7 +354,6 @@ private fun AntigravityUnifiedModelPanel(
         title = "Antigravity 运行时",
         subtitle = agyCardSubtitle,
         badgeText = agyBadgeText,
-        icon = Icons.Outlined.RocketLaunch,
         isReady = installed.issue == null && sessionSupported && overview.connected && overview.catalogError == null,
         isError = installed.issue != null || overview.failed || overview.catalogError != null,
         busy = agyBusy,
@@ -748,7 +741,6 @@ private fun CodexUnifiedModelPanel(
         title = "Codex 运行时",
         subtitle = codexCardSubtitle,
         badgeText = codexBadgeText,
-        icon = Icons.Outlined.Terminal,
         isReady = codexReady && (hasManagedSource || isLegacyBoundPlanThread),
         isError = !codexInstalled || probe.issue != null || installState == RuntimeInstallState.INCOMPATIBLE_VERSION,
         busy = inspection.checking,
@@ -1220,7 +1212,6 @@ private fun DshUnifiedModelPanel(
             status.lifecycleState == RuntimeLifecycleState.PROTOCOL_UNVERIFIED -> "协议待验"
             else -> "未配对"
         },
-        icon = Icons.Outlined.Hub,
         isReady = dshReady,
         isError = status.lifecycleState == RuntimeLifecycleState.LOGIN_REQUIRED,
         busy = loading,
@@ -1376,7 +1367,6 @@ private fun RuntimeQuickControlCard(
     title: String,
     subtitle: String?,
     badgeText: String,
-    icon: ImageVector,
     isReady: Boolean,
     isError: Boolean,
     busy: Boolean,
@@ -1401,11 +1391,6 @@ private fun RuntimeQuickControlCard(
         isReady -> palette.icon.copy(alpha = 0.32f)
         else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.52f)
     }
-    val accentTint = when {
-        isError -> MaterialTheme.colorScheme.error
-        isReady -> palette.icon
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
 
     Surface(
         shape = KiyoriUiShapes.card,
@@ -1422,11 +1407,9 @@ private fun RuntimeQuickControlCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = accentTint,
-                    modifier = Modifier.size(18.dp),
+                KiyoriEngineBrandIcon(
+                    engineId = engineId,
+                    size = 24.dp,
                 )
                 Text(
                     text = title,

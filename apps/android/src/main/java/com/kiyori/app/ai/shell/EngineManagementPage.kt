@@ -2,11 +2,6 @@ package com.kiyori.app.ai.shell
 
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Hub
-import androidx.compose.material.icons.outlined.RocketLaunch
-import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -22,11 +17,14 @@ import com.kiyori.capability.engines.EngineId
 import com.kiyori.capability.engines.RuntimeStatusProjection
 import com.kiyori.capability.engines.RuntimeStatusTone
 import com.kiyori.data.preferences.ModelConfigManager
+import com.kiyori.design.theme.KiyoriFeedbackContour
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.resolveKiyoriGroupedRowContour
 import com.kiyori.integration.ai.accounts.AntigravityAccountOwner
 import com.kiyori.integration.ai.accounts.DefaultConnectionDirectory
 import com.kiyori.integration.ai.engines.EngineAssembly
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
+import com.kiyori.ui.engines.KiyoriEngineBrandIcon
 
 /**
  * 智能体管理目录页（对齐定稿 §4.1）：
@@ -124,8 +122,10 @@ internal fun EngineManagementPage(
                 KiyoriHubSettingsRow(
                     title = "Kiyori",
                     subtitle = stringResource(R.string.agents_kiyori_subtitle),
-                    icon = Icons.Outlined.AutoAwesome,
-                    tinted = false,
+                    leadingContent = {
+                        KiyoriEngineBrandIcon(engineId = EngineId.KIYORI, size = 32.dp)
+                    },
+                    contour = KiyoriFeedbackContour.GROUP_SINGLE,
                     value = kiyoriStatusText,
                     valueTone = kiyoriTone,
                     onClick = onOpenKiyoriRuntime,
@@ -139,12 +139,15 @@ internal fun EngineManagementPage(
                 footer = stringResource(R.string.agents_footer_note),
             ) {
                 externalOrder.forEachIndexed { index, engineId ->
+                    val rowContour = resolveKiyoriGroupedRowContour(index, externalOrder.size)
                     when (engineId) {
                         EngineId.CODEX -> {
                             KiyoriHubSettingsRow(
                                 title = codexInstance.displayName,
-                                icon = Icons.Outlined.Terminal,
-                                tinted = false,
+                                leadingContent = {
+                                    KiyoriEngineBrandIcon(engineId = EngineId.CODEX, size = 32.dp)
+                                },
+                                contour = rowContour,
                                 value = codexInstance.statusSummary,
                                 valueTone = codexInstance.tone.toHubValueTone(),
                                 onClick = onOpenCodexSettings,
@@ -153,8 +156,10 @@ internal fun EngineManagementPage(
                         EngineId.ANTIGRAVITY -> {
                             KiyoriHubSettingsRow(
                                 title = antigravityInstance.displayName,
-                                icon = Icons.Outlined.RocketLaunch,
-                                tinted = false,
+                                leadingContent = {
+                                    KiyoriEngineBrandIcon(engineId = EngineId.ANTIGRAVITY, size = 32.dp)
+                                },
+                                contour = rowContour,
                                 value = antigravityInstance.statusSummary,
                                 valueTone = antigravityInstance.tone.toHubValueTone(),
                                 onClick = onOpenAntigravity,
@@ -168,8 +173,10 @@ internal fun EngineManagementPage(
                             }
                             KiyoriHubSettingsRow(
                                 title = dshInstance.displayName,
-                                icon = Icons.Outlined.Hub,
-                                tinted = false,
+                                leadingContent = {
+                                    KiyoriEngineBrandIcon(engineId = EngineId.DEEPSEEK_HARNESS, size = 32.dp)
+                                },
+                                contour = rowContour,
                                 value = dshSummary,
                                 valueTone = dshInstance.tone.toHubValueTone(),
                                 onClick = onOpenDshRuntime,

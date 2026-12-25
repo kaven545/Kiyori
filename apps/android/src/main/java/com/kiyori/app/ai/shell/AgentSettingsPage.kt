@@ -205,6 +205,7 @@ internal fun AgentSettingsPage(
         else -> null
     }
 
+    KiyoriSpotFocusScope(targetAnchor = initialAnchor) {
     KiyoriCollapsingSettingsPage(
         title = stringResource(R.string.agent_settings_title),
         onBack = {
@@ -326,8 +327,17 @@ internal fun AgentSettingsPage(
                 key = { it.id.name },
             ) { group ->
                 val groupTone = group.id.tone
+                val sectionModifier = if (group.id == AgentSettingsGroupId.CHAT_APPEARANCE) {
+                    Modifier.kiyoriSpotAnchor(
+                        anchor = KiyoriSettingsAnchor.AGENT_APPEARANCE_GROUP,
+                        cornerRadius = 20.dp,
+                    )
+                } else {
+                    Modifier
+                }
                 KiyoriHubSettingsSection(
                     title = stringResource(group.id.titleRes),
+                    modifier = sectionModifier,
                 ) {
                     group.entries.forEachIndexed { index, row ->
                         val (valueText, valueTone) = when (row.id) {
@@ -374,5 +384,6 @@ internal fun AgentSettingsPage(
                 Spacer(Modifier.height(12.dp))
             }
         }
+    }
     }
 }

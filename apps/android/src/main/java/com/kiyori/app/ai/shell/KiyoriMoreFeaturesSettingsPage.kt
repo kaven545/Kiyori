@@ -37,6 +37,7 @@ import com.kiyori.platform.network.KiyoriNetworkProxyStoreState
 import com.kiyori.platform.storage.KiyoriExportPreferences
 import com.kiyori.runtime.tools.system.RootAuthorizer
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
+import com.kiyori.ui.components.settings.KiyoriSettingsSection
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -149,6 +150,50 @@ internal val kiyoriMoreFeaturesSettingsGroups =
         ),
     )
 
+private val moreFeaturesEntriesByAction: Map<KiyoriMoreFeaturesSettingsAction, KiyoriMoreFeaturesSettingsEntrySpec> =
+    kiyoriMoreFeaturesSettingsGroups
+        .flatMap(KiyoriMoreFeaturesSettingsGroupSpec::entries)
+        .associateBy(KiyoriMoreFeaturesSettingsEntrySpec::action)
+
+private fun moreFeatureEntry(
+    action: KiyoriMoreFeaturesSettingsAction,
+): KiyoriMoreFeaturesSettingsEntrySpec =
+    requireNotNull(moreFeaturesEntriesByAction[action]) { "Missing more-feature entry for $action" }
+
+/**
+ * 重组后的「更多功能」展示分区（数据与存储 / 系统与隐私 / 帮助与关于），
+ * 同时保留 `kiyoriMoreFeaturesSettingsGroups` 作为历史契约与测试兼容数据投影。
+ */
+internal val kiyoriMoreFeaturesDisplaySections: List<KiyoriMoreFeaturesSettingsGroupSpec> =
+    listOf(
+        KiyoriMoreFeaturesSettingsGroupSpec(
+            title = "数据与存储",
+            description = "管理工作区、下载目录、主动导出根与 AI 产物保存路径",
+            entries = listOf(
+                moreFeatureEntry(KiyoriMoreFeaturesSettingsAction.OPEN_STORAGE_PATHS),
+            ),
+        ),
+        KiyoriMoreFeaturesSettingsGroupSpec(
+            title = "系统与隐私",
+            description = "集中管理应用与设备能力授权及应用内网络代理规则",
+            entries = listOf(
+                moreFeatureEntry(KiyoriMoreFeaturesSettingsAction.OPEN_PERMISSIONS),
+                moreFeatureEntry(KiyoriMoreFeaturesSettingsAction.OPEN_NETWORK_PROXY),
+            ),
+        ),
+        KiyoriMoreFeaturesSettingsGroupSpec(
+            title = "帮助与关于",
+            description = "随时回顾首次引导、排查诊断日志并查阅协议与开源许可",
+            entries = listOf(
+                moreFeatureEntry(KiyoriMoreFeaturesSettingsAction.OPEN_ONBOARDING_REVIEW),
+                moreFeatureEntry(KiyoriMoreFeaturesSettingsAction.OPEN_LOG_CONSOLE),
+                moreFeatureEntry(KiyoriMoreFeaturesSettingsAction.OPEN_USER_AGREEMENT),
+                moreFeatureEntry(KiyoriMoreFeaturesSettingsAction.OPEN_PRIVACY_POLICY),
+                moreFeatureEntry(KiyoriMoreFeaturesSettingsAction.OPEN_OPEN_SOURCE),
+            ),
+        ),
+    )
+
 @Composable
 internal fun KiyoriMoreFeaturesSettingsPage(
     onBack: () -> Unit,
@@ -222,12 +267,12 @@ internal fun KiyoriMoreFeaturesSettingsPage(
         modifier = modifier,
     ) {
         items(
-            items = kiyoriMoreFeaturesSettingsGroups,
+            items = kiyoriMoreFeaturesDisplaySections,
             key = KiyoriMoreFeaturesSettingsGroupSpec::title,
         ) { group ->
-            KiyoriSettingsGroupSection(
+            KiyoriSettingsSection(
                 title = group.title,
-                description = group.description,
+                footer = group.description,
             ) {
                 group.entries.forEachIndexed { index, entry ->
                     val statusValue =
