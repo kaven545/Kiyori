@@ -235,14 +235,13 @@ fun SkillConfigScreen(
                 .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
             if (skillsLoadFailed) {
-                Text(stringResource(R.string.pkg_details_load_failed), color = MaterialTheme.colorScheme.error)
-                TextButton(
-                    enabled = !isLoading,
-                    onClick = { scope.launch { refreshSkills() } },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Text(stringResource(R.string.pkg_details_retry))
-                }
+                com.kiyori.ui.components.KiyoriInlineNotice(
+                    title = stringResource(R.string.pkg_details_load_failed),
+                    tone = KiyoriSemanticTone.RED,
+                    actionLabel = stringResource(R.string.pkg_details_retry),
+                    onAction = { if (!isLoading) scope.launch { refreshSkills() } },
+                    modifier = Modifier.padding(bottom = 10.dp),
+                )
             }
             com.kiyori.ui.components.settings.KiyoriSettingsGroupCard(
                 modifier = Modifier.fillMaxWidth(),

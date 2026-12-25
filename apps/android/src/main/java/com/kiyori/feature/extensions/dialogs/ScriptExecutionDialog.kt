@@ -203,34 +203,31 @@ fun ScriptExecutionDialog(
 
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            executionResults.forEach { result ->
-                                com.kiyori.ui.components.KiyoriGlassCard(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    cornerRadius = 14.dp,
-                                    containerColor = if (result.success)
-                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-                                    else
-                                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(10.dp).fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = if (result.success) Icons.Filled.CheckCircle else Icons.Filled.Error,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
-                                            tint = if (result.success) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            text = if (result.success) result.result.toString() else stringResource(R.string.script_error, result.error ?: ""),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
+                            executionResults.forEachIndexed { idx, result ->
+                                val outputText = if (result.success) {
+                                    result.result.toString()
+                                } else {
+                                    stringResource(R.string.script_error, result.error ?: "")
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    com.kiyori.ui.components.KiyoriInlineNotice(
+                                        title = if (result.success) {
+                                            "${stringResource(R.string.execution_result)} #${idx + 1}"
+                                        } else {
+                                            stringResource(R.string.script_error, result.error?.lineSequence()?.firstOrNull().orEmpty())
+                                        },
+                                        tone = if (result.success) {
+                                            com.kiyori.design.theme.KiyoriSemanticTone.GREEN
+                                        } else {
+                                            com.kiyori.design.theme.KiyoriSemanticTone.RED
+                                        },
+                                    )
+                                    com.kiyori.ui.components.KiyoriCollapsibleLogBox(
+                                        text = outputText,
+                                        initiallyExpanded = idx == executionResults.lastIndex,
+                                    )
                                 }
                             }
                         }

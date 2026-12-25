@@ -114,7 +114,7 @@ fun PluginTabContent(
                 contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp)
             ) {
                 if (plugins.isEmpty()) {
-                    item(key = "empty_plugins_state") {
+                    item(key = "empty_plugins_state", contentType = "empty_state") {
                         EmptyState(
                             message =
                                 stringResource(
@@ -128,11 +128,13 @@ fun PluginTabContent(
                     }
                 }
 
+                val enabledPackageSet = enabledPackageNames.toHashSet()
                 itemsIndexed(
                     items = orderedItems,
-                    key = { _, (packageName, _) -> packageName }
+                    key = { _, (packageName, _) -> packageName },
+                    contentType = { _, _ -> "plugin_row" },
                 ) { _, (packageName, details) ->
-                    val isEnabled = enabledPackageNames.contains(packageName)
+                    val isEnabled = packageName in enabledPackageSet
                     val logo by
                         androidx.compose.runtime.produceState<PackageManager.ToolPkgLogoBytes?>(
                             initialValue = null,
@@ -224,13 +226,10 @@ fun PluginTabContent(
                                         }
                                     }
                                 } else {
-                                    KiyoriSemanticIconBadge(
-                                        imageVector = Icons.Default.Apps,
-                                        tone = KiyoriSemanticTone.PURPLE,
-                                        contentDescription = null,
-                                        containerSize = 42.dp,
-                                        iconSize = 22.dp,
-                                        shape = KiyoriUiShapes.control,
+                                    com.kiyori.ui.components.KiyoriIdentityAvatar(
+                                        identity = packageName,
+                                        title = details.displayName,
+                                        size = 42.dp,
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(12.dp))

@@ -43,9 +43,11 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -97,7 +99,7 @@ import java.util.Locale
 
 private const val NETWORK_LOG_TAG = "WebSessionNetworkLog"
 
-private enum class BrowserNetworkLogFilter(
+internal enum class BrowserNetworkLogFilter(
     val category: BrowserNetworkRequestCategory?,
     val blockedOnly: Boolean = false,
 ) {
@@ -136,15 +138,19 @@ internal fun WebSessionBrowserNetworkLog(
     var detailEntry by remember { mutableStateOf<WebSessionBrowserNetworkEntry?>(null) }
     var imageViewerSnapshot by remember { mutableStateOf<BrowserImageViewerSnapshot?>(null) }
     var pendingImageSaveItem by remember { mutableStateOf<BrowserImageViewerItem?>(null) }
-    val filteredEntries =
-        remember(entries, selectedFilter, query) {
-            filterBrowserNetworkLogEntries(
-                entries = entries,
-                category = selectedFilter.category,
-                query = query,
-                blockedOnly = selectedFilter.blockedOnly,
-            )
+    // 单趟后台计算全部 11 个筛选桶计数与过滤条目，消除组合期 O(11 × N) 重复遍历与主线程搜索卡顿。
+    val logSnapshot by produceState(
+        initialValue = computeBrowserNetworkLogSnapshot(entries, selectedFilter, query),
+        key1 = entries,
+        key2 = selectedFilter,
+        key3 = query,
+    ) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            computeBrowserNetworkLogSnapshot(entries, selectedFilter, query)
         }
+    }
+    val filteredEntries = logSnapshot.filteredEntries
+    val filterCounts = logSnapshot.filterCounts
     val copiedMessage = stringResource(R.string.web_session_network_log_copied)
     val externalOpenFailedMessage = stringResource(R.string.web_session_network_log_external_open_failed)
     val startDownloadUrl: (String, String?) -> Unit = { url, mediaCandidateId ->
@@ -206,14 +212,7 @@ internal fun WebSessionBrowserNetworkLog(
             BrowserNetworkLogFilter.entries.forEach { filter ->
                 BrowserNetworkLogFilterChip(
                     label = browserNetworkLogFilterLabel(filter),
-                    count =
-                        if (filter.blockedOnly) {
-                            entries.count(WebSessionBrowserNetworkEntry::blocked)
-                        } else if (filter.category == null) {
-                            entries.size
-                        } else {
-                            entries.count { entry -> entry.category == filter.category }
-                        },
+                    count = filterCounts[filter] ?: 0,
                     selected = selectedFilter == filter,
                     onClick = { selectedFilter = filter },
                 )
@@ -257,6 +256,7 @@ internal fun WebSessionBrowserNetworkLog(
                     key = { _, entry ->
                         "${entry.documentToken}_${entry.kind}_${entry.resourceIdentity}_${entry.elementSelector}"
                     },
+                    contentType = { _, _ -> "network_log_row" },
                 ) { _, entry ->
                     BrowserNetworkLogRow(
                         entry = entry,
@@ -790,13 +790,11 @@ private fun BrowserNetworkLogDetailsDialog(
                 )
                 BrowserNetworkLogDetailRow(
                     stringResource(R.string.web_session_network_log_detail_first_seen),
-                    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM)
-                        .format(Date(entry.firstSeenAt)),
+                    formatBrowserNetworkLogDateTime(entry.firstSeenAt),
                 )
                 BrowserNetworkLogDetailRow(
                     stringResource(R.string.web_session_network_log_detail_last_seen),
-                    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM)
-                        .format(Date(entry.lastSeenAt)),
+                    formatBrowserNetworkLogDateTime(entry.lastSeenAt),
                 )
                 BrowserNetworkLogDetailRow(
                     stringResource(R.string.web_session_network_log_detail_request_count),
@@ -944,6 +942,56 @@ private fun browserNetworkCategoryLabel(category: BrowserNetworkRequestCategory)
 private fun copyNetworkLogUrl(context: Context, url: String) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     clipboard.setPrimaryClip(ClipData.newPlainText("Kiyori network request", url))
+}
+
+private val BROWSER_NETWORK_LOG_DATETIME_FORMATTER: java.time.format.DateTimeFormatter =
+    java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+
+internal fun formatBrowserNetworkLogDateTime(epochMillis: Long): String {
+    if (epochMillis <= 0L) return ""
+    return java.time.Instant.ofEpochMilli(epochMillis)
+        .atZone(java.time.ZoneId.systemDefault())
+        .format(BROWSER_NETWORK_LOG_DATETIME_FORMATTER)
+}
+
+@Immutable
+internal data class BrowserNetworkLogSnapshot(
+    val filterCounts: Map<BrowserNetworkLogFilter, Int>,
+    val filteredEntries: List<WebSessionBrowserNetworkEntry>,
+)
+
+/**
+ * 单趟计算全部 11 个网络日志筛选桶计数与当前过滤列表，避免组合期 O(11 × N) 全量扫描。
+ */
+internal fun computeBrowserNetworkLogSnapshot(
+    entries: List<WebSessionBrowserNetworkEntry>,
+    selectedFilter: BrowserNetworkLogFilter,
+    query: String,
+): BrowserNetworkLogSnapshot {
+    val categoryCounts = java.util.EnumMap<BrowserNetworkRequestCategory, Int>(BrowserNetworkRequestCategory::class.java)
+    var blockedCount = 0
+    for (entry in entries) {
+        if (entry.blocked) blockedCount++
+        categoryCounts[entry.category] = (categoryCounts[entry.category] ?: 0) + 1
+    }
+    val counts = java.util.EnumMap<BrowserNetworkLogFilter, Int>(BrowserNetworkLogFilter::class.java)
+    for (filter in BrowserNetworkLogFilter.entries) {
+        counts[filter] = when {
+            filter.blockedOnly -> blockedCount
+            filter.category == null -> entries.size
+            else -> categoryCounts[filter.category] ?: 0
+        }
+    }
+    val filtered = filterBrowserNetworkLogEntries(
+        entries = entries,
+        category = selectedFilter.category,
+        query = query,
+        blockedOnly = selectedFilter.blockedOnly,
+    )
+    return BrowserNetworkLogSnapshot(
+        filterCounts = counts,
+        filteredEntries = filtered,
+    )
 }
 
 private fun openNetworkLogUrlExternally(

@@ -33,6 +33,7 @@ import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.LightMode
@@ -283,17 +284,20 @@ internal fun KiyoriSettingsHomePage(
             onBack = onBack ?: {},
             navigationIconVisible = onBack != null,
             collapseOnScroll = false,
-            headerActionWidth = (KiyoriTopBarGeometry.action * 4).dp,
+            headerActionWidth = (KiyoriTopBarGeometry.action * 3).dp,
             headerAction = {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    KiyoriSettingsHeaderAction(R.drawable.ic_kiyori_settings_header_top_search, "搜索设置", KiyoriIconRole.BROWSER, onOpenSearch)
                     KiyoriSettingsHeaderAction(R.drawable.ic_kiyori_settings_header_scan, "扫一扫", KiyoriIconRole.SCANNER, onOpenScanner)
-                    KiyoriSettingsHeaderAction(R.drawable.ic_kiyori_settings_header_top_refresh, "版本信息", KiyoriIconRole.HISTORY) {
-                        showVersionInfoDialog = true
+                    com.kiyori.ui.components.KiyoriTopBarIconButton(onClick = { showVersionInfoDialog = true }) {
+                        Icon(
+                            imageVector = androidx.compose.material.icons.Icons.Outlined.Info,
+                            contentDescription = "版本信息",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
                     }
                     KiyoriSettingsThemeShortcut(
                         effectiveDarkTheme = effectiveDarkTheme,
@@ -332,7 +336,11 @@ internal fun KiyoriSettingsHomePage(
                     )
                 }
             }
-            itemsIndexed(kiyoriSettingsHomeGroups) { _, group ->
+            itemsIndexed(
+                items = kiyoriSettingsHomeGroups,
+                key = { index, _ -> "settings_home_group_$index" },
+                contentType = { _, _ -> "settings_group_card" },
+            ) { _, group ->
                 KiyoriSettingsHomeGroupCard(
                     entries = group,
                     onOpenAccountConnections = onOpenAccountConnections,

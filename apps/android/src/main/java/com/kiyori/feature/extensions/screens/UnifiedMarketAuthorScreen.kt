@@ -18,10 +18,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -30,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,8 +80,12 @@ fun UnifiedMarketAuthorScreen(
     val openingEntryId by viewModel.openingEntryId.collectAsState()
     val hasLoaded by viewModel.hasLoaded.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
-    val ownedEntries = entries.filter { it.relation.equals("owner", ignoreCase = true) }
-    val contributedEntries = entries.filter { it.relation.equals("contributor", ignoreCase = true) }
+    val ownedEntries = remember(entries) {
+        entries.filter { it.relation.equals("owner", ignoreCase = true) }
+    }
+    val contributedEntries = remember(entries) {
+        entries.filter { it.relation.equals("contributor", ignoreCase = true) }
+    }
     val displayName = authorLogin.ifBlank { authorId.removePrefix("gh_") }
 
     BindMarketSearchToTopBar(
@@ -101,37 +108,43 @@ fun UnifiedMarketAuthorScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item {
+        item(key = "author_hero", contentType = "author_hero") {
             MarketAuthorHeaderCard(
                 authorId = authorId,
                 displayName = displayName,
-                avatarUrl = authorAvatarUrl
+                avatarUrl = authorAvatarUrl,
+                ownedCount = ownedEntries.size,
+                contributedCount = contributedEntries.size,
+                isLoading = isLoading,
+                onRefresh = { viewModel.loadEntries(refresh = true) },
             )
         }
 
-        item {
-            Column {
-                errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-                TextButton(
-                    enabled = !isLoading,
-                    onClick = { viewModel.loadEntries(refresh = true) },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Text(stringResource(R.string.refresh))
-                }
+        errorMessage?.let { message ->
+            item(key = "author_error", contentType = "author_error") {
+                com.kiyori.ui.components.KiyoriInlineNotice(
+                    title = message,
+                    tone = com.kiyori.design.theme.KiyoriSemanticTone.RED,
+                    actionLabel = stringResource(R.string.refresh),
+                    onAction = { viewModel.loadEntries(refresh = true) },
+                )
             }
         }
 
         if (isLoading && !hasLoaded) {
-            item {
+            item(key = "author_loading", contentType = "author_loading") {
                 MarketAuthorLoadingCard()
             }
         } else {
             if (ownedEntries.isNotEmpty()) {
-                item {
+                item(key = "owned_header", contentType = "section_header") {
                     MarketAuthorSectionTitle(text = stringResource(R.string.market_author_profile_owned))
                 }
-                items(ownedEntries, key = { "owned-${it.id}" }) { entry ->
+                items(
+                    items = ownedEntries,
+                    key = { "owned-${it.id}" },
+                    contentType = { "author_entry" },
+                ) { entry ->
                     MarketAuthorEntryCard(
                         entry = entry,
                         enabled = openingEntryId == null,
@@ -142,10 +155,14 @@ fun UnifiedMarketAuthorScreen(
             }
 
             if (contributedEntries.isNotEmpty()) {
-                item {
+                item(key = "contributed_header", contentType = "section_header") {
                     MarketAuthorSectionTitle(text = stringResource(R.string.market_author_profile_contributed))
                 }
-                items(contributedEntries, key = { "contributed-${it.id}" }) { entry ->
+                items(
+                    items = contributedEntries,
+                    key = { "contributed-${it.id}" },
+                    contentType = { "author_entry" },
+                ) { entry ->
                     MarketAuthorEntryCard(
                         entry = entry,
                         enabled = openingEntryId == null,
@@ -156,7 +173,7 @@ fun UnifiedMarketAuthorScreen(
             }
 
             if (hasLoaded && errorMessage == null && ownedEntries.isEmpty() && contributedEntries.isEmpty()) {
-                item {
+                item(key = "author_empty", contentType = "author_empty") {
                     MarketAuthorEmptyCard()
                 }
             }
@@ -168,58 +185,57 @@ fun UnifiedMarketAuthorScreen(
 private fun MarketAuthorHeaderCard(
     authorId: String,
     displayName: String,
-    avatarUrl: String
+    avatarUrl: String,
+    ownedCount: Int,
+    contributedCount: Int,
+    isLoading: Boolean,
+    onRefresh: () -> Unit,
 ) {
     com.kiyori.ui.components.KiyoriGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        cornerRadius = 18.dp,
+        shape = KiyoriUiShapes.groupCard,
+        contentPadding = PaddingValues(0.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            if (avatarUrl.isNotBlank()) {
-                Image(
-                    painter = rememberAsyncImagePainter(avatarUrl),
+        com.kiyori.ui.components.KiyoriPageHero(
+            title = displayName,
+            subtitle = stringResource(R.string.market_author_profile_id, authorId),
+            leading = {
+                com.kiyori.ui.components.KiyoriIdentityAvatar(
+                    identity = authorId,
+                    title = displayName,
+                    size = 56.dp,
+                    imageModel = avatarUrl.takeIf { it.isNotBlank() },
                     contentDescription = stringResource(R.string.user_avatar),
-                    modifier = Modifier
-                        .size(58.dp)
-                        .clip(CircleShape),
-                    contentScale = ContentScale.Crop
                 )
-            } else {
-                Icon(
-                    imageVector = Icons.Default.AccountCircle,
-                    contentDescription = null,
-                    modifier = Modifier.size(58.dp),
-                    tint = kiyoriIconColor(Icons.Default.AccountCircle)
-                )
-            }
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = displayName,
-                    modifier = Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = stringResource(R.string.market_author_profile_id, authorId),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
+            },
+            trailing = {
+                IconButton(
+                    enabled = !isLoading,
+                    onClick = onRefresh,
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Refresh,
+                        contentDescription = stringResource(R.string.refresh),
+                    )
+                }
+            },
+            stats = listOf(
+                com.kiyori.ui.components.KiyoriHeroStatData(
+                    value = ownedCount.toString(),
+                    label = stringResource(R.string.market_author_profile_owned),
+                ),
+                com.kiyori.ui.components.KiyoriHeroStatData(
+                    value = contributedCount.toString(),
+                    label = stringResource(R.string.market_author_profile_contributed),
+                ),
+                com.kiyori.ui.components.KiyoriHeroStatData(
+                    value = (ownedCount + contributedCount).toString(),
+                    label = stringResource(R.string.market_tab_all),
+                ),
+            ),
+            contentPadding = PaddingValues(18.dp),
+        )
     }
 }
 

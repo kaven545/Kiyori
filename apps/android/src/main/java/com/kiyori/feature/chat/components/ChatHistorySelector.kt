@@ -2423,7 +2423,14 @@ internal fun ChatHistorySelector(
                             is HistoryListItem.Header -> it.key
                             is HistoryListItem.Item -> it.history.id
                         }
-                    }
+                    },
+                    contentType = {
+                        when (it) {
+                            is HistoryListItem.CharacterHeader -> "character_header"
+                            is HistoryListItem.Header -> "group_header"
+                            is HistoryListItem.Item -> "chat_row"
+                        }
+                    },
                 ) { item ->
                     when (item) {
                         is HistoryListItem.CharacterHeader -> {

@@ -27,6 +27,14 @@ import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.tools.AIToolHandler
 import kotlinx.coroutines.launch
 
+/** 解析上一级目录路径，修复 `"/foo".substringBeforeLast("/")` 产生空字符串的问题。 */
+internal fun resolveFileListParentPath(path: String): String {
+    val normalized = path.trimEnd('/')
+    if (normalized.isEmpty()) return "/"
+    val idx = normalized.lastIndexOf('/')
+    return if (idx <= 0) "/" else normalized.substring(0, idx)
+}
+
 @Composable
 fun FileListPane(
         path: String,
@@ -37,48 +45,49 @@ fun FileListPane(
         onFileClick: (FileItem) -> Unit
 ) {
     val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
-    val toolHandler = AIToolHandler.getInstance(context)
+    val toolHandler = remember(context) { AIToolHandler.getInstance(context) }
 
     var files by remember { mutableStateOf<List<FileItem>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var selectedFile by remember { mutableStateOf<FileItem?>(null) }
 
-    // 加载目录内容
+    // 直接在 LaunchedEffect(path) 作用域内于 Dispatchers.IO 执行：目录快速切换时旧请求自动取消，
+    // 消除旧 coroutineScope.launch 在主线程执行 I/O 及迟到结果覆盖新目录的竞态。
     LaunchedEffect(path) {
         isLoading = true
         error = null
-
-        coroutineScope.launch {
-            try {
+        try {
+            val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 val listFilesTool =
-                        AITool(
-                                name = "list_files",
-                                parameters = listOf(ToolParameter("path", path))
-                        )
-                val result = toolHandler.executeTool(listFilesTool)
-                if (result.success) {
-                    val directoryListing = result.result as DirectoryListingData
-                    val fileList =
-                            directoryListing.entries.map { entry ->
-                                FileItem(
-                                        name = entry.name,
-                                        isDirectory = entry.isDirectory,
-                                        size = entry.size,
-                                        lastModified = entry.lastModified.toLongOrNull() ?: 0
-                                )
-                            }
-                    files = listOf(FileItem("..", true, 0, 0)) + fileList
-                } else {
-                    error = result.error ?: "Unknown error"
-                }
-            } catch (e: Exception) {
-                AppLogger.e("FileListPane", "Error loading directory", e)
-                error = "Error: ${e.message}"
-            } finally {
-                isLoading = false
+                    AITool(
+                        name = "list_files",
+                        parameters = listOf(ToolParameter("path", path))
+                    )
+                toolHandler.executeTool(listFilesTool)
             }
+            if (result.success) {
+                val directoryListing = result.result as DirectoryListingData
+                val fileList =
+                    directoryListing.entries.map { entry ->
+                        FileItem(
+                            name = entry.name,
+                            isDirectory = entry.isDirectory,
+                            size = entry.size,
+                            lastModified = entry.lastModified.toLongOrNull() ?: 0
+                        )
+                    }
+                files = listOf(FileItem("..", true, 0, 0)) + fileList
+            } else {
+                error = result.error ?: "Unknown error"
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            AppLogger.e("FileListPane", "Error loading directory", e)
+            error = "Error: ${e.message}"
+        } finally {
+            isLoading = false
         }
     }
 
@@ -124,10 +133,10 @@ fun FileListPane(
                             modifier = Modifier.weight(1f)
                     )
 
-                    if (path != "/sdcard") {
+                    if (path != "/sdcard" && path != "/") {
                         IconButton(
-                                onClick = { onPathChange(path.substringBeforeLast("/")) },
-                                modifier = Modifier.size(40.dp)
+                                onClick = { onPathChange(resolveFileListParentPath(path)) },
+                                modifier = Modifier.size(48.dp)
                         ) {
                             Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -179,7 +188,11 @@ fun FileListPane(
                         contentPadding = PaddingValues(4.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    items(files) { file ->
+                    items(
+                        items = files,
+                        key = { file -> "${path}/${file.name}" },
+                        contentType = { file -> if (file.isDirectory) "dir" else "file" },
+                    ) { file ->
                         FileListItem(
                                 file = file,
                                 thumbnailPath = com.kiyori.feature.files.models.fileManagerJoinPath(path, file.name),

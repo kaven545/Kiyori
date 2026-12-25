@@ -1142,22 +1142,34 @@ private fun MCPConfigContent(
     )
 
     if (configurationReadError) {
-        Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(stringResource(R.string.mcp_configuration_read_failed), color = MaterialTheme.colorScheme.error)
-            androidx.compose.foundation.text.selection.SelectionContainer {
-                Text(mcpLocalServer.getConfigFilePath(), style = MaterialTheme.typography.bodySmall)
+        Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            com.kiyori.ui.components.KiyoriInlineNotice(
+                title = stringResource(R.string.mcp_configuration_read_failed),
+                tone = KiyoriSemanticTone.RED,
+                actionLabel = stringResource(R.string.mcp_retry),
+                onAction = {
+                    if (!reloadingConfig) {
+                        reloadingConfig = true
+                        reloadFailed = false
+                        scope.launch {
+                            try { mcpLocalServer.reloadConfigurations(); refreshMcpScreen(); toolRefreshTrigger++ }
+                            catch (cancelled: CancellationException) { throw cancelled }
+                            catch (_: Exception) { reloadFailed = true }
+                            finally { reloadingConfig = false }
+                        }
+                    }
+                },
+            )
+            com.kiyori.ui.components.KiyoriCollapsibleLogBox(
+                text = mcpLocalServer.getConfigFilePath(),
+                initiallyExpanded = true,
+            )
+            if (reloadFailed) {
+                com.kiyori.ui.components.KiyoriInlineNotice(
+                    title = stringResource(R.string.mcp_configuration_reload_failed),
+                    tone = KiyoriSemanticTone.ORANGE,
+                )
             }
-            if (reloadFailed) Text(stringResource(R.string.mcp_configuration_reload_failed), color = MaterialTheme.colorScheme.error)
-            Button(enabled = !reloadingConfig, onClick = {
-                reloadingConfig = true
-                reloadFailed = false
-                scope.launch {
-                    try { mcpLocalServer.reloadConfigurations(); refreshMcpScreen(); toolRefreshTrigger++ }
-                    catch (cancelled: CancellationException) { throw cancelled }
-                    catch (_: Exception) { reloadFailed = true }
-                    finally { reloadingConfig = false }
-                }
-            }) { Text(stringResource(R.string.mcp_retry)) }
         }
         return
     }
@@ -1186,12 +1198,14 @@ private fun MCPConfigContent(
                     bottom = 24.dp,
                 ),
         ) {
-                    if (refreshFailed) item {
-                        Text(stringResource(R.string.mcp_configuration_reload_failed), color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.fillMaxWidth().padding(16.dp))
+                    if (refreshFailed) item(key = "mcp_refresh_failed", contentType = "notice") {
+                        com.kiyori.ui.components.KiyoriInlineNotice(
+                            title = stringResource(R.string.mcp_configuration_reload_failed),
+                            tone = KiyoriSemanticTone.RED,
+                        )
                     }
-                    // 状态指示器
-                    item {
+                    // 状态指示器（接入统一 dsh-Go KiyoriDshOverviewCard + KiyoriStatusDot）
+                    item(key = "mcp_overview_card", contentType = "overview_card") {
                         val statusTone =
                             when {
                                 totalEnabledPlugins == 0 -> KiyoriSemanticTone.CYAN
@@ -1200,47 +1214,35 @@ private fun MCPConfigContent(
                                 successfulToolRequests > 0 -> KiyoriSemanticTone.ORANGE
                                 else -> KiyoriSemanticTone.RED
                             }
-                        val statusColors = statusTone.resolveColors()
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            color = mist.cardFill,
-                            shape = KiyoriUiShapes.groupCard,
-                            border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.mcp_management),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.weight(1f)
+                        com.kiyori.ui.components.KiyoriDshOverviewCard(
+                            leading = {
+                                com.kiyori.ui.components.KiyoriSemanticIconBadge(
+                                    imageVector = Icons.Default.Extension,
+                                    tone = statusTone,
+                                    contentDescription = null,
+                                    containerSize = 44.dp,
+                                    iconSize = 22.dp,
                                 )
-                                
+                            },
+                            title = stringResource(R.string.mcp_management),
+                            subtitle = "${successfulToolRequests}/$totalEnabledPlugins",
+                            trailing = {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .background(
-                                                color = statusColors.icon,
-                                                shape = KiyoriUiShapes.pill
-                                            )
-                                    )
+                                    com.kiyori.ui.components.KiyoriStatusDot(tone = statusTone)
                                     Text(
                                         text = "${successfulToolRequests}/$totalEnabledPlugins",
-                                        style = KiyoriTextStyles.tabular(MaterialTheme.typography.bodySmall),
+                                        style = KiyoriTextStyles.tabular(MaterialTheme.typography.titleSmall),
                                         fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurface,
                                     )
                                 }
-                            }
-                        }
+                            },
+                            footerTone = statusTone,
+                            footerText = mcpLocalServer.getConfigFilePath().substringAfterLast('/'),
+                        )
                     }
 
                     

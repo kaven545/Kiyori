@@ -46,9 +46,16 @@ internal fun AntigravitySettings(assembly: EngineAssembly, account: AntigravityO
         it.registrationId == account.registrationId && it.grantEpoch == account.grantEpoch
     }
     val scope = rememberCoroutineScope()
-    var error by remember(account.registrationId, account.grantEpoch) { mutableStateOf(false) }
+    var feedbackMessage by remember(account.registrationId, account.grantEpoch) { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var feedbackNonce by remember(account.registrationId, account.grantEpoch) { mutableIntStateOf(0) }
     var saving by remember(account.registrationId, account.grantEpoch) { mutableStateOf(false) }
-    fun save(change: (DefaultEnginePreference) -> DefaultEnginePreference) {
+    LaunchedEffect(feedbackNonce) {
+        if (feedbackMessage?.second == false) {
+            delay(2_200)
+            feedbackMessage = null
+        }
+    }
+    fun save(successLabel: String, change: (DefaultEnginePreference) -> DefaultEnginePreference) {
         if (saving) return
         saving = true
         scope.launch {
@@ -62,11 +69,13 @@ internal fun AntigravitySettings(assembly: EngineAssembly, account: AntigravityO
                         change(AntigravityConnectionPlugin.forAccount(it, live))
                     }
                 }
-                error = false
+                feedbackMessage = successLabel to false
+                feedbackNonce++
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                error = true
+                feedbackMessage = "设置未保存，请重新选择。" to true
+                feedbackNonce++
             } finally {
                 saving = false
             }
@@ -81,22 +90,14 @@ internal fun AntigravitySettings(assembly: EngineAssembly, account: AntigravityO
             AntigravityPreferencePicker("默认模型", pref.modelId,
                 listOf(null to "按目录排序") + catalog?.models.orEmpty().map { it.value to it.displayName },
                 !saving && !account.catalogLoading && account.hasUsableCatalog) { selected ->
-                save { it.copy(modelId = selected, effortId = null) }
+                save("已更新默认模型") { it.copy(modelId = selected, effortId = null) }
             }
-            HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                color = MaterialTheme.colorScheme.outlineVariant,
-                thickness = KiyoriSurfaceTokens.outlineWidth,
-            )
+            com.kiyori.ui.components.KiyoriListDivider(insetStart = 16.dp)
             if (levels.isNotEmpty()) {
                 AntigravityPreferencePicker("思考强度", pref.effortId,
                     listOf(null to "由模型决定") + levels.map { it.value to it.displayName },
-                    !saving && !account.catalogLoading) { level -> save { it.copy(effortId = level) } }
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                    thickness = KiyoriSurfaceTokens.outlineWidth,
-                )
+                    !saving && !account.catalogLoading) { level -> save("已更新思考强度") { it.copy(effortId = level) } }
+                com.kiyori.ui.components.KiyoriListDivider(insetStart = 16.dp)
             }
         }
         SettingLink("默认权限", antigravityPermissionTitle(permission), !saving,
@@ -105,20 +106,22 @@ internal fun AntigravitySettings(assembly: EngineAssembly, account: AntigravityO
             Text("当前目录未确认自动审查能力，发送前将由运行时校验。", Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (error) Text("设置未保存，请重新选择。", Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.error)
-        HorizontalDivider(
-            modifier = Modifier.padding(horizontal = 16.dp),
-            color = MaterialTheme.colorScheme.outlineVariant,
-            thickness = KiyoriSurfaceTokens.outlineWidth,
-        )
+        com.kiyori.ui.components.KiyoriListDivider(insetStart = 16.dp)
         SettingLink("Kiyori 工具连接", if (pref.connectionEnabled) "已启用" else "未启用", !saving, onClick = onTools)
+        feedbackMessage?.let { (text, isError) ->
+            com.kiyori.ui.components.KiyoriInlineNotice(
+                title = text,
+                tone = if (isError) com.kiyori.design.theme.KiyoriSemanticTone.RED else com.kiyori.design.theme.KiyoriSemanticTone.GREEN,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
     }
     if (permissions) {
         PermissionPolicyDrawer(
             agy = true, forDefaults = true, canAuto = catalog?.supportsAuto == true, activePreset = permission,
             editable = !saving, blockMessage = "正在保存设置…", onDismiss = { permissions = false },
         ) { selected, dismiss ->
-            save { it.copy(permissionPreset = selected.id) }
+            save("已更新默认权限") { it.copy(permissionPreset = selected.id) }
             dismiss()
         }
     }
@@ -128,16 +131,14 @@ internal fun AntigravitySettings(assembly: EngineAssembly, account: AntigravityO
 private fun SettingLink(
     label: String, value: String, enabled: Boolean, warning: Boolean = false, onClick: () -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-        .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(label, Modifier.weight(0.42f), style = MaterialTheme.typography.bodyLarge)
-        Text(value, Modifier.weight(0.58f), style = MaterialTheme.typography.bodyMedium,
-            textAlign = androidx.compose.ui.text.style.TextAlign.End,
-            color = if (warning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(18.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+    com.kiyori.ui.components.KiyoriListRow(
+        title = label,
+        value = value,
+        danger = warning,
+        enabled = enabled,
+        showChevron = true,
+        onClick = onClick,
+    )
 }
 
 @Composable

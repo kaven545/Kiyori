@@ -41,12 +41,217 @@ import com.kiyori.platform.util.RenderProcessSafeWebViewClient
 import com.kiyori.ui.common.copyPlainTextToClipboard
 import com.kiyori.ui.common.gestures.ownAiContentInteractiveSurface
 import com.kiyori.ui.common.gestures.rememberAiContentHorizontalGestureOwner
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private enum class CodeBlockPreviewType {
     MERMAID,
     HTML
+}
+
+internal const val SYNTAX_HIGHLIGHT_CACHE_MAX_ENTRIES = 2_000
+
+/**
+ * Thread-safe bounded LRU cache for syntax-highlighted code lines, keyed by normalized language
+ * and raw line content. Prevents unbounded memory growth across long conversations while allowing
+ * background highlighting on [Dispatchers.Default].
+ */
+internal class SyntaxHighlightLruCache(
+    private val maxEntries: Int = SYNTAX_HIGHLIGHT_CACHE_MAX_ENTRIES,
+) {
+    private val lock = Any()
+    private val cache =
+        object : LinkedHashMap<String, AnnotatedString>(64, 0.75f, true) {
+            override fun removeEldestEntry(
+                eldest: MutableMap.MutableEntry<String, AnnotatedString>?,
+            ): Boolean = size > maxEntries.coerceAtLeast(1)
+        }
+
+    private fun cacheKey(language: String, line: String): String {
+        return "${language.lowercase()}\u0000$line"
+    }
+
+    fun get(language: String, line: String): AnnotatedString? {
+        val key = cacheKey(language, line)
+        synchronized(lock) {
+            return cache[key]
+        }
+    }
+
+    fun put(language: String, line: String, value: AnnotatedString) {
+        val key = cacheKey(language, line)
+        synchronized(lock) {
+            cache[key] = value
+        }
+    }
+
+    fun getOrPut(
+        language: String,
+        line: String,
+        compute: () -> AnnotatedString,
+    ): AnnotatedString {
+        get(language, line)?.let { return it }
+        val computed = compute()
+        put(language, line, computed)
+        return computed
+    }
+
+    fun getAllCached(lines: List<String>, language: String): List<AnnotatedString>? {
+        val out = ArrayList<AnnotatedString>(lines.size)
+        synchronized(lock) {
+            for (i in lines.indices) {
+                val hit = cache[cacheKey(language, lines[i])] ?: return null
+                out.add(hit)
+            }
+        }
+        return out
+    }
+
+    fun size(): Int = synchronized(lock) { cache.size }
+
+    fun clear() {
+        synchronized(lock) {
+            cache.clear()
+        }
+    }
+}
+
+internal object SharedSyntaxHighlightCache {
+    val lru = SyntaxHighlightLruCache(SYNTAX_HIGHLIGHT_CACHE_MAX_ENTRIES)
+}
+
+/**
+ * Append-only incremental line splitter for streaming code blocks.
+ *
+ * When [code] extends the previously seen string (`code.startsWith(previousCode)`), all completed
+ * prefix lines are reused directly without scanning or re-allocating historical [String] lines.
+ */
+internal class IncrementalCodeLineSplitter {
+    private class PrefixTailLineList(
+        private val prefix: List<String>,
+        private val tail: List<String>,
+    ) : AbstractList<String>(), RandomAccess {
+        override val size: Int get() = prefix.size + tail.size
+
+        override fun get(index: Int): String {
+            return when {
+                index in prefix.indices -> prefix[index]
+                index - prefix.size in tail.indices -> tail[index - prefix.size]
+                else -> throw IndexOutOfBoundsException("Index: $index, Size: $size")
+            }
+        }
+    }
+
+    private var previousCode: String = ""
+    private var completedPrefixLines: MutableList<String> = ArrayList()
+    private var previousLines: List<String> = emptyList()
+
+    var lastReusedPrefixLineCount: Int = 0
+        private set
+
+    fun split(code: String): List<String> {
+        if (code == previousCode && previousLines.isNotEmpty()) {
+            lastReusedPrefixLineCount = previousLines.size
+            return previousLines
+        }
+        if (code.isEmpty()) {
+            val emptyResult = listOf("")
+            previousCode = ""
+            completedPrefixLines = ArrayList()
+            previousLines = emptyResult
+            lastReusedPrefixLineCount = 0
+            return emptyResult
+        }
+
+        if (previousCode.isNotEmpty() && code.length > previousCode.length && code.startsWith(previousCode)) {
+            val suffixStart = previousCode.length
+            val prefixCount = completedPrefixLines.size
+            val prevLastLine = previousLines.last()
+
+            // Handle CRLF split cleanly across consecutive streaming chunks.
+            val splitSuffixLines =
+                if (previousCode.endsWith('\r') && code[suffixStart] == '\n') {
+                    val afterLf = code.substring(suffixStart + 1)
+                    if (afterLf.isEmpty()) {
+                        listOf(prevLastLine)
+                    } else {
+                        val parsed = afterLf.lines()
+                        if (prevLastLine.isEmpty()) {
+                            parsed
+                        } else {
+                            ArrayList<String>(parsed.size).also { list ->
+                                list.add(prevLastLine + parsed[0])
+                                for (i in 1 until parsed.size) {
+                                    list.add(parsed[i])
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    val suffix = code.substring(suffixStart)
+                    if (suffix.indexOf('\n') < 0 && suffix.indexOf('\r') < 0) {
+                        listOf(prevLastLine + suffix)
+                    } else {
+                        (prevLastLine + suffix).lines()
+                    }
+                }
+
+            lastReusedPrefixLineCount = prefixCount
+            previousCode = code
+
+            if (splitSuffixLines.size == 1) {
+                val result: List<String> =
+                    if (prefixCount == 0) {
+                        splitSuffixLines
+                    } else {
+                        PrefixTailLineList(completedPrefixLines, splitSuffixLines)
+                    }
+                previousLines = result
+                return result
+            }
+
+            // Commit newly completed lines into a fresh immutable prefix snapshot for future chunks.
+            val nextPrefix = ArrayList<String>(prefixCount + splitSuffixLines.size - 1)
+            nextPrefix.addAll(completedPrefixLines)
+            for (i in 0 until splitSuffixLines.size - 1) {
+                nextPrefix.add(splitSuffixLines[i])
+            }
+            val newTail = listOf(splitSuffixLines.last())
+            completedPrefixLines = nextPrefix
+            val result: List<String> = PrefixTailLineList(nextPrefix, newTail)
+            previousLines = result
+            return result
+        }
+
+        // Full split on first call or non-append edit.
+        val allLines = code.lines()
+        val nextPrefix =
+            if (allLines.size > 1) {
+                ArrayList<String>(allLines.size - 1).also { list ->
+                    for (i in 0 until allLines.size - 1) {
+                        list.add(allLines[i])
+                    }
+                }
+            } else {
+                ArrayList()
+            }
+        val tail = listOf(allLines.last())
+        completedPrefixLines = nextPrefix
+        previousCode = code
+        lastReusedPrefixLineCount = 0
+        val result: List<String> =
+            if (nextPrefix.isEmpty()) {
+                tail
+            } else {
+                PrefixTailLineList(nextPrefix, tail)
+            }
+        previousLines = result
+        return result
+    }
 }
 
 /**
@@ -124,25 +329,58 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
     val codeBlockBorder = if (useLightEditorialCard) Color(0x181A1C1F) else Color(0xFF2B303B)
     val toolbarContentTint = if (useLightEditorialCard) Color(0xFF525866) else Color(0xFFAAAAAA)
 
-    // 直接从 `code` prop 派生行列表。
-    // 这种方法比使用 LaunchedEffect 和 mutableStateListOf 更稳定，
-    // 可以防止因状态更新时序问题而导致的双重渲染。
-    val codeLines = remember(code) { code.lines() }
+    // 增量拆分代码行：流式追加时复用已完成前缀行对象，避免每 200ms 对整块多 KB 代码调用 code.lines()。
+    val lineSplitter = remember { IncrementalCodeLineSplitter() }
+    val codeLines = remember(lineSplitter, code) { lineSplitter.split(code) }
 
-    // 缓存已计算过的行，避免重复创建
-    val lineCache = remember { mutableMapOf<String, AnnotatedString>() }
-    val highlightedLines =
-        remember(codeLines, language, preferStreamingBody) {
+    // 静态超长代码 > 28 行默认柔和折叠，仅对可见行做高亮，展开后再异步补齐全文。
+    val isLongCollapsibleCode = !preferStreamingBody && codeLines.size > 28
+    var longCodeExpanded by remember(codeLines.size, language) { mutableStateOf(false) }
+    val visibleLines =
+        if (isLongCollapsibleCode && !longCodeExpanded) {
+            remember(codeLines) { codeLines.take(20) }
+        } else {
+            codeLines
+        }
+
+    // 流式阶段跳过正则语法高亮；结束后使用有界 LRU 缓存并在 Dispatchers.Default 异步高亮，绝不阻塞主线程。
+    val visibleHighlightedLines by
+        produceState<List<AnnotatedString>?>(
+            initialValue =
+                if (preferStreamingBody) {
+                    null
+                } else {
+                    SharedSyntaxHighlightCache.lru.getAllCached(visibleLines, language)
+                },
+            key1 = visibleLines,
+            key2 = language,
+            key3 = preferStreamingBody,
+        ) {
             if (preferStreamingBody) {
-                emptyList()
-            } else {
-                codeLines.map { line ->
-                    val cacheKey = "$language:$line"
-                    lineCache[cacheKey] ?: highlightSyntaxLine(line, language).also {
-                        lineCache[cacheKey] = it
+                value = null
+                return@produceState
+            }
+            val cachedAll = SharedSyntaxHighlightCache.lru.getAllCached(visibleLines, language)
+            if (cachedAll != null) {
+                value = cachedAll
+                return@produceState
+            }
+            value =
+                withContext(Dispatchers.Default) {
+                    val coroutineCtx = currentCoroutineContext()
+                    ArrayList<AnnotatedString>(visibleLines.size).also { out ->
+                        visibleLines.forEachIndexed { idx, line ->
+                            if ((idx and 31) == 0) {
+                                coroutineCtx.ensureActive()
+                            }
+                            out.add(
+                                SharedSyntaxHighlightCache.lru.getOrPut(language, line) {
+                                    highlightSyntaxLine(line, language)
+                                },
+                            )
+                        }
                     }
                 }
-            }
         }
 
     // 无障碍朗读描述：只朗读块类型
@@ -278,24 +516,6 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
                     }
                 }
             }
-
-            // 代码内容（静态超长代码 > 28 行自动柔和折叠，点击一键展开全文，复制始终保持完整）
-            val isLongCollapsibleCode = !preferStreamingBody && codeLines.size > 28
-            var longCodeExpanded by remember(codeLines.size, language) { mutableStateOf(false) }
-            val visibleLines =
-                if (isLongCollapsibleCode && !longCodeExpanded) {
-                    remember(codeLines) { codeLines.take(20) }
-                } else {
-                    codeLines
-                }
-            val visibleHighlightedLines =
-                if (preferStreamingBody) {
-                    null
-                } else if (isLongCollapsibleCode && !longCodeExpanded) {
-                    remember(highlightedLines) { highlightedLines.take(20) }
-                } else {
-                    highlightedLines
-                }
 
             if (isMermaid && showRenderedMermaid) {
                 // 渲染Mermaid图表
@@ -924,7 +1144,7 @@ fun HtmlPreviewRenderer(code: String, modifier: Modifier = Modifier) {
 }
 
 /** 处理单行代码的语法高亮 */
-private fun highlightSyntaxLine(line: String, language: String): AnnotatedString {
+internal fun highlightSyntaxLine(line: String, language: String): AnnotatedString {
     // 夜间模式语法高亮颜色
     val keywordColor = Color(0xFF569CD6) // 蓝色 - 关键字
     val stringColor = Color(0xFFCE9178) // 橙红色 - 字符串

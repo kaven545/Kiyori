@@ -125,7 +125,7 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
     var folderMenu by remember { mutableStateOf<FileManagerCategoryFolder?>(null) }
     var transfer by remember { mutableStateOf<Pair<List<FileItem>, Boolean>?>(null) }
     var busyExit by remember { mutableStateOf(false) }
-    val selection = catalog.selectedFiles()
+    val selection = remember(catalog.index, catalog.selected) { catalog.selectedFiles() }
     val selectionMode = catalog.selectionMode
     val canBrowse = !manager.isWriting && !catalog.loading && catalog.error == null
     val canAct = selection.isNotEmpty() && canBrowse
@@ -234,7 +234,12 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
                             LazyVerticalGrid(columns = GridCells.Fixed(if (view.grid) 4 else 1), state = gridState,
                                 modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(3.dp),
                                 horizontalArrangement = Arrangement.spacedBy(1.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                items(content?.folders.orEmpty(), key = { "folder:${it.path}" }, span = { GridItemSpan(maxLineSpan) }) { folder ->
+                                items(
+                                    items = content?.folders.orEmpty(),
+                                    key = { "folder:${it.path}" },
+                                    span = { GridItemSpan(maxLineSpan) },
+                                    contentType = { "category_folder" },
+                                ) { folder ->
                                     Row(Modifier.fillMaxWidth().combinedClickable(enabled = canBrowse, onClick = { catalog.directory = folder.path },
                                         onLongClick = { folderMenu = folder }).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                         FileManagerIconBadge(Icons.Rounded.Folder, com.kiyori.design.theme.KiyoriSemanticTone.ORANGE)
@@ -246,7 +251,11 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
                                         Icon(Icons.Rounded.ChevronRight, "进入文件夹", tint = MaterialTheme.colorScheme.primary)
                                     }
                                 }
-                                items(content?.files.orEmpty(), key = { "file:${it.name}" }) { file ->
+                                items(
+                                    items = content?.files.orEmpty(),
+                                    key = { "file:${it.name}" },
+                                    contentType = { if (view.grid) "category_file_grid" else "category_file_row" },
+                                ) { file ->
                                     CategoryCatalogItem(file, view.grid, selectionMode, file.name in catalog.selected,
                                         onClick = { if (selectionMode) catalog.toggle(file.name) else manager.openIndexedFile(file) },
                                         onLongClick = { catalog.toggle(file.name) },
@@ -254,7 +263,7 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
                                         query = catalog.query,
                                         onLocation = { manager.locateIndexedFile(file.name) })
                                 }
-                                if (isEmptyContent) item(span = { GridItemSpan(maxLineSpan) }) {
+                                if (isEmptyContent) item(key = "category_empty", span = { GridItemSpan(maxLineSpan) }, contentType = "category_empty") {
                                     Box(Modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
                                         when {
                                             catalog.error != null -> KiyoriStateMessage(

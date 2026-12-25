@@ -16,14 +16,19 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -336,6 +341,15 @@ private fun String.trimAll(): String {
 }
 
 /**
+ * Immutable snapshot wrapper for rendered markdown nodes, avoiding per-recomposition
+ * `renderNodes.toList()` allocations while keeping [UnifiedMarkdownCanvas] parameters stable.
+ */
+@Immutable
+internal class MarkdownNodeSnapshotList(
+    private val items: List<MarkdownNodeStable>,
+) : List<MarkdownNodeStable> by items
+
+/**
  * StreamMarkdownRenderer的状态类
  * 用于在流式渲染和静态渲染之间共享状态，避免切换时重新计算
  */
@@ -343,10 +357,17 @@ private fun String.trimAll(): String {
 class StreamMarkdownRendererState {
     // 原始数据收集列表
     val nodes = mutableStateListOf<MarkdownNode>()
-    // 用于UI渲染的列表
+    // 用于UI渲染的列表（唯一状态所有者）
     val renderNodes = mutableStateListOf<MarkdownNodeStable>()
-    // 节点动画状态映射表
+    // 派生不可变快照：renderNodes 未变化时复用同一对象引用（O(1) 身份相等），
+    // 任意直接修改 renderNodes 或提交静态/流式节点都会自动同步，杜绝双状态源分裂。
+    internal val renderNodesSnapshot: MarkdownNodeSnapshotList by derivedStateOf {
+        MarkdownNodeSnapshotList(renderNodes.toList())
+    }
+    // 节点动画状态映射表（保留兼容外部读/测试）
     val nodeAnimationStates = mutableStateMapOf<String, Boolean>()
+    // 按节点隔离的可见性 State：单节点 16ms 淡入完成时仅使该叶节点重组，绝不触发整张 Canvas 重组。
+    private val perNodeVisibilityStates = HashMap<String, MutableState<Boolean>>()
     // 缓存转换后的稳定节点，避免不必要的对象创建
     val conversionCache = mutableStateMapOf<Long, Pair<Int, MarkdownNodeStable>>()
     // 保存流式渲染收集的完整内容，用于切换时判断是否需要重新解析
@@ -363,6 +384,37 @@ class StreamMarkdownRendererState {
 
     // 协程取消后的 finally 可能晚于下一次加载。只有当前流能刷新尾帧和关闭子流。
     private var streamOwner: Any? = null
+
+    internal fun publishRenderNodesSnapshot() {
+        // renderNodesSnapshot 已改为基于 renderNodes 的 derivedStateOf，保留入口仅用于触发调用点语义兼容。
+    }
+
+    internal fun setNodeVisibility(nodeKey: String, visible: Boolean) {
+        nodeAnimationStates[nodeKey] = visible
+        val state = perNodeVisibilityStates[nodeKey]
+        if (state != null) {
+            state.value = visible
+        } else {
+            perNodeVisibilityStates[nodeKey] = mutableStateOf(visible)
+        }
+    }
+
+    internal fun removeNodeVisibility(nodeKey: String) {
+        nodeAnimationStates.remove(nodeKey)
+        perNodeVisibilityStates.remove(nodeKey)
+    }
+
+    internal fun clearNodeVisibilities() {
+        nodeAnimationStates.clear()
+        perNodeVisibilityStates.clear()
+    }
+
+    internal fun visibilityStateFor(nodeKey: String): State<Boolean> {
+        return perNodeVisibilityStates[nodeKey]
+            ?: mutableStateOf(nodeAnimationStates[nodeKey] ?: true).also {
+                perNodeVisibilityStates[nodeKey] = it
+            }
+    }
 
     internal fun startStream(): Any {
         reset()
@@ -395,7 +447,7 @@ class StreamMarkdownRendererState {
         Snapshot.withMutableSnapshot {
             nodes.clear()
             conversionCache.clear()
-            nodeAnimationStates.clear()
+            clearNodeVisibilities()
             xmlNodeStreams.clear()
             val common = minOf(renderNodes.size, stable.size)
             for (i in 0 until common) {
@@ -409,6 +461,7 @@ class StreamMarkdownRendererState {
             for (i in common until stable.size) {
                 renderNodes.add(stable[i])
             }
+            publishRenderNodesSnapshot()
             collectedContent = SmartString(content)
             streamParsingCompletedSuccessfully = true
             renderVersion += 1L
@@ -443,11 +496,12 @@ class StreamMarkdownRendererState {
         streamOwner = null
         nodes.clear()
         renderNodes.clear()
-        nodeAnimationStates.clear()
+        clearNodeVisibilities()
         conversionCache.clear()
         collectedContent = SmartString()
         xmlNodeStreams.clear()
         streamParsingCompletedSuccessfully = false
+        publishRenderNodesSnapshot()
         renderVersion += 1L
     }
 }
@@ -571,14 +625,16 @@ private fun RenderMarkdownStream(
                     if (!rendererState.ownsStream(owner)) return@withContext
                     val keysToAnimate = mutableListOf<String>()
                     Snapshot.withMutableSnapshot {
+                        var didMutateNodes = false
                         for (offset in batch.indices) {
                             val idx = first + offset
                             val stableNode = batch[offset]
                             val previous = renderNodes.getOrNull(idx)
                             if (previous === stableNode) continue
+                            didMutateNodes = true
                             if (previous != null && previous.stableId != stableNode.stableId) {
                                 conversionCache.remove(previous.stableId)
-                                nodeAnimationStates.remove("node-$rendererId-${previous.stableId}")
+                                rendererState.removeNodeVisibility("node-$rendererId-${previous.stableId}")
                             }
                             conversionCache[stableNode.stableId] = stableNode.content.length to stableNode
                             if (previous != null) {
@@ -586,26 +642,30 @@ private fun RenderMarkdownStream(
                             } else {
                                 renderNodes.add(stableNode)
                                 val nodeKey = "node-$rendererId-${stableNode.stableId}"
-                                nodeAnimationStates[nodeKey] = false
+                                rendererState.setNodeVisibility(nodeKey, false)
                                 keysToAnimate.add(nodeKey)
                             }
                         }
                         if (renderNodes.size > targetSize) {
+                            didMutateNodes = true
                             while (renderNodes.size > targetSize) {
                                 val removed = renderNodes.removeAt(renderNodes.lastIndex)
                                 conversionCache.remove(removed.stableId)
-                                nodeAnimationStates.remove("node-$rendererId-${removed.stableId}")
+                                rendererState.removeNodeVisibility("node-$rendererId-${removed.stableId}")
                             }
                             xmlNodeStreams.keys.filter { it >= targetSize }.forEach(xmlNodeStreams::remove)
                         }
-                        rendererState.renderVersion += 1L
+                        if (didMutateNodes) {
+                            rendererState.publishRenderNodesSnapshot()
+                            rendererState.renderVersion += 1L
+                        }
                     }
                     if (keysToAnimate.isNotEmpty()) {
                         scope.launch {
                             delay(16.milliseconds)
                             keysToAnimate.forEach { key ->
                                 if (nodeAnimationStates.containsKey(key)) {
-                                    nodeAnimationStates[key] = true
+                                    rendererState.setNodeVisibility(key, true)
                                 }
                             }
                         }
@@ -906,14 +966,15 @@ private fun RenderMarkdownStream(
     }
 
     // 渲染Markdown内容 - 使用统一的Canvas渲染器
+    val visibilityStateResolver = remember(rendererState) { rendererState::visibilityStateFor }
     MarkdownDocument(modifier) {
         CompositionLocalProvider(LocalMarkdownRenderMode provides MarkdownRenderMode.STREAMING) {
             key(rendererId) {
                 UnifiedMarkdownCanvas(
-                    nodes = renderNodes.toList(),
+                    nodes = rendererState.renderNodesSnapshot,
                     renderVersion = rendererState.renderVersion,
                     rendererId = rendererId,
-                    nodeAnimationStates = nodeAnimationStates,
+                    visibilityStateResolver = visibilityStateResolver,
                     textColor = textColor,
                     fontSize = fontSize,
                     onLinkClick = onLinkClick,
@@ -1261,14 +1322,15 @@ fun StreamMarkdownRenderer(
     }
 
     // 渲染Markdown内容 - 使用统一的Canvas渲染器
+    val visibilityStateResolver = remember(rendererState) { rendererState::visibilityStateFor }
     MarkdownDocument(modifier) {
         CompositionLocalProvider(LocalMarkdownRenderMode provides MarkdownRenderMode.STATIC) {
             key(rendererId) {
                 UnifiedMarkdownCanvas(
-                    nodes = renderNodes.toList(),
+                    nodes = rendererState.renderNodesSnapshot,
                     renderVersion = rendererState.renderVersion,
                     rendererId = rendererId,
-                    nodeAnimationStates = nodeAnimationStates,
+                    visibilityStateResolver = visibilityStateResolver,
                     textColor = textColor,
                     fontSize = fontSize,
                     onLinkClick = onLinkClick,
@@ -1307,7 +1369,7 @@ private fun AnimatedNode(
     nodeKey: String,
     node: MarkdownNodeStable,
     index: Int,
-    isVisible: Boolean,
+    visibilityState: State<Boolean>,
     textColor: Color,
     fontSize: TextUnit,
     onLinkClick: ((String) -> Unit)?,
@@ -1317,7 +1379,8 @@ private fun AnimatedNode(
     fillMaxWidth: Boolean,
     isLastNode: Boolean = false
 ) {
-    // alpha 动画状态在这里，变化只影响这个 Composable 的作用域
+    // 仅在叶节点内读取该节点专属的可见性 State，避免单个节点 16ms 淡入完成时使整张 Canvas 重组。
+    val isVisible by visibilityState
     val reducedMotion = rememberKiyoriReducedMotion()
     val alpha by animateFloatAsState(
         targetValue = if (isVisible) 1f else 0f,
@@ -1348,11 +1411,44 @@ private fun AnimatedNode(
 }
 
 @Composable
+private fun AnimatedGroupNode(
+    group: MarkdownGroupedItem.Group,
+    nodes: MarkdownNodeSnapshotList,
+    rendererId: String,
+    visibilityState: State<Boolean>,
+    isLastNode: Boolean,
+    modifier: Modifier,
+    textColor: Color,
+    onLinkClick: ((String) -> Unit)?,
+    xmlRenderer: XmlContentRenderer,
+    xmlStreamResolver: (Int) -> Stream<String>?,
+    nodeGrouper: MarkdownNodeGrouper,
+    fillMaxWidth: Boolean,
+    fontSize: TextUnit,
+) {
+    val isVisible by visibilityState
+    nodeGrouper.RenderGroup(
+        group = group,
+        nodes = nodes,
+        rendererId = rendererId,
+        isVisible = isVisible,
+        isLastNode = isLastNode,
+        modifier = modifier,
+        textColor = textColor,
+        onLinkClick = onLinkClick,
+        xmlRenderer = xmlRenderer,
+        xmlStreamResolver = xmlStreamResolver,
+        fillMaxWidth = fillMaxWidth,
+        fontSize = fontSize,
+    )
+}
+
+@Composable
 private fun UnifiedMarkdownCanvas(
-    nodes: List<MarkdownNodeStable>,
+    nodes: MarkdownNodeSnapshotList,
     renderVersion: Long,
     rendererId: String,
-    nodeAnimationStates: Map<String, Boolean>,
+    visibilityStateResolver: (String) -> State<Boolean>,
     textColor: Color,
     fontSize: TextUnit,
     onLinkClick: ((String) -> Unit)?,
@@ -1363,7 +1459,7 @@ private fun UnifiedMarkdownCanvas(
     modifier: Modifier = Modifier,
     fillMaxWidth: Boolean = true,
 ) {
-    val lastRenderableIndex = remember(renderVersion, nodes.size) {
+    val lastRenderableIndex = remember(renderVersion, nodes) {
         val idx = nodes.indexOfLast { it.content.isNotEmpty() || it.children.isNotEmpty() }
         if (idx >= 0) idx else nodes.lastIndex
     }
@@ -1377,8 +1473,9 @@ private fun UnifiedMarkdownCanvas(
         }
     }
 
-    // 按单调 renderVersion 键入 remember，彻底消除每 200ms 对整份大节点列表执行 O(N*L) 深度字符串 equals。
-    val groupedItems = remember(renderVersion, nodes.size, rendererId, nodeGrouper) {
+    // MarkdownNodeSnapshotList 使用 O(1) 引用相等，结合 renderVersion 与 derivedStateOf
+    // 既消除每 200ms O(N*L) 深度字符串 equals，又能即时响应外部对 renderNodes 的直接变更。
+    val groupedItems = remember(renderVersion, nodes, rendererId, nodeGrouper) {
         nodeGrouper.group(nodes, rendererId)
     }
     Column(modifier = modifier) {
@@ -1393,7 +1490,7 @@ private fun UnifiedMarkdownCanvas(
                             nodeKey = nodeKey,
                             node = node,
                             index = index,
-                            isVisible = nodeAnimationStates[nodeKey] ?: true,
+                            visibilityState = visibilityStateResolver(nodeKey),
                             textColor = textColor,
                             fontSize = fontSize,
                             onLinkClick = onLinkClick,
@@ -1411,17 +1508,18 @@ private fun UnifiedMarkdownCanvas(
                     val groupKey = "group-$rendererId-${item.stableKey}-$groupStableId"
                     val firstNodeKey = nodeKeyForIndex(item.startIndex)
                     key(groupKey) {
-                        nodeGrouper.RenderGroup(
+                        AnimatedGroupNode(
                             group = item,
                             nodes = nodes,
                             rendererId = rendererId,
-                            isVisible = nodeAnimationStates[firstNodeKey] ?: true,
+                            visibilityState = visibilityStateResolver(firstNodeKey),
                             isLastNode = item.endIndexInclusive == lastRenderableIndex,
                             modifier = if (fillMaxWidth) Modifier.fillMaxWidth() else Modifier,
                             textColor = textColor,
                             onLinkClick = onLinkClick,
                             xmlRenderer = xmlRenderer,
                             xmlStreamResolver = { idx -> xmlStreamsByIndex[idx] },
+                            nodeGrouper = nodeGrouper,
                             fillMaxWidth = fillMaxWidth,
                             fontSize = fontSize,
                         )

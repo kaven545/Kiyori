@@ -44,6 +44,19 @@ import kotlinx.coroutines.launch
 
 /** 图标独占左侧，名称最多四行，时间与大小共享右侧单行；触摸区域至少 48 dp。 */
 @OptIn(ExperimentalFoundationApi::class)
+private val FILE_LIST_DATE_MINUTES_FORMATTER: java.time.format.DateTimeFormatter =
+    java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+private val FILE_LIST_DATE_SECONDS_FORMATTER: java.time.format.DateTimeFormatter =
+    java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+
+internal fun formatFileListTimestamp(epochMillis: Long, showSeconds: Boolean): String {
+    if (epochMillis <= 0L) return ""
+    val formatter = if (showSeconds) FILE_LIST_DATE_SECONDS_FORMATTER else FILE_LIST_DATE_MINUTES_FORMATTER
+    return java.time.Instant.ofEpochMilli(epochMillis)
+        .atZone(java.time.ZoneId.systemDefault())
+        .format(formatter)
+}
+
 @Composable
 fun FileListItem(
     file: FileItem,
@@ -64,7 +77,7 @@ fun FileListItem(
     val iconGap = 5.dp
     val maxDrag = leftPadding + iconSize
     val dateLabel = remember(file.lastModified, file.lastModifiedLabel, displaySettings.showSeconds) {
-        if (file.lastModified > 0) SimpleDateFormat(if (displaySettings.showSeconds) "yyyy-MM-dd HH:mm:ss" else "yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(file.lastModified))
+        if (file.lastModified > 0) formatFileListTimestamp(file.lastModified, displaySettings.showSeconds)
         else file.lastModifiedLabel.trim()
     }
     val latestSwipe by rememberUpdatedState(onSwipeRight)
@@ -72,8 +85,6 @@ fun FileListItem(
     val latestClick by rememberUpdatedState(onItemClick)
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    var clickPending by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val reducedMotion = rememberKiyoriReducedMotion()
     var dragDistance by remember(file.name) { mutableFloatStateOf(0f) }
@@ -83,7 +94,7 @@ fun FileListItem(
         animationSpec = if (dragging) snap() else KiyoriMotion.tactileSpringSpec(reducedMotion),
         label = "fileRowReturn",
     )
-    val showPress = (pressed || clickPending) && !dragging
+    val showPress = pressed && !dragging
     val mist = kiyoriMistBackdropColors()
     // 固定窗格裁切整行位移，图标、名称、元信息与背景同步移动，不侵入另一栏。
     Box(Modifier.fillMaxWidth().clipToBounds()) {
@@ -133,19 +144,10 @@ fun FileListItem(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
                 onClickLabel = if (selectionMode && file.name != "..") "切换选择" else "打开",
-                onClick = {
-                    if (!clickPending) {
-                        clickPending = true
-                        scope.launch {
-                            // 快速点击也保留一小段可见反馈；行离开组合时取消，防止迟到点击打开旧目录。
-                            try { delay(80); latestClick() }
-                            finally { clickPending = false }
-                        }
-                    }
-                },
+                onClick = { latestClick() },
                 onLongClickLabel = "文件操作",
                 onLongClick = {
-                    if (file.name != ".." && !clickPending) {
+                    if (file.name != "..") {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         latestLongClick()
                     }

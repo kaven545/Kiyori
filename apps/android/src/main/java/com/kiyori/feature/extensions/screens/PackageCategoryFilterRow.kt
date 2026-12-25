@@ -3,6 +3,7 @@ package com.kiyori.feature.extensions.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -26,7 +27,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.ui.components.KiyoriFolderIcon
 
@@ -40,49 +43,56 @@ internal fun PackageCategoryFilterRow(
     enabledCount: Int? = null,
     onToggleEnabledOnly: (() -> Unit)? = null,
 ) {
+    val mist = kiyoriMistBackdropColors()
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp, vertical = 4.dp)
+                .padding(horizontal = 14.dp)
                 .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(7.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onToggleEnabledOnly != null && enabledCount != null) {
             val greenColors = KiyoriSemanticTone.GREEN.resolveColors()
-            Surface(
+            Box(
                 modifier = Modifier
-                    .heightIn(min = 34.dp)
+                    .heightIn(min = 48.dp)
                     .selectable(selected = enabledOnly, role = Role.Tab, onClick = onToggleEnabledOnly),
-                shape = KiyoriUiShapes.small,
-                color = if (enabledOnly) greenColors.container else MaterialTheme.colorScheme.surface,
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (enabledOnly) greenColors.icon else greenColors.icon.copy(alpha = 0.34f),
-                ),
+                contentAlignment = Alignment.Center,
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                Surface(
+                    modifier = Modifier.heightIn(min = 34.dp),
+                    shape = KiyoriUiShapes.pill,
+                    color = if (enabledOnly) greenColors.container else mist.cardFill,
+                    border = BorderStroke(
+                        width = if (enabledOnly) 1.dp else KiyoriSurfaceTokens.outlineWidth,
+                        color = if (enabledOnly) greenColors.icon else mist.cardHairline,
+                    ),
                 ) {
-                    KiyoriFolderIcon(
-                        imageVector = Icons.Outlined.CheckCircle,
-                        contentDescription = null,
-                        tint = greenColors.icon,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Text(
-                        text = stringResource(
-                            R.string.pkg_env_category_count,
-                            stringResource(R.string.enabled),
-                            enabledCount,
-                        ),
-                        color = greenColors.icon,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (enabledOnly) FontWeight.SemiBold else FontWeight.Normal,
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        KiyoriFolderIcon(
+                            imageVector = Icons.Outlined.CheckCircle,
+                            contentDescription = null,
+                            tint = greenColors.icon,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.pkg_env_category_count,
+                                stringResource(R.string.enabled),
+                                enabledCount,
+                            ),
+                            color = greenColors.icon,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (enabledOnly) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    }
                 }
             }
         }
@@ -113,42 +123,44 @@ private fun PackageCategoryFilterChip(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
+    val mist = kiyoriMistBackdropColors()
     val allColors = KiyoriSemanticTone.CYAN.resolveColors()
     val categoryColors = visual?.resolveColors()
     val accentColor = categoryColors?.icon ?: allColors.icon
     val selectedContainer = categoryColors?.container ?: allColors.container
-    Surface(
-        modifier = Modifier.heightIn(min = 34.dp).selectable(selected = selected, role = Role.Tab, onClick = onClick),
-        shape = KiyoriUiShapes.small,
-        color = if (selected) selectedContainer else MaterialTheme.colorScheme.surface,
-        border =
-            BorderStroke(
-                width = 1.dp,
-                color =
-                    if (selected) {
-                        accentColor
-                    } else {
-                        accentColor.copy(alpha = 0.34f)
-                    },
-            ),
+    Box(
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        Surface(
+            modifier = Modifier.heightIn(min = 34.dp),
+            shape = KiyoriUiShapes.pill,
+            color = if (selected) selectedContainer else mist.cardFill,
+            border = BorderStroke(
+                width = if (selected) 1.dp else KiyoriSurfaceTokens.outlineWidth,
+                color = if (selected) accentColor else mist.cardHairline,
+            ),
         ) {
-            KiyoriFolderIcon(
-                imageVector = visual?.icon?.toImageVector() ?: Icons.Filled.Apps,
-                contentDescription = null,
-                tint = accentColor,
-                modifier = Modifier.size(14.dp),
-            )
-            Text(
-                text = stringResource(R.string.pkg_env_category_count, label, packageCount),
-                color = accentColor,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            )
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                KiyoriFolderIcon(
+                    imageVector = visual?.icon?.toImageVector() ?: Icons.Filled.Apps,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = stringResource(R.string.pkg_env_category_count, label, packageCount),
+                    color = accentColor,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                )
+            }
         }
     }
 }

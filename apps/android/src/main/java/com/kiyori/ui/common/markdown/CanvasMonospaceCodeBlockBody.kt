@@ -81,6 +81,94 @@ private data class CodeBlockLineRenderData(
     val maxCells: Int,
 )
 
+/**
+ * Incrementally caches wrapped row layout per line across streaming code updates.
+ *
+ * When [highlightedLines] is null (streaming mode), unchanged prefix lines reuse both their
+ * [String] identity (from [IncrementalCodeLineSplitter]) and their [CodeBlockLineRenderData]
+ * without re-allocating [AnnotatedString]s or re-running glyph cell wrapping on historical lines.
+ */
+private class IncrementalCodeLineRenderCache {
+    private var lastAutoWrap: Boolean = false
+    private var lastMaxColumns: Int = -1
+    private var lastDefaultColorArgb: Int = 0
+    private var lastWasHighlighted: Boolean = false
+    private var lastHighlightedSource: List<AnnotatedString>? = null
+    private var cachedLines: List<CodeBlockLineRenderData> = emptyList()
+
+    fun resolve(
+        codeLines: List<String>,
+        highlightedLines: List<AnnotatedString>?,
+        autoWrapEnabled: Boolean,
+        maxColumns: Int,
+        defaultTextColorArgb: Int,
+    ): List<CodeBlockLineRenderData> {
+        val isHighlighted = highlightedLines != null
+        val canReusePrefix =
+            cachedLines.isNotEmpty() &&
+                lastAutoWrap == autoWrapEnabled &&
+                lastMaxColumns == maxColumns &&
+                lastDefaultColorArgb == defaultTextColorArgb &&
+                lastWasHighlighted == isHighlighted
+
+        val targetSize = if (isHighlighted) highlightedLines!!.size else codeLines.size
+        val next = ArrayList<CodeBlockLineRenderData>(targetSize)
+
+        if (!isHighlighted) {
+            var reusablePrefix = 0
+            if (canReusePrefix) {
+                val maxCommon = minOf(cachedLines.size, targetSize)
+                while (reusablePrefix < maxCommon && cachedLines[reusablePrefix].text === codeLines[reusablePrefix]) {
+                    next.add(cachedLines[reusablePrefix])
+                    reusablePrefix += 1
+                }
+            }
+            for (i in reusablePrefix until targetSize) {
+                next.add(
+                    buildPlainCodeBlockLineRenderData(
+                        text = codeLines[i],
+                        autoWrapEnabled = autoWrapEnabled,
+                        maxColumns = maxColumns,
+                        defaultTextColorArgb = defaultTextColorArgb,
+                    ),
+                )
+            }
+        } else {
+            val source = highlightedLines!!
+            if (canReusePrefix && lastHighlightedSource === source && cachedLines.size == targetSize) {
+                return cachedLines
+            }
+            var reusablePrefix = 0
+            if (canReusePrefix && lastHighlightedSource != null) {
+                val prevSource = lastHighlightedSource!!
+                val maxCommon = minOf(cachedLines.size, targetSize, prevSource.size)
+                while (reusablePrefix < maxCommon && prevSource[reusablePrefix] === source[reusablePrefix]) {
+                    next.add(cachedLines[reusablePrefix])
+                    reusablePrefix += 1
+                }
+            }
+            for (i in reusablePrefix until targetSize) {
+                next.add(
+                    buildCodeBlockLineRenderData(
+                        line = source[i],
+                        autoWrapEnabled = autoWrapEnabled,
+                        maxColumns = maxColumns,
+                        defaultTextColorArgb = defaultTextColorArgb,
+                    ),
+                )
+            }
+        }
+
+        lastAutoWrap = autoWrapEnabled
+        lastMaxColumns = maxColumns
+        lastDefaultColorArgb = defaultTextColorArgb
+        lastWasHighlighted = isHighlighted
+        lastHighlightedSource = highlightedLines
+        cachedLines = next
+        return next
+    }
+}
+
 private val CodeDefaultTextColor = Color(0xFFD4D4D4)
 private val CodeLineNumberColor = Color(0xFF6A737D)
 
@@ -157,14 +245,7 @@ internal fun CanvasMonospaceCodeBlockBody(
     var horizontalOffsetPx by remember(autoWrapEnabled) { mutableFloatStateOf(0f) }
     var isHandlingTouch by remember { mutableStateOf(false) }
 
-    val displayLines =
-        remember(codeLines, highlightedLines) {
-            if (highlightedLines != null) {
-                highlightedLines
-            } else {
-                codeLines.map { AnnotatedString(it) }
-            }
-        }
+    val lineRenderCache = remember { IncrementalCodeLineRenderCache() }
     val defaultTextColorArgb =
         remember(highlightedLines) {
             if (highlightedLines != null) {
@@ -208,15 +289,14 @@ internal fun CanvasMonospaceCodeBlockBody(
             }
 
         val lineRenderData =
-            remember(displayLines, autoWrapEnabled, maxColumns, defaultTextColorArgb) {
-                displayLines.map { line ->
-                    buildCodeBlockLineRenderData(
-                        line = line,
-                        autoWrapEnabled = autoWrapEnabled,
-                        maxColumns = maxColumns,
-                        defaultTextColorArgb = defaultTextColorArgb,
-                    )
-                }
+            remember(lineRenderCache, codeLines, highlightedLines, autoWrapEnabled, maxColumns, defaultTextColorArgb) {
+                lineRenderCache.resolve(
+                    codeLines = codeLines,
+                    highlightedLines = highlightedLines,
+                    autoWrapEnabled = autoWrapEnabled,
+                    maxColumns = maxColumns,
+                    defaultTextColorArgb = defaultTextColorArgb,
+                )
             }
         val lineBlockHeightsPx =
             remember(lineRenderData, metrics.lineHeight) {
@@ -647,6 +727,28 @@ internal fun CanvasMonospaceCodeBlockBody(
             }
         }
     }
+}
+
+private fun buildPlainCodeBlockLineRenderData(
+    text: String,
+    autoWrapEnabled: Boolean,
+    maxColumns: Int,
+    defaultTextColorArgb: Int,
+): CodeBlockLineRenderData {
+    val rows = wrapCodeBlockRows(text = text, autoWrapEnabled = autoWrapEnabled, maxColumns = maxColumns)
+    return CodeBlockLineRenderData(
+        text = text,
+        colorRanges =
+            listOf(
+                CodeBlockColorRange(
+                    start = 0,
+                    end = text.length,
+                    colorArgb = defaultTextColorArgb,
+                ),
+            ),
+        rows = rows,
+        maxCells = rows.maxOfOrNull { it.cells }?.coerceAtLeast(1) ?: 1,
+    )
 }
 
 private fun buildCodeBlockLineRenderData(

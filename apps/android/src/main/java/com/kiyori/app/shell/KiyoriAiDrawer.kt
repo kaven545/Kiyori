@@ -132,7 +132,16 @@ private fun KiyoriAiDrawerContent(
             if (isOpen) {
                 value =
                     withContext(Dispatchers.IO) {
-                        workflowRepository.getAllWorkflows().getOrThrow().size
+                        workflowRepository.getAllWorkflows()
+                            .onFailure { error ->
+                                android.util.Log.w(
+                                    "KiyoriAiDrawer",
+                                    "Failed to load workflow count for AI drawer",
+                                    error,
+                                )
+                            }
+                            .getOrElse { emptyList() }
+                            .size
                     }
             }
         }

@@ -44,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -172,12 +174,17 @@ internal fun ChatScrollNavigator(
     var isLoadingLocatorEntries by remember(currentChatId) { mutableStateOf(false) }
     var locatorLoadFailed by remember(currentChatId) { mutableStateOf(false) }
 
+    // 仅在定位弹窗实际打开时才按需查询数据库，避免每新增一条消息就在后台全量扫描。
     LaunchedEffect(
+        showLocatorDialog,
         currentChatId,
         chatHistory.size,
         chatHistory.firstOrNull()?.timestamp,
         chatHistory.lastOrNull()?.timestamp,
     ) {
+        if (!showLocatorDialog) {
+            return@LaunchedEffect
+        }
         if (currentChatId.isNullOrBlank() || loadLocatorEntries == null) {
             locatorEntries = chatHistory.map(::toLocatorPreview)
             isLoadingLocatorEntries = false
@@ -349,6 +356,7 @@ internal fun ChatScrollNavigator(
     viewportHeightPx: Int,
     autoScrollToBottom: Boolean,
     hasNewerDisplayHistory: Boolean = false,
+    isProgrammaticFollowActiveProvider: () -> Boolean = { false },
     loadLocatorEntries: (suspend (String, String) -> List<ChatMessageLocatorPreview>)? = null,
     onRequestLatestMessages: (() -> Unit)? = null,
     onAutoScrollToBottomChange: ((Boolean) -> Unit)? = null,
@@ -417,25 +425,44 @@ internal fun ChatScrollNavigator(
         }
     }
 
-    LaunchedEffect(scrollState) {
+    val density = LocalDensity.current
+    val bottomTolerancePx = remember(density) {
+        with(density) { CHAT_AUTO_FOLLOW_BOTTOM_TOLERANCE_DP.dp.roundToPx() }
+    }
+    val isAtBottomState = remember(scrollState, bottomTolerancePx) {
+        derivedStateOf {
+            ChatAutoFollowPolicy.isWithinBottomTolerance(
+                scrollValue = scrollState.value,
+                maxValue = scrollState.maxValue,
+                tolerancePx = bottomTolerancePx,
+            )
+        }
+    }
+    val currentIsProgrammaticFollowActiveProvider by rememberUpdatedState(isProgrammaticFollowActiveProvider)
+
+    LaunchedEffect(scrollState, isAtBottomState) {
         var lastPosition = scrollState.value
-        snapshotFlow { scrollState.value }
+        snapshotFlow { scrollState.value to isAtBottomState.value }
             .distinctUntilChanged()
-            .collectLatest { currentPosition ->
-                if (scrollState.isScrollInProgress) {
-                    val movedAwayFromBottom = currentPosition < lastPosition
-                    if (movedAwayFromBottom) {
-                        if (currentAutoScrollToBottom) {
-                            currentOnAutoScrollToBottomChange?.invoke(false)
-                        }
-                    } else {
-                        val isAtBottom =
-                            scrollState.value >= scrollState.maxValue &&
-                                !currentHasNewerDisplayHistory
-                        if (isAtBottom && !currentAutoScrollToBottom) {
-                            currentOnAutoScrollToBottomChange?.invoke(true)
-                        }
-                    }
+            .collectLatest { (currentPosition, isAtBottom) ->
+                val isUserScrolling =
+                    currentIsDragged ||
+                        (scrollState.isScrollInProgress && !currentIsProgrammaticFollowActiveProvider())
+                val decision =
+                    ChatAutoFollowPolicy.resolveUserScrollFollowDecision(
+                        previousScrollValue = lastPosition,
+                        currentScrollValue = currentPosition,
+                        isAtBottom = isAtBottom,
+                        hasNewerDisplayHistory = currentHasNewerDisplayHistory,
+                        isAutoFollowEnabled = currentAutoScrollToBottom,
+                        isUserScrollInProgress = isUserScrolling,
+                    )
+                when (decision) {
+                    UserScrollFollowDecision.PAUSE_AUTO_FOLLOW ->
+                        currentOnAutoScrollToBottomChange?.invoke(false)
+                    UserScrollFollowDecision.RESUME_AUTO_FOLLOW ->
+                        currentOnAutoScrollToBottomChange?.invoke(true)
+                    UserScrollFollowDecision.NO_CHANGE -> Unit
                 }
                 lastPosition = currentPosition
             }
@@ -447,12 +474,17 @@ internal fun ChatScrollNavigator(
     var isLoadingLocatorEntries by remember(currentChatId) { mutableStateOf(false) }
     var locatorLoadFailed by remember(currentChatId) { mutableStateOf(false) }
 
+    // 仅在定位弹窗实际打开时才按需查询数据库，避免每新增一条消息就在后台全量扫描。
     LaunchedEffect(
+        showLocatorDialog,
         currentChatId,
         chatHistory.size,
         chatHistory.firstOrNull()?.timestamp,
         chatHistory.lastOrNull()?.timestamp,
     ) {
+        if (!showLocatorDialog) {
+            return@LaunchedEffect
+        }
         if (currentChatId.isNullOrBlank() || loadLocatorEntries == null) {
             locatorEntries = chatHistory.map(::toLocatorPreview)
             isLoadingLocatorEntries = false

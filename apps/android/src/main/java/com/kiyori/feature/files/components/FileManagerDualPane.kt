@@ -183,7 +183,8 @@ private fun FileManagerPaneColumn(
     ) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f)) {
-                androidx.compose.runtime.key(state.path, state.environment, state.presentationVersion) {
+                // 仅按路径与环境隔离列表树，移除 state.presentationVersion 避免排序/筛选/刷新时销毁重建整棵 LazyColumn。
+                androidx.compose.runtime.key(state.path, state.environment) {
                     FileManagerPullRefresh(listState, state.refreshing, !state.isLoading, { onRefresh(pane) }) {
                         when {
                             state.error != null -> {

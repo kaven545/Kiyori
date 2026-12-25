@@ -291,32 +291,26 @@ fun UnifiedMarketDetailScreen(
     Column(
         modifier = modifier.fillMaxSize()
     ) {
-        if (selectedTabIndex == 1) {
-            PullToRefreshBox(
-                isRefreshing = comments.isLoading,
-                onRefresh = comments.onRefresh,
-                modifier = Modifier.weight(1f),
-                state = pullToRefreshState,
-                indicator = {
+        // 保持单一稳定 PullToRefreshBox + LazyColumn 树，避免切换详情/评论页签时销毁重建整棵列表。
+        val commentsTabActive = selectedTabIndex == 1
+        PullToRefreshBox(
+            isRefreshing = commentsTabActive && comments.isLoading,
+            onRefresh = { if (commentsTabActive) comments.onRefresh() },
+            modifier = Modifier.weight(1f),
+            state = pullToRefreshState,
+            indicator = {
+                if (commentsTabActive) {
                     PullToRefreshDefaults.Indicator(
                         state = pullToRefreshState,
                         isRefreshing = comments.isLoading,
                         modifier = Modifier.align(Alignment.TopCenter)
                     )
                 }
-            ) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
-                    content = detailListContent
-                )
             }
-        } else {
+        ) {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
                 content = detailListContent
@@ -378,21 +372,11 @@ private fun UnifiedMarketDetailHeaderCard(
 
                 if (header.badges.isNotEmpty()) {
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         header.badges.forEach { badge ->
-                            Surface(
-                                shape = KiyoriUiShapes.pill,
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-                            ) {
-                                Text(
-                                    text = badge,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                            com.kiyori.ui.components.KiyoriInlineBadge(text = badge)
                         }
                     }
                 }

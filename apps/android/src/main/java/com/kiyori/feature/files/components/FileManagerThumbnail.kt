@@ -44,13 +44,15 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
+private val THUMBNAIL_MEDIA_KINDS = setOf(FileManagerFileKind.IMAGE, FileManagerFileKind.VIDEO)
+
 /** 父布局持有尺寸；解码完成只替换绘制内容，不改变行高或选择/滑动命中区。 */
 @Composable
 internal fun FileManagerThumbnail(file: FileItem, modifier: Modifier, pixels: Int,
     fallbackSize: Dp = 40.dp, selected: Boolean = false, path: String? = file.fullPath) {
     val context = LocalContext.current
     val kind = fileManagerFileKind(file)
-    val preview = path?.takeIf { it.startsWith('/') && kind in setOf(FileManagerFileKind.IMAGE, FileManagerFileKind.VIDEO) }
+    val preview = path?.takeIf { it.startsWith('/') && kind in THUMBNAIL_MEDIA_KINDS }
     val cacheKey = preview?.let { fileManagerThumbnailKey(file, it, pixels) }
     var failed by remember(cacheKey) { mutableStateOf(false) }
     var loaded by remember(cacheKey) { mutableStateOf(false) }

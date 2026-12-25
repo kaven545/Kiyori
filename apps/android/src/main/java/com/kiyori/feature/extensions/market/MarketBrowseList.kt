@@ -186,6 +186,13 @@ fun <T> MarketBrowseList(
             if (showInitialLoading) {
                 CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
             } else {
+                val groupedUpdatedItems = remember(items, sortOption) {
+                    if (sortOption == MarketSortOption.UPDATED) {
+                        groupMarketItemsByUpdatedDate(items, updatedAtSelector)
+                    } else {
+                        emptyList()
+                    }
+                }
                 val listContent: @Composable () -> Unit = {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
@@ -194,20 +201,30 @@ fun <T> MarketBrowseList(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         if (sortOption == MarketSortOption.UPDATED) {
-                            groupedMarketItems(
-                                items = items,
-                                itemKey = itemKey,
-                                updatedAtSelector = updatedAtSelector,
-                                itemContent = itemContent
-                            )
+                            groupedUpdatedItems.forEach { (dateLabel, groupItems) ->
+                                item(key = "date-header-$dateLabel", contentType = "date_header") {
+                                    MarketBrowseDateHeader(dateLabel = dateLabel)
+                                }
+                                items(
+                                    items = groupItems,
+                                    key = itemKey,
+                                    contentType = { "market_item" },
+                                ) { item ->
+                                    itemContent(item)
+                                }
+                            }
                         } else {
-                            items(items, key = itemKey) { item ->
+                            items(
+                                items = items,
+                                key = itemKey,
+                                contentType = { "market_item" },
+                            ) { item ->
                                 itemContent(item)
                             }
                         }
 
                         if (isLoadingMore) {
-                            item {
+                            item(key = "loading_more", contentType = "loading_more") {
                                 Box(
                                     modifier =
                                         Modifier
@@ -221,7 +238,7 @@ fun <T> MarketBrowseList(
                         }
 
                         if (hasMore && !isLoadingMore && !isLoading) {
-                            item {
+                            item(key = "load_more_btn", contentType = "load_more_btn") {
                                 androidx.compose.material3.TextButton(
                                     onClick = onLoadMore,
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
@@ -230,7 +247,7 @@ fun <T> MarketBrowseList(
                         }
 
                         if (items.isEmpty() && !isLoading) {
-                            item {
+                            item(key = "empty_market", contentType = "empty_state") {
                                 com.kiyori.ui.components.settings.KiyoriSettingsGroupCard(
                                     modifier =
                                         Modifier
@@ -310,25 +327,17 @@ fun <T> MarketBrowseList(
     }
 }
 
-private fun <T> LazyListScope.groupedMarketItems(
+internal fun <T> groupMarketItemsByUpdatedDate(
     items: List<T>,
-    itemKey: (T) -> Any,
     updatedAtSelector: (T) -> String,
-    itemContent: @Composable (T) -> Unit
-) {
-    val groupedItems =
-        items.groupBy { item ->
-            resolveMarketUpdatedDateLabel(updatedAtSelector(item))
-        }
-
-    groupedItems.forEach { (dateLabel, groupItems) ->
-        item(key = "date-header-$dateLabel") {
-            MarketBrowseDateHeader(dateLabel = dateLabel)
-        }
-        items(groupItems, key = itemKey) { item ->
-            itemContent(item)
-        }
+): List<Pair<String, List<T>>> {
+    if (items.isEmpty()) return emptyList()
+    val grouped = LinkedHashMap<String, MutableList<T>>()
+    for (item in items) {
+        val label = resolveMarketUpdatedDateLabel(updatedAtSelector(item))
+        grouped.getOrPut(label) { mutableListOf() }.add(item)
     }
+    return grouped.entries.map { (k, v) -> k to v }
 }
 
 @Composable
@@ -549,40 +558,31 @@ private fun MarketBrowseLeadingIcon(
     logoUrl: String?,
     entryType: String = ""
 ) {
-    val initial =
-        title
-            .trim()
-            .firstOrNull()
-            ?.uppercaseChar()
-            ?.toString()
-            ?: "?"
-    val toneColors = marketTypeTone(entryType).resolveColors()
-
-    Surface(
-        shape = KiyoriUiShapes.control,
-        color = toneColors.container
-    ) {
-        Box(
-            modifier = Modifier.size(46.dp),
-            contentAlignment = Alignment.Center
+    val logoPainter = rememberRemoteLogoPainter(logoUrl = logoUrl, size = 46.dp)
+    if (logoPainter != null) {
+        val toneColors = marketTypeTone(entryType).resolveColors()
+        Surface(
+            shape = KiyoriUiShapes.control,
+            color = toneColors.container
         ) {
-            val logoPainter = rememberRemoteLogoPainter(logoUrl = logoUrl, size = 46.dp)
-            if (logoPainter != null) {
+            Box(
+                modifier = Modifier.size(46.dp),
+                contentAlignment = Alignment.Center
+            ) {
                 Image(
                     painter = logoPainter,
-                    contentDescription = title,
+                    contentDescription = null,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.size(36.dp)
                 )
-            } else {
-                Text(
-                    text = initial,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = toneColors.icon
-                )
             }
         }
+    } else {
+        com.kiyori.ui.components.KiyoriIdentityAvatar(
+            identity = "$entryType:$title",
+            title = title,
+            size = 46.dp,
+        )
     }
 }
 
@@ -663,40 +663,52 @@ private fun MarketBrowseInstallButton(
     state: MarketBrowseActionState,
     onClick: () -> Unit
 ) {
-    val ui = resolveMarketBrowseInstallButtonUi(state, MaterialTheme.colorScheme)
+    when (state) {
+        MarketBrowseActionState.Available ->
+            com.kiyori.ui.components.KiyoriInstallCapsuleButton(
+                state = com.kiyori.ui.components.KiyoriInstallState.GET,
+                onClick = onClick,
+            )
 
-    Surface(shape = CircleShape, color = ui.containerColor) {
-        IconButton(
-            onClick = {
-                if (ui.enabled) {
-                    onClick()
-                }
-            },
-            modifier = Modifier.size(40.dp)
-        ) {
-            if (ui.isLoading) {
-                val progress = ui.progress
-                if (progress != null) {
-                    CircularProgressIndicator(
-                        progress = { progress },
+        MarketBrowseActionState.Updatable ->
+            com.kiyori.ui.components.KiyoriInstallCapsuleButton(
+                state = com.kiyori.ui.components.KiyoriInstallState.UPDATE,
+                onClick = onClick,
+            )
+
+        MarketBrowseActionState.Installed ->
+            com.kiyori.ui.components.KiyoriInstallCapsuleButton(
+                state = com.kiyori.ui.components.KiyoriInstallState.INSTALLED,
+                onClick = {},
+                enabled = false,
+            )
+
+        is MarketBrowseActionState.Installing ->
+            com.kiyori.ui.components.KiyoriInstallCapsuleButton(
+                state = com.kiyori.ui.components.KiyoriInstallState.RUNNING,
+                onClick = {},
+                enabled = false,
+            )
+
+        is MarketBrowseActionState.Unavailable -> {
+            val ui = resolveMarketBrowseInstallButtonUi(state, MaterialTheme.colorScheme)
+            val a11yLabel = when (state.kind) {
+                MarketUnavailableKind.Info -> stringResource(R.string.info)
+                MarketUnavailableKind.Warning -> stringResource(R.string.kiyori_dsh_install_unavailable)
+            }
+            Surface(shape = CircleShape, color = ui.containerColor) {
+                IconButton(
+                    onClick = {},
+                    enabled = false,
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Icon(
+                        imageVector = ui.icon,
+                        contentDescription = a11yLabel,
+                        tint = ui.contentColor,
                         modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = ui.contentColor
-                    )
-                } else {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = ui.contentColor
                     )
                 }
-            } else {
-                Icon(
-                    imageVector = ui.icon,
-                    contentDescription = null,
-                    tint = ui.contentColor,
-                    modifier = Modifier.size(18.dp)
-                )
             }
         }
     }

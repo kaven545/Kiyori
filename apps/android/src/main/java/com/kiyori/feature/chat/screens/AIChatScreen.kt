@@ -8,7 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -19,6 +19,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -164,6 +165,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -853,26 +855,58 @@ private fun AIChatScreenContent(
     var autoScrollToBottom by remember { mutableStateOf(true) }
     val onAutoScrollToBottomChange = remember { { it: Boolean -> autoScrollToBottom = it } }
     val requestAutoScrollToBottom = remember { { autoScrollToBottom = true } }
-    val imeBottomPx = WindowInsets.ime.getBottom(density)
     val latestChatHistory by rememberUpdatedState(chatHistory)
     val latestAutoScrollToBottom by rememberUpdatedState(autoScrollToBottom)
     val latestHasNewerDisplayHistory by rememberUpdatedState(hasNewerDisplayHistory)
     val latestIsLoadingDisplayWindow by rememberUpdatedState(isLoadingDisplayWindow)
 
-    // 处理来自ViewModel的滚动事件（流式输出时）
-    LaunchedEffect(Unit) {
-        scrollToBottomEvent.collect {
-            if (
-                latestAutoScrollToBottom &&
-                    !latestHasNewerDisplayHistory &&
-                    !latestIsLoadingDisplayWindow
-            ) {
-                try {
-                    if (latestChatHistory.isNotEmpty()) {
-                        scrollState.animateScrollTo(scrollState.maxValue)
+    // 处理来自ViewModel的滚动事件（流式输出时）：
+    // 1. 仅在用户未拖拽且未处于惯性滚动时跟随，避免劫持用户的历史浏览手势；
+    // 2. 永远不吞掉 CancellationException（在 collectLatest 子协程内重抛可保留主收集器并遵守结构化并发）。
+    LaunchedEffect(scrollState, scrollToBottomEvent) {
+        var isUserDragging = false
+        var activeDragCount = 0
+        launch {
+            scrollState.interactionSource.interactions.collect { interaction ->
+                when (interaction) {
+                    is DragInteraction.Start -> {
+                        activeDragCount += 1
+                        isUserDragging = true
                     }
+                    is DragInteraction.Stop,
+                    is DragInteraction.Cancel -> {
+                        activeDragCount = (activeDragCount - 1).coerceAtLeast(0)
+                        isUserDragging = activeDragCount > 0
+                    }
+                }
+            }
+        }
+
+        var isProgrammaticScrollActive = false
+        scrollToBottomEvent.collectLatest {
+            val userFlingActive = scrollState.isScrollInProgress && !isProgrammaticScrollActive
+            val targetBottom = scrollState.maxValue
+            if (
+                latestChatHistory.isNotEmpty() &&
+                    ChatAutoFollowPolicy.shouldExecuteAutoFollow(
+                        isAutoFollowEnabled = latestAutoScrollToBottom,
+                        hasNewerDisplayHistory = latestHasNewerDisplayHistory,
+                        isLoadingDisplayWindow = latestIsLoadingDisplayWindow,
+                        isUserDragging = isUserDragging,
+                        isUserFlingActive = userFlingActive,
+                        scrollValue = scrollState.value,
+                        maxValue = targetBottom,
+                    )
+            ) {
+                isProgrammaticScrollActive = true
+                try {
+                    scrollState.animateScrollTo(targetBottom)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
-                    // AppLogger.e("AIChatScreen", "自动滚动失败", e)
+                    AppLogger.w("AIChatScreen", "自动滚动失败", e)
+                } finally {
+                    isProgrammaticScrollActive = false
                 }
             }
         }
@@ -1063,13 +1097,19 @@ private fun AIChatScreenContent(
         } else {
             18.dp
         }
-    val inputBarTranslationYPx =
-        if (shouldUseChatLocalImeHandling && imeBottomPx > 0) {
-            imeBottomPx.toFloat()
-        } else {
-            0f
+    // 延迟到 graphicsLayer 阶段读取 IME 底部像素，避免输入法升降动画每帧（60-120fps）触发整屏重组。
+    val imeInsets = WindowInsets.ime
+    val latestShouldUseChatLocalImeHandling by rememberUpdatedState(shouldUseChatLocalImeHandling)
+    val imeTranslationYPxProvider: () -> Float =
+        remember(imeInsets, density) {
+            {
+                if (latestShouldUseChatLocalImeHandling) {
+                    imeInsets.getBottom(density).coerceAtLeast(0).toFloat()
+                } else {
+                    0f
+                }
+            }
         }
-    val chatViewportTranslationYPx = inputBarTranslationYPx
     val backdropBaseColor = MaterialTheme.colorScheme.background
     val glassSamplingPlan =
         remember(
@@ -1197,7 +1237,7 @@ private fun AIChatScreenContent(
                         modifier =
                             Modifier
                                 .matchParentSize()
-                                .graphicsLayer { translationY = -chatViewportTranslationYPx }
+                                .graphicsLayer { translationY = -imeTranslationYPxProvider() }
                                 .then(
                                     if (chatContentLiquidBackdrop != null) {
                                         Modifier.layerBackdrop(chatContentLiquidBackdrop)
@@ -1305,7 +1345,7 @@ private fun AIChatScreenContent(
                                                             bottom = classicSettingsBarBottomPadding,
                                                     )
                                                     .graphicsLayer {
-                                                        translationY = -inputBarTranslationYPx
+                                                        translationY = -imeTranslationYPxProvider()
                                                     },
                                     currentChatId = currentChatId,
                                     featureStates = featureStates,
@@ -1384,17 +1424,26 @@ private fun AIChatScreenContent(
                     LaunchedEffect(showChatHistorySelector, currentChatId) {
                         conversationDragController.cancelDrag()
                     }
-                    val drawerDragProgress by animateFloatAsState(
-                        targetValue = if (conversationDragController.isDragging) 1f else 0f,
-                        animationSpec = tween(durationMillis = 180),
-                        label = "drawerDragOutProgress",
-                    )
+                    // 用 Animatable + snapshotFlow 将抽屉拖拽进度隔离在绘制层，拖拽时零重组聊天视口与输入栏。
+                    val drawerDragAnimatable = remember(conversationDragController) { Animatable(0f) }
+                    LaunchedEffect(conversationDragController) {
+                        snapshotFlow { conversationDragController.isDragging }
+                            .distinctUntilChanged()
+                            .collectLatest { isDragging ->
+                                drawerDragAnimatable.animateTo(
+                                    targetValue = if (isDragging) 1f else 0f,
+                                    animationSpec = tween(durationMillis = 180),
+                                )
+                            }
+                    }
+                    val drawerDragProgressProvider: () -> Float =
+                        remember(drawerDragAnimatable) { { drawerDragAnimatable.value } }
 
                     Box(
                         modifier =
                             Modifier
                                 .align(Alignment.BottomCenter)
-                                .graphicsLayer { translationY = -inputBarTranslationYPx }
+                                .graphicsLayer { translationY = -imeTranslationYPxProvider() }
                                 .onGloballyPositioned {
                                     bottomBarHeightPx = it.size.height
                                     conversationDragController.updateDropZoneBounds(it.boundsInRoot())
@@ -1478,7 +1527,7 @@ private fun AIChatScreenContent(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .graphicsLayer { alpha = 1f - drawerDragProgress }
+                                .graphicsLayer { alpha = 1f - drawerDragProgressProvider() }
                                 .background(
                                     MaterialTheme.colorScheme.scrim
                                         .copy(alpha = KiyoriSurfaceTokens.modalScrimAlpha)
@@ -1544,8 +1593,9 @@ private fun AIChatScreenContent(
                             ) {
                                 Box(
                                     modifier = Modifier.graphicsLayer {
-                                        translationX = -size.width * drawerDragProgress
-                                        alpha = 1f - drawerDragProgress * 0.85f
+                                        val progress = drawerDragProgressProvider()
+                                        translationX = -size.width * progress
+                                        alpha = 1f - progress * 0.85f
                                     }
                                 ) {
                                     ChatHistorySelectorPanel(
@@ -1582,7 +1632,7 @@ private fun AIChatScreenContent(
         MentionSuggestionOverlay(
             actualViewModel = actualViewModel,
             bottomBarHeightPx = bottomBarHeightPx,
-            inputBarTranslationYPx = inputBarTranslationYPx,
+            inputBarTranslationYPxProvider = imeTranslationYPxProvider,
             characterCardBoundChatModelConfigId = characterCardBoundChatModelConfigId,
         )
 
@@ -2828,7 +2878,7 @@ private fun ChatInputBottomBar(
 private fun MentionSuggestionOverlay(
     actualViewModel: ChatViewModel,
     bottomBarHeightPx: Int,
-    inputBarTranslationYPx: Float,
+    inputBarTranslationYPxProvider: () -> Float,
     characterCardBoundChatModelConfigId: String? = null,
 ) {
     val context = LocalContext.current
@@ -2992,7 +3042,7 @@ private fun MentionSuggestionOverlay(
                 modifier =
                     Modifier
                         .padding(start = 12.dp, end = 12.dp, bottom = bottomPaddingForSelector + 8.dp)
-                        .graphicsLayer { translationY = -inputBarTranslationYPx }
+                        .graphicsLayer { translationY = -inputBarTranslationYPxProvider() }
                         .then(
                             if (reducedMotion) {
                                 Modifier

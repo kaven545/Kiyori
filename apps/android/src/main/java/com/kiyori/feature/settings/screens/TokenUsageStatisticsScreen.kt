@@ -53,6 +53,7 @@ import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriLazyListScrollHandle
 import com.kiyori.ui.components.KiyoriOutlinedTextField
+import kotlinx.coroutines.flow.first
 import com.kiyori.ui.components.KiyoriTopBarActionPill
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
@@ -195,35 +196,48 @@ fun TokenUsageStatisticsScreen(
     }
 
     LaunchedEffect(allKnownModels) {
-        allKnownModels.forEach { providerModel ->
-            val defaults = DefaultModelPricingCollect.getDefaultPricing(providerModel)
-            modelCurrencies[providerModel] = defaults.currency
-
-            if (explicitTokenPricing[providerModel] != true) {
-                val inputPrice = apiPreferences.getModelInputPrice(providerModel)
-                val outputPrice = apiPreferences.getModelOutputPrice(providerModel)
-                val cachedInputPrice = apiPreferences.getModelCachedInputPrice(providerModel)
-                modelPricing[providerModel] = if (inputPrice > 0.0 || outputPrice > 0.0 || cachedInputPrice > 0.0) {
-                    Triple(inputPrice, outputPrice, cachedInputPrice)
-                } else {
-                    Triple(
-                        defaults.inputPricePerMillion,
-                        defaults.outputPricePerMillion,
-                        defaults.cachedInputPricePerMillion
-                    )
+        if (allKnownModels.isEmpty()) return@LaunchedEffect
+        val explicitTokensSnapshot = explicitTokenPricing.toMap()
+        val explicitCountsSnapshot = explicitCountPricing.toMap()
+        val loaded = withContext(Dispatchers.IO) {
+            val currencies = LinkedHashMap<String, PricingCurrency>(allKnownModels.size)
+            val pricing = LinkedHashMap<String, Triple<Double, Double, Double>>(allKnownModels.size)
+            val modes = LinkedHashMap<String, BillingMode>(allKnownModels.size)
+            val perReq = LinkedHashMap<String, Double>(allKnownModels.size)
+            allKnownModels.forEach { providerModel ->
+                val defaults = DefaultModelPricingCollect.getDefaultPricing(providerModel)
+                currencies[providerModel] = defaults.currency
+                if (explicitTokensSnapshot[providerModel] != true) {
+                    val inputPrice = apiPreferences.getModelInputPrice(providerModel)
+                    val outputPrice = apiPreferences.getModelOutputPrice(providerModel)
+                    val cachedInputPrice = apiPreferences.getModelCachedInputPrice(providerModel)
+                    pricing[providerModel] = if (inputPrice > 0.0 || outputPrice > 0.0 || cachedInputPrice > 0.0) {
+                        Triple(inputPrice, outputPrice, cachedInputPrice)
+                    } else {
+                        Triple(
+                            defaults.inputPricePerMillion,
+                            defaults.outputPricePerMillion,
+                            defaults.cachedInputPricePerMillion
+                        )
+                    }
+                }
+                modes[providerModel] = apiPreferences.getBillingModeForProviderModel(providerModel)
+                if (explicitCountsSnapshot[providerModel] != true) {
+                    val savedPricePerRequest = apiPreferences.getPricePerRequestForProviderModel(providerModel)
+                    perReq[providerModel] = if (savedPricePerRequest > 0.0) savedPricePerRequest else defaults.pricePerRequest
                 }
             }
-            modelBillingMode[providerModel] = apiPreferences.getBillingModeForProviderModel(providerModel)
-            if (explicitCountPricing[providerModel] != true) {
-                val savedPricePerRequest = apiPreferences.getPricePerRequestForProviderModel(providerModel)
-                modelPricePerRequest[providerModel] = if (savedPricePerRequest > 0.0) savedPricePerRequest else defaults.pricePerRequest
-            }
+            Quadruple(currencies, pricing, modes, perReq)
         }
+        modelCurrencies.putAll(loaded.a)
+        modelPricing.putAll(loaded.b)
+        modelBillingMode.putAll(loaded.c)
+        modelPricePerRequest.putAll(loaded.d)
     }
 
     // 3. 拉取请求数、汇率、Room 30天消息明细与最耗对话 Top 8
     LaunchedEffect(Unit) {
-        val requestCounts = apiPreferences.getAllProviderModelRequestCounts()
+        val requestCounts = withContext(Dispatchers.IO) { apiPreferences.getAllProviderModelRequestCounts() }
         providerModelRequestCounts.clear()
         providerModelRequestCounts.putAll(requestCounts)
     }
@@ -233,11 +247,13 @@ fun TokenUsageStatisticsScreen(
             emptyMap()
         } else {
             withContext(Dispatchers.IO) {
-                recentMessageRecords.map { it.chatId }.distinct().mapNotNull { chatId ->
-                    runCatching { database.chatDao().getChatById(chatId)?.title }
-                        .getOrNull()
-                        ?.let { title -> chatId to title }
-                }.toMap()
+                val neededIds = recentMessageRecords.mapTo(HashSet()) { it.chatId }
+                // 单次批量读取替代 N+1 逐条 getChatById 查询，显著降低大历史量下的主线程唤醒与 SQLite I/O。
+                runCatching { database.chatDao().getAllChats().first() }
+                    .getOrDefault(emptyList())
+                    .asSequence()
+                    .filter { it.id in neededIds }
+                    .associate { it.id to it.title }
             }
         }
     }

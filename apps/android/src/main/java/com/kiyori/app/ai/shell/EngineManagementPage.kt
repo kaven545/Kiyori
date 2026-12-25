@@ -9,6 +9,7 @@ import androidx.compose.material.icons.outlined.RocketLaunch
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -81,13 +82,20 @@ internal fun EngineManagementPage(
     )
     val antigravityOwner = remember(context) { AntigravityAccountOwner.get(context) }
     val antigravity by antigravityOwner.overview.collectAsStateWithLifecycle()
-    val antigravityInstall = remember(context, antigravity.checkedAtMillis, antigravity.sessionServiceSupported) {
-        antigravityOwner.connector.inspectInstallation()
+    val antigravityInstall by produceState<com.kiyori.integration.ai.accounts.AntigravityInstallation?>(
+        initialValue = null,
+        key1 = antigravityOwner,
+        key2 = antigravity.checkedAtMillis,
+        key3 = antigravity.sessionServiceSupported,
+    ) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            antigravityOwner.connector.inspectInstallation()
+        }
     }
     val antigravityInstance = RuntimeStatusProjection.projectAntigravity(
-        checking = antigravity.report.busy,
-        componentIssue = antigravityInstall.issue ?: antigravity.failure,
-        sessionServiceSupported = antigravityInstall.supportsSession || antigravity.sessionServiceSupported,
+        checking = antigravity.report.busy || antigravityInstall == null,
+        componentIssue = antigravityInstall?.issue ?: antigravity.failure,
+        sessionServiceSupported = (antigravityInstall?.supportsSession == true) || antigravity.sessionServiceSupported,
         signedIn = antigravity.connected,
         catalogLoading = antigravity.catalogLoading,
         modelCount = antigravity.catalog?.models?.size ?: 0,

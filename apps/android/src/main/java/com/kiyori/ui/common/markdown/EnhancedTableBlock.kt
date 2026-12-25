@@ -33,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,12 +79,271 @@ private val TABLE_BORDER_WIDTH = 0.85.dp
 private val TABLE_GRID_WIDTH = 0.5.dp
 private const val TABLE_MAX_MEASURE_LINE_CHARS = 512
 private const val TABLE_LINE_SPACING_MULTIPLIER = 1.3f
+private const val TABLE_CELL_CACHE_MAX_ENTRIES = 1024
+private val TABLE_HEADER_SEPARATOR_REGEX =
+    Regex("^\\s*\\|?\\s*[-:]+\\s*(\\|\\s*[-:]+\\s*)+\\|?\\s*$")
+private val TABLE_HTML_BR_REGEX = Regex("(?i)<br\\s*/?>")
 
 /** 供表格渲染和复制为纯文本共用的表格解析结果。 */
 internal data class TableData(
     val rows: List<List<String>>,
     val hasHeader: Boolean
 )
+
+/**
+ * Append-only incremental Markdown table parser cache.
+ *
+ * During 200ms streaming flushes, completed newline-terminated rows are parsed once and reused
+ * verbatim so only newly appended lines and the open trailing line are split and normalized.
+ */
+internal class TableIncrementalParseCache {
+    private var lastContent: String = ""
+    private var completedPrefixLength: Int = 0
+    private val completedFilteredLines = ArrayList<String>()
+    private val completedParsedCells = ArrayList<List<String>>()
+    private var completedMaxColumns: Int = 0
+    private var lastResult: TableData = TableData(emptyList(), false)
+
+    var lastReusedCompletedLineCount: Int = 0
+        private set
+
+    fun reset() {
+        lastContent = ""
+        completedPrefixLength = 0
+        completedFilteredLines.clear()
+        completedParsedCells.clear()
+        completedMaxColumns = 0
+        lastResult = TableData(emptyList(), false)
+        lastReusedCompletedLineCount = 0
+    }
+
+    fun parse(content: String): TableData {
+        if (content == lastContent) {
+            lastReusedCompletedLineCount = completedParsedCells.size
+            return lastResult
+        }
+
+        val canReuseCompletedPrefix =
+            completedPrefixLength > 0 &&
+                content.length >= completedPrefixLength &&
+                content.regionMatches(0, lastContent, 0, completedPrefixLength)
+
+        if (!canReuseCompletedPrefix) {
+            completedPrefixLength = 0
+            completedFilteredLines.clear()
+            completedParsedCells.clear()
+            completedMaxColumns = 0
+            lastReusedCompletedLineCount = 0
+        } else {
+            lastReusedCompletedLineCount = completedParsedCells.size
+        }
+
+        val nextCompletedEnd = content.lastIndexOf('\n')
+        val nextCompletedPrefixLength = if (nextCompletedEnd >= 0) nextCompletedEnd + 1 else 0
+
+        if (nextCompletedPrefixLength > completedPrefixLength) {
+            val newlyCompletedChunk = content.substring(completedPrefixLength, nextCompletedPrefixLength)
+            appendCompletedLines(newlyCompletedChunk)
+            completedPrefixLength = nextCompletedPrefixLength
+        }
+
+        val openTail =
+            if (nextCompletedPrefixLength < content.length) {
+                content.substring(nextCompletedPrefixLength)
+            } else {
+                ""
+            }
+        val tailFilteredLines =
+            if (openTail.isEmpty()) {
+                emptyList()
+            } else {
+                openTail.lines().filter { it.trim().isNotEmpty() && it.contains('|') }
+            }
+
+        val totalFilteredCount = completedFilteredLines.size + tailFilteredLines.size
+        if (totalFilteredCount == 0) {
+            lastContent = content
+            lastResult = TableData(emptyList(), false)
+            return lastResult
+        }
+
+        val secondFilteredLine =
+            when {
+                completedFilteredLines.size > 1 -> completedFilteredLines[1]
+                completedFilteredLines.size == 1 && tailFilteredLines.isNotEmpty() -> tailFilteredLines[0]
+                tailFilteredLines.size > 1 -> tailFilteredLines[1]
+                else -> null
+            }
+        val hasHeader = secondFilteredLine != null && isTableHeaderSeparatorLine(secondFilteredLine)
+
+        val tailParsedCells =
+            if (tailFilteredLines.isEmpty()) {
+                emptyList()
+            } else {
+                ArrayList<List<String>>(tailFilteredLines.size).also { out ->
+                    tailFilteredLines.forEachIndexed { offset, line ->
+                        val globalIndex = completedFilteredLines.size + offset
+                        if (globalIndex == 1 && hasHeader) {
+                            out.add(emptyList())
+                        } else {
+                            out.add(parseTableLineCells(line))
+                        }
+                    }
+                }
+            }
+
+        var maxColumns = completedMaxColumns
+        tailParsedCells.forEach { cells ->
+            if (cells.size > maxColumns) {
+                maxColumns = cells.size
+            }
+        }
+        // If line 1 is a header separator, its column count is ignored just like parseTable().
+        if (hasHeader && completedFilteredLines.size > 1 && completedParsedCells[1].size == completedMaxColumns) {
+            var recomputed = 0
+            completedParsedCells.forEachIndexed { idx, cells ->
+                if (idx != 1 && cells.size > recomputed) {
+                    recomputed = cells.size
+                }
+            }
+            tailParsedCells.forEach { cells ->
+                if (cells.size > recomputed) {
+                    recomputed = cells.size
+                }
+            }
+            maxColumns = recomputed
+        }
+
+        val expectedRowCount = totalFilteredCount - if (hasHeader) 1 else 0
+        val rows = ArrayList<List<String>>(expectedRowCount.coerceAtLeast(0))
+        completedParsedCells.forEachIndexed { idx, cells ->
+            if (idx == 1 && hasHeader) return@forEachIndexed
+            rows.add(normalizeTableRowCells(cells, maxColumns))
+        }
+        tailParsedCells.forEachIndexed { offset, cells ->
+            val globalIndex = completedFilteredLines.size + offset
+            if (globalIndex == 1 && hasHeader) return@forEachIndexed
+            rows.add(normalizeTableRowCells(cells, maxColumns))
+        }
+
+        lastContent = content
+        lastResult = TableData(rows = rows, hasHeader = hasHeader)
+        return lastResult
+    }
+
+    private fun appendCompletedLines(chunk: String) {
+        var lineStart = 0
+        val length = chunk.length
+        while (lineStart < length) {
+            val newlineIdx = chunk.indexOf('\n', lineStart)
+            val lineEndExclusive = if (newlineIdx >= 0) newlineIdx else length
+            val trimmedEnd =
+                if (lineEndExclusive > lineStart && chunk[lineEndExclusive - 1] == '\r') {
+                    lineEndExclusive - 1
+                } else {
+                    lineEndExclusive
+                }
+            val rawLine = chunk.substring(lineStart, trimmedEnd)
+            if (rawLine.trim().isNotEmpty() && rawLine.contains('|')) {
+                val parsed = parseTableLineCells(rawLine)
+                val nextIndex = completedFilteredLines.size
+                completedFilteredLines.add(rawLine)
+                completedParsedCells.add(parsed)
+                if (!(nextIndex == 1 && isTableHeaderSeparatorLine(rawLine))) {
+                    if (parsed.size > completedMaxColumns) {
+                        completedMaxColumns = parsed.size
+                    }
+                }
+            }
+            lineStart = if (newlineIdx >= 0) newlineIdx + 1 else length
+        }
+    }
+}
+
+private data class TableStyleSignature(
+    val textColorArgb: Int,
+    val primaryColorArgb: Int,
+    val fontSizePx: Float,
+    val lineSpacingMultiplier: Float,
+    val letterSpacingEm: Float,
+    val normalTypeface: Typeface,
+    val boldTypeface: Typeface,
+)
+
+private data class TableCellSpannableKey(
+    val text: String,
+    val isHeader: Boolean,
+)
+
+private data class TableCellWidthKey(
+    val text: String,
+    val isHeader: Boolean,
+    val maxWidthPx: Int,
+)
+
+private data class TableCellLayoutKey(
+    val text: String,
+    val isHeader: Boolean,
+    val widthPx: Int,
+)
+
+/**
+ * Per-table incremental cache combining [TableIncrementalParseCache] with bounded LRU caches for
+ * inline Spannables, desired widths, and [StaticLayout] instances across streaming flushes.
+ */
+private class TableIncrementalCache {
+    val parseCache = TableIncrementalParseCache()
+    private var styleSignature: TableStyleSignature? = null
+    private val spannableCache = createBoundedLruMap<TableCellSpannableKey, CharSequence>()
+    private val desiredWidthCache = createBoundedLruMap<TableCellWidthKey, Float>()
+    private val layoutCache = createBoundedLruMap<TableCellLayoutKey, StaticLayout>()
+
+    fun ensureStyle(signature: TableStyleSignature) {
+        if (styleSignature != signature) {
+            styleSignature = signature
+            spannableCache.clear()
+            desiredWidthCache.clear()
+            layoutCache.clear()
+        }
+    }
+
+    fun getOrPrepareCell(
+        text: String,
+        isHeader: Boolean,
+        build: () -> CharSequence,
+    ): CharSequence {
+        val key = TableCellSpannableKey(text, isHeader)
+        return spannableCache[key] ?: build().also { spannableCache[key] = it }
+    }
+
+    fun getOrMeasureDesiredWidth(
+        text: String,
+        isHeader: Boolean,
+        maxWidthPx: Int,
+        measure: () -> Float,
+    ): Float {
+        val key = TableCellWidthKey(text, isHeader, maxWidthPx)
+        return desiredWidthCache[key] ?: measure().also { desiredWidthCache[key] = it }
+    }
+
+    fun getOrCreateLayout(
+        text: String,
+        isHeader: Boolean,
+        widthPx: Int,
+        create: () -> StaticLayout,
+    ): StaticLayout {
+        val key = TableCellLayoutKey(text, isHeader, widthPx)
+        return layoutCache[key] ?: create().also { layoutCache[key] = it }
+    }
+
+    private fun <K, V> createBoundedLruMap(): LinkedHashMap<K, V> {
+        return object : LinkedHashMap<K, V>(64, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?): Boolean {
+                return size > TABLE_CELL_CACHE_MAX_ENTRIES
+            }
+        }
+    }
+}
 
 private data class TableCellRenderData(
     val layout: StaticLayout,
@@ -123,7 +383,10 @@ fun EnhancedTableBlock(
             ?: Typeface.DEFAULT_BOLD
     }
 
-    val tableData = remember(tableContent) { parseTable(tableContent) }
+    val incrementalCache = remember { TableIncrementalCache() }
+    val tableData = remember(incrementalCache, tableContent) {
+        incrementalCache.parseCache.parse(tableContent)
+    }
 
     if (tableData.rows.isEmpty()) return
 
@@ -210,6 +473,7 @@ fun EnhancedTableBlock(
             textLayoutSettings.letterSpacingSp,
             normalTypeface,
             boldTypeface,
+            incrementalCache,
         ) {
             measureTableLayout(
                 tableData = tableData,
@@ -221,6 +485,7 @@ fun EnhancedTableBlock(
                 primaryColor = primaryColor,
                 globalLineHeightMultiplier = textLayoutSettings.lineHeightMultiplier,
                 globalLetterSpacingSp = textLayoutSettings.letterSpacingSp,
+                cache = incrementalCache,
             )
         }
 
@@ -309,8 +574,13 @@ fun EnhancedTableBlock(
                 }
             }
         }
-        // 右侧边缘柔和渐变提示表格可继续横向滑动
-        if (maxScrollPx > 0f && horizontalScrollState.value < horizontalScrollState.maxValue) {
+        // 右侧边缘柔和渐变提示表格可继续横向滑动；使用 derivedStateOf 避免横向滚动每像素触发整个表格重组。
+        val canScrollRight by remember(horizontalScrollState, maxScrollPx) {
+            derivedStateOf {
+                maxScrollPx > 0f && horizontalScrollState.value < horizontalScrollState.maxValue
+            }
+        }
+        if (canScrollRight) {
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
@@ -380,6 +650,7 @@ private fun measureTableLayout(
     primaryColor: Color,
     globalLineHeightMultiplier: Float,
     globalLetterSpacingSp: Float,
+    cache: TableIncrementalCache,
 ): TableRenderLayout {
     val rowCount = tableData.rows.size
     val columnCount = tableData.rows.maxOfOrNull { it.size } ?: 0
@@ -396,21 +667,33 @@ private fun measureTableLayout(
     val innerMaxWidthPx = (maxColumnWidthPx - cellHorizontalPaddingPx * 2).coerceAtLeast(innerMinWidthPx)
     val bodyFontSizePx = with(density) { bodyTextStyle.fontSize.toPx() }
     val headerFontSizePx = bodyFontSizePx
+    val letterSpacingEm = calculateLetterSpacingEm(bodyTextStyle.fontSize.value, globalLetterSpacingSp)
+    val lineSpacingMultiplier = TABLE_LINE_SPACING_MULTIPLIER * globalLineHeightMultiplier
+    cache.ensureStyle(
+        TableStyleSignature(
+            textColorArgb = textColor.toArgb(),
+            primaryColorArgb = primaryColor.toArgb(),
+            fontSizePx = bodyFontSizePx,
+            lineSpacingMultiplier = lineSpacingMultiplier,
+            letterSpacingEm = letterSpacingEm,
+            normalTypeface = normalTypeface,
+            boldTypeface = boldTypeface,
+        ),
+    )
     val bodyPaint = TextPaint().apply {
         color = textColor.toArgb()
         textSize = bodyFontSizePx
         isAntiAlias = true
         typeface = normalTypeface
-        letterSpacing = calculateLetterSpacingEm(bodyTextStyle.fontSize.value, globalLetterSpacingSp)
+        letterSpacing = letterSpacingEm
     }
     val headerPaint = TextPaint().apply {
         color = textColor.toArgb()
         textSize = headerFontSizePx
         isAntiAlias = true
         typeface = boldTypeface
-        letterSpacing = calculateLetterSpacingEm(bodyTextStyle.fontSize.value, globalLetterSpacingSp)
+        letterSpacing = letterSpacingEm
     }
-    val lineSpacingMultiplier = TABLE_LINE_SPACING_MULTIPLIER * globalLineHeightMultiplier
 
     val normalizedRows =
         tableData.rows.map { row ->
@@ -422,15 +705,18 @@ private fun measureTableLayout(
         }
 
     val preparedRows =
-        normalizedRows.map { row ->
+        normalizedRows.mapIndexed { rowIndex, row ->
+            val isHeaderRow = rowIndex == 0 && tableData.hasHeader
             row.map { cell ->
-                buildMarkdownInlineSpannableFromText(
-                    text = cell,
-                    textColor = textColor,
-                    primaryColor = primaryColor,
-                    density = density,
-                    fontSize = bodyTextStyle.fontSize
-                ) as CharSequence
+                cache.getOrPrepareCell(cell, isHeaderRow) {
+                    buildMarkdownInlineSpannableFromText(
+                        text = cell,
+                        textColor = textColor,
+                        primaryColor = primaryColor,
+                        density = density,
+                        fontSize = bodyTextStyle.fontSize
+                    ) as CharSequence
+                }
             }
         }
 
@@ -452,12 +738,13 @@ private fun measureTableLayout(
                             overlongCellCount += 1
                         }
                     }
-                    measureCellDesiredWidth(
-                        text = preparedCell,
-                        paint = paint,
-                        widthPx = innerMaxWidthPx,
-                        lineSpacingMultiplier = lineSpacingMultiplier
-                    ).also {
+                    cache.getOrMeasureDesiredWidth(cell, isHeaderRow, innerMaxWidthPx) {
+                        val layout =
+                            cache.getOrCreateLayout(cell, isHeaderRow, innerMaxWidthPx) {
+                                createCellStaticLayout(preparedCell, paint, innerMaxWidthPx, lineSpacingMultiplier)
+                            }
+                        measureLayoutMaxLineWidth(layout, innerMaxWidthPx)
+                    }.also {
                         measuredLineCount += preparedCell.lineCountHint()
                     }
                 }
@@ -480,10 +767,14 @@ private fun measureTableLayout(
         val cellLayouts = mutableListOf<TableCellRenderData>()
         var maxRowHeightPx = 0
 
-        row.forEachIndexed { colIndex, cell ->
+        row.forEachIndexed { colIndex, preparedCell ->
+            val rawCell = normalizedRows[rowIndex][colIndex]
             val innerWidthPx =
                 (columnWidthsPx[colIndex] - cellHorizontalPaddingPx * 2).coerceAtLeast(innerMinWidthPx)
-            val layout = createCellStaticLayout(cell, paint, innerWidthPx, lineSpacingMultiplier)
+            val layout =
+                cache.getOrCreateLayout(rawCell, isHeaderRow, innerWidthPx) {
+                    createCellStaticLayout(preparedCell, paint, innerWidthPx, lineSpacingMultiplier)
+                }
             val cellHeightPx = layout.height + cellVerticalPaddingPx * 2
             if (cellHeightPx > maxRowHeightPx) {
                 maxRowHeightPx = cellHeightPx
@@ -538,15 +829,10 @@ private fun createCellStaticLayout(
     }
 }
 
-private fun measureCellDesiredWidth(
-    text: CharSequence,
-    paint: TextPaint,
+private fun measureLayoutMaxLineWidth(
+    layout: StaticLayout,
     widthPx: Int,
-    lineSpacingMultiplier: Float,
 ): Float {
-    if (text.isEmpty()) return 0f
-
-    val layout = createCellStaticLayout(text, paint, widthPx, lineSpacingMultiplier)
     var maxWidth = 0f
     for (lineIndex in 0 until layout.lineCount) {
         maxWidth = maxOf(maxWidth, layout.getLineWidth(lineIndex))
@@ -555,6 +841,45 @@ private fun measureCellDesiredWidth(
         }
     }
     return maxWidth
+}
+
+private fun isTableHeaderSeparatorLine(line: String): Boolean {
+    return line.trim().matches(TABLE_HEADER_SEPARATOR_REGEX)
+}
+
+private fun parseTableLineCells(line: String): List<String> {
+    val trimmed = line.trim()
+    var parts = trimmed.split('|')
+    val startIdx = if (trimmed.startsWith("|")) 1 else 0
+    val endIdx =
+        if (trimmed.endsWith("|") && parts.size > startIdx) {
+            parts.size - 1
+        } else {
+            parts.size
+        }
+    if (startIdx >= endIdx) return emptyList()
+    val result = ArrayList<String>(endIdx - startIdx)
+    for (i in startIdx until endIdx) {
+        val rawCell = parts[i].trim()
+        result.add(
+            if (rawCell.contains('<')) {
+                rawCell.replace(TABLE_HTML_BR_REGEX, "\n")
+            } else {
+                rawCell
+            },
+        )
+    }
+    return result
+}
+
+private fun normalizeTableRowCells(cells: List<String>, maxColumns: Int): List<String> {
+    if (cells.size >= maxColumns) return cells
+    val padded = ArrayList<String>(maxColumns)
+    padded.addAll(cells)
+    while (padded.size < maxColumns) {
+        padded.add("")
+    }
+    return padded
 }
 
 private fun CharSequence.lineCountHint(): Int {
@@ -574,49 +899,22 @@ private fun calculateLetterSpacingEm(fontSizeSp: Float, letterSpacingSp: Float):
 
 /** 将原始 Markdown 表格文本解析成行列结构，供渲染和复制为纯文本共用。 */
 internal fun parseTable(content: String): TableData {
-    fun isHeaderSeparatorLine(line: String): Boolean {
-        return line.trim().matches(
-            Regex("^\\s*\\|?\\s*[-:]+\\s*(\\|\\s*[-:]+\\s*)+\\|?\\s*$")
-        )
-    }
-
-    fun parseCells(line: String): MutableList<String> {
-        val trimmed = line.trim()
-        var parts = trimmed.split('|').toMutableList()
-        if (trimmed.startsWith("|")) {
-            parts = parts.drop(1).toMutableList()
-        }
-        if (trimmed.endsWith("|") && parts.isNotEmpty()) {
-            parts.removeAt(parts.lastIndex)
-        }
-        return parts
-            .map { it.trim().replace(Regex("(?i)<br\\s*/?>"), "\n") }
-            .toMutableList()
-    }
-
     val lines = content.lines().filter { it.trim().isNotEmpty() && it.contains('|') }
     if (lines.isEmpty()) {
         return TableData(emptyList(), false)
     }
 
-    val hasHeader = lines.size > 1 && isHeaderSeparatorLine(lines[1])
-    val rawRows = mutableListOf<MutableList<String>>()
+    val hasHeader = lines.size > 1 && isTableHeaderSeparatorLine(lines[1])
+    val rawRows = ArrayList<List<String>>(lines.size)
     var maxColumns = 0
 
     lines.forEachIndexed { index, line ->
         if (index == 1 && hasHeader) return@forEachIndexed
-        val cells = parseCells(line)
+        val cells = parseTableLineCells(line)
         maxColumns = maxOf(maxColumns, cells.size)
-        rawRows += cells
+        rawRows.add(cells)
     }
 
-    val rows =
-        rawRows.map { row ->
-            while (row.size < maxColumns) {
-                row += ""
-            }
-            row.toList()
-        }
-
+    val rows = rawRows.map { row -> normalizeTableRowCells(row, maxColumns) }
     return TableData(rows = rows, hasHeader = hasHeader)
 }
