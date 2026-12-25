@@ -13,7 +13,8 @@ internal fun resolveKiyoriSettingsDetailScreen(
     KiyoriSettingsDetail.KIYORI_ACCOUNT_ACCESS -> Screen.KiyoriAccountAccess
     KiyoriSettingsDetail.KIYORI_ACCOUNT_SECURITY -> Screen.KiyoriAccountSecurity
     KiyoriSettingsDetail.CODEX_ACCOUNTS -> Screen.CodexAccounts
-    KiyoriSettingsDetail.ANTIGRAVITY_ACCOUNT -> Screen.AntigravityAccount
+    KiyoriSettingsDetail.ANTIGRAVITY_ACCOUNT ->
+        if (anchor != null) Screen.AntigravityAccountAnchored(anchor) else Screen.AntigravityAccount
     KiyoriSettingsDetail.CHATGPT_ACCOUNT_DETAIL -> Screen.ChatGptAccount
     KiyoriSettingsDetail.DEEPSEEK_ACCOUNT_DETAIL -> Screen.DeepSeekAccount
     KiyoriSettingsDetail.GITHUB_ACCOUNT_DETAIL -> Screen.GitHubAccount
@@ -22,7 +23,8 @@ internal fun resolveKiyoriSettingsDetailScreen(
     KiyoriSettingsDetail.BANGUMI_ACCOUNT_DETAIL -> Screen.BangumiAccount
     KiyoriSettingsDetail.SETTINGS ->
         if (anchor != null) Screen.AgentSettingsAnchored(anchor) else Screen.Settings
-    KiyoriSettingsDetail.APPEARANCE_SETTINGS -> Screen.AppearanceSettings
+    KiyoriSettingsDetail.APPEARANCE_SETTINGS ->
+        if (anchor != null) Screen.AppearanceSettingsAnchored(anchor) else Screen.AppearanceSettings
     KiyoriSettingsDetail.DATA_MANAGEMENT_SETTINGS -> Screen.DataManagementSettings
     KiyoriSettingsDetail.MODEL_CONFIG -> Screen.ModelConfig
     KiyoriSettingsDetail.ENGINE_MANAGEMENT -> Screen.EngineManagement
@@ -55,14 +57,17 @@ internal fun resolveKiyoriSettingsDetailScreen(
     KiyoriSettingsDetail.ARTIFACT_STORAGE_SETTINGS -> Screen.ArtifactStorageSettings
     KiyoriSettingsDetail.LANGUAGE_SETTINGS -> Screen.LanguageSettings
     // 兼容旧搜索/快捷方式：主题设置指向全局界面定制，全局显示指向对话与输入。
-    KiyoriSettingsDetail.THEME_SETTINGS -> Screen.AppearanceSettings
+    KiyoriSettingsDetail.THEME_SETTINGS ->
+        if (anchor != null) Screen.AppearanceSettingsAnchored(anchor) else Screen.AppearanceSettings
     KiyoriSettingsDetail.GLOBAL_DISPLAY_SETTINGS -> Screen.AgentInteractionSettings
     KiyoriSettingsDetail.LAYOUT_ADJUSTMENT_SETTINGS -> Screen.LayoutAdjustmentSettings
     KiyoriSettingsDetail.CHAT_BACKUP_SETTINGS -> Screen.ChatBackupSettings
     KiyoriSettingsDetail.CHAT_HISTORY_SETTINGS -> Screen.ChatHistorySettings
     KiyoriSettingsDetail.AGENT_PERSONALIZATION -> Screen.AgentPersonalization(anchor)
-    KiyoriSettingsDetail.SCREEN_CONTROL_SETTINGS -> Screen.ScreenControlSettings
-    KiyoriSettingsDetail.SUBAGENT_SETTINGS -> Screen.SubagentSettings
+    KiyoriSettingsDetail.SCREEN_CONTROL_SETTINGS ->
+        if (anchor != null) Screen.ScreenControlSettingsAnchored(anchor) else Screen.ScreenControlSettings
+    KiyoriSettingsDetail.SUBAGENT_SETTINGS ->
+        if (anchor != null) Screen.SubagentSettingsAnchored(anchor) else Screen.SubagentSettings
     KiyoriSettingsDetail.MEMORY_SETTINGS -> Screen.MemorySettings(anchor)
     KiyoriSettingsDetail.MEMORY_LIBRARY -> Screen.MemoryBase
     KiyoriSettingsDetail.EXTENSIONS_PACKAGES ->

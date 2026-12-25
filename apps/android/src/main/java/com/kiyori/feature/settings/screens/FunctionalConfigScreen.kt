@@ -38,6 +38,9 @@ import com.ai.assistance.operit.data.model.getValidModelIndex
 import com.ai.assistance.operit.data.preferences.FunctionConfigMapping
 import com.ai.assistance.operit.data.preferences.FunctionalConfigManager
 import com.ai.assistance.operit.util.AssetCopyUtils
+import com.kiyori.ui.components.settings.KiyoriSpotFocusScope
+import com.kiyori.ui.components.settings.kiyoriSpotAnchor
+import com.kiyori.capability.settings.navigation.KiyoriSettingsAnchor
 import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
@@ -126,6 +129,13 @@ fun FunctionalConfigScreen(
         }
     }
 
+    val targetAnchor = when (initialFunctionType) {
+        FunctionType.CHAT -> KiyoriSettingsAnchor.FUNCTIONAL_CHAT
+        FunctionType.UI_CONTROLLER -> KiyoriSettingsAnchor.FUNCTIONAL_UI_CONTROLLER
+        else -> null
+    }
+
+    KiyoriSpotFocusScope(targetAnchor = targetAnchor) {
     KiyoriSettingsWorkspacePage(
         title = stringResource(R.string.kiyori_ai_settings_function_models),
         onBack = onBackPressed,
@@ -223,6 +233,11 @@ fun FunctionalConfigScreen(
                     val currentConfig = configsById[currentConfigMapping.configId]
 
                     // Dispose the probe and its result when the assignment changes.
+                    val cardAnchor = when (functionType) {
+                        FunctionType.CHAT -> KiyoriSettingsAnchor.FUNCTIONAL_CHAT
+                        FunctionType.UI_CONTROLLER -> KiyoriSettingsAnchor.FUNCTIONAL_UI_CONTROLLER
+                        else -> null
+                    }
                     key(currentConfigMapping.configId, currentConfigMapping.modelIndex, currentConfig?.modelName) {
                         FunctionConfigCard(
                                 functionType = functionType,
@@ -245,6 +260,11 @@ fun FunctionalConfigScreen(
                                     }
                                 },
                                 onMessage = ::showMessage,
+                                modifier = if (cardAnchor != null) {
+                                    Modifier.kiyoriSpotAnchor(cardAnchor, cornerRadius = 20.dp)
+                                } else {
+                                    Modifier
+                                },
                         )
                     }
                 }
@@ -271,6 +291,7 @@ fun FunctionalConfigScreen(
                 }
             }
         }
+    }
     }
 
     if (showResetDialog) {
@@ -315,6 +336,7 @@ fun FunctionConfigCard(
         availableConfigs: List<ModelConfigSummary>,
         onConfigSelected: (String, Int) -> Unit,
         onMessage: (String) -> Unit,
+        modifier: Modifier = Modifier,
 ) {
     val settingsColors = LocalKiyoriSettingsColors.current
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -383,7 +405,7 @@ fun FunctionConfigCard(
 
     val (fnIcon, fnTone) = functionTypeVisualMeta(functionType)
     KiyoriSettingsGroupCard(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             // 功能标题和描述

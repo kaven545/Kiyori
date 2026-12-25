@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
@@ -57,6 +58,8 @@ import com.kiyori.app.ai.components.LocalOpenKiyoriNetworkProxy
 import com.kiyori.app.ai.shell.KiyoriHubRowDivider
 import com.kiyori.app.ai.shell.KiyoriHubSettingsRow
 import com.kiyori.app.ai.shell.KiyoriHubSettingsSection
+import com.kiyori.ui.components.settings.KiyoriSpotFocusScope
+import com.kiyori.ui.components.settings.kiyoriSpotAnchor
 import com.kiyori.capability.settings.navigation.KiyoriSettingsAnchor
 import com.kiyori.feature.settings.components.AssistantSearch
 import com.kiyori.data.preferences.EnvPreferences
@@ -112,6 +115,7 @@ internal fun EnvironmentVariablesScreen(
     val colors = LocalKiyoriSettingsColors.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val listState = rememberLazyListState()
 
     val toolHandler = remember(context) { AIToolHandler.getInstance(context.applicationContext) }
     val packageManager = remember(context) { PackageManager.getInstance(context.applicationContext, toolHandler) }
@@ -234,6 +238,30 @@ internal fun EnvironmentVariablesScreen(
     val filteredGroups = remember(groups, selectedCategoryKey, query) {
         filterPackageEnvironmentVariableGroups(groups, selectedCategoryKey, query)
     }
+    val envAnchorTargetPackage = remember(filteredGroups, initialAnchor) {
+        if (initialAnchor != KiyoriSettingsAnchor.ENV_SEARCH_GROUP) {
+            null
+        } else {
+            filteredGroups.firstOrNull { g ->
+                g.packageName.contains("search", ignoreCase = true) ||
+                    g.displayName.contains("搜索", ignoreCase = true) ||
+                    g.categoryLabel.contains("搜索", ignoreCase = true)
+            }?.packageName ?: filteredGroups.firstOrNull()?.packageName
+        }
+    }
+    var anchorScrolled by rememberSaveable(initialAnchor) { mutableStateOf(false) }
+    LaunchedEffect(initialAnchor, anchorScrolled, isLoading, filteredGroups, envAnchorTargetPackage, statusBanner) {
+        if (!anchorScrolled && initialAnchor == KiyoriSettingsAnchor.ENV_SEARCH_GROUP && !isLoading) {
+            val targetIdx = envAnchorTargetPackage?.let { pkg ->
+                filteredGroups.indexOfFirst { it.packageName == pkg }
+            } ?: -1
+            if (targetIdx >= 0) {
+                anchorScrolled = true
+                val headerOffset = if (!statusBanner.isNullOrBlank()) 2 else 1
+                listState.animateScrollToItem(headerOffset + targetIdx)
+            }
+        }
+    }
     val pendingEdits = remember(baselineValues, draftValues) {
         packageEnvironmentEdits(baselineValues, draftValues)
     }
@@ -302,11 +330,13 @@ internal fun EnvironmentVariablesScreen(
         }
     }
 
+    KiyoriSpotFocusScope(targetAnchor = initialAnchor) {
     KiyoriCollapsingSettingsPage(
         title = stringResource(R.string.agent_row_env_vars),
         onBack = { guardExit(navigation.onClick) },
         navigationIcon = navigation.icon,
         snackbarHostState = snackbarHostState,
+        listState = listState,
         modifier = modifier,
     ) {
         item(key = "env_search_and_proxy") {
@@ -432,9 +462,20 @@ internal fun EnvironmentVariablesScreen(
                 val expanded = group.packageName in expandedPackages || query.isNotBlank()
                 val configuredCount = group.variables.count { !draftValues[it.key].isNullOrBlank() }
                 val missingRequired = group.variables.count { it.required && draftValues[it.key].isNullOrBlank() }
+                val isSpotAnchorTarget = group.packageName == envAnchorTargetPackage
                 item(key = "env_group_${group.packageName}") {
                     KiyoriHubSettingsSection(
                         title = "${group.displayName} · ${group.categoryLabel}",
+                        modifier = if (isSpotAnchorTarget) {
+                            Modifier.kiyoriSpotAnchor(
+                                anchor = KiyoriSettingsAnchor.ENV_SEARCH_GROUP,
+                                onRevealExpand = {
+                                    expandedPackages = expandedPackages + group.packageName
+                                },
+                            )
+                        } else {
+                            Modifier
+                        },
                     ) {
                         KiyoriHubSettingsRow(
                             title = group.displayName,
@@ -589,6 +630,7 @@ internal fun EnvironmentVariablesScreen(
                 Spacer(Modifier.height(12.dp))
             }
         }
+    }
     }
 
     pendingExitAction?.let { action ->

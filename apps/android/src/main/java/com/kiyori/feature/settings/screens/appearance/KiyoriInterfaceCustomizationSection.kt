@@ -1,5 +1,6 @@
 package com.kiyori.feature.settings.screens.appearance
 
+import android.view.HapticFeedbackConstants
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -52,6 +53,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -61,6 +63,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kiyori.ui.components.settings.kiyoriSpotAnchor
+import com.kiyori.capability.settings.navigation.KiyoriSettingsAnchor
 import com.kiyori.ui.components.settings.KiyoriSettingsNavRow
 import com.kiyori.ui.components.settings.KiyoriSettingsRowDivider
 import com.kiyori.ui.components.settings.KiyoriSettingsSection
@@ -107,6 +111,7 @@ internal fun KiyoriInterfaceCustomizationSection(
     onOpenChatAppearance: () -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
+    val view = LocalView.current
     val fontScalePercent = "${(fontScale * 100f).roundToInt()}%"
 
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -129,6 +134,7 @@ internal fun KiyoriInterfaceCustomizationSection(
         KiyoriSettingsSection(
             title = "功能图标样式",
             footer = "统一工具箱、设置中心与域导航的图标底托呈现风格。",
+            modifier = Modifier.kiyoriSpotAnchor(KiyoriSettingsAnchor.APPEARANCE_ICON_STYLE, cornerRadius = 20.dp),
         ) {
             KiyoriFeatureIconStylePicker(
                 selectedStyle = config.featureIconStyle,
@@ -145,6 +151,7 @@ internal fun KiyoriInterfaceCustomizationSection(
         // ── 3. 布局与信息密度 ──────────────────────────────────────────────────
         KiyoriSettingsSection(
             title = "布局与信息密度",
+            modifier = Modifier.kiyoriSpotAnchor(KiyoriSettingsAnchor.APPEARANCE_COMPACT_DENSITY, cornerRadius = 20.dp),
         ) {
             KiyoriSettingsSwitchRow(
                 title = "紧凑信息密度",
@@ -174,6 +181,7 @@ internal fun KiyoriInterfaceCustomizationSection(
         KiyoriSettingsSection(
             title = "动画与触感",
             footer = "开启「减弱动效与缩放」后，按压微缩放、弹窗位移动效与页面滑动将退化为克制淡变。",
+            modifier = Modifier.kiyoriSpotAnchor(KiyoriSettingsAnchor.APPEARANCE_HAPTICS, cornerRadius = 20.dp),
         ) {
             KiyoriSettingsSwitchRow(
                 title = "界面过渡动效",
@@ -197,7 +205,7 @@ internal fun KiyoriInterfaceCustomizationSection(
                 checked = config.hapticsEnabled,
                 onCheckedChange = { enabled ->
                     if (enabled) {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                     }
                     onUpdateConfig(config.copy(hapticsEnabled = enabled), true, null)
                 },
@@ -208,6 +216,7 @@ internal fun KiyoriInterfaceCustomizationSection(
         KiyoriSettingsSection(
             title = "表格与代码显示",
             footer = "缩略图与正文 Markdown 表格共用同一套配色，深浅模式下对比度自动适配。",
+            modifier = Modifier.kiyoriSpotAnchor(KiyoriSettingsAnchor.APPEARANCE_TABLE_TINT, cornerRadius = 20.dp),
         ) {
             Column(modifier = Modifier.fillMaxWidth().selectableGroup()) {
                 KiyoriTableTintMode.entries.forEachIndexed { index, mode ->

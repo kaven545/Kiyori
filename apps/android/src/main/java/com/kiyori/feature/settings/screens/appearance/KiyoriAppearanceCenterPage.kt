@@ -73,6 +73,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.ui.main.MainActivity
+import com.kiyori.ui.components.settings.KiyoriSpotFocusScope
+import com.kiyori.ui.components.settings.LocalKiyoriSpotFocusController
+import com.kiyori.ui.components.settings.kiyoriSpotAnchor
+import com.kiyori.capability.settings.navigation.KiyoriSettingsAnchor
 import com.kiyori.ui.components.settings.KiyoriSettingsNavRow
 import com.kiyori.ui.components.settings.KiyoriSettingsRowDivider
 import com.kiyori.ui.components.settings.KiyoriSettingsSection
@@ -149,6 +153,20 @@ internal data class PendingZipOverwriteImport(
     val zipBytes: ByteArray,
 )
 
+internal fun resolveAppearanceTabForAnchor(
+    anchor: KiyoriSettingsAnchor?,
+): KiyoriAppearanceTab? = when (anchor) {
+    KiyoriSettingsAnchor.APPEARANCE_THEME,
+    KiyoriSettingsAnchor.APPEARANCE_THEME_PACKS -> KiyoriAppearanceTab.THEME
+    KiyoriSettingsAnchor.APPEARANCE_INTERFACE,
+    KiyoriSettingsAnchor.APPEARANCE_TABLE_TINT,
+    KiyoriSettingsAnchor.APPEARANCE_ICON_STYLE,
+    KiyoriSettingsAnchor.APPEARANCE_COMPACT_DENSITY,
+    KiyoriSettingsAnchor.APPEARANCE_HAPTICS -> KiyoriAppearanceTab.INTERFACE
+    KiyoriSettingsAnchor.APPEARANCE_LANGUAGE -> KiyoriAppearanceTab.LANGUAGE
+    else -> null
+}
+
 /**
  * 全局外观与界面定制中心（DSH Go 风格重构）。
  *
@@ -167,7 +185,51 @@ internal fun KiyoriAppearanceCenterPage(
     onOpenLanguage: () -> Unit,
     onOpenChatAppearance: () -> Unit,
     showChatAppearanceLink: Boolean = true,
+    initialAnchor: KiyoriSettingsAnchor? = null,
     modifier: Modifier = Modifier,
+) {
+    val inheritedAnchor = LocalKiyoriSpotFocusController.current?.targetAnchor
+    val effectiveAnchor = initialAnchor ?: inheritedAnchor
+    if (initialAnchor != null && LocalKiyoriSpotFocusController.current == null) {
+        KiyoriSpotFocusScope(targetAnchor = initialAnchor) {
+            KiyoriAppearanceCenterPageContent(
+                onBack = onBack,
+                navigationIcon = navigationIcon,
+                title = title,
+                onOpenGlobalFont = onOpenGlobalFont,
+                onOpenLanguage = onOpenLanguage,
+                onOpenChatAppearance = onOpenChatAppearance,
+                showChatAppearanceLink = showChatAppearanceLink,
+                effectiveAnchor = effectiveAnchor,
+                modifier = modifier,
+            )
+        }
+    } else {
+        KiyoriAppearanceCenterPageContent(
+            onBack = onBack,
+            navigationIcon = navigationIcon,
+            title = title,
+            onOpenGlobalFont = onOpenGlobalFont,
+            onOpenLanguage = onOpenLanguage,
+            onOpenChatAppearance = onOpenChatAppearance,
+            showChatAppearanceLink = showChatAppearanceLink,
+            effectiveAnchor = effectiveAnchor,
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+private fun KiyoriAppearanceCenterPageContent(
+    onBack: () -> Unit,
+    navigationIcon: KiyoriSettingsNavigationIcon,
+    title: String,
+    onOpenGlobalFont: () -> Unit,
+    onOpenLanguage: () -> Unit,
+    onOpenChatAppearance: () -> Unit,
+    showChatAppearanceLink: Boolean,
+    effectiveAnchor: KiyoriSettingsAnchor?,
+    modifier: Modifier,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -196,7 +258,24 @@ internal fun KiyoriAppearanceCenterPage(
     val enableNavigationAnimation by displayPreferencesManager.enableNavigationAnimation.collectAsState(initial = true)
     val showFpsCounter by displayPreferencesManager.showFpsCounter.collectAsState(initial = false)
 
-    var selectedTab by rememberSaveable { mutableStateOf(KiyoriAppearanceTab.THEME) }
+    var selectedTab by rememberSaveable {
+        mutableStateOf(resolveAppearanceTabForAnchor(effectiveAnchor) ?: KiyoriAppearanceTab.THEME)
+    }
+    var anchorScrolled by rememberSaveable(effectiveAnchor) { mutableStateOf(false) }
+    LaunchedEffect(effectiveAnchor, anchorScrolled) {
+        if (!anchorScrolled && effectiveAnchor != null) {
+            val targetTab = resolveAppearanceTabForAnchor(effectiveAnchor)
+            if (targetTab != null) {
+                anchorScrolled = true
+                selectedTab = targetTab
+                val targetIndex = when (effectiveAnchor) {
+                    KiyoriSettingsAnchor.APPEARANCE_THEME_PACKS -> 5
+                    else -> 4
+                }
+                listState.animateScrollToItem(targetIndex)
+            }
+        }
+    }
     var packsRevision by remember { mutableIntStateOf(0) }
     var userPacks by remember { mutableStateOf<List<KiyoriThemePack>>(emptyList()) }
 
@@ -434,123 +513,147 @@ internal fun KiyoriAppearanceCenterPage(
         when (selectedTab) {
             KiyoriAppearanceTab.THEME -> {
                 item(key = "appearance_theme_customization_section") {
-                    KiyoriThemeCustomizationSection(
-                        config = effectiveConfig,
-                        activePack = effectivePack,
-                        isDark = effectiveDark,
-                        onUpdateConfig = { next, recordUndo, notice ->
-                            applyConfig(next = next, recordUndo = recordUndo, notice = notice)
-                        },
-                        onRequestResetDefault = { showResetConfirm = true },
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .kiyoriSpotAnchor(KiyoriSettingsAnchor.APPEARANCE_THEME, cornerRadius = 20.dp),
+                    ) {
+                        KiyoriThemeCustomizationSection(
+                            config = effectiveConfig,
+                            activePack = effectivePack,
+                            isDark = effectiveDark,
+                            onUpdateConfig = { next, recordUndo, notice ->
+                                applyConfig(next = next, recordUndo = recordUndo, notice = notice)
+                            },
+                            onRequestResetDefault = { showResetConfirm = true },
+                        )
+                    }
                 }
 
                 item(key = "appearance_theme_packs_section") {
-                    KiyoriThemePacksSection(
-                        appliedConfig = appliedConfig,
-                        previewDraft = previewDraft,
-                        userPacks = userPacks,
-                        packLibrary = packLibrary,
-                        onApplyPackId = { packId, label ->
-                            applyConfig(
-                                next = appliedConfig.copy(activeThemePackId = packId),
-                                recordUndo = true,
-                                notice = if (packId == null) {
-                                    "已恢复为晨雾玻璃（默认）"
-                                } else {
-                                    "已启用主题包「$label」"
-                                },
-                            )
-                        },
-                        onPreviewPack = ::startPackPreview,
-                        onCancelPreview = { cancelPreview(showNotice = true) },
-                        onOpenStudio = { initialPack, editing ->
-                            studioLaunch = KiyoriThemeStudioLaunchState(
-                                initialPack = initialPack,
-                                editingExisting = editing,
-                            )
-                        },
-                        onInspectJson = { pack -> inspectingPackJson = pack },
-                        onRequestDeletePack = { pack -> pendingDeletePack = pack },
-                        onImportSuccess = { imported, replaced ->
-                            packsRevision += 1
-                            applyConfig(
-                                next = appliedConfig.copy(activeThemePackId = imported.id),
-                                recordUndo = true,
-                                notice = if (replaced) {
-                                    "主题包「${imported.displayName("zh")}」已覆盖更新并启用"
-                                } else {
-                                    "已导入并启用主题包「${imported.displayName("zh")}」"
-                                },
-                            )
-                        },
-                        onImportRequiresOverwrite = { publicId, bytes ->
-                            pendingOverwriteImport = PendingZipOverwriteImport(
-                                publicId = publicId,
-                                zipBytes = bytes,
-                            )
-                        },
-                        onMessage = { msg -> feedback.show(msg) },
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .kiyoriSpotAnchor(KiyoriSettingsAnchor.APPEARANCE_THEME_PACKS, cornerRadius = 20.dp),
+                    ) {
+                        KiyoriThemePacksSection(
+                            appliedConfig = appliedConfig,
+                            previewDraft = previewDraft,
+                            userPacks = userPacks,
+                            packLibrary = packLibrary,
+                            onApplyPackId = { packId, label ->
+                                applyConfig(
+                                    next = appliedConfig.copy(activeThemePackId = packId),
+                                    recordUndo = true,
+                                    notice = if (packId == null) {
+                                        "已恢复为晨雾玻璃（默认）"
+                                    } else {
+                                        "已启用主题包「$label」"
+                                    },
+                                )
+                            },
+                            onPreviewPack = ::startPackPreview,
+                            onCancelPreview = { cancelPreview(showNotice = true) },
+                            onOpenStudio = { initialPack, editing ->
+                                studioLaunch = KiyoriThemeStudioLaunchState(
+                                    initialPack = initialPack,
+                                    editingExisting = editing,
+                                )
+                            },
+                            onInspectJson = { pack -> inspectingPackJson = pack },
+                            onRequestDeletePack = { pack -> pendingDeletePack = pack },
+                            onImportSuccess = { imported, replaced ->
+                                packsRevision += 1
+                                applyConfig(
+                                    next = appliedConfig.copy(activeThemePackId = imported.id),
+                                    recordUndo = true,
+                                    notice = if (replaced) {
+                                        "主题包「${imported.displayName("zh")}」已覆盖更新并启用"
+                                    } else {
+                                        "已导入并启用主题包「${imported.displayName("zh")}」"
+                                    },
+                                )
+                            },
+                            onImportRequiresOverwrite = { publicId, bytes ->
+                                pendingOverwriteImport = PendingZipOverwriteImport(
+                                    publicId = publicId,
+                                    zipBytes = bytes,
+                                )
+                            },
+                            onMessage = { msg -> feedback.show(msg) },
+                        )
+                    }
                 }
             }
 
             KiyoriAppearanceTab.INTERFACE -> {
                 item(key = "appearance_interface_customization_section") {
-                    KiyoriInterfaceCustomizationSection(
-                        config = effectiveConfig,
-                        fontScale = fontScale,
-                        statusBarHidden = statusBarHidden,
-                        enableNavigationAnimation = enableNavigationAnimation,
-                        showFpsCounter = showFpsCounter,
-                        showChatAppearanceLink = showChatAppearanceLink,
-                        onUpdateConfig = { next, recordUndo, notice ->
-                            applyConfig(next = next, recordUndo = recordUndo, notice = notice)
-                        },
-                        onStatusBarHiddenChange = { hidden ->
-                            scope.launch { preferencesManager.saveThemeSettings(statusBarHidden = hidden) }
-                        },
-                        onNavigationAnimationChange = { enabled ->
-                            scope.launch {
-                                displayPreferencesManager.saveDisplaySettings(enableNavigationAnimation = enabled)
-                            }
-                        },
-                        onShowFpsCounterChange = { enabled ->
-                            scope.launch {
-                                displayPreferencesManager.saveDisplaySettings(showFpsCounter = enabled)
-                            }
-                        },
-                        onOpenGlobalFont = onOpenGlobalFont,
-                        onOpenChatAppearance = onOpenChatAppearance,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .kiyoriSpotAnchor(KiyoriSettingsAnchor.APPEARANCE_INTERFACE, cornerRadius = 20.dp),
+                    ) {
+                        KiyoriInterfaceCustomizationSection(
+                            config = effectiveConfig,
+                            fontScale = fontScale,
+                            statusBarHidden = statusBarHidden,
+                            enableNavigationAnimation = enableNavigationAnimation,
+                            showFpsCounter = showFpsCounter,
+                            showChatAppearanceLink = showChatAppearanceLink,
+                            onUpdateConfig = { next, recordUndo, notice ->
+                                applyConfig(next = next, recordUndo = recordUndo, notice = notice)
+                            },
+                            onStatusBarHiddenChange = { hidden ->
+                                scope.launch { preferencesManager.saveThemeSettings(statusBarHidden = hidden) }
+                            },
+                            onNavigationAnimationChange = { enabled ->
+                                scope.launch {
+                                    displayPreferencesManager.saveDisplaySettings(enableNavigationAnimation = enabled)
+                                }
+                            },
+                            onShowFpsCounterChange = { enabled ->
+                                scope.launch {
+                                    displayPreferencesManager.saveDisplaySettings(showFpsCounter = enabled)
+                                }
+                            },
+                            onOpenGlobalFont = onOpenGlobalFont,
+                            onOpenChatAppearance = onOpenChatAppearance,
+                        )
+                    }
                 }
             }
 
             KiyoriAppearanceTab.LANGUAGE -> {
                 item(key = "appearance_language_customization_section") {
-                    KiyoriEmbeddedLanguageSection(
-                        preferredLanguageCode = preferredLanguageCode,
-                        resolvedLanguageCode = resolvedLanguageCode,
-                        resolvedLanguageName = resolvedLanguageName,
-                        activeLanguageSummary = activeLanguageSummary,
-                        supportedLanguages = supportedLanguages,
-                        isChangingLanguage = isChangingLanguage,
-                        onSelectLanguage = { targetCode ->
-                            if (targetCode == preferredLanguageCode || isChangingLanguage) return@KiyoriEmbeddedLanguageSection
-                            isChangingLanguage = true
-                            KiyoriAppearancePreviewController.clearPreview()
-                            LocaleUtils.setAppLanguage(context, targetCode)
-                            feedback.show("正在切换应用语言，即将重新加载界面…")
-                            scope.launch {
-                                delay(450)
-                                val intent = Intent(context, MainActivity::class.java).apply {
-                                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .kiyoriSpotAnchor(KiyoriSettingsAnchor.APPEARANCE_LANGUAGE, cornerRadius = 20.dp),
+                    ) {
+                        KiyoriEmbeddedLanguageSection(
+                            preferredLanguageCode = preferredLanguageCode,
+                            resolvedLanguageCode = resolvedLanguageCode,
+                            resolvedLanguageName = resolvedLanguageName,
+                            activeLanguageSummary = activeLanguageSummary,
+                            supportedLanguages = supportedLanguages,
+                            isChangingLanguage = isChangingLanguage,
+                            onSelectLanguage = { targetCode ->
+                                if (targetCode == preferredLanguageCode || isChangingLanguage) return@KiyoriEmbeddedLanguageSection
+                                isChangingLanguage = true
+                                KiyoriAppearancePreviewController.clearPreview()
+                                LocaleUtils.setAppLanguage(context, targetCode)
+                                feedback.show("正在切换应用语言，即将重新加载界面…")
+                                scope.launch {
+                                    delay(450)
+                                    val intent = Intent(context, MainActivity::class.java).apply {
+                                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                                    }
+                                    context.startActivity(intent)
                                 }
-                                context.startActivity(intent)
-                            }
-                        },
-                        onOpenFullLanguagePage = onOpenLanguage,
-                    )
+                            },
+                            onOpenFullLanguagePage = onOpenLanguage,
+                        )
+                    }
                 }
             }
         }

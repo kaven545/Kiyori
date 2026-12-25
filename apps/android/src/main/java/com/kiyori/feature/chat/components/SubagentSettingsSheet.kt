@@ -64,6 +64,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.data.model.ModelConfigData
 import com.ai.assistance.operit.data.preferences.ApiPreferences
+import com.kiyori.ui.components.settings.kiyoriSpotAnchor
+import com.kiyori.capability.settings.navigation.KiyoriSettingsAnchor
 import com.kiyori.data.agent.SubagentApprovalMode
 import com.kiyori.data.agent.SubagentModelRoute
 import com.kiyori.data.agent.SubagentModelSelectionResult
@@ -122,6 +124,7 @@ fun SubagentSettingsDrawer(
 fun SubagentSettingsContent(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+    initialAnchor: KiyoriSettingsAnchor? = null,
 ) {
     val context = LocalContext.current
     val apiPreferences = remember(context) { ApiPreferences.getInstance(context.applicationContext) }
@@ -195,6 +198,13 @@ fun SubagentSettingsContent(
     }
 
     val listState = rememberLazyListState()
+    var anchorScrolled by rememberSaveable(initialAnchor) { mutableStateOf(false) }
+    LaunchedEffect(initialAnchor, anchorScrolled) {
+        if (!anchorScrolled && initialAnchor == KiyoriSettingsAnchor.SUBAGENT_LIMITS) {
+            anchorScrolled = true
+            listState.animateScrollToItem(0)
+        }
+    }
     val surfaces = kiyoriSurfaceColors()
     val onToggleModelSelection: (Boolean) -> Unit = { next ->
         inlineNote = null
@@ -236,6 +246,7 @@ fun SubagentSettingsContent(
         ) {
             item(key = "limits") {
                 Surface(
+                    modifier = Modifier.kiyoriSpotAnchor(KiyoriSettingsAnchor.SUBAGENT_LIMITS, cornerRadius = 16.dp),
                     shape = KiyoriUiShapes.card,
                     color = surfaces.card,
                     border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),

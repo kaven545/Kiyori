@@ -1,6 +1,8 @@
 package com.kiyori.app.ai.shell
 
 import com.ai.assistance.operit.R
+import com.kiyori.app.ai.screens.Screen
+import com.kiyori.app.ai.screens.resolveKiyoriSettingsDetailScreen
 import com.kiyori.capability.engines.EngineId
 import com.kiyori.capability.settings.navigation.KiyoriSettingsAnchor
 import com.kiyori.capability.settings.navigation.KiyoriSettingsDetail
@@ -9,6 +11,8 @@ import com.kiyori.design.theme.KiyoriAccentSource
 import com.kiyori.design.theme.KiyoriAppAccent
 import com.kiyori.design.theme.KiyoriGlobalAppearanceConfig
 import com.kiyori.design.theme.KiyoriThemePack
+import com.kiyori.feature.settings.screens.appearance.KiyoriAppearanceTab
+import com.kiyori.feature.settings.screens.appearance.resolveAppearanceTabForAnchor
 import com.kiyori.ui.engines.KiyoriEngineBrandIconKind
 import com.kiyori.ui.engines.KiyoriEngineBrandSpec
 import com.kiyori.ui.engines.allCanonicalEngineIds
@@ -173,12 +177,17 @@ class KiyoriSettingsRebuildTest {
             "appearance.${KiyoriAppearanceSettingsAction.OPEN_CHAT_APPEARANCE}",
             "appearance.reading_settings_bridge",
             "system.storage_cleanup",
-            "system.diagnostics_logs",
+            "more.${KiyoriMoreFeaturesSettingsAction.OPEN_LOG_CONSOLE}",
             "system.about",
         )
         requiredAppearanceIds.forEach { expectedId ->
             assertTrue("Missing search catalog entry: $expectedId", expectedId in ids)
         }
+        assertEquals(
+            "Log console should appear exactly once in the catalog without duplicate hits",
+            1,
+            catalog.count { it.target == KiyoriSettingsSearchTarget.Page(KiyoriSettingsRoute.LOG_CONSOLE) },
+        )
 
         // Verify natural Chinese & English query hits
         val queryExpectations = listOf(
@@ -200,8 +209,9 @@ class KiyoriSettingsRebuildTest {
             "阅读排版" to "appearance.reading_settings_bridge",
             "应用语言" to "appearance.${KiyoriAppearanceSettingsAction.OPEN_LANGUAGE}",
             "存储与清理" to "system.storage_cleanup",
-            "诊断与日志" to "system.diagnostics_logs",
+            "诊断与日志" to "more.${KiyoriMoreFeaturesSettingsAction.OPEN_LOG_CONSOLE}",
             "关于 Kiyori" to "system.about",
+            "更多功能 权限管理" to "more.${KiyoriMoreFeaturesSettingsAction.OPEN_PERMISSIONS}",
         )
         queryExpectations.forEach { (query, expectedId) ->
             val hits = searchKiyoriSettings(catalog, query)
@@ -211,31 +221,118 @@ class KiyoriSettingsRebuildTest {
             )
         }
 
-        // Breadcrumb hierarchy check for Global Appearance entries
+        // Breadcrumb hierarchy & specific anchor check for Global Appearance entries
         val themeEntry = catalog.single { it.id == "appearance.theme_mode" }
         assertEquals("设置 › 界面定制 › 主题", themeEntry.path)
         assertEquals(
-            KiyoriSettingsSearchTarget.Detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
+            KiyoriSettingsSearchTarget.Detail(
+                KiyoriSettingsDetail.APPEARANCE_SETTINGS,
+                KiyoriSettingsAnchor.APPEARANCE_THEME,
+            ),
             themeEntry.target,
+        )
+        assertEquals(
+            KiyoriSettingsSearchTarget.Detail(
+                KiyoriSettingsDetail.APPEARANCE_SETTINGS,
+                KiyoriSettingsAnchor.APPEARANCE_THEME_PACKS,
+            ),
+            catalog.single { it.id == "appearance.theme_packs" }.target,
+        )
+        assertEquals(
+            KiyoriSettingsSearchTarget.Detail(
+                KiyoriSettingsDetail.APPEARANCE_SETTINGS,
+                KiyoriSettingsAnchor.APPEARANCE_ICON_STYLE,
+            ),
+            catalog.single { it.id == "appearance.feature_icon_style" }.target,
+        )
+        assertEquals(
+            KiyoriSettingsSearchTarget.Detail(
+                KiyoriSettingsDetail.APPEARANCE_SETTINGS,
+                KiyoriSettingsAnchor.APPEARANCE_TABLE_TINT,
+            ),
+            catalog.single { it.id == "appearance.table_tint" }.target,
+        )
+        assertEquals(
+            KiyoriSettingsSearchTarget.Detail(
+                KiyoriSettingsDetail.APPEARANCE_SETTINGS,
+                KiyoriSettingsAnchor.APPEARANCE_COMPACT_DENSITY,
+            ),
+            catalog.single { it.id == "appearance.compact_density" }.target,
+        )
+        assertEquals(
+            KiyoriSettingsSearchTarget.Detail(
+                KiyoriSettingsDetail.APPEARANCE_SETTINGS,
+                KiyoriSettingsAnchor.APPEARANCE_HAPTICS,
+            ),
+            catalog.single { it.id == "appearance.haptics" }.target,
+        )
+        assertEquals(
+            KiyoriSettingsSearchTarget.Detail(
+                KiyoriSettingsDetail.APPEARANCE_SETTINGS,
+                KiyoriSettingsAnchor.APPEARANCE_LANGUAGE,
+            ),
+            catalog.single { it.id == "appearance.${KiyoriAppearanceSettingsAction.OPEN_LANGUAGE}" }.target,
         )
         val readerBridge = catalog.single { it.id == "appearance.reading_settings_bridge" }
         assertEquals(KiyoriSettingsSearchTarget.Tool(ToolSettingsDestination.READER), readerBridge.target)
         val storageEntry = catalog.single { it.id == "system.storage_cleanup" }
+        assertEquals("设置 › 外观与数据", storageEntry.path)
         assertEquals(KiyoriSettingsSearchTarget.Page(KiyoriSettingsRoute.STORAGE_PATHS), storageEntry.target)
-        val diagEntry = catalog.single { it.id == "system.diagnostics_logs" }
+        val diagEntry = catalog.single { it.id == "more.${KiyoriMoreFeaturesSettingsAction.OPEN_LOG_CONSOLE}" }
+        assertEquals("设置 › 系统与诊断", diagEntry.path)
         assertEquals(KiyoriSettingsSearchTarget.Page(KiyoriSettingsRoute.LOG_CONSOLE), diagEntry.target)
+        assertEquals(
+            "设置 › 系统与诊断",
+            catalog.single { it.id == "more.${KiyoriMoreFeaturesSettingsAction.OPEN_PERMISSIONS}" }.path,
+        )
+        assertEquals(
+            "设置 › 系统与诊断",
+            catalog.single { it.id == "more.${KiyoriMoreFeaturesSettingsAction.OPEN_NETWORK_PROXY}" }.path,
+        )
+        assertEquals(
+            "设置 › 帮助与关于",
+            catalog.single { it.id == "more.${KiyoriMoreFeaturesSettingsAction.OPEN_ONBOARDING_REVIEW}" }.path,
+        )
     }
 
     @Test
-    fun `reorganized settings home and more features sections preserve every entry and summarize live appearance`() {
+    fun `reorganized settings home exposes 5 semantic sections with direct permissions proxy logs and live summary`() {
         assertEquals(
-            listOf("账号与智能体", "界面定制", "工具与内容", "数据与系统"),
+            listOf("账号与智能体", "工具与内容", "外观与数据", "系统与诊断", "帮助与关于"),
             kiyoriSettingsHomeSections.map(KiyoriSettingsHomeSectionSpec::title),
         )
+        assertEquals(
+            listOf("我的账号", "智能体管理"),
+            kiyoriSettingsHomeSections[0].entries.map(KiyoriSettingsHomeEntry::title),
+        )
+        assertEquals(
+            listOf("工具箱", "浏览器", "文件管理", "下载管理", "音乐", "视频播放", "阅读"),
+            kiyoriSettingsHomeSections[1].entries.map(KiyoriSettingsHomeEntry::title),
+        )
+        assertEquals(
+            listOf("界面定制", "存储与路径", "备份与恢复"),
+            kiyoriSettingsHomeSections[2].entries.map(KiyoriSettingsHomeEntry::title),
+        )
+        assertEquals(
+            listOf("权限管理", "网络代理", "日志控制台"),
+            kiyoriSettingsHomeSections[3].entries.map(KiyoriSettingsHomeEntry::title),
+        )
+        assertEquals(
+            listOf("使用引导", "关于 Kiyori"),
+            kiyoriSettingsHomeSections[4].entries.map(KiyoriSettingsHomeEntry::title),
+        )
+
         val flattenedSectionActions = kiyoriSettingsHomeSections.flatMap { it.entries }.map { it.action }
-        val legacyHomeActions = kiyoriSettingsHomeGroups.flatten().map { it.action }
-        assertEquals(legacyHomeActions.toSet(), flattenedSectionActions.toSet())
-        assertEquals(legacyHomeActions.size, flattenedSectionActions.size)
+        assertEquals(flattenedSectionActions.size, flattenedSectionActions.toSet().size)
+        assertTrue(KiyoriSettingsHomeAction.OPEN_PERMISSIONS in flattenedSectionActions)
+        assertTrue(KiyoriSettingsHomeAction.OPEN_NETWORK_PROXY in flattenedSectionActions)
+        assertTrue(KiyoriSettingsHomeAction.OPEN_LOG_CONSOLE in flattenedSectionActions)
+        assertTrue(KiyoriSettingsHomeAction.OPEN_STORAGE_PATHS in flattenedSectionActions)
+        assertTrue(KiyoriSettingsHomeAction.OPEN_READING_SETTINGS in flattenedSectionActions)
+        assertTrue(KiyoriSettingsHomeAction.OPEN_ONBOARDING_REVIEW in flattenedSectionActions)
+        assertTrue(KiyoriSettingsHomeAction.OPEN_ABOUT_KIYORI in flattenedSectionActions)
+        assertFalse(KiyoriSettingsHomeAction.OPEN_AD_BLOCK_SETTINGS in flattenedSectionActions)
+        assertFalse(KiyoriSettingsHomeAction.OPEN_MORE_FEATURES in flattenedSectionActions)
 
         assertEquals(
             listOf("数据与存储", "系统与隐私", "帮助与关于"),
@@ -269,6 +366,87 @@ class KiyoriSettingsRebuildTest {
             languageLabel = "简体中文",
         )
         assertEquals("壁纸取色 · 自动 · 简体中文", wallpaperSummary)
+    }
+
+    @Test
+    fun `every deep spot anchor resolves to an anchored destination and appearance anchors map to exact pillar tabs`() {
+        assertEquals(
+            Screen.ScreenControlSettingsAnchored(KiyoriSettingsAnchor.SCREEN_CONTROL_VIRTUAL_DISPLAY),
+            resolveKiyoriSettingsDetailScreen(
+                KiyoriSettingsDetail.SCREEN_CONTROL_SETTINGS,
+                KiyoriSettingsAnchor.SCREEN_CONTROL_VIRTUAL_DISPLAY,
+            ),
+        )
+        assertEquals(
+            Screen.ScreenControlSettingsAnchored(KiyoriSettingsAnchor.SCREEN_CONTROL_SCREENSHOT),
+            resolveKiyoriSettingsDetailScreen(
+                KiyoriSettingsDetail.SCREEN_CONTROL_SETTINGS,
+                KiyoriSettingsAnchor.SCREEN_CONTROL_SCREENSHOT,
+            ),
+        )
+        assertEquals(
+            Screen.SubagentSettingsAnchored(KiyoriSettingsAnchor.SUBAGENT_LIMITS),
+            resolveKiyoriSettingsDetailScreen(
+                KiyoriSettingsDetail.SUBAGENT_SETTINGS,
+                KiyoriSettingsAnchor.SUBAGENT_LIMITS,
+            ),
+        )
+        assertEquals(
+            Screen.AntigravityAccountAnchored(KiyoriSettingsAnchor.ANTIGRAVITY_MODELS),
+            resolveKiyoriSettingsDetailScreen(
+                KiyoriSettingsDetail.ANTIGRAVITY_ACCOUNT,
+                KiyoriSettingsAnchor.ANTIGRAVITY_MODELS,
+            ),
+        )
+        assertEquals(
+            Screen.AppearanceSettingsAnchored(KiyoriSettingsAnchor.APPEARANCE_TABLE_TINT),
+            resolveKiyoriSettingsDetailScreen(
+                KiyoriSettingsDetail.APPEARANCE_SETTINGS,
+                KiyoriSettingsAnchor.APPEARANCE_TABLE_TINT,
+            ),
+        )
+        assertEquals(
+            Screen.AgentNotificationSettings(KiyoriSettingsAnchor.NOTIFY_KEEP_ALIVE),
+            resolveKiyoriSettingsDetailScreen(
+                KiyoriSettingsDetail.AGENT_NOTIFICATION_SETTINGS,
+                KiyoriSettingsAnchor.NOTIFY_KEEP_ALIVE,
+            ),
+        )
+
+        assertEquals(KiyoriAppearanceTab.THEME, resolveAppearanceTabForAnchor(KiyoriSettingsAnchor.APPEARANCE_THEME))
+        assertEquals(KiyoriAppearanceTab.THEME, resolveAppearanceTabForAnchor(KiyoriSettingsAnchor.APPEARANCE_THEME_PACKS))
+        assertEquals(KiyoriAppearanceTab.INTERFACE, resolveAppearanceTabForAnchor(KiyoriSettingsAnchor.APPEARANCE_INTERFACE))
+        assertEquals(KiyoriAppearanceTab.INTERFACE, resolveAppearanceTabForAnchor(KiyoriSettingsAnchor.APPEARANCE_TABLE_TINT))
+        assertEquals(KiyoriAppearanceTab.INTERFACE, resolveAppearanceTabForAnchor(KiyoriSettingsAnchor.APPEARANCE_ICON_STYLE))
+        assertEquals(KiyoriAppearanceTab.INTERFACE, resolveAppearanceTabForAnchor(KiyoriSettingsAnchor.APPEARANCE_COMPACT_DENSITY))
+        assertEquals(KiyoriAppearanceTab.INTERFACE, resolveAppearanceTabForAnchor(KiyoriSettingsAnchor.APPEARANCE_HAPTICS))
+        assertEquals(KiyoriAppearanceTab.LANGUAGE, resolveAppearanceTabForAnchor(KiyoriSettingsAnchor.APPEARANCE_LANGUAGE))
+
+        val anchoredScreenSources = listOf(
+            "app/ai/shell/KiyoriRuntimePage.kt",
+            "app/ai/shell/AntigravityAccountPage.kt",
+            "feature/settings/screens/FunctionalConfigScreen.kt",
+            "feature/settings/screens/ContextSummarySettingsScreen.kt",
+            "feature/settings/screens/ToolPermissionSettingsScreen.kt",
+            "feature/settings/screens/AgentPersonalizationScreen.kt",
+            "feature/settings/screens/ScreenControlSettingsScreen.kt",
+            "feature/settings/screens/SubagentSettingsScreen.kt",
+            "feature/settings/screens/MemorySettingsScreen.kt",
+            "feature/settings/screens/EnvironmentVariablesScreen.kt",
+            "feature/settings/screens/ChatAppearanceSettingsScreens.kt",
+            "feature/settings/screens/AgentGeneralSettingsScreens.kt",
+            "feature/settings/screens/appearance/KiyoriAppearanceCenterPage.kt",
+        )
+        anchoredScreenSources.forEach { relPath ->
+            val src = source(relPath)
+            assertTrue("$relPath must host KiyoriSpotFocusScope", src.contains("KiyoriSpotFocusScope("))
+        }
+        val spotModifierSources = anchoredScreenSources.filterNot { it.endsWith("SubagentSettingsScreen.kt") } +
+            "feature/chat/components/SubagentSettingsSheet.kt"
+        spotModifierSources.forEach { relPath ->
+            val src = source(relPath)
+            assertTrue("$relPath must apply Modifier.kiyoriSpotAnchor", src.contains("kiyoriSpotAnchor("))
+        }
     }
 
     @Test

@@ -571,6 +571,33 @@ internal fun KiyoriAppShell(
                                 state.openSettingsSurfaceRoute(KiyoriSettingsRoute.MORE_FEATURES),
                             )
                         },
+                        onOpenReadingSettings = {
+                            com.kiyori.integration.reading.ReaderLauncher.openSettings(documentContext)
+                        },
+                        onOpenStoragePaths = {
+                            onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.STORAGE_PATHS))
+                        },
+                        onOpenPermissions = {
+                            onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.PERMISSIONS))
+                        },
+                        onOpenNetworkProxy = {
+                            onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.NETWORK_PROXY))
+                        },
+                        onOpenLogConsole = {
+                            onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.LOG_CONSOLE))
+                        },
+                        onOpenOnboardingReview = {
+                            onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.ONBOARDING_REVIEW))
+                        },
+                        onOpenOpenSourceLicenses = {
+                            onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.OPEN_SOURCE_LICENSES))
+                        },
+                        onOpenUserAgreement = {
+                            onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.USER_AGREEMENT))
+                        },
+                        onOpenPrivacyPolicy = {
+                            onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.PRIVACY_POLICY))
+                        },
                         modifier = Modifier.fillMaxSize().zIndex(4f),
                     )
                 }
@@ -669,6 +696,7 @@ internal fun KiyoriAppShell(
                                 settledPagerPage =
                                     SoftwareHomePage.fromPagerIndex(pagerState.settledPage),
                             ),
+                        com.kiyori.ui.components.LocalKiyoriAiDrawerOpen provides state.isAiDrawerOpen,
                     ) {
                         CompositionLocalProvider(
                             LocalKiyoriOpenFileManager provides { onStateChange(latestState.openFileManager()) },
@@ -817,6 +845,33 @@ internal fun KiyoriAppShell(
                                             KiyoriSettingsRoute.MORE_FEATURES,
                                         ),
                                     )
+                                },
+                                onOpenReadingSettings = {
+                                    com.kiyori.integration.reading.ReaderLauncher.openSettings(documentContext)
+                                },
+                                onOpenStoragePaths = {
+                                    onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.STORAGE_PATHS))
+                                },
+                                onOpenPermissions = {
+                                    onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.PERMISSIONS))
+                                },
+                                onOpenNetworkProxy = {
+                                    onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.NETWORK_PROXY))
+                                },
+                                onOpenLogConsole = {
+                                    onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.LOG_CONSOLE))
+                                },
+                                onOpenOnboardingReview = {
+                                    onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.ONBOARDING_REVIEW))
+                                },
+                                onOpenOpenSourceLicenses = {
+                                    onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.OPEN_SOURCE_LICENSES))
+                                },
+                                onOpenUserAgreement = {
+                                    onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.USER_AGREEMENT))
+                                },
+                                onOpenPrivacyPolicy = {
+                                    onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.PRIVACY_POLICY))
                                 },
                                 onBack = { onStateChange(state.closeSettingsRoute()) },
                                 modifier = Modifier.fillMaxSize(),

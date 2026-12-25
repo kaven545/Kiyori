@@ -430,9 +430,16 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
             KiyoriSettingsHomeAction.OPEN_DOWNLOAD_SETTINGS -> page(KiyoriSettingsRoute.DOWNLOAD)
             KiyoriSettingsHomeAction.OPEN_PLAYER_SETTINGS -> page(KiyoriSettingsRoute.PLAYER)
             KiyoriSettingsHomeAction.OPEN_MUSIC_SETTINGS -> page(KiyoriSettingsRoute.MUSIC)
+            KiyoriSettingsHomeAction.OPEN_READING_SETTINGS -> KiyoriSettingsSearchTarget.Tool(ToolSettingsDestination.READER)
             KiyoriSettingsHomeAction.OPEN_FILE_MANAGER_SETTINGS -> page(KiyoriSettingsRoute.FILE_MANAGER)
             KiyoriSettingsHomeAction.OPEN_MINI_APP_SETTINGS -> page(KiyoriSettingsRoute.MINI_APPS)
             KiyoriSettingsHomeAction.OPEN_AD_BLOCK_SETTINGS -> page(KiyoriSettingsRoute.AD_BLOCK_OVERVIEW)
+            KiyoriSettingsHomeAction.OPEN_STORAGE_PATHS -> page(KiyoriSettingsRoute.STORAGE_PATHS)
+            KiyoriSettingsHomeAction.OPEN_PERMISSIONS -> page(KiyoriSettingsRoute.PERMISSIONS)
+            KiyoriSettingsHomeAction.OPEN_NETWORK_PROXY -> page(KiyoriSettingsRoute.NETWORK_PROXY)
+            KiyoriSettingsHomeAction.OPEN_LOG_CONSOLE -> page(KiyoriSettingsRoute.LOG_CONSOLE)
+            KiyoriSettingsHomeAction.OPEN_ONBOARDING_REVIEW -> page(KiyoriSettingsRoute.ONBOARDING_REVIEW)
+            KiyoriSettingsHomeAction.OPEN_ABOUT_KIYORI -> page(KiyoriSettingsRoute.MORE_FEATURES)
             KiyoriSettingsHomeAction.OPEN_MORE_FEATURES -> page(KiyoriSettingsRoute.MORE_FEATURES)
         }
         val extraKeywords = if (entry.action == KiyoriSettingsHomeAction.OPEN_AI_ASSISTANT) {
@@ -476,7 +483,7 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
         "主题模式",
         themePath,
         "切换跟随系统、浅色模式与深色模式",
-        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
+        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS, KiyoriSettingsAnchor.APPEARANCE_THEME),
         "深色 浅色 跟随系统 暗黑 夜间 日间 theme mode dark light system",
     )
     addEntry(
@@ -484,7 +491,7 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
         "强调色预设",
         themePath,
         "在雾蓝、黛青、暮紫、松石、琥珀与石墨等预设强调色之间切换",
-        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
+        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS, KiyoriSettingsAnchor.APPEARANCE_THEME),
         "强调色 配色 预设 雾蓝 黛青 暮紫 松石 琥珀 石墨 accent preset color",
     )
     addEntry(
@@ -492,7 +499,7 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
         "自定义色相",
         themePath,
         "通过色相滑块自定义全局强调色并实时保持对比度可读性",
-        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
+        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS, KiyoriSettingsAnchor.APPEARANCE_THEME),
         "自定义色相 自定义颜色 取色器 色相 强调色 custom hue color picker oklch",
     )
     addEntry(
@@ -500,7 +507,7 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
         "壁纸取色",
         themePath,
         "从系统壁纸动态提取主色调并应用至全软件界面",
-        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
+        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS, KiyoriSettingsAnchor.APPEARANCE_THEME),
         "壁纸取色 动态取色 莫奈 Material You wallpaper color dynamic monet",
     )
     addEntry(
@@ -508,7 +515,7 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
         "表面材质",
         surfaceShapePath,
         "在晨雾玻璃、宣纸、扁平、描边与浮雕表面材质之间切换",
-        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
+        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS, KiyoriSettingsAnchor.APPEARANCE_THEME),
         "表面材质 晨雾玻璃 宣纸 扁平 描边 浮雕 surface material glass paper flat outlined elevated",
     )
     addEntry(
@@ -516,7 +523,7 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
         "圆角比例",
         surfaceShapePath,
         "全局调整卡片、输入框与控件的圆角曲率比例",
-        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
+        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS, KiyoriSettingsAnchor.APPEARANCE_THEME),
         "圆角比例 卡片圆角 方正 柔和 形状 corner scale radius shape",
     )
     addEntry(
@@ -524,7 +531,7 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
         "主题包",
         themePackPath,
         "浏览并预览内置及自定义主题包（纸墨书卷、竹韵青瓷、极夜终端、落樱手账等）",
-        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
+        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS, KiyoriSettingsAnchor.APPEARANCE_THEME_PACKS),
         "主题包 皮肤 纸墨书卷 竹韵青瓷 极夜终端 落樱手账 琥珀咖啡馆 theme pack showcase",
     )
     addEntry(
@@ -532,7 +539,7 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
         "导入与编辑主题包",
         themePackPath,
         "导入、导出、分享或可视化编辑声明式主题包配置",
-        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
+        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS, KiyoriSettingsAnchor.APPEARANCE_THEME_PACKS),
         "导入主题包 导出主题包 编辑主题包 JSON 分享 import export edit theme pack",
     )
     addEntry(
@@ -540,7 +547,7 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
         "功能图标风格",
         interfaceDetailPath,
         "切换全局功能图标样式（柔和着色、单色、线性或鲜明填充）",
-        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
+        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS, KiyoriSettingsAnchor.APPEARANCE_ICON_STYLE),
         "功能图标风格 图标样式 柔和着色 单色 线性 鲜明填充 feature icon style monochrome outlined",
     )
     addEntry(
@@ -548,7 +555,7 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
         "表格底色风格",
         interfaceDetailPath,
         "设置 Markdown 与内容表格的着色方式（跟随主题、柔和填充或无底色）",
-        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
+        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS, KiyoriSettingsAnchor.APPEARANCE_TABLE_TINT),
         "表格底色 表格风格 着色 填充 无底色 table tint markdown",
     )
     addEntry(
@@ -556,7 +563,7 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
         "紧凑信息密度",
         interfaceDetailPath,
         "在列表与详情卡片中采用更紧凑的垂直间距以呈现更多信息",
-        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
+        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS, KiyoriSettingsAnchor.APPEARANCE_COMPACT_DENSITY),
         "紧凑密度 信息密度 列表间距 行高 compact density spacing",
     )
     addEntry(
@@ -564,7 +571,7 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
         "媒体封面动态取色",
         interfaceDetailPath,
         "控制音乐与媒体播放器的封面动态取色策略（柔和氛围、跟随全局或关闭）",
-        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
+        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS, KiyoriSettingsAnchor.APPEARANCE_INTERFACE),
         "媒体封面 动态取色 音乐封面 氛围取色 dynamic media accent cover",
     )
     addEntry(
@@ -580,7 +587,7 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
         resolveString(R.string.kiyori_appearance_settings_language_title),
         textLangPath,
         resolveString(R.string.kiyori_appearance_settings_language_desc),
-        detail(KiyoriSettingsDetail.LANGUAGE_SETTINGS),
+        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS, KiyoriSettingsAnchor.APPEARANCE_LANGUAGE),
         "语言 应用语言 跟随系统 中文 English language follow system locale",
     )
     addEntry(
@@ -604,7 +611,7 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
         "降低透明度",
         displayMotionPath,
         "提高玻璃卡片与弹层不透明度以增强文本对比度与可读性",
-        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
+        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS, KiyoriSettingsAnchor.APPEARANCE_INTERFACE),
         "降低透明度 不透明 磨砂 高对比 无障碍 reduce transparency accessibility",
     )
     addEntry(
@@ -612,7 +619,7 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
         "减弱动效",
         displayMotionPath,
         "简化页面切换、按压缩放与聚焦高亮动画以减少视觉干扰",
-        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
+        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS, KiyoriSettingsAnchor.APPEARANCE_INTERFACE),
         "减弱动效 减少动画 无障碍 省电 reduce motion animation accessibility",
     )
     addEntry(
@@ -620,7 +627,7 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
         "触觉反馈",
         displayMotionPath,
         "开关按键、开关切换与长按菜单的震动触感反馈",
-        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
+        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS, KiyoriSettingsAnchor.APPEARANCE_HAPTICS),
         "触觉反馈 震动 振动 触感 点击反馈 haptics vibration tactile",
     )
     addEntry(
@@ -628,7 +635,7 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
         resolveString(R.string.theme_statusbar_hidden),
         displayMotionPath,
         resolveString(R.string.theme_statusbar_hidden_desc),
-        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
+        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS, KiyoriSettingsAnchor.APPEARANCE_INTERFACE),
         "状态栏 隐藏状态栏 全屏 statusbar",
     )
     addEntry(
@@ -636,7 +643,7 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
         resolveString(R.string.enable_navigation_animation),
         displayMotionPath,
         resolveString(R.string.enable_navigation_animation_description),
-        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
+        detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS, KiyoriSettingsAnchor.APPEARANCE_INTERFACE),
         "页面切换动画 动效 导航动画 animation motion",
     )
     addEntry(
@@ -648,31 +655,24 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
         "帧率 浮标 FPS 全局显示 显示与行为 fps counter",
     )
 
-    // 重组后的数据与系统直达索引（存储与清理、诊断与日志、关于）
-    val dataSystemPath = "$settingsRoot › 数据与系统"
+    // 5 分区设置首页对应的系统与帮助直达索引（避免与下方 more.* 重复产出日志控制台条目）
+    val appearanceDataPath = "$settingsRoot › 外观与数据"
+    val helpAboutPath = "$settingsRoot › 帮助与关于"
     addEntry(
         "system.storage_cleanup",
         "存储与清理",
-        "$dataSystemPath › 数据与存储",
+        appearanceDataPath,
         "查看存储路径、工作区、下载目录与产物占用并管理清理",
         page(KiyoriSettingsRoute.STORAGE_PATHS),
-        "存储 清理 缓存 磁盘 空间 目录 产物 storage cleanup cache paths",
-    )
-    addEntry(
-        "system.diagnostics_logs",
-        "诊断与日志",
-        "$dataSystemPath › 帮助与关于",
-        "实时查看、筛选并导出应用、扩展、阅读与崩溃诊断日志",
-        page(KiyoriSettingsRoute.LOG_CONSOLE),
-        "诊断 日志 控制台 崩溃 排查 导出 diagnostics logs console crash",
+        "存储 清理 缓存 磁盘 空间 目录 产物 更多功能 storage cleanup cache paths",
     )
     addEntry(
         "system.about",
         "关于 Kiyori",
-        "$dataSystemPath › 帮助与关于",
+        helpAboutPath,
         "查看版本信息、首次引导、用户协议、隐私政策与开源许可",
         page(KiyoriSettingsRoute.MORE_FEATURES),
-        "关于 版本 许可 协议 隐私政策 开源 about version license legal",
+        "关于 版本 许可 协议 隐私政策 开源 更多功能 about version license legal",
     )
 
     kiyoriDataSettingsGroups.forEach { group -> group.entries.forEach { entry ->
@@ -732,12 +732,37 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
             KiyoriMoreFeaturesSettingsAction.OPEN_USER_AGREEMENT -> KiyoriSettingsRoute.USER_AGREEMENT
             KiyoriMoreFeaturesSettingsAction.OPEN_PRIVACY_POLICY -> KiyoriSettingsRoute.PRIVACY_POLICY
         }
-        val extraKeywords = if (entry.action == KiyoriMoreFeaturesSettingsAction.OPEN_PERMISSIONS) {
-            "系统权限 无障碍 Shizuku 通知 存储 permissions"
-        } else {
-            ""
+        val breadcrumbPath = when (entry.action) {
+            KiyoriMoreFeaturesSettingsAction.OPEN_PERMISSIONS,
+            KiyoriMoreFeaturesSettingsAction.OPEN_NETWORK_PROXY,
+            KiyoriMoreFeaturesSettingsAction.OPEN_LOG_CONSOLE,
+            -> "$settingsRoot › 系统与诊断"
+            KiyoriMoreFeaturesSettingsAction.OPEN_STORAGE_PATHS -> "$settingsRoot › 外观与数据"
+            KiyoriMoreFeaturesSettingsAction.OPEN_ONBOARDING_REVIEW,
+            KiyoriMoreFeaturesSettingsAction.OPEN_OPEN_SOURCE,
+            KiyoriMoreFeaturesSettingsAction.OPEN_USER_AGREEMENT,
+            KiyoriMoreFeaturesSettingsAction.OPEN_PRIVACY_POLICY,
+            -> "$settingsRoot › 帮助与关于"
         }
-        addEntry("more.${entry.action}", entry.title, "$settingsRoot › 更多功能 › ${group.title}", entry.description, page(route), extraKeywords)
+        val extraKeywords = when (entry.action) {
+            KiyoriMoreFeaturesSettingsAction.OPEN_PERMISSIONS ->
+                "系统权限 无障碍 Shizuku 通知 存储 更多功能 permissions"
+            KiyoriMoreFeaturesSettingsAction.OPEN_LOG_CONSOLE ->
+                "诊断 诊断与日志 日志 控制台 崩溃 排查 导出 更多功能 diagnostics logs console crash"
+            KiyoriMoreFeaturesSettingsAction.OPEN_NETWORK_PROXY ->
+                "代理 Mihomo 节点 订阅 分流 更多功能 proxy vpn"
+            KiyoriMoreFeaturesSettingsAction.OPEN_STORAGE_PATHS ->
+                "存储 路径 目录 工作区 产物 更多功能 storage paths"
+            KiyoriMoreFeaturesSettingsAction.OPEN_ONBOARDING_REVIEW ->
+                "引导 首次引导 使用引导 新手 更多功能 onboarding"
+            KiyoriMoreFeaturesSettingsAction.OPEN_OPEN_SOURCE ->
+                "开源 许可证 协议 更多功能 licenses open source"
+            KiyoriMoreFeaturesSettingsAction.OPEN_USER_AGREEMENT ->
+                "用户协议 服务条款 法律 更多功能 agreement terms"
+            KiyoriMoreFeaturesSettingsAction.OPEN_PRIVACY_POLICY ->
+                "隐私 隐私政策 数据保护 更多功能 privacy policy"
+        }
+        addEntry("more.${entry.action}", entry.title, breadcrumbPath, entry.description, page(route), extraKeywords)
     } }
     FileSettingsPanel.entries.forEach { panel ->
         addEntry("files.$panel", panel.title, "$settingsRoot › ${resolveString(R.string.file_manager_title)}", "打开文件管理器设置", page(KiyoriSettingsRoute.FILE_MANAGER))

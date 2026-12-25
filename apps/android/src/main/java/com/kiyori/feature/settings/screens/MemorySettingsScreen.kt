@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.Cloud
@@ -59,6 +60,8 @@ import com.kiyori.app.ai.shell.KiyoriHubRowDivider
 import com.kiyori.app.ai.shell.KiyoriHubSettingsRow
 import com.kiyori.app.ai.shell.KiyoriHubSettingsSection
 import com.kiyori.app.ai.shell.KiyoriHubSwitchRow
+import com.kiyori.ui.components.settings.KiyoriSpotFocusScope
+import com.kiyori.ui.components.settings.kiyoriSpotAnchor
 import com.kiyori.capability.settings.navigation.KiyoriSettingsAnchor
 import com.kiyori.data.preferences.MemorySearchSettingsPreferences
 import com.kiyori.data.preferences.preferencesManager
@@ -132,8 +135,18 @@ internal fun MemorySettingsScreen(
     )
     val uiState by viewModel.uiState.collectAsState()
 
+    val listState = rememberLazyListState()
     var section by rememberSaveable {
         mutableIntStateOf(if (initialAnchor == KiyoriSettingsAnchor.MEMORY_CLOUD_EMBEDDING) 2 else 0)
+    }
+    var anchorScrolled by rememberSaveable(initialAnchor) { mutableStateOf(false) }
+    LaunchedEffect(initialAnchor, anchorScrolled, uiState.error) {
+        if (!anchorScrolled && initialAnchor == KiyoriSettingsAnchor.MEMORY_CLOUD_EMBEDDING) {
+            anchorScrolled = true
+            section = 2
+            val targetIndex = if (uiState.error.isNullOrBlank()) 2 else 3
+            listState.animateScrollToItem(targetIndex)
+        }
     }
 
     val currentConfig = uiState.searchConfig
@@ -242,11 +255,13 @@ internal fun MemorySettingsScreen(
     }
     BackHandler(enabled = dirty, onBack = ::handleBack)
 
+    KiyoriSpotFocusScope(targetAnchor = initialAnchor) {
     KiyoriCollapsingSettingsPage(
         title = stringResource(R.string.agent_row_memory),
         onBack = ::handleBack,
         navigationIcon = navigation.icon,
         snackbarHostState = snackbarHostState,
+        listState = listState,
         modifier = modifier,
     ) {
         item(key = "memory_hub_top") {
@@ -474,6 +489,7 @@ internal fun MemorySettingsScreen(
                 KiyoriHubSettingsSection(
                     title = "云端嵌入与向量索引",
                     footer = "修改云端嵌入参数后请先保存，再执行向量索引重建。",
+                    modifier = Modifier.kiyoriSpotAnchor(KiyoriSettingsAnchor.MEMORY_CLOUD_EMBEDDING),
                 ) {
                     KiyoriHubSwitchRow(
                         title = "启用云端 Embedding",
@@ -593,6 +609,7 @@ internal fun MemorySettingsScreen(
             }
             Spacer(Modifier.height(12.dp))
         }
+    }
     }
 
     if (confirmDiscard) {

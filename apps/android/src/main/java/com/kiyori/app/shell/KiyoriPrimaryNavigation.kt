@@ -167,6 +167,15 @@ internal fun KiyoriPrimaryRootPage(
     onOpenAppearanceSettings: () -> Unit,
     onOpenDataSettings: () -> Unit,
     onOpenMoreFeatures: () -> Unit,
+    onOpenReadingSettings: () -> Unit = {},
+    onOpenStoragePaths: () -> Unit = {},
+    onOpenPermissions: () -> Unit = {},
+    onOpenNetworkProxy: () -> Unit = {},
+    onOpenLogConsole: () -> Unit = {},
+    onOpenOnboardingReview: () -> Unit = {},
+    onOpenOpenSourceLicenses: () -> Unit = {},
+    onOpenUserAgreement: () -> Unit = {},
+    onOpenPrivacyPolicy: () -> Unit = {},
 ) {
     val opaqueRootModifier = modifier.background(MaterialTheme.colorScheme.background)
     when (destination) {
@@ -218,6 +227,15 @@ internal fun KiyoriPrimaryRootPage(
                 onOpenAppearanceSettings = onOpenAppearanceSettings,
                 onOpenDataSettings = onOpenDataSettings,
                 onOpenMoreFeatures = onOpenMoreFeatures,
+                onOpenReadingSettings = onOpenReadingSettings,
+                onOpenStoragePaths = onOpenStoragePaths,
+                onOpenPermissions = onOpenPermissions,
+                onOpenNetworkProxy = onOpenNetworkProxy,
+                onOpenLogConsole = onOpenLogConsole,
+                onOpenOnboardingReview = onOpenOnboardingReview,
+                onOpenOpenSourceLicenses = onOpenOpenSourceLicenses,
+                onOpenUserAgreement = onOpenUserAgreement,
+                onOpenPrivacyPolicy = onOpenPrivacyPolicy,
                 // 设置页实色基底与晨雾背景延伸至整个窗口底部（含半透明软件底栏与系统导航栏之后），
                 // 仅在滚动内容底部为软件底栏预留操作空间，杜绝底栏透出后台 AI 对话页面。
                 bottomContentPadding = KiyoriBottomBarGeometry.contentHeight.dp,

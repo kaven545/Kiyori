@@ -39,6 +39,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.app.ai.components.LocalOpenKiyoriSystemPermissions
+import com.kiyori.ui.components.settings.KiyoriSpotFocusScope
+import com.kiyori.ui.components.settings.kiyoriSpotAnchor
 import com.kiyori.capability.settings.navigation.KiyoriSettingsAnchor
 import com.kiyori.data.preferences.AndroidPermissionPreferences
 import com.kiyori.data.preferences.RootCommandExecutionMode
@@ -147,6 +149,7 @@ fun ToolPermissionSettingsScreen(
         }
     }
 
+    KiyoriSpotFocusScope(targetAnchor = initialAnchor) {
     KiyoriSettingsWorkspacePage(
         title = stringResource(R.string.kiyori_ai_settings_tool_permissions),
         onBack = navigateBack,
@@ -363,59 +366,70 @@ fun ToolPermissionSettingsScreen(
                     )
                     if (preferredPermissionLevel == AndroidPermissionLevel.ROOT) {
                         KiyoriSettingsRowDivider(hasLeadingIcon = true)
-                        KiyoriSettingsChoiceChipsRow(
-                            title = stringResource(id = R.string.root_execution_mode_title),
-                            description = stringResource(id = R.string.root_execution_mode_description),
-                            options = listOf(
-                                RootCommandExecutionMode.AUTO to stringResource(R.string.root_execution_mode_auto),
-                                RootCommandExecutionMode.FORCE_LIBSU to stringResource(R.string.root_execution_mode_force_libsu),
-                                RootCommandExecutionMode.FORCE_EXEC to stringResource(R.string.root_execution_mode_force_exec),
-                            ),
-                            selected = rootExecutionMode,
-                            onSelect = { mode ->
-                                scope.launch { androidPermissionPreferences.saveRootExecutionMode(mode) }
-                            },
-                        )
-                        val isSuDirty = customSuInput.trim() != customSuCommand.trim()
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .kiyoriSpotAnchor(KiyoriSettingsAnchor.PERMISSION_ROOT),
                         ) {
-                            KiyoriOutlinedTextField(
-                                value = customSuInput,
-                                onValueChange = { customSuInput = it },
-                                label = { Text(stringResource(id = R.string.root_custom_su_command)) },
-                                supportingText = {
-                                    Text(
-                                        stringResource(
-                                            if (isSuDirty) R.string.ki_display_unsaved_hint
-                                            else R.string.root_custom_su_command_description,
-                                        ),
-                                    )
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true,
-                                colors = kiyoriSettingsOutlinedTextFieldColors(),
-                                trailingIcon = {
-                                    if (isSuDirty) {
-                                        IconButton(
-                                            onClick = {
-                                                scope.launch {
-                                                    androidPermissionPreferences.saveCustomSuCommand(customSuInput)
-                                                    snackbar.showSnackbar(savedMsg)
-                                                }
-                                            },
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.Save,
-                                                contentDescription = stringResource(id = R.string.save),
-                                            )
-                                        }
-                                    }
+                            KiyoriSettingsChoiceChipsRow(
+                                title = stringResource(id = R.string.root_execution_mode_title),
+                                description = stringResource(id = R.string.root_execution_mode_description),
+                                options = listOf(
+                                    RootCommandExecutionMode.AUTO to stringResource(R.string.root_execution_mode_auto),
+                                    RootCommandExecutionMode.FORCE_LIBSU to stringResource(R.string.root_execution_mode_force_libsu),
+                                    RootCommandExecutionMode.FORCE_EXEC to stringResource(R.string.root_execution_mode_force_exec),
+                                ),
+                                selected = rootExecutionMode,
+                                onSelect = { mode ->
+                                    scope.launch { androidPermissionPreferences.saveRootExecutionMode(mode) }
                                 },
                             )
+                            val isSuDirty = customSuInput.trim() != customSuCommand.trim()
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                            ) {
+                                KiyoriOutlinedTextField(
+                                    value = customSuInput,
+                                    onValueChange = { customSuInput = it },
+                                    label = { Text(stringResource(id = R.string.root_custom_su_command)) },
+                                    supportingText = {
+                                        Text(
+                                            stringResource(
+                                                if (isSuDirty) R.string.ki_display_unsaved_hint
+                                                else R.string.root_custom_su_command_description,
+                                            ),
+                                        )
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    colors = kiyoriSettingsOutlinedTextFieldColors(),
+                                    trailingIcon = {
+                                        if (isSuDirty) {
+                                            IconButton(
+                                                onClick = {
+                                                    scope.launch {
+                                                        androidPermissionPreferences.saveCustomSuCommand(customSuInput)
+                                                        snackbar.showSnackbar(savedMsg)
+                                                    }
+                                                },
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Save,
+                                                    contentDescription = stringResource(id = R.string.save),
+                                                )
+                                            }
+                                        }
+                                    },
+                                )
+                            }
                         }
                     } else if (initialAnchor == KiyoriSettingsAnchor.PERMISSION_ROOT) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .kiyoriSpotAnchor(KiyoriSettingsAnchor.PERMISSION_ROOT)
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                        ) {
                             AssistantInlineBanner(
                                 message = "当前执行级别未选择 Root，如需配置 Root 执行模式请先在「系统权限管理」中切换。",
                                 tone = KiyoriSemanticTone.ORANGE,
@@ -425,6 +439,7 @@ fun ToolPermissionSettingsScreen(
                 }
             }
         }
+    }
     }
 
     if (confirmAllowMaster) {

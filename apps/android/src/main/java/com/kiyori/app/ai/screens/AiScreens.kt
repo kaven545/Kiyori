@@ -49,6 +49,7 @@ import com.kiyori.app.ai.shell.KiyoriAppearanceSettingsPage
 import com.kiyori.app.ai.shell.KiyoriAvatarSettingsPage
 import com.kiyori.app.ai.shell.KiyoriDataSettingsAction
 import com.kiyori.app.ai.shell.KiyoriDataSettingsPage
+import com.kiyori.ui.components.settings.KiyoriSpotFocusScope
 import com.kiyori.app.ai.shell.KiyoriTerminalSettingsHost
 import com.kiyori.app.ai.shell.KiyoriTerminalSetupHost
 import com.kiyori.app.ai.shell.KiyoriVoiceWakeupSettingsPage
@@ -838,6 +839,32 @@ sealed class Screen(
         }
     }
 
+    data class AntigravityAccountAnchored(
+            val anchor: KiyoriSettingsAnchor = KiyoriSettingsAnchor.ANTIGRAVITY_MODELS,
+    ) :
+            Screen(
+                navItem = NavItem.Settings,
+                titleRes = R.string.kiyori_account_settings_title,
+                participatesInCrossfadeTransition = false,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            com.kiyori.app.ai.shell.AntigravityAccountPage(
+                initialAnchor = anchor,
+                onTools = { navigateTo(AntigravityToolConnection) },
+            )
+        }
+    }
+
     data object ChatGptAccount :
             Screen(
                 navItem = NavItem.Settings,
@@ -1227,6 +1254,41 @@ sealed class Screen(
         }
     }
 
+    data class AppearanceSettingsAnchored(
+            val anchor: KiyoriSettingsAnchor = KiyoriSettingsAnchor.APPEARANCE_THEME,
+    ) :
+            Screen(
+                navItem = NavItem.Settings,
+                participatesInCrossfadeTransition = false,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            KiyoriSpotFocusScope(targetAnchor = anchor) {
+                KiyoriAppearanceSettingsPage(
+                    onAction = { action ->
+                        navigateTo(
+                            when (action) {
+                                KiyoriAppearanceSettingsAction.OPEN_GLOBAL_FONT -> GlobalFontSettings
+                                KiyoriAppearanceSettingsAction.OPEN_LANGUAGE -> LanguageSettings
+                                KiyoriAppearanceSettingsAction.OPEN_CHAT_APPEARANCE ->
+                                    AgentSettingsAnchored(KiyoriSettingsAnchor.AGENT_APPEARANCE_GROUP)
+                            },
+                        )
+                    },
+                )
+            }
+        }
+    }
+
     data object DataManagementSettings :
             Screen(
                 navItem = NavItem.Settings,
@@ -1525,6 +1587,33 @@ sealed class Screen(
         }
     }
 
+    data class ScreenControlSettingsAnchored(
+            val anchor: KiyoriSettingsAnchor = KiyoriSettingsAnchor.SCREEN_CONTROL_VIRTUAL_DISPLAY,
+    ) :
+            Screen(
+                navItem = NavItem.Settings,
+                titleRes = R.string.agent_row_screen_control,
+                participatesInCrossfadeTransition = false,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            ScreenControlSettingsScreen(
+                onOpenUiControllerModel = { navigateTo(FunctionalConfigAnchored(FunctionType.UI_CONTROLLER)) },
+                onOpenUiDebugger = { navigateTo(UIDebugger) },
+                initialAnchor = anchor,
+            )
+        }
+    }
+
     data object SubagentSettings :
             Screen(
                 navItem = NavItem.Settings,
@@ -1543,6 +1632,32 @@ sealed class Screen(
                 onGestureConsumed: (Boolean) -> Unit
         ) {
             SubagentSettingsScreen(onBackPressed = onGoBack)
+        }
+    }
+
+    data class SubagentSettingsAnchored(
+            val anchor: KiyoriSettingsAnchor = KiyoriSettingsAnchor.SUBAGENT_LIMITS,
+    ) :
+            Screen(
+                navItem = NavItem.Settings,
+                titleRes = R.string.agent_row_subagent,
+                participatesInCrossfadeTransition = false,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            SubagentSettingsScreen(
+                onBackPressed = onGoBack,
+                initialAnchor = anchor,
+            )
         }
     }
 

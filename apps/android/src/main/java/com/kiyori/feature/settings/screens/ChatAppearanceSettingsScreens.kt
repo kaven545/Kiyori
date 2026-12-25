@@ -32,6 +32,8 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.ActivePrompt
 import com.kiyori.app.ai.shell.KiyoriHubSettingsRow
 import com.kiyori.app.ai.shell.KiyoriHubSettingsSection
+import com.kiyori.ui.components.settings.KiyoriSpotFocusScope
+import com.kiyori.ui.components.settings.kiyoriSpotAnchor
 import com.kiyori.capability.settings.navigation.KiyoriSettingsAnchor
 import com.kiyori.data.preferences.ActivePromptManager
 import com.kiyori.data.preferences.CharacterCardManager
@@ -214,12 +216,20 @@ fun ChatStyleSettingsScreen(
     val toolCollapseMode by shared.displayPreferencesManager.toolCollapseMode.collectAsState(initial = ToolCollapseMode.ALL)
 
     LaunchedEffect(initialAnchor) {
-        if (initialAnchor == KiyoriSettingsAnchor.STYLE_TOOL_COLLAPSE) {
-            selectedTab = 0
-            scrollState.animateScrollTo(scrollState.maxValue)
+        when (initialAnchor) {
+            KiyoriSettingsAnchor.STYLE_TOOL_COLLAPSE -> {
+                selectedTab = 0
+                scrollState.animateScrollTo(scrollState.maxValue)
+            }
+            KiyoriSettingsAnchor.STYLE_SCHEMES -> {
+                selectedTab = 1
+                scrollState.animateScrollTo(0)
+            }
+            else -> Unit
         }
     }
 
+    KiyoriSpotFocusScope(targetAnchor = initialAnchor) {
     KiyoriSettingsWorkspacePage(
         title = stringResource(R.string.agent_row_chat_style),
         onBack = onBackPressed,
@@ -250,7 +260,9 @@ fun ChatStyleSettingsScreen(
                         KiyoriHubSettingsSection(
                             title = "所有对话",
                             footer = "工具调用折叠策略对所有对话生效，不随角色卡单独隔离。",
-                            modifier = Modifier.padding(horizontal = 0.dp),
+                            modifier = Modifier
+                                .padding(horizontal = 0.dp)
+                                .kiyoriSpotAnchor(KiyoriSettingsAnchor.STYLE_TOOL_COLLAPSE),
                         ) {
                             KiyoriSettingsChoiceChipsRow(
                                 title = stringResource(R.string.tool_collapse_mode_title),
@@ -270,12 +282,19 @@ fun ChatStyleSettingsScreen(
                         }
                         ThemeSettingsFooter(onReset = onRequestReset)
                     } else {
-                        ThemeSettingsSchemesTab(shared)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .kiyoriSpotAnchor(KiyoriSettingsAnchor.STYLE_SCHEMES),
+                        ) {
+                            ThemeSettingsSchemesTab(shared)
+                        }
                     }
                 }
                 Spacer(Modifier.height(12.dp))
             }
         }
+    }
     }
 }
 
@@ -331,6 +350,21 @@ fun ChatChromeSettingsScreen(
     }
     val scrollState = rememberScrollState()
 
+    LaunchedEffect(initialAnchor) {
+        when (initialAnchor) {
+            KiyoriSettingsAnchor.CHROME_INPUT -> {
+                selectedTab = 0
+                scrollState.animateScrollTo(0)
+            }
+            KiyoriSettingsAnchor.CHROME_TOPBAR -> {
+                selectedTab = 1
+                scrollState.animateScrollTo(0)
+            }
+            else -> Unit
+        }
+    }
+
+    KiyoriSpotFocusScope(targetAnchor = initialAnchor) {
     KiyoriSettingsWorkspacePage(
         title = stringResource(R.string.agent_row_chat_chrome),
         onBack = onBackPressed,
@@ -357,7 +391,13 @@ fun ChatChromeSettingsScreen(
             ) {
                 key(shared.activePrompt) {
                     if (selectedTab == 0) {
-                        ThemeSettingsInputTab(shared)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .kiyoriSpotAnchor(KiyoriSettingsAnchor.CHROME_INPUT),
+                        ) {
+                            ThemeSettingsInputTab(shared)
+                        }
                         KiyoriHubSettingsSection(
                             title = "相关交互",
                             footer = "回车键发送、长粘贴转文件与新对话启动位于「对话与输入」。",
@@ -371,12 +411,19 @@ fun ChatChromeSettingsScreen(
                             )
                         }
                     } else {
-                        ThemeSettingsInterfaceTab(shared, cardColors)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .kiyoriSpotAnchor(KiyoriSettingsAnchor.CHROME_TOPBAR),
+                        ) {
+                            ThemeSettingsInterfaceTab(shared, cardColors)
+                        }
                     }
                 }
                 Spacer(Modifier.height(12.dp))
             }
         }
+    }
     }
 }
 

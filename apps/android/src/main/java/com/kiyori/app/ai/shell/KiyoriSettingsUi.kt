@@ -58,6 +58,7 @@ import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.LocalKiyoriResolvedAppearance
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriPressableScale
@@ -127,6 +128,8 @@ internal fun KiyoriSettingsRow(
     onClick: () -> Unit,
 ) {
     val colors = LocalKiyoriSettingsColors.current
+    val compactDensity = LocalKiyoriResolvedAppearance.current?.config?.compactDensity == true
+    val rowVerticalPadding = if (compactDensity) 6.dp else KIYORI_SETTINGS_ROW_VERTICAL_PADDING_DP.dp
     val interactionSource = remember { MutableInteractionSource() }
     val interaction = when (kind) {
         KiyoriSettingsRowKind.NAVIGATION -> Modifier.clickable(
@@ -155,8 +158,8 @@ internal fun KiyoriSettingsRow(
                 .padding(
                     start = 16.dp,
                     end = 16.dp,
-                    top = KIYORI_SETTINGS_ROW_VERTICAL_PADDING_DP.dp,
-                    bottom = KIYORI_SETTINGS_ROW_VERTICAL_PADDING_DP.dp,
+                    top = rowVerticalPadding,
+                    bottom = rowVerticalPadding,
                 ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -242,6 +245,8 @@ internal fun KiyoriSettingsActionRow(
     onClick: () -> Unit,
 ) {
     val colors = LocalKiyoriSettingsColors.current
+    val compactDensity = LocalKiyoriResolvedAppearance.current?.config?.compactDensity == true
+    val rowVerticalPadding = if (compactDensity) 6.dp else KIYORI_SETTINGS_ROW_VERTICAL_PADDING_DP.dp
     val effectiveTone = if (destructive) KiyoriSemanticTone.RED else iconTone
     val titleColor = if (destructive) MaterialTheme.colorScheme.error else colors.primaryText
     Row(
@@ -253,8 +258,8 @@ internal fun KiyoriSettingsActionRow(
             .padding(
                 start = 16.dp,
                 end = 16.dp,
-                top = KIYORI_SETTINGS_ROW_VERTICAL_PADDING_DP.dp,
-                bottom = KIYORI_SETTINGS_ROW_VERTICAL_PADDING_DP.dp,
+                top = rowVerticalPadding,
+                bottom = rowVerticalPadding,
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -618,6 +623,8 @@ internal fun KiyoriHubSettingsRow(
     }
 
     val colors = LocalKiyoriSettingsColors.current
+    val compactDensity = LocalKiyoriResolvedAppearance.current?.config?.compactDensity == true
+    val rowVerticalPadding = if (compactDensity) 6.dp else 10.dp
     val reducedMotion = rememberKiyoriReducedMotion()
     val interactionSource = remember { MutableInteractionSource() }
     val highlightColor by animateColorAsState(
@@ -656,14 +663,14 @@ internal fun KiyoriHubSettingsRow(
             .background(highlightColor)
             .heightIn(
                 min = if (!subtitle.isNullOrBlank()) {
-                    KIYORI_HUB_ROW_TWO_LINE_MIN_HEIGHT_DP.dp
+                    if (compactDensity) 56.dp else KIYORI_HUB_ROW_TWO_LINE_MIN_HEIGHT_DP.dp
                 } else {
-                    KIYORI_HUB_ROW_MIN_HEIGHT_DP.dp
+                    if (compactDensity) 48.dp else KIYORI_HUB_ROW_MIN_HEIGHT_DP.dp
                 },
             )
             .alpha(if (enabled) 1f else 0.42f)
             .then(clickModifier)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = rowVerticalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -736,6 +743,8 @@ internal fun KiyoriHubSwitchRow(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalKiyoriSettingsColors.current
+    val compactDensity = LocalKiyoriResolvedAppearance.current?.config?.compactDensity == true
+    val rowVerticalPadding = if (compactDensity) 6.dp else 10.dp
     val reducedMotion = rememberKiyoriReducedMotion()
     val interactionSource = remember { MutableInteractionSource() }
     val highlightColor by animateColorAsState(
@@ -749,7 +758,13 @@ internal fun KiyoriHubSwitchRow(
             .fillMaxWidth()
             .then(clipModifier)
             .background(highlightColor)
-            .heightIn(min = if (subtitle.isNullOrBlank()) KIYORI_HUB_ROW_MIN_HEIGHT_DP.dp else KIYORI_HUB_ROW_TWO_LINE_MIN_HEIGHT_DP.dp)
+            .heightIn(
+                min = if (subtitle.isNullOrBlank()) {
+                    if (compactDensity) 48.dp else KIYORI_HUB_ROW_MIN_HEIGHT_DP.dp
+                } else {
+                    if (compactDensity) 56.dp else KIYORI_HUB_ROW_TWO_LINE_MIN_HEIGHT_DP.dp
+                },
+            )
             .alpha(if (enabled) 1f else 0.42f)
             .toggleable(
                 value = checked,
@@ -759,7 +774,7 @@ internal fun KiyoriHubSwitchRow(
                 role = Role.Switch,
                 onValueChange = onCheckedChange,
             )
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = rowVerticalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {

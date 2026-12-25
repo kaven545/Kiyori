@@ -37,6 +37,7 @@ import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.KiyoriSurfaceTier
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriTextStyles
+import com.kiyori.design.theme.LocalKiyoriResolvedAppearance
 import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriTactileClickable
@@ -237,6 +238,7 @@ internal fun KiyoriSettingsSearchPage(
                                     tier = KiyoriSurfaceTier.CARD,
                                     cornerRadius = 20.dp,
                                 ) {
+                                    val compactDensity = LocalKiyoriResolvedAppearance.current?.config?.compactDensity == true
                                     results.forEachIndexed { index, entry ->
                                         if (index > 0) {
                                             HorizontalDivider(
@@ -249,7 +251,7 @@ internal fun KiyoriSettingsSearchPage(
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .heightIn(min = 66.dp)
+                                                .heightIn(min = if (compactDensity) 56.dp else 66.dp)
                                                 .kiyoriTactileClickable(
                                                     shape = rowContour.toShape(),
                                                     enabled = !saving,
@@ -265,7 +267,7 @@ internal fun KiyoriSettingsSearchPage(
                                                         }
                                                     },
                                                 )
-                                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                                .padding(horizontal = 16.dp, vertical = if (compactDensity) 8.dp else 12.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                                         ) {

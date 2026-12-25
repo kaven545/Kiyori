@@ -60,6 +60,8 @@ import com.kiyori.app.ai.shell.KiyoriHubRowDivider
 import com.kiyori.app.ai.shell.KiyoriHubSettingsRow
 import com.kiyori.app.ai.shell.KiyoriHubSettingsSection
 import com.kiyori.app.ai.shell.KiyoriHubSwitchRow
+import com.kiyori.ui.components.settings.KiyoriSpotFocusScope
+import com.kiyori.ui.components.settings.kiyoriSpotAnchor
 import com.kiyori.capability.settings.navigation.KiyoriSettingsAnchor
 import com.kiyori.data.preferences.DisplayPreferencesManager
 import com.kiyori.data.preferences.ModelConfigManager
@@ -89,7 +91,6 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -199,14 +200,13 @@ internal fun ScreenControlSettingsScreen(
     var savingPlugin by remember { mutableStateOf(false) }
     var showLogsDrawer by remember { mutableStateOf(false) }
     var confirmResetScreenshot by rememberSaveable { mutableStateOf(false) }
-    var highlightAnchor by remember { mutableStateOf<KiyoriSettingsAnchor?>(null) }
-    var anchorConsumed by rememberSaveable(initialAnchor) { mutableStateOf(false) }
+    var anchorScrolled by rememberSaveable(initialAnchor) { mutableStateOf(false) }
     val failedMsg = stringResource(R.string.kiyori_settings_operation_failed)
     val savedMsg = stringResource(R.string.settings_saved_message)
 
-    LaunchedEffect(initialAnchor, anchorConsumed) {
-        if (!anchorConsumed && initialAnchor != null) {
-            anchorConsumed = true
+    LaunchedEffect(initialAnchor, anchorScrolled) {
+        if (!anchorScrolled && initialAnchor != null) {
+            anchorScrolled = true
             val idx = when (initialAnchor) {
                 KiyoriSettingsAnchor.SCREEN_CONTROL_VIRTUAL_DISPLAY -> 2
                 KiyoriSettingsAnchor.SCREEN_CONTROL_SCREENSHOT -> 3
@@ -214,9 +214,6 @@ internal fun ScreenControlSettingsScreen(
             }
             if (idx >= 0) {
                 listState.animateScrollToItem(idx)
-                highlightAnchor = initialAnchor
-                delay(1200)
-                highlightAnchor = null
             }
         }
     }
@@ -236,6 +233,7 @@ internal fun ScreenControlSettingsScreen(
         else -> "需 Shizuku / Root" to KiyoriSemanticTone.ORANGE
     }
 
+    KiyoriSpotFocusScope(targetAnchor = initialAnchor) {
     KiyoriCollapsingSettingsPage(
         title = stringResource(R.string.agent_row_screen_control),
         onBack = navigation.onClick,
@@ -337,7 +335,7 @@ internal fun ScreenControlSettingsScreen(
                     icon = Icons.Outlined.PictureInPictureAlt,
                     tinted = false,
                     checked = virtualDisplayEnabled,
-                    highlighted = highlightAnchor == KiyoriSettingsAnchor.SCREEN_CONTROL_VIRTUAL_DISPLAY,
+                    modifier = Modifier.kiyoriSpotAnchor(KiyoriSettingsAnchor.SCREEN_CONTROL_VIRTUAL_DISPLAY),
                     onCheckedChange = { enabled ->
                         scope.launch { displayPrefs.saveDisplaySettings(enableExperimentalVirtualDisplay = enabled) }
                     },
@@ -428,6 +426,7 @@ internal fun ScreenControlSettingsScreen(
             KiyoriHubSettingsSection(
                 title = "截图传输",
                 footer = "降低分辨率可减少传输量，也可能让小字更难辨认。切换到 PNG 时保留原有 JPG 压缩质量设置。",
+                modifier = Modifier.kiyoriSpotAnchor(KiyoriSettingsAnchor.SCREEN_CONTROL_SCREENSHOT),
             ) {
                 KiyoriSettingsChoiceChipsRow(
                     title = stringResource(R.string.global_display_image_format),
@@ -485,7 +484,6 @@ internal fun ScreenControlSettingsScreen(
                     icon = Icons.Outlined.RestartAlt,
                     tinted = false,
                     chevron = false,
-                    highlighted = highlightAnchor == KiyoriSettingsAnchor.SCREEN_CONTROL_SCREENSHOT,
                     onClick = { confirmResetScreenshot = true },
                 )
             }
@@ -517,6 +515,7 @@ internal fun ScreenControlSettingsScreen(
         item(key = "sc_bottom_spacer") {
             Spacer(Modifier.height(12.dp))
         }
+    }
     }
 
     if (confirmResetScreenshot) {

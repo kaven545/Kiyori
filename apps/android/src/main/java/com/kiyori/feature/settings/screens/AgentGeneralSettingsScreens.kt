@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.Refresh
@@ -21,6 +22,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -36,6 +38,8 @@ import com.kiyori.app.ai.shell.KiyoriHubRowDivider
 import com.kiyori.app.ai.shell.KiyoriHubSettingsRow
 import com.kiyori.app.ai.shell.KiyoriHubSettingsSection
 import com.kiyori.app.ai.shell.KiyoriHubSwitchRow
+import com.kiyori.ui.components.settings.KiyoriSpotFocusScope
+import com.kiyori.ui.components.settings.kiyoriSpotAnchor
 import com.kiyori.capability.settings.navigation.KiyoriSettingsAnchor
 import com.kiyori.data.preferences.DisplayPreferencesManager
 import com.kiyori.data.preferences.UserPreferencesManager
@@ -177,6 +181,7 @@ internal fun AgentNotificationSettingsScreen(
     val openSystemPermissions = LocalOpenKiyoriSystemPermissions.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val listState = rememberLazyListState()
     val displayPreferences = remember(context) { DisplayPreferencesManager.getInstance(context.applicationContext) }
 
     val enableReplyNotification by displayPreferences.enableReplyNotification.collectAsState(initial = true)
@@ -190,6 +195,22 @@ internal fun AgentNotificationSettingsScreen(
     }
     var keepAliveBusy by remember { mutableStateOf(false) }
     var keepAliveRefreshError by remember { mutableStateOf<String?>(null) }
+    var anchorScrolled by rememberSaveable(initialAnchor) { mutableStateOf(false) }
+    LaunchedEffect(initialAnchor, anchorScrolled, systemNotificationsEnabled) {
+        if (!anchorScrolled && initialAnchor != null) {
+            val offset = if (!systemNotificationsEnabled) 1 else 0
+            val idx = when (initialAnchor) {
+                KiyoriSettingsAnchor.NOTIFY_SOUND -> offset
+                KiyoriSettingsAnchor.NOTIFY_KEEP_ALIVE,
+                KiyoriSettingsAnchor.NOTIFY_HIDE_RECENT -> offset + 1
+                else -> -1
+            }
+            if (idx >= 0) {
+                anchorScrolled = true
+                listState.animateScrollToItem(idx)
+            }
+        }
+    }
 
     fun applyKeepAlive(enabled: Boolean) {
         if (keepAliveBusy) return
@@ -209,11 +230,13 @@ internal fun AgentNotificationSettingsScreen(
         }
     }
 
+    KiyoriSpotFocusScope(targetAnchor = initialAnchor) {
     KiyoriCollapsingSettingsPage(
         title = stringResource(R.string.agent_row_notify_bg),
         onBack = navigation.onClick,
         navigationIcon = navigation.icon,
         snackbarHostState = snackbarHostState,
+        listState = listState,
         modifier = modifier,
     ) {
         if (!systemNotificationsEnabled) {
@@ -256,6 +279,7 @@ internal fun AgentNotificationSettingsScreen(
                     subtitle = stringResource(R.string.enable_reply_notification_sound_description),
                     checked = enableReplyNotificationSound,
                     enabled = enableReplyNotification,
+                    modifier = Modifier.kiyoriSpotAnchor(KiyoriSettingsAnchor.NOTIFY_SOUND),
                     onCheckedChange = { enabled ->
                         scope.launch { displayPreferences.saveDisplaySettings(enableReplyNotificationSound = enabled) }
                     },
@@ -283,6 +307,7 @@ internal fun AgentNotificationSettingsScreen(
                     subtitle = stringResource(R.string.enable_background_keep_alive_description),
                     checked = enableBackgroundKeepAlive,
                     enabled = !keepAliveBusy,
+                    modifier = Modifier.kiyoriSpotAnchor(KiyoriSettingsAnchor.NOTIFY_KEEP_ALIVE),
                     onCheckedChange = ::applyKeepAlive,
                 )
                 if (!keepAliveRefreshError.isNullOrBlank()) {
@@ -310,6 +335,7 @@ internal fun AgentNotificationSettingsScreen(
                     title = stringResource(R.string.hide_runtime_task_view),
                     subtitle = stringResource(R.string.hide_runtime_task_view_description),
                     checked = hideRuntimeTaskView,
+                    modifier = Modifier.kiyoriSpotAnchor(KiyoriSettingsAnchor.NOTIFY_HIDE_RECENT),
                     onCheckedChange = { enabled ->
                         scope.launch { displayPreferences.saveDisplaySettings(hideRuntimeTaskView = enabled) }
                     },
@@ -317,5 +343,6 @@ internal fun AgentNotificationSettingsScreen(
             }
             Spacer(Modifier.height(12.dp))
         }
+    }
     }
 }

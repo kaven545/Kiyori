@@ -45,6 +45,8 @@ import com.kiyori.app.ai.shell.KiyoriHubRowDivider
 import com.kiyori.app.ai.shell.KiyoriHubSettingsRow
 import com.kiyori.app.ai.shell.KiyoriHubSettingsSection
 import com.kiyori.app.ai.shell.KiyoriHubSwitchRow
+import com.kiyori.ui.components.settings.KiyoriSpotFocusScope
+import com.kiyori.ui.components.settings.kiyoriSpotAnchor
 import com.kiyori.capability.settings.navigation.KiyoriSettingsAnchor
 import com.kiyori.data.preferences.ActivePromptManager
 import com.kiyori.data.preferences.CharacterCardManager
@@ -60,7 +62,6 @@ import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import com.kiyori.ui.components.settings.kiyoriSettingsOutlinedTextFieldColors
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
@@ -151,11 +152,10 @@ internal fun AgentPersonalizationScreen(
         }
     }
 
-    var highlightAnchor by remember { mutableStateOf<KiyoriSettingsAnchor?>(null) }
-    var anchorConsumed by rememberSaveable(initialAnchor) { mutableStateOf(false) }
-    LaunchedEffect(initialAnchor, anchorConsumed) {
-        if (!anchorConsumed && initialAnchor != null) {
-            anchorConsumed = true
+    var anchorScrolled by rememberSaveable(initialAnchor) { mutableStateOf(false) }
+    LaunchedEffect(initialAnchor, anchorScrolled) {
+        if (!anchorScrolled && initialAnchor != null) {
+            anchorScrolled = true
             val index = when (initialAnchor) {
                 KiyoriSettingsAnchor.PERSONALIZATION_USER_NAME -> 0
                 KiyoriSettingsAnchor.PERSONALIZATION_VISUAL_ANSWERS -> 1
@@ -163,15 +163,13 @@ internal fun AgentPersonalizationScreen(
             }
             if (index >= 0) {
                 listState.animateScrollToItem(index)
-                highlightAnchor = initialAnchor
-                delay(1200)
-                highlightAnchor = null
             }
         }
     }
 
     val isUserNameChanged = userNameInput != globalUserName.orEmpty()
 
+    KiyoriSpotFocusScope(targetAnchor = initialAnchor) {
     KiyoriCollapsingSettingsPage(
         title = stringResource(R.string.agent_row_personalization),
         onBack = navigation.onClick,
@@ -186,7 +184,10 @@ internal fun AgentPersonalizationScreen(
                 footer = "称呼与全局头像用于未单独指定头像的对话；个人偏好文档（user.md）独立保存，不会与称呼互相覆盖。",
             ) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .kiyoriSpotAnchor(KiyoriSettingsAnchor.PERSONALIZATION_USER_NAME)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     KiyoriOutlinedTextField(
@@ -261,7 +262,6 @@ internal fun AgentPersonalizationScreen(
                     icon = Icons.Outlined.AccountCircle,
                     tinted = false,
                     value = if (globalUserAvatarUri.isNullOrBlank()) null else "已设置",
-                    highlighted = highlightAnchor == KiyoriSettingsAnchor.PERSONALIZATION_USER_NAME,
                     onClick = { avatarPicker.launch("image/*") },
                 )
                 if (!globalUserAvatarUri.isNullOrBlank()) {
@@ -309,7 +309,7 @@ internal fun AgentPersonalizationScreen(
                     tinted = false,
                     checked = enableVisualAnswers,
                     enabled = !savingVisual,
-                    highlighted = highlightAnchor == KiyoriSettingsAnchor.PERSONALIZATION_VISUAL_ANSWERS,
+                    modifier = Modifier.kiyoriSpotAnchor(KiyoriSettingsAnchor.PERSONALIZATION_VISUAL_ANSWERS),
                     onCheckedChange = { enabled ->
                         if (savingVisual) return@KiyoriHubSwitchRow
                         savingVisual = true
@@ -393,5 +393,6 @@ internal fun AgentPersonalizationScreen(
         item(key = "persona_spacer") {
             Spacer(Modifier.height(12.dp))
         }
+    }
     }
 }

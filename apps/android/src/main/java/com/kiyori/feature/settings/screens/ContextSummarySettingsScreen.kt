@@ -73,6 +73,9 @@ import com.ai.assistance.operit.data.model.SummaryTriggerMode
 import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.ai.assistance.operit.data.preferences.FunctionConfigMapping
 import com.ai.assistance.operit.data.preferences.FunctionalConfigManager
+import com.kiyori.ui.components.settings.KiyoriSpotFocusScope
+import com.kiyori.ui.components.settings.kiyoriSpotAnchor
+import com.kiyori.capability.settings.navigation.KiyoriSettingsAnchor
 import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
@@ -292,6 +295,9 @@ fun ContextSummarySettingsScreen(
         scrollState.scrollTo(0)
     }
 
+    val targetAnchor = if (initialSection == 2) KiyoriSettingsAnchor.CONTEXT_HISTORY_MEDIA else null
+
+    KiyoriSpotFocusScope(targetAnchor = targetAnchor) {
     KiyoriSettingsWorkspacePage(
         title = stringResource(R.string.kiyori_ai_settings_context_summary),
         onBack = onBackPressed,
@@ -379,20 +385,27 @@ fun ContextSummarySettingsScreen(
                         },
                         summaryError = summaryError
                     )
-                    2 -> RenderHistoryRetentionSection(
-                        componentBackgroundColor = componentBackgroundColor,
-                        maxImageHistoryUserTurnsInput = maxImageHistoryUserTurnsInput,
-                        onMaxImageHistoryUserTurnsInputChange = { maxImageHistoryUserTurnsInput = it },
-                        maxMediaHistoryUserTurnsInput = maxMediaHistoryUserTurnsInput,
-                        onMaxMediaHistoryUserTurnsInputChange = { maxMediaHistoryUserTurnsInput = it },
-                        onReset = { showResetHistoryDialog = true },
-                        historyError = historyError
-                    )
+                    2 -> Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .kiyoriSpotAnchor(KiyoriSettingsAnchor.CONTEXT_HISTORY_MEDIA),
+                    ) {
+                        RenderHistoryRetentionSection(
+                            componentBackgroundColor = componentBackgroundColor,
+                            maxImageHistoryUserTurnsInput = maxImageHistoryUserTurnsInput,
+                            onMaxImageHistoryUserTurnsInputChange = { maxImageHistoryUserTurnsInput = it },
+                            maxMediaHistoryUserTurnsInput = maxMediaHistoryUserTurnsInput,
+                            onMaxMediaHistoryUserTurnsInputChange = { maxMediaHistoryUserTurnsInput = it },
+                            onReset = { showResetHistoryDialog = true },
+                            historyError = historyError
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.size(16.dp))
             }
 
         }
+    }
     }
 
     if (showResetHistoryDialog) {

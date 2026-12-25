@@ -4,6 +4,7 @@ import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -11,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.RocketLaunch
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -26,6 +28,7 @@ import com.kiyori.app.ai.navigation.LocalAntigravityOpenedFromChat
 import com.kiyori.app.ai.navigation.LoginBrowserPicker
 import com.kiyori.app.ai.navigation.copyLoginSecret
 import com.kiyori.capability.engines.EngineId
+import com.kiyori.capability.settings.navigation.KiyoriSettingsAnchor
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
@@ -67,11 +70,15 @@ internal fun AntigravityAccountRow(onClick: () -> Unit) {
 }
 
 @Composable
-internal fun AntigravityAccountPage(onTools: () -> Unit = {}) {
+internal fun AntigravityAccountPage(
+    initialAnchor: KiyoriSettingsAnchor? = null,
+    onTools: () -> Unit = {},
+) {
     val context = LocalContext.current
     val navigation = LocalKiyoriEmbeddedSettingsNavigation.current
     val openedFromChat = LocalAntigravityOpenedFromChat.current
     val colors = LocalKiyoriSettingsColors.current
+    val listState = rememberLazyListState()
     val owner = remember(context) { AntigravityAccountOwner.get(context) }
     val assembly = remember(context) { EngineAssembly.getInstance(context) }
     val activeRuns by assembly.externalTurnRunner.activityByChat.collectAsStateWithLifecycle()
@@ -125,10 +132,20 @@ internal fun AntigravityAccountPage(onTools: () -> Unit = {}) {
         else -> "支持原生搜索与生图 · 使用 Google 账号额度"
     }
 
+    var anchorScrolled by rememberSaveable(initialAnchor) { mutableStateOf(false) }
+    LaunchedEffect(initialAnchor, anchorScrolled, state.hasValidSessionIdentity) {
+        if (!anchorScrolled && initialAnchor == KiyoriSettingsAnchor.ANTIGRAVITY_MODELS) {
+            anchorScrolled = true
+            listState.animateScrollToItem(if (state.hasValidSessionIdentity) 1 else 0)
+        }
+    }
+
+    KiyoriSpotFocusScope(targetAnchor = initialAnchor) {
     KiyoriCollapsingSettingsPage(
         title = "Antigravity",
         onBack = navigation.onClick,
         navigationIcon = navigation.icon,
+        listState = listState,
     ) {
         item(key = "antigravity_account") {
             ConnectedAccountDetailHero(
@@ -147,7 +164,15 @@ internal fun AntigravityAccountPage(onTools: () -> Unit = {}) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (!state.hasValidSessionIdentity) {
+                                Modifier.kiyoriSpotAnchor(KiyoriSettingsAnchor.ANTIGRAVITY_MODELS)
+                            } else {
+                                Modifier
+                            },
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -227,6 +252,7 @@ internal fun AntigravityAccountPage(onTools: () -> Unit = {}) {
                 KiyoriSettingsSection(
                     title = "新对话默认设置",
                     footer = "选择 Antigravity 时优先显示默认模型，已有对话保持原设置。原生搜索和生图由 Antigravity 提供。",
+                    modifier = Modifier.kiyoriSpotAnchor(KiyoriSettingsAnchor.ANTIGRAVITY_MODELS),
                 ) {
                     com.kiyori.ui.engines.AntigravitySettings(assembly, state, onTools)
                 }
@@ -406,6 +432,7 @@ internal fun AntigravityAccountPage(onTools: () -> Unit = {}) {
                 }
             }
         }
+    }
     }
 
     report.url?.let { link -> AuthorizationDialog(link, owner, minimized) { minimized = true } }

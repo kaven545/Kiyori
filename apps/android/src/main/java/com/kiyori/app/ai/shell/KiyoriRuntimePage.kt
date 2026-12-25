@@ -59,7 +59,6 @@ import com.kiyori.integration.ai.accounts.DefaultConnectionDirectory
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -122,18 +121,15 @@ internal fun KiyoriRuntimePage(
     var savingLimit by remember { mutableStateOf(false) }
     val saveErrorText = stringResource(R.string.model_config_error_save_failed)
 
-    var highlightLimit by remember { mutableStateOf(false) }
-    var anchorConsumed by rememberSaveable(initialAnchor) { mutableStateOf(false) }
-    LaunchedEffect(initialAnchor, anchorConsumed) {
-        if (!anchorConsumed && initialAnchor == KiyoriSettingsAnchor.KIYORI_REQUEST_LIMIT) {
-            anchorConsumed = true
+    var anchorScrolled by rememberSaveable(initialAnchor) { mutableStateOf(false) }
+    LaunchedEffect(initialAnchor, anchorScrolled) {
+        if (!anchorScrolled && initialAnchor == KiyoriSettingsAnchor.KIYORI_REQUEST_LIMIT) {
+            anchorScrolled = true
             listState.animateScrollToItem(2)
-            highlightLimit = true
-            delay(1200)
-            highlightLimit = false
         }
     }
 
+    KiyoriSpotFocusScope(targetAnchor = initialAnchor) {
     KiyoriCollapsingSettingsPage(
         title = "Kiyori",
         onBack = navigation.onClick,
@@ -200,9 +196,7 @@ internal fun KiyoriRuntimePage(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(
-                            if (highlightLimit) colors.accent.copy(alpha = 0.08f) else androidx.compose.ui.graphics.Color.Transparent,
-                        )
+                        .kiyoriSpotAnchor(KiyoriSettingsAnchor.KIYORI_REQUEST_LIMIT)
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -298,5 +292,6 @@ internal fun KiyoriRuntimePage(
         item(key = "kiyori_bottom_spacer") {
             Spacer(Modifier.height(12.dp))
         }
+    }
     }
 }
