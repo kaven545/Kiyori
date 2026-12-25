@@ -50,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -370,6 +371,9 @@ internal fun PlayerScreen(
             exit = fadeOut(KiyoriMotion.fastEffectsSpec(reducedMotion)),
             modifier = Modifier.align(Alignment.TopEnd),
         ) {
+            val isPortraitScreen =
+                androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
+                    android.content.res.Configuration.ORIENTATION_PORTRAIT
             Row(
                 modifier =
                     Modifier
@@ -378,12 +382,12 @@ internal fun PlayerScreen(
                                 WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
                             ),
                         )
-                        .padding(top = 56.dp, end = 12.dp)
+                        .padding(top = resolvePlayerAbLoopTopPaddingDp(isPortraitScreen).dp, end = 12.dp)
                         .heightIn(min = 48.dp)
                         .clip(KiyoriUiShapes.control)
                         .background(Color(0xC02A2213))
                         .border(1.dp, Color(0xFFFFD166).copy(alpha = 0.45f), KiyoriUiShapes.control)
-                        .clickable { session.clearAbLoop() }
+                        .clickable(role = Role.Button) { session.clearAbLoop() }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -536,5 +540,9 @@ private fun readBatteryAndTime(context: Context): Pair<String, String> {
 
 private fun readTotalTrafficBytes(): Long =
     (TrafficStats.getTotalRxBytes() + TrafficStats.getTotalTxBytes()).coerceAtLeast(0L)
+
+/** 竖屏顶部控制栏含标题与图标双行，A-B 循环徽章避让至 108dp；横屏单行避让 60dp。 */
+internal fun resolvePlayerAbLoopTopPaddingDp(isPortrait: Boolean): Float =
+    if (isPortrait) 108f else 60f
 
 private const val PLAYER_PREPARATION_INDICATOR_DELAY_MILLIS = 160L

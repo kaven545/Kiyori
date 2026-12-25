@@ -21,6 +21,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -116,12 +118,58 @@ internal fun PlayerChromeButton(icon: ImageVector, label: String, background: Bo
     }
 }
 
+internal enum class PlayerBottomControlLayoutMode {
+    FULL_NINE_SINGLE_ROW,
+    NARROW_PORTRAIT_SEVEN,
+    NARROW_PORTRAIT_SIX,
+}
+
+@Immutable
+internal data class PlayerBottomControlPolicy(
+    val mode: PlayerBottomControlLayoutMode,
+    val showInlineQueueSkip: Boolean,
+    val showInlineSeekStep: Boolean,
+    val showOverflowMoreButton: Boolean,
+)
+
+/**
+ * 底部播控行自适应密度策略：
+ * - 横屏或可用宽 >= 432dp（9 * 48dp）：完整显示全部 9 个控件；
+ * - 常规窄竖屏（336dp..431dp，对应 360dp 手机）：显示 7 个核心控件（每项 >= 48dp），将低频上一集/下一集收纳至选集/更多；
+ * - 超窄竖屏（< 336dp，对应 320dp 屏）：显示 6 个核心控件 + 溢出「更多」入口（每项 >= 48dp），彻底杜绝 9 键挤压。
+ */
+internal fun resolvePlayerBottomControlPolicy(
+    isPortrait: Boolean,
+    availableWidthDp: Float,
+): PlayerBottomControlPolicy = when {
+    !isPortrait || availableWidthDp >= 432f -> PlayerBottomControlPolicy(
+        mode = PlayerBottomControlLayoutMode.FULL_NINE_SINGLE_ROW,
+        showInlineQueueSkip = true,
+        showInlineSeekStep = true,
+        showOverflowMoreButton = false,
+    )
+    availableWidthDp >= 336f -> PlayerBottomControlPolicy(
+        mode = PlayerBottomControlLayoutMode.NARROW_PORTRAIT_SEVEN,
+        showInlineQueueSkip = false,
+        showInlineSeekStep = true,
+        showOverflowMoreButton = false,
+    )
+    else -> PlayerBottomControlPolicy(
+        mode = PlayerBottomControlLayoutMode.NARROW_PORTRAIT_SIX,
+        showInlineQueueSkip = false,
+        showInlineSeekStep = false,
+        showOverflowMoreButton = true,
+    )
+}
+
 @Composable
 internal fun BoxScope.PlayerBottomControls(state: PlayerSessionState, settings: PlayerSettings, session: PlayerSession,
     isPortrait: Boolean, onRotate: () -> Unit, onPanel: (PlayerPanel) -> Unit, onInteraction: () -> Unit,
     onSeekInteractionChanged: (Boolean) -> Unit, modifier: Modifier = Modifier, gestureSeekPreview: Double? = null) {
     val reducedMotion = rememberKiyoriReducedMotion()
+    val density = LocalDensity.current
     var draft by remember(state.loadGeneration) { mutableStateOf<Double?>(null) }
+    var measuredBarHeightPx by remember { mutableIntStateOf(0) }
     val duration = state.durationSeconds.coerceAtLeast(0.0)
     val position = (draft ?: gestureSeekPreview ?: state.positionSeconds).coerceIn(0.0, duration.coerceAtLeast(0.01))
     val chapters = if (settings.chapterBarEnabled) state.chapters else emptyList()
@@ -136,11 +184,12 @@ internal fun BoxScope.PlayerBottomControls(state: PlayerSessionState, settings: 
             }
         }
     }
+    val previewBottomPadding = with(density) { measuredBarHeightPx.toDp() } + 10.dp
     AnimatedVisibility(
         visible = draft != null && settings.seekbarThumbnailEnabled,
         enter = fadeIn(KiyoriMotion.fastEffectsSpec(reducedMotion)),
         exit = fadeOut(KiyoriMotion.fastEffectsSpec(reducedMotion)),
-        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 144.dp),
+        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = previewBottomPadding),
     ) {
         PlayerSeekPreviewCard(
             state.seekPreview,
@@ -149,10 +198,15 @@ internal fun BoxScope.PlayerBottomControls(state: PlayerSessionState, settings: 
             Modifier,
         )
     }
-    PlayerBottomBarContainer(Modifier.align(Alignment.BottomCenter).then(modifier),
-        horizontalPadding = if (!isPortrait && with(androidx.compose.ui.platform.LocalDensity.current) {
+    PlayerBottomBarContainer(
+        Modifier
+            .align(Alignment.BottomCenter)
+            .onSizeChanged { measuredBarHeightPx = it.height }
+            .then(modifier),
+        horizontalPadding = if (!isPortrait && with(density) {
             androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() < 340.dp
-        }) 60.dp else 12.dp) {
+        }) 60.dp else 12.dp,
+    ) {
         Row(Modifier.fillMaxWidth().heightIn(min = PlayerControlGeometry.timeRow.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("${formatPlayerTime(position)} / ${formatPlayerTime(duration)}", color = Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1)
             Spacer(Modifier.width(8.dp))
@@ -177,18 +231,31 @@ internal fun BoxScope.PlayerBottomControls(state: PlayerSessionState, settings: 
             { draft = null; session.clearSeekPreview() }, { onSeekInteractionChanged(true); onInteraction() },
             { onSeekInteractionChanged(false); onInteraction() }, Modifier.fillMaxWidth().height(PlayerControlGeometry.seekRow.dp),
             bufferedRange = playerBufferedFractionRange(state), abLoopRange = abLoopRange)
-        PlayerNineControlRow(listOf(
-            { Anime4KTextControl(state.anime4KMode, { onInteraction(); onPanel(PlayerPanel.ANIME4K) }) },
-            { PlayerFrameInterpolationControl(state.frameInterpolation, { onInteraction(); onPanel(PlayerPanel.FRAME_INTERPOLATION) }) },
-            { PlayerChromeButton(Icons.Rounded.SkipPrevious, "上一集", background = false, iconSize = 22.dp, enabled = state.hasPreviousQueueItem) { onInteraction(); session.playPrevious() } },
-            { PlayerChromeButton(Icons.Rounded.FastRewind, "后退 ${settings.seekStepSeconds} 秒", background = false, iconSize = PlayerControlGeometry.seekIcon.dp, enabled = duration > 0 && !state.loading) { onInteraction(); session.seekBackward() } },
-            { PlayerChromeButton(if (state.paused) PlayerRoundedPlayIcon else PlayerRoundedPauseIcon, if (state.paused) "播放" else "暂停", background = false, iconSize = PlayerControlGeometry.playIcon.dp,
-                tint = Color.White) { onInteraction(); session.togglePause() } },
-            { PlayerChromeButton(Icons.Rounded.FastForward, "前进 ${settings.seekStepSeconds} 秒", background = false, iconSize = PlayerControlGeometry.seekIcon.dp, enabled = duration > 0 && !state.loading) { onInteraction(); session.seekForward() } },
-            { PlayerChromeButton(Icons.Rounded.SkipNext, "下一集", background = false, iconSize = 22.dp, enabled = state.hasNextQueueItem) { onInteraction(); session.playNext() } },
-            { PlayerSpeedControl(state.speed) { onInteraction(); onPanel(PlayerPanel.SPEED) } },
-            { PlayerChromeButton(Icons.Outlined.ScreenRotation, if (settings.followGravityRotation) "自动旋转已开启" else "旋转", settings.controls.buttonBackground, enabled = !settings.followGravityRotation) { onInteraction(); onRotate() } },
-        ))
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val policy = resolvePlayerBottomControlPolicy(isPortrait = isPortrait, availableWidthDp = maxWidth.value)
+            val anime4kItem: @Composable () -> Unit = { Anime4KTextControl(state.anime4KMode, { onInteraction(); onPanel(PlayerPanel.ANIME4K) }) }
+            val vfiItem: @Composable () -> Unit = { PlayerFrameInterpolationControl(state.frameInterpolation, { onInteraction(); onPanel(PlayerPanel.FRAME_INTERPOLATION) }) }
+            val prevItem: @Composable () -> Unit = { PlayerChromeButton(Icons.Rounded.SkipPrevious, "上一集", background = false, iconSize = 22.dp, enabled = state.hasPreviousQueueItem) { onInteraction(); session.playPrevious() } }
+            val rewindItem: @Composable () -> Unit = { PlayerChromeButton(Icons.Rounded.FastRewind, "后退 ${settings.seekStepSeconds} 秒", background = false, iconSize = PlayerControlGeometry.seekIcon.dp, enabled = duration > 0 && !state.loading) { onInteraction(); session.seekBackward() } }
+            val playItem: @Composable () -> Unit = { PlayerChromeButton(if (state.paused) PlayerRoundedPlayIcon else PlayerRoundedPauseIcon, if (state.paused) "播放" else "暂停", background = false, iconSize = PlayerControlGeometry.playIcon.dp, tint = Color.White) { onInteraction(); session.togglePause() } }
+            val forwardItem: @Composable () -> Unit = { PlayerChromeButton(Icons.Rounded.FastForward, "前进 ${settings.seekStepSeconds} 秒", background = false, iconSize = PlayerControlGeometry.seekIcon.dp, enabled = duration > 0 && !state.loading) { onInteraction(); session.seekForward() } }
+            val nextItem: @Composable () -> Unit = { PlayerChromeButton(Icons.Rounded.SkipNext, "下一集", background = false, iconSize = 22.dp, enabled = state.hasNextQueueItem) { onInteraction(); session.playNext() } }
+            val speedItem: @Composable () -> Unit = { PlayerSpeedControl(state.speed) { onInteraction(); onPanel(PlayerPanel.SPEED) } }
+            val rotateItem: @Composable () -> Unit = { PlayerChromeButton(Icons.Outlined.ScreenRotation, if (settings.followGravityRotation) "自动旋转已开启" else "旋转", settings.controls.buttonBackground, enabled = !settings.followGravityRotation) { onInteraction(); onRotate() } }
+            val moreItem: @Composable () -> Unit = { PlayerChromeButton(Icons.Outlined.MoreHoriz, "更多控制", background = false, iconSize = 22.dp) { onInteraction(); onPanel(PlayerPanel.MORE) } }
+
+            when (policy.mode) {
+                PlayerBottomControlLayoutMode.FULL_NINE_SINGLE_ROW -> PlayerNineControlRow(
+                    listOf(anime4kItem, vfiItem, prevItem, rewindItem, playItem, forwardItem, nextItem, speedItem, rotateItem),
+                )
+                PlayerBottomControlLayoutMode.NARROW_PORTRAIT_SEVEN -> PlayerAdaptiveControlRow(
+                    listOf(anime4kItem, vfiItem, rewindItem, playItem, forwardItem, speedItem, rotateItem),
+                )
+                PlayerBottomControlLayoutMode.NARROW_PORTRAIT_SIX -> PlayerAdaptiveControlRow(
+                    listOf(anime4kItem, vfiItem, playItem, speedItem, rotateItem, moreItem),
+                )
+            }
+        }
     }
 }
 
@@ -218,10 +285,15 @@ internal object PlayerControlGeometry {
 internal fun playerFloatingControlScale(widthDp: Float, heightDp: Float): Float =
     minOf(widthDp / 360f, heightDp / 202.5f)
 
-/** 每项拥有独立且不相交的槽位，窄竖屏仍完整显示九项，子项不能挤走后面的控件。 */
+/** 每项拥有独立且不相交的槽位，保留九项契约供横屏与回归测试复用。 */
 @Composable
 internal fun PlayerNineControlRow(items: List<@Composable () -> Unit>, modifier: Modifier = Modifier) {
     require(items.size == 9)
+    PlayerAdaptiveControlRow(items, modifier)
+}
+
+@Composable
+private fun PlayerAdaptiveControlRow(items: List<@Composable () -> Unit>, modifier: Modifier = Modifier) {
     PlayerTransportRow(modifier) {
         items.forEach { item -> Box(Modifier.weight(1f).height(48.dp).clip(KiyoriUiShapes.small), contentAlignment = Alignment.Center) { item() } }
     }

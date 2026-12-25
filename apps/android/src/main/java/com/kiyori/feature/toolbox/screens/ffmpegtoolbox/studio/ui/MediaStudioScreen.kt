@@ -13,18 +13,22 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -32,16 +36,21 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Redo
 import androidx.compose.material.icons.automirrored.outlined.Undo
+import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.ContentCut
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.LinkOff
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -104,6 +113,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MediaStudioScreen(
     onBack: () -> Unit,
@@ -140,6 +150,9 @@ internal fun MediaStudioScreen(
     var pendingSafSourcePath by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingAudioTrackIndex by rememberSaveable { mutableStateOf(0) }
     var pendingRelinkOldPath by remember { mutableStateOf<String?>(null) }
+
+    var showTopBarOverflow by remember { mutableStateOf(false) }
+    val imeVisible = WindowInsets.isImeVisible
 
     LaunchedEffect(activeDockTab) {
         if (activeDockTab != null) {
@@ -325,134 +338,217 @@ internal fun MediaStudioScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surface)
-                    .navigationBarsPadding()
-                    .imePadding(),
+                    .background(MaterialTheme.colorScheme.surface),
             ) {
                 KiyoriStatusBarSurface()
 
-                // 1. 现代 Material 3 顶栏：实色 surface + 轻底边分隔线 + 状态指示圆点 + 48dp 返回与胶囊导出按钮
+                // 1. 现代 Material 3 顶栏：窄屏（<400dp）折叠次级徽章至溢出菜单，确保工程标题与重链接入口始终清晰可读
                 Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
                     Column {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(56.dp)
-                                .padding(horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            IconButton(
-                                onClick = {
-                                    if (activeDockTab != null) {
-                                        activeDockTab = null
-                                    } else if (state.smartTask.busy) {
-                                        showCancelSmartTaskGuard = true
-                                    } else {
-                                        workspace.closeEditorToHub()
-                                    }
-                                },
-                                modifier = Modifier.size(48.dp),
-                            ) {
-                                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回草稿箱")
-                            }
-                            Column(
+                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                            val compactTopBar = maxWidth < 400.dp
+                            Row(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .clip(KiyoriUiShapes.small)
-                                    .clickable { showRenameDialog = true }
-                                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                                verticalArrangement = Arrangement.spacedBy(1.dp),
+                                    .fillMaxWidth()
+                                    .height(56.dp)
+                                    .padding(horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(if (compactTopBar) 2.dp else 4.dp),
                             ) {
-                                Text(
-                                    text = state.activeProject.name,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                    modifier = if (state.saveStatus == SaveStatus.FAILED) {
-                                        Modifier.clickable { workspace.retrySaveActiveProject() }
-                                    } else Modifier,
+                                IconButton(
+                                    onClick = {
+                                        if (activeDockTab != null) {
+                                            activeDockTab = null
+                                        } else if (state.smartTask.busy) {
+                                            showCancelSmartTaskGuard = true
+                                        } else {
+                                            workspace.closeEditorToHub()
+                                        }
+                                    },
+                                    modifier = Modifier.size(48.dp),
                                 ) {
-                                    val saveDotColor = when (state.saveStatus) {
-                                        SaveStatus.SAVED -> MaterialTheme.colorScheme.primary
-                                        SaveStatus.SAVING -> MaterialTheme.colorScheme.tertiary
-                                        SaveStatus.DIRTY -> MaterialTheme.colorScheme.tertiary
-                                        SaveStatus.FAILED -> MaterialTheme.colorScheme.error
-                                    }
-                                    val saveLabel = when (state.saveStatus) {
-                                        SaveStatus.SAVED -> "已保存"
-                                        SaveStatus.SAVING -> "保存中…"
-                                        SaveStatus.DIRTY -> "未保存"
-                                        SaveStatus.FAILED -> "保存失败(点重试)"
-                                    }
-                                    Box(Modifier.size(6.dp).clip(CircleShape).background(saveDotColor))
+                                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回草稿箱")
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(KiyoriUiShapes.small)
+                                        .clickable { showRenameDialog = true }
+                                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                                    verticalArrangement = Arrangement.spacedBy(1.dp),
+                                ) {
                                     Text(
-                                        text = "${state.activeProject.canvasAspect.label} · $saveLabel",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (state.saveStatus == SaveStatus.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        text = state.activeProject.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
-                                }
-                            }
-
-                            if (missingPaths.isNotEmpty()) {
-                                Surface(
-                                    onClick = {
-                                        pendingRelinkOldPath = missingPaths.first()
-                                        pickRelinkMedia.launch(arrayOf("video/*", "image/*", "audio/*"))
-                                    },
-                                    shape = KiyoriUiShapes.pill,
-                                    color = MaterialTheme.colorScheme.errorContainer,
-                                ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        modifier = if (state.saveStatus == SaveStatus.FAILED) {
+                                            Modifier.clickable { workspace.retrySaveActiveProject() }
+                                        } else Modifier,
                                     ) {
-                                        Icon(Icons.Outlined.LinkOff, "重链接缺失素材", modifier = Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onErrorContainer)
-                                        Text("重链接", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                                        val saveDotColor = when (state.saveStatus) {
+                                            SaveStatus.SAVED -> MaterialTheme.colorScheme.primary
+                                            SaveStatus.SAVING -> MaterialTheme.colorScheme.tertiary
+                                            SaveStatus.DIRTY -> MaterialTheme.colorScheme.tertiary
+                                            SaveStatus.FAILED -> MaterialTheme.colorScheme.error
+                                        }
+                                        val saveLabel = when (state.saveStatus) {
+                                            SaveStatus.SAVED -> "已保存"
+                                            SaveStatus.SAVING -> "保存中…"
+                                            SaveStatus.DIRTY -> "未保存"
+                                            SaveStatus.FAILED -> "保存失败(点重试)"
+                                        }
+                                        val subtitlePrefix = if (compactTopBar) {
+                                            "${state.activeProject.resolution.label}·${state.activeProject.fps}"
+                                        } else {
+                                            state.activeProject.canvasAspect.label
+                                        }
+                                        Box(Modifier.size(6.dp).clip(CircleShape).background(saveDotColor))
+                                        Text(
+                                            text = "$subtitlePrefix · $saveLabel",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (state.saveStatus == SaveStatus.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
                                     }
                                 }
-                            }
 
-                            Surface(
-                                onClick = { activeDockTab = StudioDockTab.CANVAS },
-                                shape = KiyoriUiShapes.pill,
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            ) {
-                                Text(
-                                    text = "${state.activeProject.resolution.label}·${state.activeProject.fps}",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.Medium,
-                                    ),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                                )
-                            }
-                            IconButton(
-                                onClick = { activeDockTab = StudioDockTab.AI_COPILOT },
-                                modifier = Modifier.size(48.dp),
-                            ) {
-                                Icon(Icons.Outlined.AutoAwesome, contentDescription = "AI 协同剪辑", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                            }
-                            Button(
-                                onClick = {
-                                    workspace.setPlaying(false)
-                                    showExportDialog = true
-                                },
-                                enabled = state.activeProject.totalDurationMs > 0L,
-                                shape = KiyoriUiShapes.pill,
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                                modifier = Modifier.padding(end = 6.dp).heightIn(min = 48.dp),
-                            ) {
-                                Text("导出", style = MaterialTheme.typography.labelLarge)
+                                if (missingPaths.isNotEmpty()) {
+                                    val onRelink = {
+                                        pendingRelinkOldPath = missingPaths.first()
+                                        pickRelinkMedia.launch(arrayOf("video/*", "image/*", "audio/*"))
+                                    }
+                                    if (compactTopBar) {
+                                        IconButton(
+                                            onClick = onRelink,
+                                            modifier = Modifier.size(48.dp),
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(34.dp)
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.errorContainer),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(
+                                                    Icons.Outlined.LinkOff,
+                                                    contentDescription = "重链接缺失素材",
+                                                    modifier = Modifier.size(18.dp),
+                                                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        Box(
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .clip(KiyoriUiShapes.pill)
+                                                .clickable(onClick = onRelink),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Surface(
+                                                shape = KiyoriUiShapes.pill,
+                                                color = MaterialTheme.colorScheme.errorContainer,
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                ) {
+                                                    Icon(Icons.Outlined.LinkOff, "重链接缺失素材", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onErrorContainer)
+                                                    Text("重链接", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if (compactTopBar) {
+                                    Box {
+                                        IconButton(
+                                            onClick = { showTopBarOverflow = true },
+                                            modifier = Modifier.size(48.dp),
+                                        ) {
+                                            Icon(Icons.Outlined.MoreVert, contentDescription = "更多工程操作")
+                                        }
+                                        DropdownMenu(
+                                            expanded = showTopBarOverflow,
+                                            onDismissRequest = { showTopBarOverflow = false },
+                                        ) {
+                                            DropdownMenuItem(
+                                                text = { Text("AI 协同剪辑") },
+                                                leadingIcon = { Icon(Icons.Outlined.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary) },
+                                                onClick = {
+                                                    showTopBarOverflow = false
+                                                    activeDockTab = StudioDockTab.AI_COPILOT
+                                                },
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("画布与分辨率 (${state.activeProject.resolution.label}·${state.activeProject.fps})") },
+                                                leadingIcon = { Icon(Icons.Outlined.AspectRatio, null) },
+                                                onClick = {
+                                                    showTopBarOverflow = false
+                                                    activeDockTab = StudioDockTab.CANVAS
+                                                },
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("重命名工程") },
+                                                leadingIcon = { Icon(Icons.Outlined.Edit, null) },
+                                                onClick = {
+                                                    showTopBarOverflow = false
+                                                    showRenameDialog = true
+                                                },
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .clip(KiyoriUiShapes.pill)
+                                            .clickable { activeDockTab = StudioDockTab.CANVAS },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Surface(
+                                            shape = KiyoriUiShapes.pill,
+                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        ) {
+                                            Text(
+                                                text = "${state.activeProject.resolution.label}·${state.activeProject.fps}",
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontFamily = FontFamily.Monospace,
+                                                    fontWeight = FontWeight.Medium,
+                                                ),
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                            )
+                                        }
+                                    }
+                                    IconButton(
+                                        onClick = { activeDockTab = StudioDockTab.AI_COPILOT },
+                                        modifier = Modifier.size(48.dp),
+                                    ) {
+                                        Icon(Icons.Outlined.AutoAwesome, contentDescription = "AI 协同剪辑", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                    }
+                                }
+                                Button(
+                                    onClick = {
+                                        workspace.setPlaying(false)
+                                        showExportDialog = true
+                                    },
+                                    enabled = state.activeProject.totalDurationMs > 0L,
+                                    shape = KiyoriUiShapes.pill,
+                                    contentPadding = PaddingValues(horizontal = if (compactTopBar) 12.dp else 14.dp, vertical = 6.dp),
+                                    modifier = Modifier.padding(end = 6.dp).heightIn(min = 48.dp),
+                                ) {
+                                    Text("导出", style = MaterialTheme.typography.labelLarge)
+                                }
                             }
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
@@ -505,7 +601,7 @@ internal fun MediaStudioScreen(
                                     onToggleFullscreen = { isFullscreenPreview = !isFullscreenPreview },
                                 )
                                 activeDockTab?.let { tab ->
-                                    Box(modifier = Modifier.weight(0.44f).fillMaxHeight()) {
+                                    Box(modifier = Modifier.weight(0.44f).fillMaxHeight().imePadding()) {
                                         StudioInspectorPanel(
                                             tab = tab,
                                             state = state,
@@ -668,7 +764,7 @@ internal fun MediaStudioScreen(
                                     onHidden = { keepInspectorMounted = false },
                                     scrimAlpha = 0.08f,
                                     surfaceBorder = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
-                                    modifier = Modifier.fillMaxSize(),
+                                    modifier = Modifier.fillMaxSize().imePadding(),
                                 ) {
                                     StudioInspectorPanel(
                                         tab = drawerTab,
@@ -691,7 +787,7 @@ internal fun MediaStudioScreen(
                     }
                 }
 
-                if (!isFullscreenPreview) {
+                if (!isFullscreenPreview && !imeVisible) {
                     val contextHintTab = when (state.selection.kind) {
                         SelectionKind.VIDEO_CLIP -> StudioDockTab.EDIT
                         SelectionKind.AUDIO_CLIP -> StudioDockTab.AUDIO
@@ -699,11 +795,18 @@ internal fun MediaStudioScreen(
                         SelectionKind.OVERLAY_CLIP -> StudioDockTab.PIP
                         SelectionKind.NONE -> null
                     }
-                    StudioBottomDock(
-                        activeTab = activeDockTab,
-                        highlightedTab = contextHintTab,
-                        onSelectTab = { activeDockTab = it },
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surface)
+                            .navigationBarsPadding(),
+                    ) {
+                        StudioBottomDock(
+                            activeTab = activeDockTab,
+                            highlightedTab = contextHintTab,
+                            onSelectTab = { activeDockTab = it },
+                        )
+                    }
                 }
             }
         }
@@ -713,13 +816,13 @@ internal fun MediaStudioScreen(
             hostState = snackbar.hostState,
             modifier = Modifier
                 .align(if (state.inEditor) Alignment.TopCenter else Alignment.BottomCenter)
+                .then(if (state.inEditor) Modifier.statusBarsPadding() else Modifier.navigationBarsPadding())
                 .padding(
                     top = if (state.inEditor) 64.dp else 0.dp,
                     bottom = if (state.inEditor) 0.dp else 16.dp,
                     start = 12.dp,
                     end = 12.dp,
-                )
-                .navigationBarsPadding(),
+                ),
         )
     }
 

@@ -9,6 +9,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -68,9 +70,12 @@ internal fun DocumentTopBar(
                     navigationIcon = { IconButton(onClick = onBack, enabled = backEnabled) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", Modifier.size(KiyoriSearchGeometry.icon.dp)) } },
                     actions = { com.kiyori.ui.components.KiyoriTopBarActions(content = actions) },
                 )
-                if (!inheritTheme) {
-                    HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
+                val dividerColor = if (inheritTheme && resolvedContainerColor.luminance() < 0.5f) {
+                    Color.White.copy(alpha = 0.10f)
+                } else {
+                    mist.chromeHairline
                 }
+                HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = dividerColor)
             }
         }
     }

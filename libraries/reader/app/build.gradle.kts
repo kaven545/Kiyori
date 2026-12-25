@@ -94,6 +94,12 @@ val readerIsolatedTestMarkers = Regex(
     RegexOption.MULTILINE,
 )
 
+val readerPackageRegex = Regex("""^\s*package\s+([A-Za-z0-9_.]+)""", RegexOption.MULTILINE)
+val readerTopLevelClassRegex = Regex(
+    """^(?:public\s+|internal\s+|open\s+|abstract\s+|final\s+|sealed\s+|annotation\s+)*class\s+([A-Za-z_][A-Za-z0-9_]*)""",
+    RegexOption.MULTILINE,
+)
+
 fun collectReaderIsolatedTestPatterns(): Set<String> {
     val roots = listOf(file("src/test/java"), file("src/testComic/java"))
     val patterns = linkedSetOf<String>()
@@ -105,10 +111,19 @@ fun collectReaderIsolatedTestPatterns(): Set<String> {
                 val text = src.readText(Charsets.UTF_8)
                 if (!text.contains("@Test")) return@forEach
                 if (readerIsolatedTestMarkers.containsMatchIn(text)) {
-                    val rel = src.relativeTo(root).invariantSeparatorsPath
-                    val base = rel.removeSuffix(".kt").removeSuffix(".java")
-                    patterns += "$base.class"
-                    patterns += "$base$*.class"
+                    val pkgPath = readerPackageRegex.find(text)?.groupValues?.get(1)?.replace('.', '/')
+                    val classNames = readerTopLevelClassRegex.findAll(text).map { it.groupValues[1] }.toList()
+                    if (!pkgPath.isNullOrBlank() && classNames.isNotEmpty()) {
+                        classNames.forEach { cls ->
+                            patterns += "$pkgPath/$cls.class"
+                            patterns += "$pkgPath/$cls$*.class"
+                        }
+                    } else {
+                        val rel = src.relativeTo(root).invariantSeparatorsPath
+                        val base = rel.removeSuffix(".kt").removeSuffix(".java")
+                        patterns += "$base.class"
+                        patterns += "$base$*.class"
+                    }
                 }
             }
     }

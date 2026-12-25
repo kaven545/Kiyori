@@ -4,6 +4,7 @@ import androidx.compose.ui.draw.clip
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -29,7 +30,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -48,6 +51,7 @@ import com.kiyori.app.ai.navigation.NavigationEntrySpec
 import com.kiyori.data.preferences.ToolboxDisplayPreferences
 import com.kiyori.data.preferences.ToolboxPreferences
 import com.kiyori.data.preferences.ToolboxViewMode
+import com.kiyori.design.theme.KiyoriFeatureIconStyle
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.KiyoriSettingsHomeIconPalette
@@ -55,6 +59,7 @@ import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.LocalKiyoriResolvedAppearance
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
@@ -791,11 +796,72 @@ private fun ToolboxSectionTitle(title: String, collapsed: Boolean, count: Int, e
     }
 }
 
+@Immutable
+internal data class ToolboxIconAppearance(
+    val containerColor: Color,
+    val iconColor: Color,
+    val borderColor: Color?,
+    val borderWidthDp: Float,
+)
+
+internal fun resolveToolboxIconAppearance(
+    style: KiyoriFeatureIconStyle,
+    semanticContainer: Color,
+    semanticIcon: Color,
+    monochromeContainer: Color,
+    monochromeIcon: Color,
+): ToolboxIconAppearance = when (style) {
+    KiyoriFeatureIconStyle.SOFT_TINTED -> ToolboxIconAppearance(
+        containerColor = semanticContainer,
+        iconColor = semanticIcon,
+        borderColor = null,
+        borderWidthDp = 0f,
+    )
+    KiyoriFeatureIconStyle.MONOCHROME -> ToolboxIconAppearance(
+        containerColor = monochromeContainer,
+        iconColor = monochromeIcon,
+        borderColor = monochromeIcon.copy(alpha = 0.14f),
+        borderWidthDp = 0.5f,
+    )
+    KiyoriFeatureIconStyle.OUTLINED -> ToolboxIconAppearance(
+        containerColor = Color.Transparent,
+        iconColor = semanticIcon,
+        borderColor = semanticIcon.copy(alpha = 0.65f),
+        borderWidthDp = 1f,
+    )
+    KiyoriFeatureIconStyle.VIBRANT_SOLID -> ToolboxIconAppearance(
+        containerColor = semanticIcon,
+        iconColor = if (semanticIcon.luminance() > 0.45f) Color(0xFF14171F) else Color.White,
+        borderColor = null,
+        borderWidthDp = 0f,
+    )
+}
+
 @Composable
 internal fun ToolboxToolIcon(tool: ToolboxItem, palette: Map<String, String>, compact: Boolean = false) {
     val colors = toolboxColors(tool, palette)
-    Surface(shape = CircleShape, color = colors.container) {
-        Icon(tool.icon, null, Modifier.padding(if (compact) 7.dp else 10.dp).size(if (compact) 18.dp else 22.dp), tint = colors.icon)
+    val scheme = MaterialTheme.colorScheme
+    val style = LocalKiyoriResolvedAppearance.current?.config?.featureIconStyle ?: KiyoriFeatureIconStyle.SOFT_TINTED
+    val appearance = resolveToolboxIconAppearance(
+        style = style,
+        semanticContainer = colors.container,
+        semanticIcon = colors.icon,
+        monochromeContainer = scheme.surfaceContainerHighest.copy(alpha = 0.85f),
+        monochromeIcon = scheme.onSurface,
+    )
+    Surface(
+        shape = CircleShape,
+        color = appearance.containerColor,
+        border = appearance.borderColor?.takeIf { appearance.borderWidthDp > 0f }?.let {
+            BorderStroke(appearance.borderWidthDp.dp, it)
+        },
+    ) {
+        Icon(
+            tool.icon,
+            null,
+            Modifier.padding(if (compact) 7.dp else 10.dp).size(if (compact) 18.dp else 22.dp),
+            tint = appearance.iconColor,
+        )
     }
 }
 

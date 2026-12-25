@@ -8,6 +8,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,9 +19,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -31,10 +35,13 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.LocationCity
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.Refresh
@@ -66,7 +73,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -74,6 +83,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.LocalKiyoriResolvedAppearance
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.toolbox.weather.data.WeatherLocationResolver
 import com.kiyori.feature.toolbox.weather.data.WeatherRepository
@@ -85,6 +95,7 @@ import com.kiyori.feature.toolbox.weather.domain.WeatherFailureReason
 import com.kiyori.feature.toolbox.weather.domain.WeatherSourceMode
 import com.kiyori.feature.toolbox.weather.domain.WeatherUnits
 import com.kiyori.feature.toolbox.weather.domain.WeatherWorkspaceState
+import com.kiyori.platform.window.KiyoriStatusBarAppearanceOverride
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
@@ -204,21 +215,26 @@ fun WeatherAppScreen(
     val skyMid by animateColorAsState(targetSky.middleColor, tween(animDuration), label = "sky_mid")
     val skyBottom by animateColorAsState(targetSky.bottomColor, tween(animDuration), label = "sky_bottom")
 
+    // 根据昼夜天空顶部亮度同步系统状态栏图标极性，确保状态栏图标清晰可读。
+    if (LocalKiyoriResolvedAppearance.current != null) {
+        KiyoriStatusBarAppearanceOverride(darkIcons = targetSky.topColor.luminance() > 0.5f)
+    }
+
     Surface(
         modifier = modifier.fillMaxSize().zIndex(15f),
         color = skyBottom,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            // 顶部沉浸式天空梯度背景
+            // 全屏自适应天空梯度背景：按视口比例柔和过渡，高屏/平板/大字号均无硬切缝隙。
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(440.dp)
+                    .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
                             colorStops = arrayOf(
                                 0.0f to skyTop,
-                                0.62f to skyMid,
+                                0.36f to skyMid,
+                                0.72f to skyBottom,
                                 1.0f to skyBottom,
                             ),
                         ),
@@ -227,7 +243,9 @@ fun WeatherAppScreen(
                 WeatherHeroAtmosphereCanvas(
                     condition = activeCondition,
                     isDay = activeIsDay,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight(0.58f),
                 )
             }
 
@@ -324,8 +342,14 @@ private fun WeatherTopBar(
         }
 
         Column(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 48.dp)
+                .clip(KiyoriUiShapes.control)
+                .clickable(role = Role.Button, onClickLabel = "切换或管理城市", onClick = onOpenCities)
+                .padding(horizontal = 6.dp, vertical = 4.dp),
             horizontalAlignment = Alignment.Start,
+            verticalArrangement = Arrangement.Center,
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -348,6 +372,13 @@ private fun WeatherTopBar(
                     color = onSkyColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Icon(
+                    imageVector = Icons.Outlined.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = onSkyColor.copy(alpha = 0.85f),
+                    modifier = Modifier.size(18.dp),
                 )
             }
             if (pageCount > 1) {
@@ -735,6 +766,8 @@ private fun WeatherOnboardingContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .navigationBarsPadding()
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,

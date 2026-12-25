@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -29,10 +30,46 @@ import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.data.preferences.ToolboxDisplayPreferences
 import com.kiyori.data.preferences.ToolboxViewMode
+import com.kiyori.design.theme.KiyoriFeatureIconStyle
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.LocalKiyoriResolvedAppearance
 import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
+
+@Immutable
+internal data class ToolboxDensitySpec(
+    val gridItemVerticalPaddingDp: Float,
+    val gridItemSpacingDp: Float,
+    val listRowMinHeightDp: Float,
+    val listRowVerticalPaddingDp: Float,
+    val capsuleHorizontalPaddingDp: Float,
+    val capsuleVerticalPaddingDp: Float,
+    val capsuleSpacingDp: Float,
+)
+
+internal fun resolveToolboxDensitySpec(compactDensity: Boolean): ToolboxDensitySpec =
+    if (compactDensity) {
+        ToolboxDensitySpec(
+            gridItemVerticalPaddingDp = 4f,
+            gridItemSpacingDp = 4f,
+            listRowMinHeightDp = 48f,
+            listRowVerticalPaddingDp = 2f,
+            capsuleHorizontalPaddingDp = 10f,
+            capsuleVerticalPaddingDp = 6f,
+            capsuleSpacingDp = 6f,
+        )
+    } else {
+        ToolboxDensitySpec(
+            gridItemVerticalPaddingDp = 8f,
+            gridItemSpacingDp = 6f,
+            listRowMinHeightDp = 56f,
+            listRowVerticalPaddingDp = 4f,
+            capsuleHorizontalPaddingDp = 12f,
+            capsuleVerticalPaddingDp = 8f,
+            capsuleSpacingDp = 8f,
+        )
+    }
 
 /** 预览和工作台使用相同排版。预览不挂载点击、长按或启动工具的回调。 */
 @Composable
@@ -96,20 +133,59 @@ internal fun ToolboxCapsules(
     tools: List<ToolboxItem>, palette: Map<String, String>,
     onOpen: ((ToolboxItem) -> Unit)?, onMenu: ((ToolboxItem) -> Unit)?,
 ) {
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    val config = LocalKiyoriResolvedAppearance.current?.config
+    val iconStyle = config?.featureIconStyle ?: KiyoriFeatureIconStyle.SOFT_TINTED
+    val densitySpec = resolveToolboxDensitySpec(config?.compactDensity == true)
+    val scheme = MaterialTheme.colorScheme
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(densitySpec.capsuleSpacingDp.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
         tools.forEach { tool -> key(tool.id) {
             val colors = toolboxColors(tool, palette)
+            val appearance = resolveToolboxIconAppearance(
+                style = iconStyle,
+                semanticContainer = colors.container,
+                semanticIcon = colors.icon,
+                monochromeContainer = scheme.surfaceContainerHighest.copy(alpha = 0.85f),
+                monochromeIcon = scheme.onSurface,
+            )
+            val capsuleBorder = when (iconStyle) {
+                KiyoriFeatureIconStyle.SOFT_TINTED -> BorderStroke(0.5.dp, colors.icon.copy(alpha = 0.16f))
+                KiyoriFeatureIconStyle.MONOCHROME -> BorderStroke(0.5.dp, scheme.outlineVariant.copy(alpha = 0.55f))
+                KiyoriFeatureIconStyle.OUTLINED -> BorderStroke(1.dp, colors.icon.copy(alpha = 0.6f))
+                KiyoriFeatureIconStyle.VIBRANT_SOLID -> null
+            }
+            val labelColor = when (iconStyle) {
+                KiyoriFeatureIconStyle.VIBRANT_SOLID -> appearance.iconColor
+                else -> scheme.onSurface
+            }
             Box(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).clip(CircleShape)
                 .toolAction(tool, onOpen, onMenu),
                 contentAlignment = Alignment.Center) {
-                Surface(shape = CircleShape, color = colors.container,
-                    border = BorderStroke(0.5.dp, colors.icon.copy(alpha = 0.16f))) {
-                    Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(tool.icon, null, Modifier.size(18.dp), tint = colors.icon)
-                        Text(tool.title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Surface(
+                    shape = CircleShape,
+                    color = appearance.containerColor,
+                    border = capsuleBorder,
+                ) {
+                    Row(
+                        Modifier.padding(
+                            horizontal = densitySpec.capsuleHorizontalPaddingDp.dp,
+                            vertical = densitySpec.capsuleVerticalPaddingDp.dp,
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(tool.icon, null, Modifier.size(18.dp), tint = appearance.iconColor)
+                        Text(
+                            tool.title,
+                            Modifier.weight(1f, fill = false),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = labelColor,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }
@@ -124,6 +200,7 @@ private fun ToolboxGrid(
     onOpen: ((ToolboxItem) -> Unit)?,
     onMenu: ((ToolboxItem) -> Unit)?,
 ) {
+    val densitySpec = resolveToolboxDensitySpec(LocalKiyoriResolvedAppearance.current?.config?.compactDensity == true)
     val scale = LocalDensity.current.fontScale.coerceAtLeast(1f) *
         (MaterialTheme.typography.labelLarge.fontSize.value / 14f).coerceAtLeast(1f)
     // 外层已在 LazyColumn 内，按可用宽度分行，避免嵌套同向滚动和固定格高裁切。
@@ -135,11 +212,11 @@ private fun ToolboxGrid(
                     row.forEach { tool ->
                         key(tool.id) {
                             Column(
-                                modifier = Modifier.weight(1f).clip(KiyoriUiShapes.control)
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp).clip(KiyoriUiShapes.control)
                                     .toolAction(tool, onOpen, onMenu)
-                                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                                    .padding(horizontal = 4.dp, vertical = densitySpec.gridItemVerticalPaddingDp.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(densitySpec.gridItemSpacingDp.dp),
                             ) {
                                 ToolboxToolIcon(tool, palette)
                                 Text(
@@ -203,12 +280,15 @@ internal fun ToolboxToolRow(
     onMenu: ((ToolboxItem) -> Unit)?,
     modifier: Modifier,
 ) {
-    Row(modifier.heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+    val densitySpec = resolveToolboxDensitySpec(LocalKiyoriResolvedAppearance.current?.config?.compactDensity == true)
+    val rowMinHeight = densitySpec.listRowMinHeightDp.dp
+    Row(modifier.heightIn(min = rowMinHeight), verticalAlignment = Alignment.CenterVertically) {
         // 管理按钮与打开区域不嵌套，触控和读屏均不会把“更多”误解释为打开工具。
         Row(
-            Modifier.weight(1f).heightIn(min = 56.dp)
+            Modifier.weight(1f).heightIn(min = rowMinHeight)
                 .clip(KiyoriUiShapes.control)
-                .toolAction(tool, onOpen, onMenu).padding(horizontal = 4.dp, vertical = 4.dp),
+                .toolAction(tool, onOpen, onMenu)
+                .padding(horizontal = 4.dp, vertical = densitySpec.listRowVerticalPaddingDp.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {

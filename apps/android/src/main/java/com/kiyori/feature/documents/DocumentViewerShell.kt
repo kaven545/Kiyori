@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -18,15 +19,19 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
@@ -40,6 +45,7 @@ import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.design.theme.KiyoriBrowserTheme
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.browser.chrome.WebSessionBrowserWindowCountIcon
 import com.kiyori.ui.components.KiyoriBottomBarItem
@@ -189,35 +195,56 @@ internal fun DocumentViewerBottomChrome(items: List<DocumentViewerBarItem>, onAc
                                 item.selected -> palette.accent
                                 else -> palette.ink
                             }
+                            val interactionSource = remember { MutableInteractionSource() }
+                            val description = item.blockedReason?.let { "${item.label}，$it" } ?: item.label
                             Column(
                                 Modifier
                                     .weight(1f)
+                                    .heightIn(min = 48.dp)
                                     .padding(horizontal = 2.dp, vertical = 4.dp)
+                                    .kiyoriPressScale(interactionSource)
+                                    .clip(KiyoriUiShapes.pill)
                                     .background(if (item.selected) palette.selectedPill else Color.Transparent, KiyoriUiShapes.pill)
-                                    .clickable { item.blockedReason?.let(onBlocked) ?: onAction(item.action) }
+                                    .clickable(
+                                        interactionSource = interactionSource,
+                                        indication = ripple(bounded = true),
+                                        role = Role.Button,
+                                    ) { item.blockedReason?.let(onBlocked) ?: onAction(item.action) }
+                                    .semantics(mergeDescendants = true) {
+                                        selected = item.selected
+                                        contentDescription = description
+                                    }
                                     .padding(vertical = 6.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
-                                Icon(documentViewerIcon(item.action), item.blockedReason ?: item.label, Modifier.size(21.dp), tint = tint)
+                                Icon(documentViewerIcon(item.action), null, Modifier.size(21.dp), tint = tint)
                                 Text(item.label, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1)
                             }
                         }
                     }
                 }
                 val ai = items.first { it.action == DocumentViewerAction.AI }
+                val aiInteractionSource = remember { MutableInteractionSource() }
                 Surface(
-                    modifier = Modifier.size(60.dp),
+                    modifier = Modifier
+                        .size(60.dp)
+                        .kiyoriPressScale(aiInteractionSource)
+                        .semantics {
+                            selected = ai.selected
+                            contentDescription = ai.blockedReason?.let { "AI 助手，$it" } ?: "AI 助手"
+                        },
                     shape = CircleShape,
                     color = palette.card,
                     shadowElevation = 2.dp,
                     border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, palette.border),
+                    interactionSource = aiInteractionSource,
                     onClick = { ai.blockedReason?.let(onBlocked) ?: onAction(ai.action) },
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             Icons.Outlined.AutoAwesome,
-                            "AI 助手",
+                            null,
                             Modifier.size(24.dp),
                             tint = if (ai.enabled) palette.aiAccent else palette.disabled,
                         )
@@ -228,11 +255,20 @@ internal fun DocumentViewerBottomChrome(items: List<DocumentViewerBarItem>, onAc
         return
     }
     val showMainBar = !(hideMainBarOnIme && WindowInsets.isImeVisible)
+    val mist = kiyoriMistBackdropColors()
+    val bottomHairline = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) {
+        Color.White.copy(alpha = 0.10f)
+    } else {
+        mist.chromeHairline
+    }
     Surface(color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.fillMaxWidth()) {
+            if (contextRow == null && showMainBar) {
+                HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = bottomHairline)
+            }
             contextRow?.let {
                 it()
-                if (showMainBar) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                if (showMainBar) HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = bottomHairline)
             }
             if (showMainBar) {
                 // Scaffold 已消费系统栏；这里只测量同软件/浏览器一致的50dp内容。
@@ -270,9 +306,17 @@ private fun DocumentViewerChromeButton(item: DocumentViewerBarItem, openedCount:
         else -> MaterialTheme.colorScheme.onSurface
     }
     val compact = LocalKiyoriCompactTopBar.current
-    Box(modifier.height(if (compact) KiyoriTopBarGeometry.action.dp else 48.dp).semantics { contentDescription = description }
-        .clickable { item.blockedReason?.let(onBlocked) ?: onAction(item.action) },
-        contentAlignment = Alignment.Center) {
+    Box(
+        modifier
+            .heightIn(min = 48.dp)
+            .clip(KiyoriUiShapes.control)
+            .semantics {
+                contentDescription = description
+                selected = item.selected
+            }
+            .clickable(role = Role.Button) { item.blockedReason?.let(onBlocked) ?: onAction(item.action) },
+        contentAlignment = Alignment.Center,
+    ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             if (item.action == DocumentViewerAction.OPENED_DOCUMENTS) WebSessionBrowserWindowCountIcon(openedCount,
                 if (compact) Modifier.size(KiyoriTopBarGeometry.icon.dp) else Modifier)

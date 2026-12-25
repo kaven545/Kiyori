@@ -43,7 +43,7 @@ internal fun PlayerFloatingProgress(
     val displayDuration = if (draft != null) gestureDuration else duration
     val position = (draft ?: state.positionSeconds).takeIf { it.isFinite() }?.coerceIn(0.0, displayDuration) ?: 0.0
     val fraction = (position / displayDuration).toFloat().coerceIn(0f, 1f)
-    val accent = Color(0xFF68A9FF)
+    val accent = PlayerAccent
     if (!interactive) {
         Canvas(modifier.height(if (docked) (2 * scale).dp else hitHeight)) {
             val y = if (docked) size.height / 2 else size.height - (PlayerControlGeometry.seekRow / 2 * scale).dp.toPx()

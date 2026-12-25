@@ -3,8 +3,10 @@ package com.kiyori.feature.toolbox.screens.questionbank.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -60,9 +62,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -80,6 +82,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -89,9 +94,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.repeatOnLifecycle
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.feature.toolbox.screens.questionbank.PracticeComfortSettings
 import com.kiyori.feature.toolbox.screens.questionbank.PracticeMode
@@ -197,96 +204,127 @@ internal fun QuestionBankPracticeScreen(
         val mist = kiyoriMistBackdropColors()
 
         Column(Modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
-            // 固定列刷题顶栏（完全对照 practice-mobile.png：返回 | 标题+胶囊模式+进度 | 计时胶囊 | 交卷按钮 | 舒适度设置；滑动切题绝不抖动）
+            // 固定列刷题顶栏：窄屏（<390dp）压缩次级文本并确保“交卷/成绩单”维持 >=48dp 可达触控热区
             Column(Modifier.fillMaxWidth().background(mist.chromeFill)) {
                 KiyoriStatusBarSurface()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    KiyoriTopBarIconButton(onClick = { handlePracticeBack() }) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回")
-                    }
-                Column(Modifier.weight(1f).padding(end = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = session.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val narrowPhone = maxWidth < 390.dp
                     Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
-                        Surface(
-                            shape = KiyoriUiShapes.extraSmall,
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f),
+                        KiyoriTopBarIconButton(onClick = { handlePracticeBack() }) {
+                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回")
+                        }
+                        Column(
+                            Modifier.weight(1f).padding(end = if (narrowPhone) 4.dp else 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             Text(
-                                text = session.mode.label,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                fontWeight = FontWeight.SemiBold,
+                                text = session.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Surface(
+                                    shape = KiyoriUiShapes.extraSmall,
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f),
+                                ) {
+                                    Text(
+                                        text = session.mode.label,
+                                        modifier = Modifier.padding(horizontal = if (narrowPhone) 5.dp else 6.dp, vertical = 1.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                    )
+                                }
+                                Text(
+                                    text = if (narrowPhone) {
+                                        "${session.answeredCount}/${session.totalQuestions}"
+                                    } else {
+                                        "· ${session.answeredCount}/${session.totalQuestions} 已完成"
+                                    },
+                                    style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelSmall),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
-                        Text(
-                            text = "· ${session.answeredCount}/${session.totalQuestions} 已完成",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                        // 独立作用域计时胶囊（绑定 repeatOnLifecycle(STARTED)，后台暂停计时且不引发整页重组）
+                        PracticeTimerPill(
+                            sessionId = session.sessionId,
+                            active = session.status == "active",
+                            elapsedMsRef = elapsedMsRef,
+                            compact = narrowPhone,
                         )
+                        // >=48dp 触控热区交卷/完成/成绩单胶囊
+                        val primaryActionLabel = when {
+                            session.status != "active" -> "成绩单"
+                            session.mode == PracticeMode.MEMORIZE -> "完成"
+                            else -> "交卷"
+                        }
+                        val actionInteraction = remember { MutableInteractionSource() }
+                        val actionBg = if (session.status == "active") {
+                            QbSemanticPalette.wrongRedBg
+                        } else {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        }
+                        val actionFg = if (session.status == "active") {
+                            QbSemanticPalette.wrongRed
+                        } else {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        }
+                        Box(
+                            modifier = Modifier
+                                .padding(end = 2.dp)
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .kiyoriPressScale(actionInteraction)
+                                .clip(KiyoriUiShapes.control)
+                                .clickable(
+                                    interactionSource = actionInteraction,
+                                    indication = ripple(bounded = true),
+                                    role = Role.Button,
+                                ) {
+                                    if (session.status == "active") showFinishConfirm = true
+                                    else workspace.setShowReviewScreen(true)
+                                }
+                                .semantics { contentDescription = primaryActionLabel },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Surface(
+                                shape = KiyoriUiShapes.control,
+                                color = actionBg,
+                            ) {
+                                Text(
+                                    text = primaryActionLabel,
+                                    modifier = Modifier.padding(
+                                        horizontal = if (narrowPhone) 10.dp else 12.dp,
+                                        vertical = 7.dp,
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (session.status == "active") FontWeight.Bold else FontWeight.SemiBold,
+                                    color = actionFg,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                        KiyoriTopBarIconButton(onClick = { showComfortDialog = true }) {
+                            Icon(Icons.Outlined.Tune, contentDescription = "阅读设置", modifier = Modifier.size(20.dp))
+                        }
                     }
                 }
-                // 独立作用域计时胶囊（绑定 repeatOnLifecycle(STARTED)，后台暂停计时且不引发整页重组）
-                PracticeTimerPill(
-                    sessionId = session.sessionId,
-                    active = session.status == "active",
-                    elapsedMsRef = elapsedMsRef,
-                )
-                // 固定宽度交卷/完成/成绩单胶囊
-                if (session.status == "active") {
-                    Surface(
-                        onClick = { showFinishConfirm = true },
-                        shape = KiyoriUiShapes.control,
-                        color = QbSemanticPalette.wrongRedBg,
-                        modifier = Modifier.padding(end = 2.dp),
-                    ) {
-                        Text(
-                            text = if (session.mode == PracticeMode.MEMORIZE) "完成" else "交卷",
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = QbSemanticPalette.wrongRed,
-                        )
-                    }
-                } else {
-                    Surface(
-                        onClick = { workspace.setShowReviewScreen(true) },
-                        shape = KiyoriUiShapes.control,
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        modifier = Modifier.padding(end = 2.dp),
-                    ) {
-                        Text(
-                            text = "成绩单",
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                    }
-                }
-                KiyoriTopBarIconButton(onClick = { showComfortDialog = true }) {
-                    Icon(Icons.Outlined.Tune, contentDescription = "阅读设置", modifier = Modifier.size(20.dp))
-                }
+                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
             }
-            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
-        }
 
         // 左右滑动题卡区（仅题卡滑动，顶栏完全静止）
         HorizontalPager(
@@ -468,6 +506,7 @@ private fun PracticeTimerPill(
     sessionId: String,
     active: Boolean,
     elapsedMsRef: java.util.concurrent.atomic.AtomicLong,
+    compact: Boolean = false,
 ) {
     var displayedMs by remember(sessionId) { mutableLongStateOf(elapsedMsRef.get()) }
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -483,18 +522,18 @@ private fun PracticeTimerPill(
     Surface(
         shape = KiyoriUiShapes.pill,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.padding(end = 6.dp),
+        modifier = Modifier.padding(end = if (compact) 3.dp else 6.dp),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = if (compact) 7.dp else 10.dp, vertical = if (compact) 4.dp else 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
             Icon(Icons.Outlined.Schedule, null, modifier = Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(if (compact) 3.dp else 4.dp))
             Text(
                 text = formatElapsedMmSs(displayedMs),
-                style = MaterialTheme.typography.labelMedium,
+                style = KiyoriTextStyles.tabular(if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium),
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,

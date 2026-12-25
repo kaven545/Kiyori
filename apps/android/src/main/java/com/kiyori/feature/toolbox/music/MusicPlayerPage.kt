@@ -299,9 +299,10 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                         label = "musicDetailTransition",
                     ) { showDetail ->
                         if (showDetail) {
-                            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) {
+                            // 极光流光底景需完整延伸至状态栏与导航栏背后，安全区由 MusicSongPage 内部前景控件单次消费。
+                            Column(Modifier.fillMaxSize()) {
                                 (error ?: workspace.error ?: workspace.notice)?.let { message ->
-                                    Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Text(message, Modifier.weight(1f), maxLines = 3, overflow = TextOverflow.Ellipsis,
                                             color = if (error != null || workspace.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                                         IconButton(onClick = { error = null; workspace.dismissMessage() }) { Icon(Icons.Filled.Close, "关闭提示") }

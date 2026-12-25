@@ -30,14 +30,13 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,10 +46,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -64,6 +65,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.LocalKiyoriResolvedAppearance
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.runtime.player.Anime4KMode
 import com.kiyori.runtime.player.PLAYER_SPEED_MENU_OPTIONS
@@ -610,6 +612,37 @@ private fun PlayerPopupMenu(
     }
 }
 
+internal fun detectSeekScrubMilestoneCrossed(
+    previousSeconds: Double,
+    currentSeconds: Double,
+    durationSeconds: Double,
+    chapters: List<PlayerChapter>,
+    abLoopRange: ClosedFloatingPointRange<Float>?,
+): Boolean {
+    if (!durationSeconds.isFinite() || durationSeconds <= 0.0 ||
+        !previousSeconds.isFinite() || !currentSeconds.isFinite() ||
+        previousSeconds == currentSeconds
+    ) {
+        return false
+    }
+    val low = minOf(previousSeconds, currentSeconds)
+    val high = maxOf(previousSeconds, currentSeconds)
+    fun crossed(markerSeconds: Double): Boolean =
+        markerSeconds.isFinite() && markerSeconds > low && markerSeconds <= high
+
+    if (chapters.any { it.startSeconds > 0.0 && it.startSeconds < durationSeconds && crossed(it.startSeconds) }) {
+        return true
+    }
+    if (abLoopRange != null) {
+        val aSec = abLoopRange.start.coerceIn(0f, 1f).toDouble() * durationSeconds
+        val bSec = abLoopRange.endInclusive.coerceIn(0f, 1f).toDouble() * durationSeconds
+        if (crossed(aSec) || (bSec > aSec && crossed(bSec))) {
+            return true
+        }
+    }
+    return false
+}
+
 @Composable
 internal fun LegacySeekBar(
     position: Double,
@@ -625,6 +658,10 @@ internal fun LegacySeekBar(
     abLoopRange: ClosedFloatingPointRange<Float>? = null,
 ) {
     val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
+    val hapticsEnabled by rememberUpdatedState(LocalKiyoriResolvedAppearance.current?.config?.hapticsEnabled != false)
+    val latestChapters by rememberUpdatedState(chapters)
+    val latestAbLoopRange by rememberUpdatedState(abLoopRange)
     val horizontalPaddingPx = with(density) { 6.dp.toPx() }
     val progress = if (duration.isFinite() && duration > 0.0 && position.isFinite()) (position / duration).toFloat().coerceIn(0f, 1f) else 0f
     fun resolvePosition(x: Float, width: Float): Double {
@@ -634,7 +671,7 @@ internal fun LegacySeekBar(
         val fraction = ((x - start) / (end - start)).coerceIn(0f, 1f)
         return (duration * fraction).coerceIn(0.0, duration)
     }
-    val accent = Color(0xFF68A9FF)
+    val accent = PlayerAccent
     Canvas(
         modifier = modifier
             .semantics {
@@ -678,7 +715,11 @@ internal fun LegacySeekBar(
                     },
                 ) { change, _ ->
                     change.consume()
-                    pending = resolvePosition(change.position.x, size.width.toFloat())
+                    val next = resolvePosition(change.position.x, size.width.toFloat())
+                    if (hapticsEnabled && detectSeekScrubMilestoneCrossed(pending, next, duration, latestChapters, latestAbLoopRange)) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                    pending = next
                     onValueChange(pending)
                 }
             },
