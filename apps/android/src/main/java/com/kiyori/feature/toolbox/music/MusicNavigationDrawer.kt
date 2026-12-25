@@ -12,9 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kiyori.design.theme.KIYORI_DRAWER_HEADER_TOP_SPACING_DP
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.runtime.browser.browser.BrowserDownloadManager
@@ -25,8 +23,6 @@ import com.kiyori.ui.components.KiyoriDrawerNavigationRow
 import com.kiyori.ui.components.KiyoriDrawerQuickAction
 import com.kiyori.ui.components.KiyoriDrawerStatusHeader
 import com.kiyori.ui.components.LocalKiyoriDrawerNetworkStatus
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 
 private val MusicNavigationDrawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)
 
@@ -43,18 +39,11 @@ internal fun MusicNavigationDrawer(
     val network = LocalKiyoriDrawerNetworkStatus.current
     val context = LocalContext.current
     val manager = remember(context) { BrowserDownloadManager.getInstance(context) }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var downloadCount by remember(manager) {
-        mutableIntStateOf(manager.snapshotTasks().count { it.sessionId == "kiyori.music" })
+    val countFlow = remember(manager) { observeMusicDownloadCount(manager.taskSnapshots) }
+    val initialCount = remember(manager) {
+        manager.taskSnapshots.value.count { it.sessionId == "kiyori.music" }
     }
-    LaunchedEffect(isOpen, manager, lifecycle) {
-        if (isOpen) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            while (isActive) {
-                downloadCount = manager.snapshotTasks().count { it.sessionId == "kiyori.music" }
-                delay(1000)
-            }
-        }
-    }
+    val downloadCount by countFlow.collectAsStateWithLifecycle(initialValue = initialCount)
     val mistColors = com.kiyori.design.theme.kiyoriMistBackdropColors()
     Surface(
         modifier = Modifier.fillMaxSize(),

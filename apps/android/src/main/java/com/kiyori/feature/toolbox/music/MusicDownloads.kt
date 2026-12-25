@@ -33,7 +33,9 @@ import com.kiyori.runtime.player.musicDownloadTrack
 import com.kiyori.runtime.player.musicLocalFile
 import com.kiyori.runtime.player.musicLocalReadable
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriCompactMetricBar
 import com.kiyori.ui.components.KiyoriEmptyState
+import com.kiyori.ui.components.KiyoriHeroStatData
 import com.kiyori.ui.components.KiyoriInlineNotice
 import com.kiyori.ui.components.KiyoriSegmentedPill
 import java.util.Locale
@@ -81,7 +83,22 @@ internal fun MusicDownloads(workspace: MusicWorkspace, tasks: List<BrowserDownlo
     var deleteId by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    val visible = tasks.filter { if (selectedTab == 0) it.status == BrowserDownloadStatus.COMPLETED else it.status != BrowserDownloadStatus.COMPLETED }
+    val (completedCount, activeCount, failedCount) = remember(tasks) {
+        var completed = 0
+        var active = 0
+        var failed = 0
+        for (task in tasks) {
+            when (task.status) {
+                BrowserDownloadStatus.COMPLETED -> completed++
+                BrowserDownloadStatus.FAILED -> failed++
+                else -> active++
+            }
+        }
+        Triple(completed, active, failed)
+    }
+    val visible = remember(tasks, selectedTab) {
+        tasks.filter { if (selectedTab == 0) it.status == BrowserDownloadStatus.COMPLETED else it.status != BrowserDownloadStatus.COMPLETED }
+    }
     fun trackFor(task: BrowserDownloadTaskRecord): MusicTrack {
         val original = musicDownloadTrack(task)
         val uri = musicDownloadLocation(task)
@@ -119,11 +136,21 @@ internal fun MusicDownloads(workspace: MusicWorkspace, tasks: List<BrowserDownlo
     }
     LaunchedEffect(selectedTab) { listState.scrollToItem(0) }
     Column(modifier.fillMaxWidth()) {
+        if (tasks.isNotEmpty()) {
+            KiyoriCompactMetricBar(
+                items = listOf(
+                    KiyoriHeroStatData(completedCount.toString(), "已下载"),
+                    KiyoriHeroStatData(activeCount.toString(), "进行中"),
+                    KiyoriHeroStatData(failedCount.toString(), "失败"),
+                ),
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 2.dp),
+            )
+        }
         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
             KiyoriSegmentedPill(
                 segments = listOf(
-                    0 to "已下载 ${tasks.count { it.status == BrowserDownloadStatus.COMPLETED }}",
-                    1 to "下载任务 ${tasks.count { it.status != BrowserDownloadStatus.COMPLETED }}",
+                    0 to "已下载 $completedCount",
+                    1 to "下载任务 ${activeCount + failedCount}",
                 ),
                 selected = selectedTab,
                 enabled = true,

@@ -34,6 +34,8 @@ import com.kiyori.ui.components.KiyoriSwitch
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
  * 歌曲详情页快捷播放器设置抽屉：
@@ -44,10 +46,18 @@ import kotlin.math.roundToInt
 @Composable
 internal fun MusicPlayerSettingsDrawer(session: PlayerSession, workspace: MusicWorkspace, onDismiss: () -> Unit) {
     val music by session.music.collectAsState()
-    val state by session.state.collectAsState()
+    // 仅订阅低频倍速/播放权状态，避免播放进度刷新持续重组整个设置抽屉。
+    val lowFreqFlow = remember(session) {
+        combine(session.state, session.music) { s, m ->
+            projectMusicSystem(s, m).ownsRuntime to s.speed
+        }.distinctUntilChanged()
+    }
+    val lowFreq by lowFreqFlow.collectAsState(
+        initial = projectMusicSystem(session.state.value, session.music.value).ownsRuntime to session.state.value.speed,
+    )
+    val (owns, playbackSpeed) = lowFreq
     val reducedMotion = rememberKiyoriReducedMotion()
     val editable = workspace.canEdit && !workspace.importing
-    val owns = projectMusicSystem(state, music).ownsRuntime
     var desktop by remember { mutableStateOf(false) }
 
     MusicDrawer(
@@ -94,7 +104,7 @@ internal fun MusicPlayerSettingsDrawer(session: PlayerSession, workspace: MusicW
                     }
                     MusicCompactSlider(
                         "播放速率",
-                        state.speed.toFloat(),
+                        playbackSpeed.toFloat(),
                         0.5f..2.0f,
                         { String.format(Locale.ROOT, "%.2fx", it) },
                         enabled = owns && !music.resolving,
@@ -107,7 +117,7 @@ internal fun MusicPlayerSettingsDrawer(session: PlayerSession, workspace: MusicW
                         listOf(0.75, 1.0, 1.25, 1.5, 2.0).forEach { preset ->
                             KiyoriCapsuleChip(
                                 label = "${preset}x",
-                                selected = owns && abs(state.speed - preset) < 0.02,
+                                selected = owns && abs(playbackSpeed - preset) < 0.02,
                                 onClick = { session.setSpeed(preset) },
                                 enabled = owns && !music.resolving,
                                 compact = true,

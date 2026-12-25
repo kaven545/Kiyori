@@ -380,7 +380,7 @@ internal fun MusicSearchHistoryEditor(
 
 @Composable
 internal fun MusicCatalogRow(entry: MusicCatalogEntry, onOpen: () -> Unit) {
-    Surface(color = MaterialTheme.colorScheme.surface) {
+    Surface(color = androidx.compose.ui.graphics.Color.Transparent) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(onClick = onOpen)
                 .padding(horizontal = 16.dp, vertical = 8.dp),

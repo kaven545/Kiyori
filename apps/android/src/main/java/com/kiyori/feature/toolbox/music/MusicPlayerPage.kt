@@ -88,10 +88,14 @@ import com.kiyori.runtime.player.musicLocationKey
 import com.kiyori.runtime.player.musicPlaylistId
 import com.kiyori.runtime.player.next
 import com.kiyori.runtime.player.projectMusicTracks
-import com.kiyori.runtime.player.readLocalMusicTags
+import com.kiyori.runtime.player.resolveLocalMusicArtworkUri
+import com.kiyori.ui.components.KiyoriInlineNotice
 import com.kiyori.ui.components.KiyoriModalNavigationDrawer
 import com.kiyori.ui.components.KiyoriSearchField
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -100,9 +104,16 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
     val clipboard = androidx.compose.ui.platform.LocalClipboard.current
     val workspace = remember(context) { MusicWorkspace.getInstance(context) }
     val session = remember(context) { PlayerSession.getInstance(context) }
-    val music by session.music.collectAsState()
-    val playerState by session.state.collectAsState()
-    val isPlayingNow = projectMusicSystem(playerState, music).status == MusicSystemStatus.PLAYING
+    val music by session.music.collectAsStateWithLifecycle()
+    // 仅订阅播放态布尔值，彻底隔离 session.state 每秒 4-10 次 positionSeconds 刷新对整个音乐主页的重组轰炸。
+    val isPlayingFlow = remember(session) {
+        combine(session.state, session.music) { playerState, musicState ->
+            projectMusicSystem(playerState, musicState).status == MusicSystemStatus.PLAYING
+        }.distinctUntilChanged()
+    }
+    val isPlayingNow by isPlayingFlow.collectAsStateWithLifecycle(
+        initialValue = projectMusicSystem(session.state.value, session.music.value).status == MusicSystemStatus.PLAYING,
+    )
     val listening = music.queue.getOrNull(music.index)?.isVideoListening == true
     val scope = rememberCoroutineScope()
     val feedback = rememberKiyoriSnackbarFeedback()
@@ -805,7 +816,15 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                     subtitle = "${list.tracks.size} 首", enabled = workspace.canEdit) {
                         if (workspace.addTracksToLibrary(list.id, batch)) { close(); finishSelection() }
                     } }
-                workspace.error?.let { message -> item { Text(message, Modifier.padding(20.dp), color = MaterialTheme.colorScheme.error) } }
+                workspace.error?.let { message ->
+                    item(key = "workspace_error") {
+                        KiyoriInlineNotice(
+                            title = message,
+                            tone = KiyoriSemanticTone.RED,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
+                }
             }
         } }
         infoTrack?.let { item ->
@@ -844,7 +863,8 @@ internal fun MusicTrackRow(track: MusicTrack, workspace: MusicWorkspace, selecte
     isPlaying: Boolean = selected, isFavorite: Boolean = false) {
     val qualityBadge = remember(track.key, track.info, track.localUri) { musicTrackQualityBadge(track) }
     // 不使用 ListItem 固定的左右/槽位间距，把剩余宽度全部交给歌名；操作仍保留 48dp 触摸区域。
-    Surface(color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surface) {
+    // 使用透明雾底（选中时柔和染色）与全屏晨雾背景融合，消除生硬实底色块。
+    Surface(color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.24f) else androidx.compose.ui.graphics.Color.Transparent) {
         Row(Modifier.fillMaxWidth().heightIn(min = 58.dp)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "选择歌曲")
             .padding(start = 10.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -929,13 +949,13 @@ internal fun MusicTrackRow(track: MusicTrack, workspace: MusicWorkspace, selecte
 @Composable
 internal fun MusicCover(url: String, modifier: Modifier = Modifier, localUri: String = "") {
     val context = LocalContext.current
-    // 本地内嵌封面仅为可见行读取，避免整库扫描把有界封面缓存逐项挤出。
+    // 本地内嵌封面优先命中进程内有界 LRU 缓存，避免列表滑入视口重复打开 MediaMetadataRetriever 与扫描磁盘。
     val hasLocalFile = localUri.startsWith("file:") || localUri.startsWith("content:")
     val artwork by produceState(if (hasLocalFile) "" else url, url, localUri) {
         value = if (hasLocalFile) "" else url
         if (hasLocalFile) {
-            val embedded = readLocalMusicTags(context, musicLocalFile(localUri, ""))
-            value = embedded.track.cover.ifBlank { url }
+            val resolved = resolveLocalMusicArtworkUri(context, localUri)
+            value = resolved.ifBlank { url }
         }
     }
     Surface(modifier, shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceContainerHigh) {

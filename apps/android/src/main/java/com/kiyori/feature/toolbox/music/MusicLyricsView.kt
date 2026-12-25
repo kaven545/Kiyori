@@ -17,12 +17,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -38,6 +36,31 @@ import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.runtime.player.MusicLyricLine
 import kotlin.math.abs
 import kotlinx.coroutines.delay
+
+internal const val MUSIC_LYRIC_MATCH_TOLERANCE_SECONDS = 0.15
+
+/**
+ * 双语/罗马音歌词时间轴匹配：优先 O(1) 精确命中，未命中时按 ±0.15s 最近邻容差匹配，
+ * 避免真实 LRC 翻译轨存在微小毫秒偏差时直接丢行。
+ */
+internal fun findMatchedLyricLine(
+    candidates: Map<Double, MusicLyricLine>,
+    targetSeconds: Double,
+    toleranceSeconds: Double = MUSIC_LYRIC_MATCH_TOLERANCE_SECONDS,
+): MusicLyricLine? {
+    if (candidates.isEmpty()) return null
+    candidates[targetSeconds]?.let { return it }
+    var best: MusicLyricLine? = null
+    var bestDelta = toleranceSeconds + 1e-6
+    for ((sec, line) in candidates) {
+        val delta = abs(sec - targetSeconds)
+        if (delta <= toleranceSeconds && delta < bestDelta) {
+            bestDelta = delta
+            best = line
+        }
+    }
+    return best
+}
 
 /**
  * 用户浏览与播放跟随共用同一列表；定位条只叠加绘制，不参与歌词高度测量。
@@ -111,27 +134,27 @@ internal fun MusicLyricsView(
                     raw?.minus(1)
                 }
             }
+            val scalePivotX = when (align) {
+                TextAlign.Start, TextAlign.Left -> 0f
+                TextAlign.End, TextAlign.Right -> 1f
+                else -> 0.5f
+            }
+            val matchedTranslated = remember(lines, translated) {
+                if (translated.isEmpty()) emptyList()
+                else lines.map { findMatchedLyricLine(translated, it.seconds)?.text?.takeIf(String::isNotBlank) }
+            }
+            val matchedRomanized = remember(lines, romanized) {
+                if (romanized.isEmpty()) emptyList()
+                else lines.map { findMatchedLyricLine(romanized, it.seconds)?.text?.takeIf(String::isNotBlank) }
+            }
             LazyColumn(
                 state = list,
                 modifier = Modifier
                     .fillMaxSize()
-                    .nestedScroll(browsing)
-                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                    .drawWithContent {
-                        drawContent()
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                0f to Color.Transparent,
-                                0.12f to Color.Black,
-                                0.88f to Color.Black,
-                                1f to Color.Transparent,
-                            ),
-                            blendMode = BlendMode.DstIn,
-                        )
-                    },
+                    .nestedScroll(browsing),
                 contentPadding = PaddingValues(vertical = viewportHeight / 2),
             ) {
-                item(key = "interlude-intro") {
+                item(key = "interlude-intro", contentType = "interlude") {
                     if (active < 0 && lines.firstOrNull()?.seconds?.let { it > 3.0 } == true) {
                         MusicLyricInterludeDots(
                             playing = playing,
@@ -142,7 +165,11 @@ internal fun MusicLyricsView(
                         Spacer(Modifier.height(1.dp))
                     }
                 }
-                itemsIndexed(lines, key = { idx, line -> "$idx:${line.seconds}" }) { i, line ->
+                itemsIndexed(
+                    lines,
+                    key = { idx, line -> "$idx:${line.seconds}" },
+                    contentType = { _, _ -> "lyric_line" },
+                ) { i, line ->
                     val isCurrent = i == active
                     val isPreview = !follow && i == previewIndex
                     val distance = if (active >= 0) abs(i - active) else 1
@@ -159,7 +186,8 @@ internal fun MusicLyricsView(
                         animationSpec = if (reducedMotion) snap() else tween(260, easing = FastOutSlowInEasing),
                         label = "lyricAlpha",
                     )
-                    val targetScale = if (isCurrent && !reducedMotion) 1.03f else 1.0f
+                    // 保持字号恒定、仅通过 GPU graphicsLayer 平滑放大高亮行，消除切行重排版与自动居中滚动的竞态抖动。
+                    val targetScale = if (isCurrent && !reducedMotion) 1.08f else 1.0f
                     val animatedScale by animateFloatAsState(
                         targetValue = targetScale,
                         animationSpec = if (reducedMotion) snap() else spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow),
@@ -172,29 +200,25 @@ internal fun MusicLyricsView(
                                 alpha = animatedAlpha
                                 scaleX = animatedScale
                                 scaleY = animatedScale
+                                transformOrigin = TransformOrigin(scalePivotX, 0.5f)
                             }
                             .clickable(enabled = canSeek && allowSeek) {
                                 seek((line.seconds - offset).coerceAtLeast(0.0)); follow = true
                             }
                             .padding(horizontal = 42.dp, vertical = 12.dp),
                     ) {
-                        val effectiveSize = if (isCurrent) (fontSize + 2.5f).coerceAtMost(38f) else fontSize
                         Text(
                             line.text,
                             Modifier.fillMaxWidth(),
-                            fontSize = effectiveSize.sp,
-                            lineHeight = (effectiveSize * 1.46f).sp,
+                            fontSize = fontSize.sp,
+                            lineHeight = (fontSize * 1.46f).sp,
                             fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
-                            color = when {
-                                isCurrent -> MaterialTheme.colorScheme.primary
-                                isPreview -> MaterialTheme.colorScheme.onSurface
-                                else -> MaterialTheme.colorScheme.onSurface
-                            },
+                            color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                             textAlign = align,
                         )
-                        if (showRomanized) romanized[line.seconds]?.takeIf { it.text.isNotBlank() }?.let {
+                        if (showRomanized) matchedRomanized.getOrNull(i)?.let { romaText ->
                             Text(
-                                it.text,
+                                romaText,
                                 Modifier.fillMaxWidth().padding(top = 3.dp),
                                 fontSize = (fontSize * 0.72f).sp,
                                 lineHeight = (fontSize * 1.14f).sp,
@@ -203,9 +227,9 @@ internal fun MusicLyricsView(
                                 textAlign = align,
                             )
                         }
-                        if (showTranslation) translated[line.seconds]?.takeIf { it.text.isNotBlank() }?.let {
+                        if (showTranslation) matchedTranslated.getOrNull(i)?.let { transText ->
                             Text(
-                                it.text,
+                                transText,
                                 Modifier.fillMaxWidth().padding(top = 4.dp),
                                 fontSize = (fontSize * 0.78f).sp,
                                 lineHeight = (fontSize * 1.24f).sp,
@@ -217,6 +241,32 @@ internal fun MusicLyricsView(
                     }
                 }
             }
+            // 使用轻量上下边缘羽化渐变层替代整屏 Offscreen + BlendMode.DstIn，显著降低逐帧合成内存与 GPU 带宽。
+            val edgeFadeBase = MaterialTheme.colorScheme.background
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(36.dp)
+                    .align(Alignment.TopCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            0f to edgeFadeBase.copy(alpha = 0.65f),
+                            1f to Color.Transparent,
+                        ),
+                    ),
+            )
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(36.dp)
+                    .align(Alignment.BottomCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            1f to edgeFadeBase.copy(alpha = 0.65f),
+                        ),
+                    ),
+            )
             if (!follow && allowSeek) {
                 val preview = previewIndex?.let(lines::getOrNull)
                 // 细线透明覆盖，左右预留时间与播放按钮；行文仍可阅读、滚动及点击。

@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.kiyori.design.theme.KiyoriBottomBarGeometry
 import com.kiyori.design.theme.KiyoriSemanticTone
@@ -73,6 +74,12 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.runtime.player.*
+import com.kiyori.ui.components.KiyoriSearchCapsule
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriBottomBarItem
 import com.kiyori.ui.components.KiyoriBottomBarRow
@@ -107,14 +114,132 @@ private fun skipPreviousTrack(session: PlayerSession) {
 }
 
 /**
+ * 隔离高频 `positionSeconds` 的低频播放器状态投影：
+ * `MusicBottomBar` / `MusicSongPage` 仅订阅此低频快照，使每秒 4-10 次播放进度刷新
+ * 仅触发独立的进度条与歌词高亮叶节点重组，封面、黑胶转盘、流光背景与操作区 0 重组。
+ */
+@Immutable
+internal data class MusicLowFreqPlaybackState(
+    val runtimeState: PlayerRuntimeState,
+    val presentation: PlayerPresentation,
+    val hasMedia: Boolean,
+    val paused: Boolean,
+    val buffering: Boolean,
+    val speed: Double,
+    val durationSeconds: Double,
+    val requestId: String?,
+    val error: String?,
+    val companionError: String?,
+    val listeningTransition: Boolean,
+    val surfaceDetached: Boolean,
+    val subtitleText: String,
+    val projectionState: PlayerSessionState,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is MusicLowFreqPlaybackState) return false
+        return runtimeState == other.runtimeState &&
+            presentation == other.presentation &&
+            hasMedia == other.hasMedia &&
+            paused == other.paused &&
+            buffering == other.buffering &&
+            speed == other.speed &&
+            durationSeconds == other.durationSeconds &&
+            requestId == other.requestId &&
+            error == other.error &&
+            companionError == other.companionError &&
+            listeningTransition == other.listeningTransition &&
+            surfaceDetached == other.surfaceDetached &&
+            subtitleText == other.subtitleText
+    }
+
+    override fun hashCode(): Int {
+        var result = runtimeState.hashCode()
+        result = 31 * result + presentation.hashCode()
+        result = 31 * result + hasMedia.hashCode()
+        result = 31 * result + paused.hashCode()
+        result = 31 * result + buffering.hashCode()
+        result = 31 * result + speed.hashCode()
+        result = 31 * result + durationSeconds.hashCode()
+        result = 31 * result + (requestId?.hashCode() ?: 0)
+        result = 31 * result + (error?.hashCode() ?: 0)
+        result = 31 * result + (companionError?.hashCode() ?: 0)
+        result = 31 * result + listeningTransition.hashCode()
+        result = 31 * result + surfaceDetached.hashCode()
+        result = 31 * result + subtitleText.hashCode()
+        return result
+    }
+}
+
+internal fun projectLowFreqPlaybackState(state: PlayerSessionState): MusicLowFreqPlaybackState =
+    MusicLowFreqPlaybackState(
+        runtimeState = state.runtimeState,
+        presentation = state.presentation,
+        hasMedia = state.hasMedia,
+        paused = state.paused,
+        buffering = state.buffering,
+        speed = state.speed,
+        durationSeconds = state.durationSeconds,
+        requestId = state.request?.requestId,
+        error = state.error,
+        companionError = state.companionError,
+        listeningTransition = state.listeningTransition,
+        surfaceDetached = state.surfaceLease.nativeState == PlayerNativeSurfaceState.DETACHED,
+        subtitleText = state.subtitleText,
+        // 将 positionSeconds 归零后再供低频 projectMusicSystem 计算状态与控制权，保证 equals 严格隔离进度抖动。
+        projectionState = state.copy(positionSeconds = 0.0),
+    )
+
+@Composable
+private fun rememberLowFreqPlaybackState(session: PlayerSession): State<MusicLowFreqPlaybackState> {
+    val flow = remember(session) {
+        session.state.map(::projectLowFreqPlaybackState).distinctUntilChanged()
+    }
+    return flow.collectAsStateWithLifecycle(initialValue = projectLowFreqPlaybackState(session.state.value))
+}
+
+/** 迷你底栏顶部 2dp 进度条独立叶节点：全底栏仅此 2dp 轨道订阅播放进度。 */
+@Composable
+private fun MusicBottomBarProgress(
+    session: PlayerSession,
+    music: MusicPlaybackState,
+    resolving: Boolean,
+    buffering: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    if (resolving || buffering) {
+        LinearProgressIndicator(modifier.fillMaxWidth().height(2.dp), color = MaterialTheme.colorScheme.primary)
+        return
+    }
+    val progressFlow = remember(session, music) {
+        session.state.map { raw ->
+            val proj = projectMusicSystem(raw, music)
+            if (proj.metadata.durationMillis > 0L) {
+                ((proj.positionMillis.toDouble() / proj.metadata.durationMillis) * 500.0).toInt().coerceIn(0, 500) / 500f
+            } else 0f
+        }.distinctUntilChanged()
+    }
+    val progress by progressFlow.collectAsStateWithLifecycle(initialValue = 0f)
+    LinearProgressIndicator(
+        progress = { progress },
+        modifier = modifier.fillMaxWidth().height(2.dp),
+        color = MaterialTheme.colorScheme.primary,
+        trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+        gapSize = 0.dp,
+        drawStopIndicator = {},
+    )
+}
+
+/**
  * 迷你播放底栏：支持左右滑动手势切歌、实时进度轨道、动态旋转封面与队列计数徽章。
  */
 @Composable
 internal fun MusicBottomBar(session: PlayerSession, onOpen: () -> Unit, onQueue: () -> Unit) {
     val context = LocalContext.current
     val workspace = remember(context) { MusicWorkspace.getInstance(context) }
-    val state by session.state.collectAsState()
-    val music by session.music.collectAsState()
+    val lowFreq by rememberLowFreqPlaybackState(session)
+    val state = lowFreq.projectionState
+    val music by session.music.collectAsStateWithLifecycle()
     val current = music.queue.getOrNull(music.index)
     val track = workspace.localTrack(MusicWorkspace.track(current))
     val projection = projectMusicSystem(state, music)
@@ -239,20 +364,13 @@ internal fun MusicBottomBar(session: PlayerSession, onOpen: () -> Unit, onQueue:
                     }
                 }
             }
-            if (music.resolving || projection.status == MusicSystemStatus.BUFFERING) {
-                LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp).align(Alignment.TopCenter), color = MaterialTheme.colorScheme.primary)
-            } else {
-                LinearProgressIndicator(
-                    progress = {
-                        if (projection.metadata.durationMillis > 0) (projection.positionMillis.toDouble() / projection.metadata.durationMillis).toFloat().coerceIn(0f, 1f) else 0f
-                    },
-                    modifier = Modifier.fillMaxWidth().height(2.dp).align(Alignment.TopCenter),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-                    gapSize = 0.dp,
-                    drawStopIndicator = {},
-                )
-            }
+            MusicBottomBarProgress(
+                session = session,
+                music = music,
+                resolving = music.resolving,
+                buffering = projection.status == MusicSystemStatus.BUFFERING,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
         }
         }
     }
@@ -380,9 +498,10 @@ internal fun ColumnScope.MusicSongPage(
     onFeedback: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    val state by session.state.collectAsState()
+    val lowFreq by rememberLowFreqPlaybackState(session)
+    val state = lowFreq.projectionState
     val reducedMotion = rememberKiyoriReducedMotion()
-    val music by session.music.collectAsState()
+    val music by session.music.collectAsStateWithLifecycle()
     val request = music.queue.getOrNull(music.index)
     val track = workspace.localTrack(MusicWorkspace.track(request))
     val projection = projectMusicSystem(state, music)
@@ -445,14 +564,24 @@ internal fun ColumnScope.MusicSongPage(
     val showTranslation = workspace.flag("lyric.translation")
     val ambientEnabled = workspace.flag("detail.ambient", true)
     val spinCover = workspace.flag("detail.spin")
-    val palette = rememberMusicCoverPalette(track?.cover.orEmpty())
+    val palette = rememberMusicCoverPalette(track?.cover.orEmpty(), track?.localUri.orEmpty())
 
     val lines = remember(lyric) { parseMusicLrc(lyric?.original.orEmpty()) }
     val translated = remember(lyric) { parseMusicLrc(lyric?.translation.orEmpty()).associateBy { it.seconds } }
     val romanized = remember(lyric) { parseMusicLrc(lyric?.romanized.orEmpty()).associateBy { it.seconds } }
     val lyricOffset = workspace.number("lyric.offset", 0.0)
-    val lyricPosition = (if (owns) state.positionSeconds else music.positionSeconds) + lyricOffset
-    val activeLineIndex = lines.indexOfLast { it.seconds <= lyricPosition }
+    // 仅在歌词真正换行时发出新下标（每 3-5 秒一次），彻底消除每秒 4-10 次 positionSeconds 引发的全页重组。
+    val activeLineFlow = remember(session, lines, owns, music.positionSeconds, lyricOffset) {
+        session.state.map { raw ->
+            val pos = (if (owns) raw.positionSeconds else music.positionSeconds) + lyricOffset
+            lines.indexOfLast { it.seconds <= pos }
+        }.distinctUntilChanged()
+    }
+    val activeLineIndex by activeLineFlow.collectAsStateWithLifecycle(
+        initialValue = lines.indexOfLast {
+            it.seconds <= ((if (owns) session.state.value.positionSeconds else music.positionSeconds) + lyricOffset)
+        },
+    )
 
     val rotation = remember { Animatable(0f) }
     LaunchedEffect(playing, spinCover, reducedMotion) {
@@ -538,68 +667,21 @@ internal fun ColumnScope.MusicSongPage(
         Column(ctrlModifier) {
             val duration = if (owns) state.durationSeconds.coerceAtLeast(0.0) else track?.duration ?: 0.0
             val loadedRequestId = state.request?.requestId
-            var seek by remember(loadedRequestId, request?.requestId, projection.controls.canSeek) { mutableStateOf<Float?>(null) }
-            MusicThinSlider(
-                seek ?: (if (owns) state.positionSeconds else music.positionSeconds).toFloat().coerceIn(0f, duration.toFloat().coerceAtLeast(1f)),
-                change = { seek = it },
-                range = 0f..duration.toFloat().coerceAtLeast(1f),
-                enabled = projection.controls.canSeek,
-                modifier = Modifier.offset(y = 6.dp),
-                keepThemeColor = true,
-                finish = {
-                    if (session.state.value.request?.requestId == loadedRequestId &&
-                        projectMusicSystem(session.state.value, session.music.value).controls.canSeek
-                    ) {
-                        seek?.let { session.seekTo(it.toDouble()) }
-                    }
-                    seek = null
-                },
+            val canSwitchQuality = track != null && track.localUri.isBlank() && !listening && workspace.sourceEnabled && workspace.canEdit
+            val qualityLabel = musicPlaybackQualityLabel(music, track?.localUri?.isNotBlank() == true)
+            val speedSuffix = if (owns && !listening && abs(state.speed - 1.0) > 0.01) " · ${String.format(Locale.ROOT, "%.2gx", state.speed)}" else ""
+            MusicSongSeekBarSection(
+                session = session,
+                owns = owns,
+                fallbackPositionSeconds = music.positionSeconds,
+                duration = duration,
+                loadedRequestId = loadedRequestId,
+                currentRequestId = request?.requestId,
+                canSeek = projection.controls.canSeek,
+                canSwitchQuality = canSwitchQuality,
+                qualityBadgeText = qualityLabel + speedSuffix,
+                onOpenQualityPicker = { qualityPicker = true },
             )
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    musicTime(seek?.toDouble() ?: if (owns) state.positionSeconds else music.positionSeconds),
-                    Modifier.weight(1f),
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                val canSwitchQuality = track != null && track.localUri.isBlank() && !listening && workspace.sourceEnabled && workspace.canEdit
-                val qualityLabel = musicPlaybackQualityLabel(music, track?.localUri?.isNotBlank() == true)
-                val speedSuffix = if (owns && !listening && abs(state.speed - 1.0) > 0.01) " · ${String.format(Locale.ROOT, "%.2gx", state.speed)}" else ""
-                Box(Modifier.weight(2.2f), contentAlignment = Alignment.Center) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f),
-                        border = BorderStroke(0.5.dp, if (canSwitchQuality) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
-                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(enabled = canSwitchQuality) { qualityPicker = true },
-                    ) {
-                        Row(
-                            Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp),
-                        ) {
-                            Text(
-                                qualityLabel + speedSuffix,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Medium,
-                                color = if (canSwitchQuality) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            if (canSwitchQuality) {
-                                Icon(Icons.Filled.KeyboardArrowDown, null, Modifier.size(13.dp), tint = MaterialTheme.colorScheme.primary)
-                            }
-                        }
-                    }
-                }
-                Text(
-                    musicTime(duration),
-                    Modifier.weight(1f),
-                    textAlign = TextAlign.End,
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
             Row(
                 Modifier.fillMaxWidth().padding(vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
@@ -911,7 +993,7 @@ internal fun ColumnScope.MusicSongPage(
                                 Spacer(Modifier.height(18.dp))
                                 val previewLine = lines.getOrNull(activeLineIndex)
                                 val previewText = previewLine?.text?.takeIf { it.isNotBlank() }
-                                val previewTransText = if (showTranslation) previewLine?.let { translated[it.seconds]?.text }?.takeIf { it.isNotBlank() } else null
+                                val previewTransText = if (showTranslation) previewLine?.let { findMatchedLyricLine(translated, it.seconds)?.text }?.takeIf { it.isNotBlank() } else null
                                 Box(
                                     modifier = Modifier
                                         .padding(horizontal = 24.dp)
@@ -1099,7 +1181,7 @@ internal fun ColumnScope.MusicSongPage(
                             workspace.setting("player.quality", q.id)
                             val latest = session.music.value
                             if (latest.queue.isNotEmpty() && latest.index in latest.queue.indices) {
-                                val pos = if (owns) state.positionSeconds else latest.positionSeconds
+                                val pos = if (owns) session.state.value.positionSeconds else latest.positionSeconds
                                 session.playMusic(latest.queue, latest.index, latest.repeat, latest.volume, pos.coerceAtLeast(0.0))
                             }
                             onFeedback?.invoke("已切换至 ${q.label}")
@@ -1109,6 +1191,87 @@ internal fun ColumnScope.MusicSongPage(
                 }
             }
         }
+    }
+}
+
+/** 歌曲页进度条与时间显示独立叶节点：仅此处消费每秒高频 `positionSeconds`，与封面/歌词/顶栏彻底隔离。 */
+@Composable
+private fun MusicSongSeekBarSection(
+    session: PlayerSession,
+    owns: Boolean,
+    fallbackPositionSeconds: Double,
+    duration: Double,
+    loadedRequestId: String?,
+    currentRequestId: String?,
+    canSeek: Boolean,
+    canSwitchQuality: Boolean,
+    qualityBadgeText: String,
+    onOpenQualityPicker: () -> Unit,
+) {
+    val positionFlow = remember(session, owns, fallbackPositionSeconds) {
+        session.state.map { raw -> if (owns) raw.positionSeconds else fallbackPositionSeconds }.distinctUntilChanged()
+    }
+    val livePosition by positionFlow.collectAsStateWithLifecycle(
+        initialValue = if (owns) session.state.value.positionSeconds else fallbackPositionSeconds,
+    )
+    var seek by remember(loadedRequestId, currentRequestId, canSeek) { mutableStateOf<Float?>(null) }
+    MusicThinSlider(
+        seek ?: livePosition.toFloat().coerceIn(0f, duration.toFloat().coerceAtLeast(1f)),
+        change = { seek = it },
+        range = 0f..duration.toFloat().coerceAtLeast(1f),
+        enabled = canSeek,
+        modifier = Modifier.offset(y = 6.dp),
+        keepThemeColor = true,
+        finish = {
+            if (session.state.value.request?.requestId == loadedRequestId &&
+                projectMusicSystem(session.state.value, session.music.value).controls.canSeek
+            ) {
+                seek?.let { session.seekTo(it.toDouble()) }
+            }
+            seek = null
+        },
+    )
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            musicTime(seek?.toDouble() ?: livePosition),
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Box(Modifier.weight(2.2f), contentAlignment = Alignment.Center) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f),
+                border = BorderStroke(0.5.dp, if (canSwitchQuality) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
+                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(enabled = canSwitchQuality) { onOpenQualityPicker() },
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(
+                        qualityBadgeText,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = if (canSwitchQuality) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (canSwitchQuality) {
+                        Icon(Icons.Filled.KeyboardArrowDown, null, Modifier.size(13.dp), tint = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+        }
+        Text(
+            musicTime(duration),
+            Modifier.weight(1f),
+            textAlign = TextAlign.End,
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -1179,11 +1342,19 @@ internal fun MusicQueueSheet(
 ) {
     val context = LocalContext.current
     val workspace = remember(context) { MusicWorkspace.getInstance(context) }
-    val state by session.state.collectAsState()
-    val music by session.music.collectAsState()
-    val isPlaying = projectMusicSystem(state, music).status == MusicSystemStatus.PLAYING
+    val music by session.music.collectAsStateWithLifecycle()
+    // 仅订阅播放中布尔态，彻底避免播放进度刷新反复重组最多 2,000 首的队列抽屉。
+    val playingFlow = remember(session) {
+        combine(session.state, session.music) { s, m ->
+            projectMusicSystem(s, m).status == MusicSystemStatus.PLAYING
+        }.distinctUntilChanged()
+    }
+    val isPlaying by playingFlow.collectAsStateWithLifecycle(
+        initialValue = projectMusicSystem(session.state.value, session.music.value).status == MusicSystemStatus.PLAYING,
+    )
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     var filter by remember { mutableStateOf("") }
     var confirmClear by remember { mutableStateOf(false) }
     var saveListName by remember { mutableStateOf<String?>(null) }
@@ -1194,6 +1365,16 @@ internal fun MusicQueueSheet(
         val term = filter.trim()
         music.queue.mapIndexed { idx, req -> idx to req }.filter { (_, req) ->
             term.isEmpty() || req.title.contains(term, ignoreCase = true) || req.artist.orEmpty().contains(term, ignoreCase = true)
+        }
+    }
+    val canDragReorder = filter.isBlank() && music.queue.size > 1
+    val reorderState = rememberReorderableLazyListState(listState) { from, to ->
+        if (!canDragReorder) return@rememberReorderableLazyListState
+        val fromIdx = from.index
+        val toIdx = to.index
+        if (fromIdx in music.queue.indices && toIdx in music.queue.indices && fromIdx != toIdx) {
+            session.moveMusicItem(fromIdx, toIdx)
+            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
         }
     }
 
@@ -1245,20 +1426,16 @@ internal fun MusicQueueSheet(
             ) { Text("清空", style = MaterialTheme.typography.labelMedium) }
         }
         if (music.queue.size > 6) {
-            KiyoriCompactTextField(
+            KiyoriSearchCapsule(
                 value = filter,
                 onValueChange = { filter = it },
-                placeholder = { Text("在队列中筛选歌曲或歌手") },
-                singleLine = true,
-                trailingIcon = if (filter.isNotEmpty()) {
-                    { IconButton(onClick = { filter = "" }) { Icon(Icons.Outlined.Close, "清空筛选", Modifier.size(18.dp)) } }
-                } else null,
+                placeholder = "在队列中筛选歌曲或歌手",
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             )
         }
         LazyColumn(Modifier.fillMaxWidth().weight(1f), state = listState) {
             if (indexedItems.isEmpty()) {
-                item {
+                item(key = "queue_empty", contentType = "queue_empty") {
                     Text(
                         if (music.queue.isEmpty()) "队列为空，选择歌曲开始播放" else "队列中没有匹配的歌曲",
                         Modifier.padding(24.dp),
@@ -1266,59 +1443,90 @@ internal fun MusicQueueSheet(
                     )
                 }
             }
-            itemsIndexed(indexedItems, key = { _, (origIdx, req) -> "$origIdx:${req.requestId}" }) { _, (index, request) ->
+            itemsIndexed(
+                indexedItems,
+                key = { _, (origIdx, req) -> "$origIdx:${req.requestId}" },
+                contentType = { _, _ -> "queue_row" },
+            ) { _, (index, request) ->
                 val isCurrent = index == music.index
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 52.dp)
-                        .background(if (isCurrent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f) else Color.Transparent)
-                        .clickable { session.playMusicItem(index) }
-                        .padding(start = 16.dp, end = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (isCurrent) {
-                        MusicPlayingWave(playing = isPlaying, modifier = Modifier.padding(end = 10.dp))
-                    } else {
-                        Text(
-                            "${index + 1}",
-                            Modifier.widthIn(min = 26.dp).padding(end = 6.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            request.title,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            request.artist.orEmpty(),
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    var menu by remember(request.requestId, index) { mutableStateOf(false) }
-                    Row {
-                        Box {
-                            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "调整${request.title}的队列位置") }
-                            DropdownMenu(menu, onDismissRequest = { menu = false }) {
-                                DropdownMenuItem(text = { Text("移至顶部") }, enabled = index > 0,
-                                    onClick = { menu = false; session.moveMusicItem(index, 0) })
-                                DropdownMenuItem(text = { Text("上移") }, enabled = index > 0,
-                                    onClick = { menu = false; session.moveMusicItem(index, index - 1) })
-                                DropdownMenuItem(text = { Text("下移") }, enabled = index < music.queue.lastIndex,
-                                    onClick = { menu = false; session.moveMusicItem(index, index + 1) })
+                ReorderableItem(reorderState, key = "$index:${request.requestId}") { isDragging ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .background(
+                                when {
+                                    isDragging -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.34f)
+                                    isCurrent -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f)
+                                    else -> Color.Transparent
+                                },
+                            )
+                            .clickable { session.playMusicItem(index) }
+                            .padding(start = if (canDragReorder) 6.dp else 16.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (canDragReorder) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .longPressDraggableHandle(
+                                        onDragStarted = {
+                                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                        },
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Outlined.DragHandle,
+                                    contentDescription = "长按拖动调整${request.title}顺序",
+                                    modifier = Modifier.size(18.dp),
+                                    tint = if (isDragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                )
                             }
                         }
-                        IconButton(onClick = { session.removeMusicItem(index) }) {
-                            Icon(Icons.Filled.Close, "从队列移除${request.title}", Modifier.size(18.dp))
+                        if (isCurrent) {
+                            MusicPlayingWave(playing = isPlaying, modifier = Modifier.padding(end = 10.dp))
+                        } else {
+                            Text(
+                                "${index + 1}",
+                                Modifier.widthIn(min = 26.dp).padding(end = 6.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                request.title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                request.artist.orEmpty(),
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        var menu by remember(request.requestId, index) { mutableStateOf(false) }
+                        Row {
+                            Box {
+                                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "调整${request.title}的队列位置") }
+                                DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                                    DropdownMenuItem(text = { Text("移至顶部") }, enabled = index > 0,
+                                        onClick = { menu = false; session.moveMusicItem(index, 0) })
+                                    DropdownMenuItem(text = { Text("上移") }, enabled = index > 0,
+                                        onClick = { menu = false; session.moveMusicItem(index, index - 1) })
+                                    DropdownMenuItem(text = { Text("下移") }, enabled = index < music.queue.lastIndex,
+                                        onClick = { menu = false; session.moveMusicItem(index, index + 1) })
+                                }
+                            }
+                            IconButton(onClick = { session.removeMusicItem(index) }) {
+                                Icon(Icons.Filled.Close, "从队列移除${request.title}", Modifier.size(18.dp))
+                            }
                         }
                     }
                 }

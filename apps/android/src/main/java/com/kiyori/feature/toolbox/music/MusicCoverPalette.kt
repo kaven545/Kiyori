@@ -118,9 +118,9 @@ private fun circularHueDistance(a: Int, b: Int): Int {
     return min(diff, 12 - diff)
 }
 
-/** 异步提取并缓存专辑封面动态色板，切歌时自动带平滑色彩过渡动画。 */
+/** 异步提取并缓存专辑封面动态色板，切歌时自动带平滑色彩过渡动画；本地音频同步支持从缓存内嵌封面取色。 */
 @Composable
-internal fun rememberMusicCoverPalette(coverUrl: String): MusicCoverPalette {
+internal fun rememberMusicCoverPalette(coverUrl: String, localUri: String = ""): MusicCoverPalette {
     val fallbackPrimary = MaterialTheme.colorScheme.primary
     val fallbackSecondary = MaterialTheme.colorScheme.tertiary
     val fallbackAccent = MaterialTheme.colorScheme.secondary
@@ -128,25 +128,34 @@ internal fun rememberMusicCoverPalette(coverUrl: String): MusicCoverPalette {
         MusicCoverPalette(fallbackPrimary, fallbackSecondary, fallbackAccent)
     }
     val context = LocalContext.current
-    var target by remember(coverUrl) {
+    val cacheKey = coverUrl.ifBlank { localUri }
+    var target by remember(cacheKey) {
         mutableStateOf(
-            if (coverUrl.isNotBlank()) MusicCoverPaletteCache.get(coverUrl) ?: fallback else fallback,
+            if (cacheKey.isNotBlank()) MusicCoverPaletteCache.get(cacheKey) ?: fallback else fallback,
         )
     }
 
-    LaunchedEffect(coverUrl, fallback) {
-        if (coverUrl.isBlank()) {
+    LaunchedEffect(coverUrl, localUri, fallback) {
+        val resolvedUrl = coverUrl.ifBlank {
+            if (localUri.startsWith("file:") || localUri.startsWith("content:")) {
+                com.kiyori.runtime.player.resolveLocalMusicArtworkUri(context, localUri)
+            } else {
+                ""
+            }
+        }
+        if (resolvedUrl.isBlank()) {
             target = fallback
             return@LaunchedEffect
         }
-        MusicCoverPaletteCache.get(coverUrl)?.let {
+        MusicCoverPaletteCache.get(resolvedUrl)?.let {
+            MusicCoverPaletteCache.put(cacheKey, it)
             target = it
             return@LaunchedEffect
         }
         val extracted = withContext(Dispatchers.IO) {
             runCatching {
                 val request = ImageRequest.Builder(context)
-                    .data(coverUrl)
+                    .data(resolvedUrl)
                     .size(48, 48)
                     .allowHardware(false)
                     .build()
@@ -161,7 +170,8 @@ internal fun rememberMusicCoverPalette(coverUrl: String): MusicCoverPalette {
             }.getOrNull()
         }
         if (extracted != null) {
-            MusicCoverPaletteCache.put(coverUrl, extracted)
+            MusicCoverPaletteCache.put(resolvedUrl, extracted)
+            if (cacheKey.isNotBlank()) MusicCoverPaletteCache.put(cacheKey, extracted)
             target = extracted
         } else {
             target = fallback

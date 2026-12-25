@@ -52,8 +52,12 @@ import com.kiyori.runtime.player.PlayerPresentation
 import com.kiyori.runtime.player.PlayerSession
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriSlider
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 @Composable
 internal fun MusicSettingsPage(onBack: () -> Unit) {
@@ -62,22 +66,43 @@ internal fun MusicSettingsPage(onBack: () -> Unit) {
     MusicSettingsContent(workspace, onBack)
 }
 
-/** 两种入口都绘制完整的不透明表面，标题、安全区及弹层由同一个设置组件负责。 */
+/** 两种入口都绘制完整的不透明晨雾表面，标题、安全区及弹层由同一个设置组件负责。 */
 @Composable
 internal fun MusicSettingsContent(workspace: MusicWorkspace, onBack: () -> Unit, modifier: Modifier = Modifier) {
     KiyoriSettingsTheme {
-        Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            MusicSettingsBody(workspace, onBack)
+        val mist = kiyoriMistBackdropColors()
+        Box(modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+                MusicSettingsBody(workspace, onBack)
+            }
         }
     }
 }
+
+private data class MusicSettingsSpeedState(
+    val presentation: PlayerPresentation,
+    val hasMedia: Boolean,
+    val speed: Double,
+)
 
 @Composable
 private fun MusicSettingsBody(workspace: MusicWorkspace, onBack: () -> Unit) {
     val context = LocalContext.current
     val session = remember(context) { PlayerSession.getInstance(context) }
     val music by session.music.collectAsState()
-    val state by session.state.collectAsState()
+    // 仅投影低频播放速度与音频形态，避免播放进度刷新持续重组整个音乐设置页。
+    val speedStateFlow = remember(session) {
+        session.state
+            .map { MusicSettingsSpeedState(it.presentation, it.hasMedia, it.speed) }
+            .distinctUntilChanged()
+    }
+    val speedState by speedStateFlow.collectAsState(
+        initial = MusicSettingsSpeedState(
+            session.state.value.presentation,
+            session.state.value.hasMedia,
+            session.state.value.speed,
+        ),
+    )
     var selection by remember { mutableStateOf<KiyoriSettingsSelection?>(null) }
     var desktopLyrics by remember { mutableStateOf(false) }
     var confirmation by remember { mutableStateOf<String?>(null) }
@@ -129,9 +154,9 @@ private fun MusicSettingsBody(workspace: MusicWorkspace, onBack: () -> Unit) {
                 KiyoriSettingsDivider()
                 KiyoriSettingsRow("播放速度", "仅调整当前正在播放的音乐", KiyoriSettingsRowKind.NAVIGATION,
                     icon = Icons.Outlined.Speed, iconTone = KiyoriSemanticTone.CYAN,
-                    value = if (state.presentation == PlayerPresentation.AUDIO_ONLY) "${state.speed}×" else "未在播放音乐",
-                    enabled = state.presentation == PlayerPresentation.AUDIO_ONLY && state.hasMedia && !music.resolving) {
-                    choose("播放速度", state.speed.toString(), listOf(0.5, 0.75, 1.0, 1.25, 1.5, 2.0).map { it.toString() to "${it}×" }) { session.setSpeed(it.toDouble()) }
+                    value = if (speedState.presentation == PlayerPresentation.AUDIO_ONLY) "${speedState.speed}×" else "未在播放音乐",
+                    enabled = speedState.presentation == PlayerPresentation.AUDIO_ONLY && speedState.hasMedia && !music.resolving) {
+                    choose("播放速度", speedState.speed.toString(), listOf(0.5, 0.75, 1.0, 1.25, 1.5, 2.0).map { it.toString() to "${it}×" }) { session.setSpeed(it.toDouble()) }
                 }
             } }
             item { KiyoriSettingsGroupSection("歌曲详情与歌词", "左右滑动切换封面和歌词；点击带时间的歌词可跳转播放") {
