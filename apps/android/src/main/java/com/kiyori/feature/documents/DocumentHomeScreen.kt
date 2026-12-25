@@ -11,6 +11,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 
+import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.ui.components.KiyoriInlineNotice
+
 internal fun documentIcon(kind: DocumentKind?): ImageVector = when (kind) {
     DocumentKind.CODE -> Icons.Outlined.DataObject
     DocumentKind.PDF -> Icons.Outlined.PictureAsPdf
@@ -29,11 +32,11 @@ internal fun DocumentIconButton(label: String, icon: ImageVector, enabled: Boole
 
 @Composable
 internal fun DocumentFeedback(text: String, error: Boolean, onDismiss: () -> Unit) {
-    Surface(color = if (error) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(if (error) Icons.Outlined.ErrorOutline else Icons.Outlined.CheckCircle, null, Modifier.size(20.dp))
-            Text(text, Modifier.weight(1f).padding(12.dp), style = MaterialTheme.typography.bodySmall)
-            DocumentIconButton("关闭提示", Icons.Outlined.Close, onClick = onDismiss)
-        }
-    }
+    KiyoriInlineNotice(
+        title = text,
+        tone = if (error) KiyoriSemanticTone.RED else KiyoriSemanticTone.GREEN,
+        modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+        actionLabel = "关闭",
+        onAction = onDismiss,
+    )
 }

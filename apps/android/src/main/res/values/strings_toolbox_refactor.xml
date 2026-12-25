@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ktm_recent_tools">最近使用</string>
+    <string name="ktm_recent_clear">清空最近</string>
+    <string name="ktm_manage_groups_action">管理分组</string>
+    <string name="ktm_current_layout_desc">当前视图：%1$s，点按切换为%2$s</string>
+    <string name="ktm_all_categories">全部</string>
+    <string name="ktm_library_stat_visible">显示中</string>
+    <string name="ktm_library_stat_hidden">已隐藏</string>
+    <string name="ktm_library_stat_favorites">常用</string>
+    <string name="ktm_library_stat_shortcuts">AI 抽屉</string>
+    <string name="ktm_library_subtitle">统一管理工作台显示状态、分组归属、配色与 AI 抽屉快捷入口</string>
+    <string name="ktm_group_drag_hint">长按左侧手柄可拖拽调整分组显示顺序</string>
+    <string name="ktm_group_drag_handle">拖动调整分组顺序</string>
+    <string name="ktm_reorder_section">组内排序</string>
+</resources>

@@ -196,7 +196,7 @@ internal fun ToolboxToolList(
 }
 
 @Composable
-private fun ToolboxToolRow(
+internal fun ToolboxToolRow(
     tool: ToolboxItem,
     palette: Map<String, String>,
     onOpen: ((ToolboxItem) -> Unit)?,

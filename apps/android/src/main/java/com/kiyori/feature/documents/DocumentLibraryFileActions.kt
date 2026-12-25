@@ -47,7 +47,7 @@ internal fun DocumentLibraryFileActions(workspace: DocumentWorkspace, manager: F
     var tasks by remember { mutableStateOf<Boolean?>(null) }
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    val sources = chosen.map { FileManagerLocation(it.source, it.environment) }
+    val sources = remember(chosen) { chosen.map { FileManagerLocation(it.source, it.environment) } }
     val batch = remember(sources) { fileManagerSourceSelection(sources) }
     val writing = busy || manager?.isWriting == true
     val canAct = manager != null && batch != null && !writing

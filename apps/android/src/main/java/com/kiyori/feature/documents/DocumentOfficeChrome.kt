@@ -72,7 +72,7 @@ internal fun rememberDocumentOfficePalette(): DocumentOfficePalette {
     val dark = resolveKiyoriIsDarkSurface(scheme)
     val mist = kiyoriMistBackdropColors()
     return remember(dark, scheme.primary, mist) {
-        if (dark) DocumentOfficePalette(
+        DocumentOfficePalette(
             panel = mist.backdropBottom,
             card = mist.chromeFallbackFill,
             ink = scheme.onSurface,
@@ -81,20 +81,7 @@ internal fun rememberDocumentOfficePalette(): DocumentOfficePalette {
             divider = mist.rowDivider,
             border = mist.chromeHairline,
             accent = scheme.primary,
-            accentSoft = scheme.primaryContainer.copy(alpha = 0.55f),
-            selectedPill = mist.sunkenFill,
-            aiAccent = scheme.primary,
-            badgeBg = mist.chromeFill,
-        ) else DocumentOfficePalette(
-            panel = mist.backdropBottom,
-            card = mist.chromeFallbackFill,
-            ink = scheme.onSurface,
-            secondaryInk = scheme.onSurfaceVariant,
-            disabled = scheme.onSurface.copy(alpha = 0.36f),
-            divider = mist.rowDivider,
-            border = mist.chromeHairline,
-            accent = scheme.primary,
-            accentSoft = scheme.primaryContainer.copy(alpha = 0.65f),
+            accentSoft = scheme.primaryContainer.copy(alpha = if (dark) 0.55f else 0.65f),
             selectedPill = mist.sunkenFill,
             aiAccent = scheme.primary,
             badgeBg = mist.chromeFill,

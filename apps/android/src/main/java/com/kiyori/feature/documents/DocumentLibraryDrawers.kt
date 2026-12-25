@@ -14,7 +14,7 @@ import com.kiyori.ui.components.KiyoriCapsuleChip
 import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriPrimaryButton
-import com.kiyori.ui.components.KiyoriSearchField
+import com.kiyori.ui.components.KiyoriSearchCapsule
 import com.kiyori.ui.components.KiyoriStatusChip
 
 internal enum class DocumentLibraryPanel { FILTER, SORT }
@@ -47,7 +47,7 @@ internal fun DocumentFilterDrawer(query: String, filter: DocumentListFilter, sou
     var location by rememberSaveable { mutableStateOf(source) }
     var apply by remember { mutableStateOf(false) }
     val count = remember(records, favorites, name, kind, location) {
-        projectDocumentRecords(records, name, favorites, kind, DocumentListSort.RECENT, location).size
+        countDocumentRecords(records, name, favorites, kind, location)
     }
     DocumentLibraryDrawer("筛选文档", { onDismiss(); if (apply) onApply(name.trim(), kind, location) }, footer = { dismiss ->
         KiyoriStatusChip("匹配 $count 项", tone = KiyoriSemanticTone.BLUE, modifier = Modifier.padding(bottom = 10.dp))
@@ -62,8 +62,12 @@ internal fun DocumentFilterDrawer(query: String, filter: DocumentListFilter, sou
         }
     }) {
         Text("在${if (favorites) "收藏" else "最近打开"}记录中筛选，多个条件同时生效。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        KiyoriSearchField(name, { name = it }, Modifier.fillMaxWidth(), label = "名称包含", singleLine = true,
-            trailingIcon = { if (name.isNotEmpty()) IconButton({ name = "" }) { Icon(Icons.Outlined.Close, "清除名称") } })
+        KiyoriSearchCapsule(
+            value = name,
+            onValueChange = { name = it },
+            placeholder = "名称包含",
+            modifier = Modifier.fillMaxWidth(),
+        )
         DocumentDrawerSection("文件格式")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             DocumentListFilter.entries.forEach { value ->

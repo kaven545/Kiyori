@@ -33,6 +33,12 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.feature.settings.components.AssistantNoMatches
 import com.kiyori.feature.settings.components.AssistantStatusPill
+import com.kiyori.ui.components.KiyoriFilterStrip
+import com.kiyori.ui.components.KiyoriGlassCard
+import com.kiyori.ui.components.KiyoriHeroStatData
+import com.kiyori.ui.components.KiyoriInlineBadge
+import com.kiyori.ui.components.KiyoriPageHero
+import com.kiyori.ui.components.KiyoriSwitch
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import kotlinx.coroutines.launch
@@ -93,6 +99,16 @@ internal fun ToolboxLibrary(
     val matches = remember(display, tools, filter, query) {
         if (display == null) emptyList() else filterToolboxLibrary(tools, display, filter, query)
     }
+    val summaryCounts = remember(tools, display) {
+        if (display == null) null else {
+            val allIds = tools.mapTo(hashSetOf()) { it.id }
+            val hiddenCount = display.hiddenToolIds.count { it in allIds }
+            val visibleCount = (allIds.size - hiddenCount).coerceAtLeast(0)
+            val favCount = display.favorites.count { it in allIds }
+            val shortcutCount = display.aiDrawerShortcuts.count { it in allIds }
+            intArrayOf(visibleCount, hiddenCount, favCount, shortcutCount)
+        }
+    }
     val (hidden, visible) = remember(matches, display?.hiddenToolIds) {
         val ids = matches.mapTo(linkedSetOf()) { it.id }
         val hidden = ids.intersect(display?.hiddenToolIds.orEmpty())
@@ -119,11 +135,27 @@ internal fun ToolboxLibrary(
     }
     val back = { if (!preferences.saving) onBack() }
     BackHandler(onBack = back)
+    val filterItems = ToolboxFilter.entries.map { it to stringResource(it.label) }
     KiyoriCollapsingSettingsPage(
         title = stringResource(R.string.ktm_library),
-        onBack = back, modifier = modifier, listState = listState, collapseOnScroll = false,
+        onBack = back, modifier = modifier, listState = listState, collapseOnScroll = true,
     ) {
-        item("controls") {
+        if (summaryCounts != null) {
+            item("library_hero", contentType = "hero") {
+                KiyoriPageHero(
+                    title = stringResource(R.string.ktm_library),
+                    subtitle = stringResource(R.string.ktm_library_subtitle),
+                    stats = listOf(
+                        KiyoriHeroStatData(summaryCounts[0].toString(), stringResource(R.string.ktm_library_stat_visible)),
+                        KiyoriHeroStatData(summaryCounts[1].toString(), stringResource(R.string.ktm_library_stat_hidden)),
+                        KiyoriHeroStatData(summaryCounts[2].toString(), stringResource(R.string.ktm_library_stat_favorites)),
+                        KiyoriHeroStatData(summaryCounts[3].toString(), stringResource(R.string.ktm_library_stat_shortcuts)),
+                    ),
+                    contentPadding = PaddingValues(start = 20.dp, top = 4.dp, end = 20.dp, bottom = 10.dp),
+                )
+            }
+        }
+        item("controls", contentType = "controls") {
             KiyoriSettingsGroupCard(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
             ) {
@@ -132,16 +164,13 @@ internal fun ToolboxLibrary(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     ToolboxEditorSearch(query, enabled = true) { query = it }
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(ToolboxFilter.entries, key = { it.name }) { option ->
-                            com.kiyori.ui.components.KiyoriCapsuleChip(
-                                label = stringResource(option.label),
-                                selected = filter == option,
-                                onClick = { filter = option },
-                                compact = true,
-                            )
-                        }
-                    }
+                    KiyoriFilterStrip(
+                        items = filterItems,
+                        selected = filter,
+                        onSelect = { filter = it },
+                        contentPadding = PaddingValues(0.dp),
+                        compact = true,
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -230,19 +259,18 @@ internal fun ToolboxLibrary(
                 query = ""
             }
         }
-        if (display != null) items(matches, key = { "tool:" + it.id }) { tool ->
+        if (display != null) items(matches, key = { "tool:" + it.id }, contentType = { "tool_row" }) { tool ->
             val checked = tool.id in visible
             val group = groups[toolboxGroupId(tool, display)]
             val favorite = tool.id in display.favorites
             val shortcut = tool.id in display.aiDrawerShortcuts
             var menu by remember { mutableStateOf(false) }
-            Surface(
+            KiyoriGlassCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 4.dp),
                 shape = KiyoriUiShapes.card,
-                color = colors.cardBackground,
-                border = BorderStroke(0.6.dp, colors.divider),
+                contentPadding = PaddingValues(0.dp),
             ) {
                 Row(
                     Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
@@ -279,20 +307,20 @@ internal fun ToolboxLibrary(
                                     )
                                 }
                                 if (favorite) {
-                                    AssistantStatusPill(
+                                    KiyoriInlineBadge(
                                         text = stringResource(R.string.ks_toolbox_badge_favorite),
                                         tone = KiyoriSemanticTone.ORANGE,
                                     )
                                 }
                                 if (shortcut) {
-                                    AssistantStatusPill(
+                                    KiyoriInlineBadge(
                                         text = stringResource(R.string.ks_toolbox_badge_drawer),
                                         tone = KiyoriSemanticTone.CYAN,
                                     )
                                 }
                             }
                         }
-                        com.kiyori.ui.components.KiyoriSwitch(checked, onCheckedChange = null, enabled = enabled)
+                        KiyoriSwitch(checked, onCheckedChange = null, enabled = enabled)
                     }
                     Box {
                         IconButton(enabled = enabled, onClick = { menu = true }) {

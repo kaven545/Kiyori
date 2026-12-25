@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ktm_recent_tools">Recently Used</string>
+    <string name="ktm_recent_clear">Clear</string>
+    <string name="ktm_manage_groups_action">Manage Groups</string>
+    <string name="ktm_current_layout_desc">Current layout: %1$s, tap to switch to %2$s</string>
+    <string name="ktm_all_categories">All</string>
+    <string name="ktm_library_stat_visible">Visible</string>
+    <string name="ktm_library_stat_hidden">Hidden</string>
+    <string name="ktm_library_stat_favorites">Favorites</string>
+    <string name="ktm_library_stat_shortcuts">AI Drawer</string>
+    <string name="ktm_library_subtitle">Manage workbench visibility, group assignments, colors, and AI drawer shortcuts</string>
+    <string name="ktm_group_drag_hint">Long-press the handle to drag and reorder groups</string>
+    <string name="ktm_group_drag_handle">Drag to reorder group</string>
+    <string name="ktm_reorder_section">Reorder</string>
+</resources>

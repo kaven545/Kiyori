@@ -1,5 +1,6 @@
 package com.kiyori.feature.documents
 
+import androidx.compose.runtime.Immutable
 import java.util.Locale
 
 internal enum class DocumentListFilter(val label: String) {
@@ -40,9 +41,9 @@ internal fun DocumentListSort.directionLabel(reverse: Boolean): String = when (t
 internal fun projectDocumentRecords(records: List<RecentDocument>, query: String, favorites: Boolean,
     filter: DocumentListFilter, sort: DocumentListSort, source: DocumentListSource = DocumentListSource.ALL,
     reverse: Boolean = false): List<RecentDocument> {
+    val trimmedQuery = query.trim()
     val matched = records.filter {
-        (if (favorites) it.favorite else !it.historyRemoved) && it.name.contains(query.trim(), ignoreCase = true) &&
-            filter.matches(DocumentKind.detect(it.name)) && source.matches(it)
+        matchesDocumentRecord(it, trimmedQuery, favorites, filter, source)
     }
     val ordered = when (sort) {
         DocumentListSort.RECENT -> matched
@@ -53,9 +54,85 @@ internal fun projectDocumentRecords(records: List<RecentDocument>, query: String
     return if (reverse) ordered.reversed() else ordered
 }
 
+/** 轻量计数投影：与 [projectDocumentRecords] 使用完全一致的过滤语义，但不分配结果列表也不执行排序。 */
+internal fun countDocumentRecords(
+    records: List<RecentDocument>,
+    query: String,
+    favorites: Boolean,
+    filter: DocumentListFilter,
+    source: DocumentListSource = DocumentListSource.ALL,
+): Int {
+    val trimmedQuery = query.trim()
+    var count = 0
+    for (row in records) {
+        if (matchesDocumentRecord(row, trimmedQuery, favorites, filter, source)) count++
+    }
+    return count
+}
+
+private fun matchesDocumentRecord(
+    row: RecentDocument,
+    trimmedQuery: String,
+    favorites: Boolean,
+    filter: DocumentListFilter,
+    source: DocumentListSource,
+): Boolean {
+    if (if (favorites) !row.favorite else row.historyRemoved) return false
+    if (trimmedQuery.isNotEmpty() && !row.name.contains(trimmedQuery, ignoreCase = true)) return false
+    if (filter != DocumentListFilter.ALL && !filter.matches(DocumentKind.detect(row.name))) return false
+    if (source != DocumentListSource.ALL && !source.matches(row)) return false
+    return true
+}
+
+/** 预解析的列表展示投影，消除每行每次重组重复解析扩展名、路径与阅读进度标签的开销。 */
+@Immutable
+internal data class DocumentLibraryDisplayItem(
+    val row: RecentDocument,
+    val recordKey: String,
+    val kind: DocumentKind?,
+    val kindLabel: String,
+    val sourceLabel: String,
+    val parentLocation: String?,
+    val progressBadge: String?,
+)
+
+internal fun formatDocumentProgressBadge(row: RecentDocument, kind: DocumentKind?): String? {
+    val sectionIndex = row.section
+    val charOffset = row.character ?: row.offset
+    return when (kind) {
+        DocumentKind.PDF -> if (sectionIndex > 0) "第 ${sectionIndex + 1} 页" else null
+        DocumentKind.PPTX -> if (sectionIndex > 0) "第 ${sectionIndex + 1} 页" else null
+        DocumentKind.XLSX -> if (sectionIndex > 0) "工作表 ${sectionIndex + 1}" else null
+        DocumentKind.EPUB -> if (sectionIndex > 0) "第 ${sectionIndex + 1} 章" else if (charOffset > 0) "已读" else null
+        else -> when {
+            sectionIndex > 0 -> "第 ${sectionIndex + 1} 节"
+            charOffset > 0 -> "已阅读"
+            else -> null
+        }
+    }
+}
+
+internal fun projectDocumentDisplayItems(records: List<RecentDocument>): List<DocumentLibraryDisplayItem> =
+    records.map { row ->
+        val kind = DocumentKind.detect(row.name)
+        DocumentLibraryDisplayItem(
+            row = row,
+            recordKey = row.recordKey(),
+            kind = kind,
+            kindLabel = kind?.label ?: "文档",
+            sourceLabel = row.sourceLabel(),
+            parentLocation = row.parentLocation(),
+            progressBadge = formatDocumentProgressBadge(row, kind),
+        )
+    }
+
 /** 选择始终与当前可见投影相交，范围改变和记录删除都不能遗留隐藏目标。 */
-internal fun visibleDocumentSelection(selected: Set<String>, records: List<RecentDocument>): Set<String> =
-    selected.intersect(records.map { it.recordKey() }.toSet())
+internal fun visibleDocumentSelection(selected: Set<String>, records: List<RecentDocument>): Set<String> {
+    if (selected.isEmpty() || records.isEmpty()) return emptySet()
+    val visibleKeys = HashSet<String>(records.size * 2)
+    for (row in records) visibleKeys.add(row.recordKey())
+    return selected.filterTo(LinkedHashSet()) { it in visibleKeys }
+}
 
 internal fun RecentDocument.parentLocation(): String? = documentSourceParent(source)
 

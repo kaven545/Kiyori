@@ -40,6 +40,7 @@ internal fun ToolboxMoveToolsDrawer(
 ) {
     val display = preferences.value ?: ToolboxDisplayPreferences()
     val groups = remember(display.layout) { display.layout.orderedGroups().associateBy { it.id } }
+    val groupList = remember(groups) { groups.values.toList() }
     var selected by rememberSaveable(stateSaver = selectionSaver) { mutableStateOf(initialIds) }
     var choosingGroup by rememberSaveable { mutableStateOf(initialIds.isNotEmpty()) }
     var target by rememberSaveable { mutableStateOf<String?>(null) }
@@ -50,9 +51,11 @@ internal fun ToolboxMoveToolsDrawer(
     val reducedMotion = rememberKiyoriReducedMotion()
     val membership = remember(tools, display.layout) { tools.associate { it.id to toolboxGroupId(it, display) } }
     val matches = remember(tools, display, query) { searchToolboxItems(tools, display, query) }
-    val matchIds = matches.map { it.id }.toSet()
-    val current = selected.intersect(membership.keys)
-    val moving = target?.takeIf { it in groups }?.let { movedToolIds(current, membership, it) }.orEmpty()
+    val matchIds = remember(matches) { matches.mapTo(linkedSetOf()) { it.id } }
+    val current = remember(selected, membership) { selected.intersect(membership.keys) }
+    val moving = remember(target, groups, current, membership) {
+        target?.takeIf { it in groups }?.let { movedToolIds(current, membership, it) }.orEmpty()
+    }
     val enabled = preferences.value != null && !preferences.saving
     LaunchedEffect(membership) {
         selected = selected.intersect(membership.keys)
@@ -106,7 +109,7 @@ internal fun ToolboxMoveToolsDrawer(
                             Text(stringResource(R.string.ktm_where), Modifier.padding(8.dp),
                                 style = MaterialTheme.typography.bodySmall)
                         }
-                        items(groups.values.toList(), key = { it.id }) { group ->
+                        items(groupList, key = { it.id }) { group ->
                             val count = current.count { membership[it] != group.id }
                             val canMove = enabled && count > 0
                             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)

@@ -1,5 +1,6 @@
 package com.kiyori.feature.toolbox
 
+import android.content.Context
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.MusicNote
@@ -432,4 +433,33 @@ internal fun searchToolboxItems(
 ): List<ToolboxItem> {
     val ordered = orderedToolboxGroups(items, preferences).values.flatten()
     return if (query.isBlank()) ordered else ordered.filter { it.matches(query) }
+}
+
+/** 投影最近使用工具列表，自动过滤已卸载或已隐藏工具。 */
+internal fun recentToolboxItems(
+    items: List<ToolboxItem>,
+    recentIds: List<String>,
+): List<ToolboxItem> = orderedToolboxFavorites(items, recentIds)
+
+/**
+ * 工具箱与 AI 抽屉快捷入口共用的唯一路由分发器，避免在多处重复硬编码 `when (tool.id)` 映射。
+ */
+internal fun openToolboxEntry(
+    context: Context,
+    tool: ToolboxItem,
+    onOpenDocument: () -> Unit,
+    onOpenMusic: () -> Unit,
+    onOpenWeather: () -> Unit,
+    onOpenRegisteredTool: (ToolboxItem) -> Unit,
+) {
+    when (tool.id) {
+        DOCUMENT_TOOL_ID -> onOpenDocument()
+        MUSIC_TOOL_ID -> onOpenMusic()
+        WEATHER_TOOL_ID -> onOpenWeather()
+        READING_TOOL_ID -> com.kiyori.integration.reading.ReaderLauncher.openShelf(context)
+        "toolbox.anima_local_generation" -> com.kiyori.integration.imagegeneration.NightmareLauncher.open(context)
+        "toolbox.html_packager" -> com.kiyori.integration.webtoapp.WebToAppLauncher.open(context)
+        "toolbox.runtime_performance" -> com.kiyori.integration.performance.PerformanceMonitorLauncher.open(context)
+        else -> onOpenRegisteredTool(tool)
+    }
 }

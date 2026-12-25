@@ -60,10 +60,18 @@ import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveSettingsHomeIconColors
 import com.kiyori.platform.logging.KiyoriLogger
+import com.kiyori.ui.components.KiyoriActionIconStrip
+import com.kiyori.ui.components.KiyoriActionStripItem
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriDrawerScaffold
+import com.kiyori.ui.components.KiyoriFilterStrip
+import com.kiyori.ui.components.KiyoriGlassCard
+import com.kiyori.ui.components.KiyoriInlineNotice
+import com.kiyori.ui.components.KiyoriListDivider
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.KiyoriSearchTopBar
+import com.kiyori.ui.components.KiyoriSheetActionRow
 import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.ui.components.kiyoriIconColor
@@ -72,8 +80,12 @@ import com.kiyori.ui.components.settings.KiyoriSearchCapsuleButton
 import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import com.kiyori.ui.components.settings.KiyoriSettingsNavigationIcon
 import com.kiyori.ui.components.settings.calculateKiyoriSettingsHeaderFrame
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.kiyori.design.theme.KiyoriSemanticTone
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+
+private const val TOOLBOX_CATEGORY_ALL = "__all__"
 
 @Stable
 internal class ToolboxPreferenceState(val store: ToolboxPreferences) {
@@ -98,6 +110,17 @@ internal class ToolboxPreferenceState(val store: ToolboxPreferences) {
             false
         }
         finally { saving = false }
+    }
+
+    /** 记录最近使用不阻塞前台保存锁，失败仅写诊断日志不影响用户打开工具。 */
+    suspend fun recordRecentBestEffort(toolId: String) {
+        try {
+            store.recordToolUsed(toolId)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            KiyoriLogger.w("ToolboxPreferences", "Record recent tool skipped: ${error.javaClass.simpleName}")
+        }
     }
 }
 
@@ -145,6 +168,8 @@ internal fun ToolboxPage(
     var query by rememberSaveable { mutableStateOf("") }
     var previousQuery by rememberSaveable { mutableStateOf("") }
     var editingGroup by rememberSaveable { mutableStateOf<String?>(null) }
+    var managingGroups by rememberSaveable { mutableStateOf(false) }
+    var selectedCategory by rememberSaveable { mutableStateOf(TOOLBOX_CATEGORY_ALL) }
     val display = preferences.value ?: ToolboxDisplayPreferences()
     val tools = remember(catalog, display.hiddenToolIds) { catalog.visibleOnWorkbench(display) }
     val palette = display.colors
@@ -159,6 +184,14 @@ internal fun ToolboxPage(
     val focus = LocalFocusManager.current
     val requester = remember { FocusRequester() }
     val reducedMotion = rememberKiyoriReducedMotion()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val headerCollapseFraction by remember(listState, density) {
+        derivedStateOf {
+            val collapsePx = with(density) { 56.dp.toPx() }.coerceAtLeast(1f)
+            if (listState.firstVisibleItemIndex > 0) 1f
+            else (listState.firstVisibleItemScrollOffset / collapsePx).coerceIn(0f, 1f)
+        }
+    }
     fun showMenu(tool: ToolboxItem, group: String) {
         focus.clearFocus()
         menuGroup = group
@@ -182,21 +215,20 @@ internal fun ToolboxPage(
     }
     val open: (ToolboxItem) -> Unit = { tool ->
         focus.clearFocus()
-        when (tool.id) {
-            DOCUMENT_TOOL_ID -> onOpenDocument()
-            MUSIC_TOOL_ID -> onOpenMusic()
-            WEATHER_TOOL_ID -> onOpenWeather()
-            READING_TOOL_ID -> com.kiyori.integration.reading.ReaderLauncher.openShelf(context)
-            "toolbox.anima_local_generation" -> com.kiyori.integration.imagegeneration.NightmareLauncher.open(context)
-            "toolbox.html_packager" -> com.kiyori.integration.webtoapp.WebToAppLauncher.open(context)
-            "toolbox.runtime_performance" -> com.kiyori.integration.performance.PerformanceMonitorLauncher.open(context)
-            else -> tool.entry?.let(onOpenTool)
-        }
+        scope.launch { preferences.recordRecentBestEffort(tool.id) }
+        openToolboxEntry(
+            context = context,
+            tool = tool,
+            onOpenDocument = onOpenDocument,
+            onOpenMusic = onOpenMusic,
+            onOpenWeather = onOpenWeather,
+            onOpenRegisteredTool = { item -> item.entry?.let(onOpenTool) },
+        )
     }
 
     KiyoriSettingsTheme {
         val mistColors = kiyoriMistBackdropColors()
-        val statusBarHeight = with(androidx.compose.ui.platform.LocalDensity.current) {
+        val statusBarHeight = with(density) {
             WindowInsets.statusBars.getTop(this).toDp()
         }
         Box(modifier.fillMaxSize().kiyoriMistBackdrop(mistColors)) {
@@ -210,8 +242,8 @@ internal fun ToolboxPage(
                     navigationIcon = KiyoriSettingsNavigationIcon.BACK,
                     navigationIconVisible = onBack != null,
                     statusBarHeight = statusBarHeight,
-                    frame = calculateKiyoriSettingsHeaderFrame(1f),
-                    headerActionWidth = (KiyoriTopBarGeometry.action * 2).dp,
+                    frame = calculateKiyoriSettingsHeaderFrame(headerCollapseFraction),
+                    headerActionWidth = (KiyoriTopBarGeometry.action * 3).dp,
                     headerAction = {
                         Row {
                             val targetMode = when (display.viewMode) {
@@ -219,18 +251,39 @@ internal fun ToolboxPage(
                                 ToolboxViewMode.CAPSULES -> ToolboxViewMode.GRID
                                 ToolboxViewMode.GRID -> ToolboxViewMode.LIST
                             }
-                            val (labelRes, layoutIcon) = when (targetMode) {
+                            val (currentLabelRes, currentLayoutIcon) = when (display.viewMode) {
+                                ToolboxViewMode.LIST -> R.string.toolbox_layout_list to Icons.AutoMirrored.Outlined.ViewList
                                 ToolboxViewMode.CAPSULES -> R.string.toolbox_layout_capsules to Icons.Outlined.Apps
                                 ToolboxViewMode.GRID -> R.string.ktm_grid to Icons.Outlined.GridView
-                                ToolboxViewMode.LIST -> R.string.toolbox_layout_list to Icons.AutoMirrored.Outlined.ViewList
                             }
-                            val targetLabel = stringResource(labelRes)
+                            val targetLabelRes = when (targetMode) {
+                                ToolboxViewMode.CAPSULES -> R.string.toolbox_layout_capsules
+                                ToolboxViewMode.GRID -> R.string.ktm_grid
+                                ToolboxViewMode.LIST -> R.string.toolbox_layout_list
+                            }
                             KiyoriTopBarIconButton(
                                 enabled = preferences.value != null && !preferences.saving,
                                 onClick = { scope.launch { preferences.save { setViewMode(targetMode) } } },
                             ) {
-                                Icon(layoutIcon,
-                                    stringResource(R.string.toolbox_switch_layout, targetLabel), tint = MaterialTheme.colorScheme.onSurface)
+                                Icon(
+                                    currentLayoutIcon,
+                                    stringResource(
+                                        R.string.ktm_current_layout_desc,
+                                        stringResource(currentLabelRes),
+                                        stringResource(targetLabelRes),
+                                    ),
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                            KiyoriTopBarIconButton(
+                                enabled = preferences.value != null && !preferences.saving,
+                                onClick = { managingGroups = true },
+                            ) {
+                                Icon(
+                                    Icons.Outlined.Tune,
+                                    stringResource(R.string.ktm_manage_groups_action),
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
                             }
                             KiyoriTopBarIconButton(onClick = onOpenSettings) {
                                 Icon(Icons.Outlined.Settings, stringResource(R.string.ktm_settings),
@@ -266,6 +319,33 @@ internal fun ToolboxPage(
                     val groups = remember(tools, display.layout, display.categoryOrders) {
                         orderedToolboxGroups(tools, display)
                     }
+                    val nonEmptyGroups = remember(groups) {
+                        groups.entries.filter { it.value.isNotEmpty() }
+                    }
+                    val favorites = remember(tools, display.favorites) {
+                        orderedToolboxFavorites(tools, display.favorites)
+                    }
+                    val recentTools = remember(tools, display.recentToolIds) {
+                        recentToolboxItems(tools, display.recentToolIds)
+                    }
+                    LaunchedEffect(nonEmptyGroups, selectedCategory) {
+                        if (selectedCategory != TOOLBOX_CATEGORY_ALL &&
+                            nonEmptyGroups.none { it.key.id == selectedCategory }
+                        ) {
+                            selectedCategory = TOOLBOX_CATEGORY_ALL
+                        }
+                    }
+                    val allCategoryLabel = stringResource(R.string.ktm_all_categories)
+                    val categoryTabs = buildList {
+                        add(TOOLBOX_CATEGORY_ALL to allCategoryLabel)
+                        nonEmptyGroups.forEach { (group, _) ->
+                            add(group.id to group.displayTitle())
+                        }
+                    }
+                    val filteredGroups = remember(nonEmptyGroups, selectedCategory) {
+                        if (selectedCategory == TOOLBOX_CATEGORY_ALL) nonEmptyGroups
+                        else nonEmptyGroups.filter { it.key.id == selectedCategory }
+                    }
                     val matches = remember(tools, display.layout, display.categoryOrders, searching, query) {
                         when {
                             !searching -> emptyList()
@@ -278,7 +358,7 @@ internal fun ToolboxPage(
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                         modifier = Modifier.weight(1f)) {
                         if (tools.isEmpty() && catalog.isNotEmpty()) {
-                            item("hiddenTools") {
+                            item("hiddenTools", contentType = "state_empty") {
                                 KiyoriStateMessage(
                                     title = stringResource(R.string.ktm_all_hidden),
                                     icon = Icons.Outlined.Widgets,
@@ -294,53 +374,137 @@ internal fun ToolboxPage(
                                 )
                             }
                         } else if (searching) {
-                            item("search") {
-                                Text(stringResource(if (query.isBlank()) R.string.ktm_all_count else R.string.ktm_match_count, matches.size), Modifier.padding(vertical = 16.dp), style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                if (matches.isEmpty()) KiyoriStateMessage(
-                                    stringResource(R.string.ktm_no_results), stringResource(R.string.ktm_retry_terms),
-                                    badge = { Icon(Icons.Outlined.SearchOff, null, Modifier.size(32.dp), tint = kiyoriIconColor(Icons.Outlined.SearchOff)) },
-                                    action = { TextButton(onClick = { query = ""; requester.requestFocus() }) { Text(stringResource(R.string.ktm_show_all)) } },
+                            item("search_header", contentType = "search_header") {
+                                Text(
+                                    stringResource(if (query.isBlank()) R.string.ktm_all_count else R.string.ktm_match_count, matches.size),
+                                    Modifier.padding(vertical = 6.dp),
+                                    style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelLarge),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                                ToolboxToolCollection(matches, palette, display.viewMode, open, { showMenu(it, toolboxGroupId(it, display)) })
+                            }
+                            if (matches.isEmpty()) {
+                                item("search_empty", contentType = "state_empty") {
+                                    KiyoriStateMessage(
+                                        stringResource(R.string.ktm_no_results), stringResource(R.string.ktm_retry_terms),
+                                        badge = { Icon(Icons.Outlined.SearchOff, null, Modifier.size(32.dp), tint = kiyoriIconColor(Icons.Outlined.SearchOff)) },
+                                        action = { TextButton(onClick = { query = ""; requester.requestFocus() }) { Text(stringResource(R.string.ktm_show_all)) } },
+                                    )
+                                }
+                            } else if (display.viewMode == ToolboxViewMode.LIST) {
+                                itemsIndexed(
+                                    items = matches,
+                                    key = { _, tool -> "search:${tool.id}" },
+                                    contentType = { _, _ -> "search_row" },
+                                ) { _, tool ->
+                                    KiyoriGlassCard(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = KiyoriUiShapes.card,
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                    ) {
+                                        ToolboxToolRow(
+                                            tool = tool,
+                                            palette = palette,
+                                            onOpen = open,
+                                            onMenu = { showMenu(it, toolboxGroupId(it, display)) },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    }
+                                }
+                            } else {
+                                item("search_collection", contentType = "search_collection") {
+                                    ToolboxGroupCard {
+                                        ToolboxToolCollection(matches, palette, display.viewMode, open, { showMenu(it, toolboxGroupId(it, display)) })
+                                    }
+                                }
                             }
                         } else {
-                            item("toolbox_search_capsule") {
+                            item("toolbox_search_capsule", contentType = "search_capsule") {
                                 KiyoriSearchCapsuleButton(
                                     placeholder = searchLabel,
                                     onClick = { onSearchChange(true) },
                                 )
                             }
-                            if (tools.isNotEmpty()) item("favorites") {
-                                ToolboxGroupCard {
-                                    val favorites = orderedToolboxFavorites(tools, preferences.value?.favorites.orEmpty())
-                                    val favCollapsed = preferences.value?.collapsed?.contains(TOOLBOX_FAVORITES_GROUP) == true
-                                    ToolboxSectionTitle(stringResource(R.string.ktm_favorites), favCollapsed,
-                                        count = favorites.size,
-                                        enabled = preferences.value != null && !preferences.saving,
-                                        onToggle = { scope.launch { preferences.save { toggleCategory(TOOLBOX_FAVORITES_GROUP) } } },
-                                        onManage = { editingGroup = TOOLBOX_FAVORITES_GROUP })
-                                    AnimatedVisibility(
-                                        visible = !favCollapsed,
-                                        enter = KiyoriMotion.panelEnter(reducedMotion),
-                                        exit = KiyoriMotion.panelExit(reducedMotion),
-                                    ) {
-                                        Column {
-                                            if (preferences.value != null && favorites.isEmpty()) OutlinedButton(onClick = { editingGroup = TOOLBOX_FAVORITES_GROUP }, enabled = !preferences.saving) {
-                                                Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.ktm_add_favorite))
+                            if (categoryTabs.size > 2) {
+                                item("toolbox_category_strip", contentType = "category_strip") {
+                                    KiyoriFilterStrip(
+                                        items = categoryTabs,
+                                        selected = selectedCategory,
+                                        onSelect = { selectedCategory = it },
+                                        contentPadding = PaddingValues(0.dp),
+                                        compact = true,
+                                    )
+                                }
+                            }
+                            if (selectedCategory == TOOLBOX_CATEGORY_ALL && recentTools.isNotEmpty()) {
+                                item("recent_tools", contentType = "recent_card") {
+                                    ToolboxGroupCard {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 40.dp)
+                                                .padding(horizontal = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.ktm_recent_tools),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Medium,
+                                                color = LocalKiyoriSettingsColors.current.secondaryText,
+                                                modifier = Modifier.semantics { heading() },
+                                            )
+                                            TextButton(
+                                                enabled = !preferences.saving,
+                                                onClick = { scope.launch { preferences.save { clearRecentTools() } } },
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                            ) {
+                                                Text(
+                                                    text = stringResource(R.string.ktm_recent_clear),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                )
                                             }
-                                            ToolboxToolCollection(favorites, palette, display.viewMode, open, { showMenu(it, TOOLBOX_FAVORITES_GROUP) })
+                                        }
+                                        ToolboxCapsules(
+                                            tools = recentTools,
+                                            palette = palette,
+                                            onOpen = open,
+                                            onMenu = { showMenu(it, toolboxGroupId(it, display)) },
+                                        )
+                                    }
+                                }
+                            }
+                            if (selectedCategory == TOOLBOX_CATEGORY_ALL && tools.isNotEmpty()) {
+                                item("favorites", contentType = "group_card") {
+                                    ToolboxGroupCard {
+                                        val favCollapsed = display.collapsed.contains(TOOLBOX_FAVORITES_GROUP)
+                                        ToolboxSectionTitle(stringResource(R.string.ktm_favorites), favCollapsed,
+                                            count = favorites.size,
+                                            enabled = !preferences.saving,
+                                            onToggle = { scope.launch { preferences.save { toggleCategory(TOOLBOX_FAVORITES_GROUP) } } },
+                                            onManage = { editingGroup = TOOLBOX_FAVORITES_GROUP })
+                                        AnimatedVisibility(
+                                            visible = !favCollapsed,
+                                            enter = KiyoriMotion.panelEnter(reducedMotion),
+                                            exit = KiyoriMotion.panelExit(reducedMotion),
+                                        ) {
+                                            Column {
+                                                if (favorites.isEmpty()) OutlinedButton(onClick = { editingGroup = TOOLBOX_FAVORITES_GROUP }, enabled = !preferences.saving) {
+                                                    Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.ktm_add_favorite))
+                                                }
+                                                ToolboxToolCollection(favorites, palette, display.viewMode, open, { showMenu(it, TOOLBOX_FAVORITES_GROUP) })
+                                            }
                                         }
                                     }
                                 }
                             }
-                            groups.forEach { (category, items) ->
-                                if (items.isNotEmpty()) item(category.id) {
+                            filteredGroups.forEach { (category, items) ->
+                                item(category.id, contentType = "group_card") {
                                     ToolboxGroupCard {
-                                        val catCollapsed = preferences.value?.collapsed?.contains(category.id) == true
+                                        val catCollapsed = selectedCategory == TOOLBOX_CATEGORY_ALL &&
+                                            display.collapsed.contains(category.id)
                                         ToolboxSectionTitle(category.displayTitle(), catCollapsed,
                                             count = items.size,
-                                            enabled = preferences.value != null && !preferences.saving,
+                                            enabled = !preferences.saving,
                                             onToggle = { scope.launch { preferences.save { toggleCategory(category.id) } } },
                                             onManage = { editingGroup = category.id })
                                         AnimatedVisibility(
@@ -375,6 +539,9 @@ internal fun ToolboxPage(
             }
             }
         }
+        if (managingGroups && active) {
+            ToolboxGroupManager(catalog, preferences, onDismiss = { managingGroups = false })
+        }
         tools.firstOrNull { it.id == movingId }?.takeIf { active }?.let { tool ->
             ToolboxMoveToolsDrawer(catalog, preferences, setOf(tool.id), onDismiss = { movingId = null })
         }
@@ -388,73 +555,154 @@ internal fun ToolboxPage(
             val inFavorites = menuGroup == TOOLBOX_FAVORITES_GROUP
             val actualGroup = toolboxGroupId(tool, display)
             val groupTitle = if (inFavorites) stringResource(R.string.ktm_favorites) else display.layout.orderedGroups().firstOrNull { it.id == actualGroup }?.displayTitle() ?: stringResource(R.string.ktm_group_extension)
-            val groupItems = if (inFavorites) orderedToolboxFavorites(tools, preferences.value?.favorites.orEmpty())
+            val groupIds = remember(tools, inFavorites, actualGroup, display) {
+                val groupItems = if (inFavorites) orderedToolboxFavorites(tools, display.favorites)
                 else orderedToolboxGroup(tools, actualGroup, display)
-            val groupIds = groupItems.map { it.id }
+                groupItems.map { it.id }
+            }
             var afterDismiss by remember(tool.id) { mutableStateOf<(() -> Unit)?>(null) }
             KiyoriModalBottomDrawer(onDismissRequest = { menuId = null; afterDismiss?.invoke() },
                 confirmDismiss = { !preferences.saving }) { dismiss ->
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    Row(Modifier.padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        ToolboxToolIcon(tool, palette)
-                        Column(Modifier.weight(1f)) { Text(tool.title, style = MaterialTheme.typography.titleMedium)
-                            Text(stringResource(R.string.ktm_scope, groupTitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                        if (preferences.saving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                KiyoriDrawerScaffold(
+                    title = tool.title,
+                    onClose = dismiss,
+                    scrollableContent = false,
+                    headerAction = {
+                        if (preferences.saving) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        }
+                    },
+                ) {
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.ktm_scope, groupTitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                        val moveActions = listOf(
+                            Triple(ToolboxMove.FIRST, stringResource(R.string.ktm_first), Icons.Outlined.VerticalAlignTop),
+                            Triple(ToolboxMove.PREVIOUS, stringResource(R.string.ktm_up), Icons.Outlined.ArrowUpward),
+                            Triple(ToolboxMove.NEXT, stringResource(R.string.ktm_down), Icons.Outlined.ArrowDownward),
+                            Triple(ToolboxMove.LAST, stringResource(R.string.ktm_last), Icons.Outlined.VerticalAlignBottom),
+                        ).map { (move, label, icon) ->
+                            KiyoriActionStripItem(
+                                icon = icon,
+                                label = label,
+                                enabled = preferences.value != null && !preferences.saving && moveToolboxItem(groupIds, tool.id, move) != groupIds,
+                                tone = KiyoriSemanticTone.BLUE,
+                                onClick = {
+                                    scope.launch {
+                                        // 在 DataStore 原子事务内重新解析顺序，不使用打开菜单时的过期下标。
+                                        val reorder: (List<String>) -> List<String> = { stored ->
+                                            val visible = if (inFavorites) orderedToolboxFavorites(tools, stored)
+                                            else orderedToolboxGroup(tools, actualGroup, preferences.value ?: display, stored)
+                                            mergeToolboxVisibleOrder(stored, moveToolboxItem(visible.map { it.id }, tool.id, move))
+                                        }
+                                        if (preferences.save {
+                                            if (inFavorites) updateFavorites(reorder)
+                                            else updateCategoryOrder(actualGroup, display.layout, reorder)
+                                        }) dismiss()
+                                    }
+                                },
+                            )
+                        }
+                        KiyoriActionIconStrip(items = moveActions)
+
+                        KiyoriGlassCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = KiyoriUiShapes.groupCard,
+                            contentPadding = PaddingValues(vertical = 4.dp),
+                        ) {
+                            KiyoriSheetActionRow(
+                                title = stringResource(R.string.ktm_open),
+                                icon = Icons.AutoMirrored.Outlined.OpenInNew,
+                                iconTone = KiyoriSemanticTone.BLUE,
+                                enabled = !preferences.saving,
+                                onClick = { if (!preferences.saving) { afterDismiss = { open(tool) }; dismiss() } },
+                            )
+                            KiyoriListDivider(insetStart = 62.dp)
+                            val favorite = tool.id in display.favorites
+                            KiyoriSheetActionRow(
+                                title = stringResource(if (favorite) R.string.ktm_unpin else R.string.ktm_pin),
+                                icon = if (favorite) Icons.Outlined.Star else Icons.Outlined.StarOutline,
+                                iconTone = KiyoriSemanticTone.ORANGE,
+                                selected = favorite,
+                                enabled = preferences.value != null && !preferences.saving,
+                                onClick = {
+                                    scope.launch {
+                                        if (preferences.save { updateFavorites { if (tool.id in it) it - tool.id else it + tool.id } }) dismiss()
+                                    }
+                                },
+                            )
+                            KiyoriListDivider(insetStart = 62.dp)
+                            val inAiDrawer = tool.id in display.aiDrawerShortcuts
+                            KiyoriSheetActionRow(
+                                title = stringResource(if (inAiDrawer) R.string.ktm_pinned_drawer else R.string.ktm_pin_drawer),
+                                icon = Icons.AutoMirrored.Outlined.Shortcut,
+                                iconTone = KiyoriSemanticTone.CYAN,
+                                selected = inAiDrawer,
+                                enabled = preferences.value != null && !preferences.saving && !inAiDrawer,
+                                onClick = {
+                                    scope.launch {
+                                        if (preferences.save { updateAiDrawerShortcuts { it + tool.id } }) dismiss()
+                                    }
+                                },
+                            )
+                        }
+
+                        KiyoriGlassCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = KiyoriUiShapes.groupCard,
+                            contentPadding = PaddingValues(vertical = 4.dp),
+                        ) {
+                            KiyoriSheetActionRow(
+                                title = stringResource(R.string.ktm_move),
+                                icon = Icons.AutoMirrored.Outlined.DriveFileMove,
+                                iconTone = KiyoriSemanticTone.GREEN,
+                                enabled = preferences.value != null && !preferences.saving,
+                                showChevron = true,
+                                onClick = { afterDismiss = { movingId = tool.id }; dismiss() },
+                            )
+                            KiyoriListDivider(insetStart = 62.dp)
+                            KiyoriSheetActionRow(
+                                title = stringResource(R.string.ktm_color),
+                                icon = Icons.Outlined.Palette,
+                                iconTone = KiyoriSemanticTone.PURPLE,
+                                enabled = preferences.value != null && !preferences.saving,
+                                showChevron = true,
+                                onClick = { afterDismiss = { coloringId = tool.id }; dismiss() },
+                            )
+                            KiyoriListDivider(insetStart = 62.dp)
+                            KiyoriSheetActionRow(
+                                title = stringResource(R.string.ktm_info),
+                                icon = Icons.Outlined.Info,
+                                iconTone = KiyoriSemanticTone.BLUE,
+                                enabled = !preferences.saving,
+                                showChevron = true,
+                                onClick = { if (!preferences.saving) { afterDismiss = { detailsId = tool.id }; dismiss() } },
+                            )
+                            KiyoriListDivider(insetStart = 62.dp)
+                            KiyoriSheetActionRow(
+                                title = stringResource(R.string.ktm_hide),
+                                icon = Icons.Outlined.VisibilityOff,
+                                destructive = true,
+                                enabled = preferences.value != null && !preferences.saving,
+                                onClick = {
+                                    scope.launch {
+                                        if (preferences.save { setToolsVisible(setOf(tool.id), false) }) dismiss()
+                                    }
+                                },
+                            )
+                        }
+                        ToolboxPreferenceNotice(preferences)
                     }
-                    ToolboxMenuAction(stringResource(R.string.ktm_open), Icons.AutoMirrored.Outlined.OpenInNew, enabled = !preferences.saving,
-                        onClick = { if (!preferences.saving) { afterDismiss = { open(tool) }; dismiss() } })
-                    val favorite = tool.id in preferences.value?.favorites.orEmpty()
-                    ToolboxMenuAction(if (favorite) stringResource(R.string.ktm_unpin) else stringResource(R.string.ktm_pin), if (favorite) Icons.Outlined.Star else Icons.Outlined.StarOutline,
-                        enabled = preferences.value != null && !preferences.saving,
-                        onClick = { scope.launch {
-                            if (preferences.save { updateFavorites { if (tool.id in it) it - tool.id else it + tool.id } }) dismiss()
-                        } })
-                    val inAiDrawer = tool.id in display.aiDrawerShortcuts
-                    ToolboxMenuAction(if (inAiDrawer) stringResource(R.string.ktm_pinned_drawer) else stringResource(R.string.ktm_pin_drawer), Icons.AutoMirrored.Outlined.Shortcut,
-                        enabled = preferences.value != null && !preferences.saving && !inAiDrawer,
-                        onClick = { scope.launch {
-                            if (preferences.save { updateAiDrawerShortcuts { it + tool.id } }) dismiss()
-                        } })
-                    HorizontalDivider(Modifier.padding(vertical = 6.dp))
-                    listOf(
-                        Triple(ToolboxMove.FIRST, stringResource(R.string.ktm_first), Icons.Outlined.VerticalAlignTop),
-                        Triple(ToolboxMove.LAST, stringResource(R.string.ktm_last), Icons.Outlined.VerticalAlignBottom),
-                        Triple(ToolboxMove.PREVIOUS, stringResource(R.string.ktm_up), Icons.Outlined.ArrowUpward),
-                        Triple(ToolboxMove.NEXT, stringResource(R.string.ktm_down), Icons.Outlined.ArrowDownward),
-                    ).forEach { (move, label, icon) ->
-                        ToolboxMenuAction(label, icon,
-                            enabled = preferences.value != null && !preferences.saving && moveToolboxItem(groupIds, tool.id, move) != groupIds,
-                            onClick = { scope.launch {
-                                // 在 DataStore 原子事务内重新解析顺序，不使用打开菜单时的过期下标。
-                                val reorder: (List<String>) -> List<String> = { stored ->
-                                    val visible = if (inFavorites) orderedToolboxFavorites(tools, stored)
-                                        else orderedToolboxGroup(tools, actualGroup, preferences.value ?: display, stored)
-                                    mergeToolboxVisibleOrder(stored, moveToolboxItem(visible.map { it.id }, tool.id, move))
-                                }
-                                if (preferences.save {
-                                    if (inFavorites) updateFavorites(reorder)
-                                    else updateCategoryOrder(actualGroup, display.layout, reorder)
-                                }) dismiss()
-                            } })
-                    }
-                    HorizontalDivider(Modifier.padding(vertical = 6.dp))
-                    ToolboxMenuAction(stringResource(R.string.ktm_move), Icons.AutoMirrored.Outlined.DriveFileMove,
-                        enabled = preferences.value != null && !preferences.saving,
-                        onClick = { afterDismiss = { movingId = tool.id }; dismiss() })
-                    ToolboxMenuAction(stringResource(R.string.ktm_color), Icons.Outlined.Palette,
-                        enabled = preferences.value != null && !preferences.saving,
-                        onClick = { afterDismiss = { coloringId = tool.id }; dismiss() })
-                    ToolboxMenuAction(stringResource(R.string.ktm_hide), Icons.Outlined.VisibilityOff,
-                        enabled = preferences.value != null && !preferences.saving,
-                        onClick = { scope.launch {
-                            if (preferences.save { setToolsVisible(setOf(tool.id), false) }) dismiss()
-                        } })
-                    ToolboxMenuAction(stringResource(R.string.ktm_info), Icons.Outlined.Info, enabled = !preferences.saving,
-                        onClick = { if (!preferences.saving) { afterDismiss = { detailsId = tool.id }; dismiss() } })
-                    ToolboxPreferenceNotice(preferences)
-                    TextButton(onClick = dismiss, enabled = !preferences.saving, modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)) { Text(stringResource(R.string.ktm_cancel)) }
                 }
             }
         }
@@ -547,10 +795,16 @@ internal fun ToolboxMenuAction(label: String, icon: ImageVector,
 @Composable
 internal fun ToolboxPreferenceNotice(state: ToolboxPreferenceState) {
     val error = state.error
-    if (error != null) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(error), Modifier.weight(1f), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-        TextButton(onClick = { state.error = null; if (state.value == null) state.reload++ }) {
-            Text(if (state.value == null) stringResource(R.string.ktm_retry) else stringResource(R.string.ktm_dismiss))
-        }
+    if (error != null) {
+        KiyoriInlineNotice(
+            title = stringResource(error),
+            tone = KiyoriSemanticTone.RED,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            actionLabel = stringResource(if (state.value == null) R.string.ktm_retry else R.string.ktm_dismiss),
+            onAction = {
+                state.error = null
+                if (state.value == null) state.reload++
+            },
+        )
     } else if (state.value == null) LinearProgressIndicator(Modifier.fillMaxWidth())
 }

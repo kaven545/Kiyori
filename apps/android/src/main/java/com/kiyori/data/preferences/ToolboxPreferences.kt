@@ -24,6 +24,7 @@ private val Context.toolboxDataStore by preferencesDataStore(name = "kiyori_tool
 
 internal val defaultToolboxFavorites = listOf("kiyori.document_workbench", "kiyori.music")
 internal val defaultAiDrawerShortcuts = listOf("toolbox.memory_library")
+internal const val MAX_RECENT_TOOL_IDS = 8
 
 /** 名称为持久化协议，不能保存ordinal；旧数据没有此键时保留当前列表布局。 */
 internal enum class ToolboxViewMode { LIST, CAPSULES, GRID }
@@ -37,7 +38,24 @@ internal data class ToolboxDisplayPreferences(
     val aiDrawerShortcuts: List<String> = defaultAiDrawerShortcuts,
     val viewMode: ToolboxViewMode = ToolboxViewMode.LIST,
     val hiddenToolIds: Set<String> = emptySet(),
+    val recentToolIds: List<String> = emptyList(),
 )
+
+/** 纯函数：按 MRU 策略记录最近使用工具，去重并限制上限。 */
+internal fun appendRecentToolId(
+    current: List<String>,
+    id: String,
+    limit: Int = MAX_RECENT_TOOL_IDS,
+): List<String> {
+    if (id.isBlank() || limit <= 0) return current.take(limit.coerceAtLeast(0))
+    return buildList(limit) {
+        add(id)
+        for (existing in current) {
+            if (size >= limit) break
+            if (existing.isNotBlank() && existing != id) add(existing)
+        }
+    }
+}
 
 /** 常用、分类顺序与折叠共用一个持久来源；新增键缺省为空，兼容原有设置。 */
 internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
@@ -54,8 +72,18 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
     // 网格使用附加标记，旧版仍可恢复最近选择的列表或胶囊。
     private val gridKey = booleanPreferencesKey("grid_view_v1")
     private val hiddenKey = stringSetPreferencesKey("hidden_tools_v1")
+    private val recentToolsKey = stringPreferencesKey("recent_tool_ids_v1")
     private fun readLayout(values: Preferences): ToolboxLayout =
         values[layoutKey]?.let { Json.decodeFromString<ToolboxLayout>(it).validated() } ?: ToolboxLayout()
+    private fun readRecentTools(values: Preferences): List<String> =
+        values[recentToolsKey]?.let { raw ->
+            runCatching {
+                Json.decodeFromString<List<String>>(raw)
+                    .filter(String::isNotBlank)
+                    .distinct()
+                    .take(MAX_RECENT_TOOL_IDS)
+            }.getOrDefault(emptyList())
+        }.orEmpty()
     private fun readDisplay(values: Preferences): ToolboxDisplayPreferences =
         ToolboxDisplayPreferences(
             favorites = values[favoritesKey]?.let { Json.decodeFromString<List<String>>(it).distinct() } ?: defaultToolboxFavorites,
@@ -70,39 +98,60 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
                 Json.decodeFromString<List<String>>(it).filter(String::isNotBlank).distinct()
             } ?: defaultAiDrawerShortcuts,
             viewMode = if (values[gridKey] == true) ToolboxViewMode.GRID
-                else values[viewModeKey]?.let(ToolboxViewMode::valueOf) ?: ToolboxViewMode.LIST,
+                else values[viewModeKey]?.let { raw ->
+                    ToolboxViewMode.entries.firstOrNull { it.name == raw }
+                } ?: ToolboxViewMode.LIST,
+            recentToolIds = readRecentTools(values),
         )
     // 保存后重读确认时不再订阅一次带迁移的完整数据流，避免每次点击重复解码布局。
     internal suspend fun currentDisplay(): ToolboxDisplayPreferences =
         mergeToolboxEntryPreferences(readDisplay(store.data.first()))
 
     val data = store.data.onStart {
-        val beforeMigration = store.data.first()
-        val beforeDisplay = readDisplay(beforeMigration)
-        if (beforeMigration[imageGroupMigrationKey] != true && migrateToolboxImageGroup(beforeDisplay) != beforeDisplay) store.edit { values ->
-            if (values[imageGroupMigrationKey] != true) {
-                val current = readDisplay(values)
-                val migrated = migrateToolboxImageGroup(current)
-                values[layoutKey] = Json.encodeToString(migrated.layout)
-                values[categoryOrdersKey] = Json.encodeToString(migrated.categoryOrders)
-                values[imageGroupMigrationKey] = true
-            }
-        }
-        // 在首次发出偏好前原子迁移；纯函数幂等，导入旧备份后再次订阅也能正确合并。
-        val initial = readDisplay(store.data.first())
-        if (mergeToolboxEntryPreferences(initial) != initial) store.edit { values ->
-            val current = readDisplay(values)
-            val merged = mergeToolboxEntryPreferences(current)
-            if (merged != current) {
-                values[favoritesKey] = Json.encodeToString(merged.favorites)
-                values[categoryOrdersKey] = Json.encodeToString(merged.categoryOrders)
-                values[colorsKey] = Json.encodeToString(merged.colors)
-                values[layoutKey] = Json.encodeToString(merged.layout)
-                values[aiDrawerShortcutsKey] = Json.encodeToString(merged.aiDrawerShortcuts)
+        // 单次读取完成图片组与入口合并迁移探测，避免每次订阅连续两次解码 DataStore。
+        val snapshot = store.data.first()
+        val initialDisplay = readDisplay(snapshot)
+        val needsImageMigration =
+            snapshot[imageGroupMigrationKey] != true && migrateToolboxImageGroup(initialDisplay) != initialDisplay
+        val afterImage = if (needsImageMigration) migrateToolboxImageGroup(initialDisplay) else initialDisplay
+        val needsEntryMerge = mergeToolboxEntryPreferences(afterImage) != afterImage
+        if (needsImageMigration || needsEntryMerge) {
+            store.edit { values ->
+                var current = readDisplay(values)
+                if (values[imageGroupMigrationKey] != true) {
+                    val migrated = migrateToolboxImageGroup(current)
+                    if (migrated != current) {
+                        values[layoutKey] = Json.encodeToString(migrated.layout)
+                        values[categoryOrdersKey] = Json.encodeToString(migrated.categoryOrders)
+                        values[imageGroupMigrationKey] = true
+                        current = migrated
+                    }
+                }
+                val merged = mergeToolboxEntryPreferences(current)
+                if (merged != current) {
+                    values[favoritesKey] = Json.encodeToString(merged.favorites)
+                    values[categoryOrdersKey] = Json.encodeToString(merged.categoryOrders)
+                    values[colorsKey] = Json.encodeToString(merged.colors)
+                    values[layoutKey] = Json.encodeToString(merged.layout)
+                    values[aiDrawerShortcutsKey] = Json.encodeToString(merged.aiDrawerShortcuts)
+                }
             }
         }
     }.map { values ->
         mergeToolboxEntryPreferences(readDisplay(values))
+    }
+
+    /** 记录最近使用的工具 ID（MRU 去重并限制上限），不影响常用、分组或排序。 */
+    suspend fun recordToolUsed(id: String) {
+        if (id.isBlank()) return
+        store.edit { values ->
+            val updated = appendRecentToolId(readRecentTools(values), id)
+            values[recentToolsKey] = Json.encodeToString(updated)
+        }
+    }
+
+    suspend fun clearRecentTools() {
+        store.edit { values -> values.remove(recentToolsKey) }
     }
 
     /** 隐藏只限定工作台投影，不清除常用、归属、配色和其他入口。 */

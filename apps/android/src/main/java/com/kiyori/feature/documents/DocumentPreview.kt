@@ -34,6 +34,37 @@ import kotlinx.coroutines.sync.withLock
 
 internal data class DocumentPreview(val bitmap: Bitmap? = null, val message: String? = null)
 
+/**
+ * 本地文件预览身份的轻量内存索引：按 `(fileLength, lastModified)` 复用已计算好的 SHA-256 身份，
+ * 避免网格视图上下滚动 Office 文档时反复全文件流式读取和哈希；文件长度或修改时间变化即自动失效重算。
+ */
+internal class DocumentLocalFileIdentityCache(private val maxEntries: Int = 128) {
+    private data class Entry(val length: Long, val lastModified: Long, val identity: String)
+
+    private val entries = object : LinkedHashMap<String, Entry>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Entry>?): Boolean =
+            size > maxEntries
+    }
+
+    @Synchronized
+    fun get(cacheKey: String, length: Long, lastModified: Long): String? {
+        val entry = entries[cacheKey] ?: return null
+        if (entry.length == length && entry.lastModified == lastModified) {
+            return entry.identity
+        }
+        entries.remove(cacheKey)
+        return null
+    }
+
+    @Synchronized
+    fun put(cacheKey: String, length: Long, lastModified: Long, identity: String) {
+        entries[cacheKey] = Entry(length, lastModified, identity)
+    }
+
+    @Synchronized
+    fun size(): Int = entries.size
+}
+
 /** Workspace 的派生预览缓存。只读、有界、串行；不创建文档会话或第二个 Office 引擎。 */
 internal class DocumentPreviewStore(private val context: Context, private val dispatcher: CoroutineDispatcher) {
     private val lock = Mutex()
@@ -41,6 +72,7 @@ internal class DocumentPreviewStore(private val context: Context, private val di
         override fun sizeOf(key: String, value: DocumentPreview) = value.bitmap?.allocationByteCount ?: 256
     }
     private val office = mutableMapOf<String, DocumentPreview>()
+    private val officeIdentityCache = DocumentLocalFileIdentityCache(maxEntries = 128)
     private val directory get() = File(context.cacheDir, "document_previews")
     var revision by mutableIntStateOf(0); private set
 
@@ -58,9 +90,20 @@ internal class DocumentPreviewStore(private val context: Context, private val di
     }
 
     private suspend fun officeKey(row: RecentDocument, snapshot: File? = null): String {
+        val localFile = snapshot ?: if (!row.source.startsWith("content:")) sourceFile(row) else null
+        val fastCacheKey = if (localFile != null) {
+            "${row.recordKey()}|${localFile.absolutePath}"
+        } else {
+            null
+        }
+        val length = localFile?.length() ?: -1L
+        val lastModified = localFile?.lastModified() ?: -1L
+        if (fastCacheKey != null && length >= 0L) {
+            officeIdentityCache.get(fastCacheKey, length, lastModified)?.let { return it }
+        }
         val checksum = MessageDigest.getInstance("SHA-256")
-        val input = snapshot?.inputStream() ?: if (row.source.startsWith("content:"))
-            requireNotNull(context.contentResolver.openInputStream(row.source.toUri())) else sourceFile(row).inputStream()
+        val input = localFile?.inputStream()
+            ?: requireNotNull(context.contentResolver.openInputStream(row.source.toUri()))
         input.use { stream ->
             val buffer = ByteArray(32768); var total = 0L
             while (true) {
@@ -70,7 +113,11 @@ internal class DocumentPreviewStore(private val context: Context, private val di
                 checksum.update(buffer, 0, count)
             }
         }
-        return digest(row.recordKey() + checksum.digest().joinToString("") { "%02x".format(it) })
+        val identity = digest(row.recordKey() + checksum.digest().joinToString("") { "%02x".format(it) })
+        if (fastCacheKey != null && length >= 0L) {
+            officeIdentityCache.put(fastCacheKey, length, lastModified, identity)
+        }
+        return identity
     }
 
     suspend fun load(row: RecentDocument, opened: WorkspaceDocument?): DocumentPreview = withContext(dispatcher) {
