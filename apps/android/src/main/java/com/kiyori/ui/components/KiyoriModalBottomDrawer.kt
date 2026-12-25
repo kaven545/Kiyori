@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
@@ -27,6 +28,8 @@ internal fun KiyoriModalBottomDrawer(
     confirmDismiss: () -> Boolean = { true },
     gesturesEnabled: Boolean = true,
     visible: Boolean = true,
+    dismissal: KiyoriSheetDismissal = KiyoriSheetDismissal.BOTH,
+    maxWidth: Dp? = null,
     overlay: @Composable () -> Unit = {},
     content: @Composable ColumnScope.(dismissDrawer: () -> Unit) -> Unit,
 ) {
@@ -58,8 +61,8 @@ internal fun KiyoriModalBottomDrawer(
             val resolvedPartialVisibleFraction =
                 partialVisibleFraction
                     ?: resolveKiyoriBottomDrawerPartialFraction(
-                        widthDp = maxWidth.value,
-                        heightDp = maxHeight.value,
+                        widthDp = this@BoxWithConstraints.maxWidth.value,
+                        heightDp = this@BoxWithConstraints.maxHeight.value,
                         fontScale = fontScale,
                     )
             KiyoriDraggableBottomDrawer(
@@ -69,6 +72,8 @@ internal fun KiyoriModalBottomDrawer(
                 onHidden = onDismissRequest,
                 confirmDismiss = confirmDismiss,
                 gesturesEnabled = gesturesEnabled,
+                dismissal = dismissal,
+                maxWidth = maxWidth,
             ) {
                 content(dismissDrawer)
             }

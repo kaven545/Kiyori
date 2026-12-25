@@ -1510,115 +1510,49 @@ private fun AIChatScreenContent(
                         onOpenCharacterSettings = onNavigateToModelPrompts
                     )
 
-                    // 抽屉展开时先由它消费返回手势，再轮到页面栈；否则用户必须先精确点中遮罩。
-                    // 同时跟随可见的 pager 页：AI 宿主在其他页面时仍在组合中，不能抢占前台 Back。
-                    BackHandler(enabled = aiHostSystemBackEnabled && showChatHistorySelector) {
-                        actualViewModel.showChatHistorySelector(false)
-                    }
-
-                    val reducedMotion = rememberKiyoriReducedMotion()
+                    // 统一复用 KiyoriModalSideDrawer（全高 edge-to-edge 材质、深浅色统一遮罩、
+                    // 折叠屏避让、RTL 感知跟手拖动关闭、协同对话拖放引用及前台 Back 边界），
+                    // 彻底消除会话历史抽屉与 AI 功能抽屉的独立容器/投影/动画差异。
                     val historyScrimDescription = stringResource(R.string.chat_history_collapse)
-                    AnimatedVisibility(
-                        visible = showChatHistorySelector,
-                        enter = fadeIn(animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion)),
-                        exit = fadeOut(animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion)),
-                        modifier = Modifier.matchParentSize()
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer { alpha = 1f - drawerDragProgressProvider() }
-                                .background(
-                                    MaterialTheme.colorScheme.scrim
-                                        .copy(alpha = KiyoriSurfaceTokens.modalScrimAlpha)
-                                )
-                                .semantics {
-                                    contentDescription = historyScrimDescription
-                                    role = Role.Button
-                                }
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) {
-                                    actualViewModel.showChatHistorySelector(false)
-                                }
-                                .pointerInput(Unit) {
-                                    var totalDragX = 0f
-                                    val dismissThresholdPx = with(density) { 48.dp.toPx() }
-                                    detectHorizontalDragGestures(
-                                        onDragStart = { totalDragX = 0f },
-                                        onDragCancel = { totalDragX = 0f },
-                                        onDragEnd = { totalDragX = 0f },
-                                    ) { _, dragAmount ->
-                                        totalDragX += dragAmount
-                                        if (totalDragX <= -dismissThresholdPx) {
-                                            totalDragX = 0f
-                                            actualViewModel.showChatHistorySelector(false)
-                                        }
-                                    }
-                                }
-                        )
+                    val hostAiDrawerOpen = com.kiyori.ui.components.LocalKiyoriAiDrawerOpen.current
+                    LaunchedEffect(hostAiDrawerOpen, showChatHistorySelector) {
+                        if (hostAiDrawerOpen && showChatHistorySelector) {
+                            actualViewModel.showChatHistorySelector(false)
+                        }
                     }
-
-                    // 动画容器必须只包住面板本身。此前它铺满整屏，滑入偏移按屏宽计算，
-                    // 面板要等动画走完大半才出现，看起来像是延迟响应。
-                    Box(
+                    val chatHistorySearchQuery by actualViewModel.chatHistorySearchQuery.collectAsState()
+                    com.kiyori.ui.components.KiyoriModalSideDrawer(
+                        isOpen = showChatHistorySelector,
+                        onDismiss = { actualViewModel.showChatHistorySelector(false) },
                         modifier = Modifier.matchParentSize(),
-                        contentAlignment = Alignment.TopStart
+                        backHandlerEnabled = aiHostSystemBackEnabled,
+                        dismissLabel = historyScrimDescription,
+                        swipeToDismissEnabled = true,
+                        applyInternalStatusBarPadding = true,
+                        externalDragProgressProvider = drawerDragProgressProvider,
                     ) {
-                        AnimatedVisibility(
-                            visible = showChatHistorySelector,
-                            enter =
-                                if (reducedMotion) {
-                                    fadeIn(animationSpec = KiyoriMotion.standardEffectsSpec(true))
-                                } else {
-                                    slideInHorizontally(
-                                        initialOffsetX = { -it },
-                                        animationSpec = KiyoriMotion.emphasizedEffectsSpec(false)
-                                    ) + fadeIn(animationSpec = KiyoriMotion.fastEffectsSpec(false))
-                                },
-                            exit =
-                                if (reducedMotion) {
-                                    fadeOut(animationSpec = KiyoriMotion.fastEffectsSpec(true))
-                                } else {
-                                    slideOutHorizontally(
-                                        targetOffsetX = { -it },
-                                        animationSpec = KiyoriMotion.standardEffectsSpec(false)
-                                    ) + fadeOut(animationSpec = KiyoriMotion.fastEffectsSpec(false))
-                                }
+                        CompositionLocalProvider(
+                            LocalConversationDragController provides conversationDragController,
                         ) {
-                            val chatHistorySearchQuery by actualViewModel.chatHistorySearchQuery.collectAsState()
-                            CompositionLocalProvider(
-                                LocalConversationDragController provides conversationDragController,
-                            ) {
-                                Box(
-                                    modifier = Modifier.graphicsLayer {
-                                        val progress = drawerDragProgressProvider()
-                                        translationX = -size.width * progress
-                                        alpha = 1f - progress * 0.85f
-                                    }
-                                ) {
-                                    ChatHistorySelectorPanel(
-                                            actualViewModel = actualViewModel,
-                                            chatHistories = displayedChatHistories,
-                                            currentChatId = currentChatId ?: "",
-                                            showChatHistorySelector = showChatHistorySelector,
-                                            historyListState = historyListState,
-                                            onChatScreenGestureConsumed = onChatScreenGestureConsumedChange,
-                                            searchQuery = chatHistorySearchQuery,
-                                            onSearchQueryChange = actualViewModel::onChatHistorySearchQueryChange,
-                                            activePrompt = activePrompt,
-                                            historyDisplayMode = historyDisplayMode,
-                                            onDisplayModeChange = { historyDisplayMode = it },
-                                            autoSwitchCharacterCard = autoSwitchCharacterCard,
-                                            onAutoSwitchCharacterCardChange = { autoSwitchCharacterCard = it },
-                                            autoSwitchChatOnCharacterSelect = autoSwitchChatOnCharacterSelect,
-                                            onAutoSwitchChatOnCharacterSelectChange = {
-                                                autoSwitchChatOnCharacterSelect = it
-                                            },
-                                    )
-                                }
-                            }
+                            ChatHistorySelectorPanel(
+                                actualViewModel = actualViewModel,
+                                chatHistories = displayedChatHistories,
+                                currentChatId = currentChatId ?: "",
+                                showChatHistorySelector = showChatHistorySelector,
+                                historyListState = historyListState,
+                                onChatScreenGestureConsumed = onChatScreenGestureConsumedChange,
+                                searchQuery = chatHistorySearchQuery,
+                                onSearchQueryChange = actualViewModel::onChatHistorySearchQueryChange,
+                                activePrompt = activePrompt,
+                                historyDisplayMode = historyDisplayMode,
+                                onDisplayModeChange = { historyDisplayMode = it },
+                                autoSwitchCharacterCard = autoSwitchCharacterCard,
+                                onAutoSwitchCharacterCardChange = { autoSwitchCharacterCard = it },
+                                autoSwitchChatOnCharacterSelect = autoSwitchChatOnCharacterSelect,
+                                onAutoSwitchChatOnCharacterSelectChange = {
+                                    autoSwitchChatOnCharacterSelect = it
+                                },
+                            )
                         }
                     }
 

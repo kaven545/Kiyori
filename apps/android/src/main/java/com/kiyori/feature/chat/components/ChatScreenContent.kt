@@ -151,16 +151,24 @@ fun ChatScreenContent(
     // Multi-select mode state
     var isMultiSelectMode by remember(currentChatId) { mutableStateOf(false) }
     var selectedMessageTimestamps by remember(currentChatId) { mutableStateOf(setOf<Long>()) }
-    val selectedMessageIndices = projectSelectedMessageIndices(
-        chatHistory.map { it.timestamp }, selectedMessageTimestamps,
-    )
+    val selectedMessageIndices = if (selectedMessageTimestamps.isEmpty()) {
+        emptySet()
+    } else {
+        projectSelectedMessageIndices(
+            chatHistory.map { it.timestamp }, selectedMessageTimestamps,
+        )
+    }
     fun selectMessageIndices(indices: Set<Int>) {
         selectedMessageTimestamps = indices.mapNotNull { chatHistory.getOrNull(it)?.timestamp }.toSet()
     }
-    val selectableMessageIndices = remember(chatHistory) {
-        chatHistory.mapIndexedNotNull { index, message ->
-            if (message.sender == "user" || message.sender == "ai") index else null
-        }.toSet()
+    val selectableMessageIndices = remember(isMultiSelectMode, chatHistory) {
+        if (!isMultiSelectMode) {
+            emptySet()
+        } else {
+            chatHistory.mapIndexedNotNull { index, message ->
+                if (message.sender == "user" || message.sender == "ai") index else null
+            }.toSet()
+        }
     }
     var isGeneratingImage by remember { mutableStateOf(false) }
     var showSharePreviewDialog by remember(currentChatId) { mutableStateOf(false) }
@@ -405,6 +413,13 @@ fun ChatScreenContent(
             bubbleAiContentPaddingRight = bubbleAiContentPaddingRight,
             showChatFloatingDotsAnimation = showChatFloatingDotsAnimation,
             onShowToast = actualViewModel::showToast,
+            onSelectStarterPrompt = { prompt ->
+                actualViewModel.updateUserMessage(
+                    TextFieldValue(prompt, androidx.compose.ui.text.TextRange(prompt.length)),
+                )
+                PendingAiHomeActionHandler.request(AiHomeQuickAction.FOCUS_INPUT)
+                PendingAiHomeActionHandler.markAiHomeReady()
+            },
         )
     }
 
@@ -1189,29 +1204,21 @@ fun ChatHistorySelectorPanel(
         autoSwitchChatOnCharacterSelect: Boolean,
         onAutoSwitchChatOnCharacterSelectChange: (Boolean) -> Unit,
 ) {
-    // 历史选择器面板（不再包含遮罩层，遮罩层已在外部处理）。
-    // 宽度改用与文件存储抽屉同一份几何，不再硬编码 280dp：窄屏不再挤压标题与操作，
-    // 平板与折叠屏也不会留下一条过窄的侧栏。
-    val panelDensity = LocalDensity.current
-    val containerWidthPx = LocalWindowInfo.current.containerSize.width
-    val drawerWidth = remember(containerWidthPx, panelDensity) {
-        // 共享几何要求正宽度；预览与异常窗口下容器宽度可能为 0，这里兜住下界而不是崩溃。
-        val windowWidthDp = with(panelDensity) { containerWidthPx.toDp().value }
-        calculateKiyoriDrawerWidthDp(windowWidthDp.coerceAtLeast(1f)).dp
-    }
-    val mistColors = com.kiyori.design.theme.kiyoriMistBackdropColors()
-    Surface(
-            modifier = Modifier.width(drawerWidth).fillMaxHeight(),
-            color = mistColors.sheetFill,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            shape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp),
-            tonalElevation = 0.dp,
-            shadowElevation = 2.dp
+    // 宽度、材质、圆角、发丝线、高光、投影与顶部状态栏安全区均由外层统一 KiyoriModalSideDrawer /
+    // KiyoriDrawerSurface 承载，此处仅处理底部导航栏与输入法安全区，保持与 AI 功能/文件/音乐抽屉完全同源。
+    val activeStreamingChatIds by actualViewModel.activeStreamingChatIds.collectAsState()
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(
+                WindowInsets.safeDrawing.only(
+                    WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
+                ),
+            )
+            .imePadding(),
     ) {
-        val activeStreamingChatIds by actualViewModel.activeStreamingChatIds.collectAsState()
-        // 直接使用ChatHistorySelector
         ChatHistorySelector(
-                modifier = Modifier.fillMaxSize().padding(top = 8.dp),
+                modifier = Modifier.fillMaxSize(),
                 onNewChat = { characterCardName, characterGroupId ->
                     actualViewModel.createNewChat(characterCardName, characterGroupId)
                     // 创建新对话后自动收起侧边框

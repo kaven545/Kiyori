@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -51,31 +52,66 @@ internal fun ColumnScope.KiyoriDrawerScaffold(
     compact: Boolean = false,
     showScrollHandle: Boolean = false,
     headerAction: (@Composable RowScope.() -> Unit)? = null,
+    isScrolled: Boolean? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val mist = kiyoriMistBackdropColors()
     val isDark = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
     val reducedMotion = rememberKiyoriReducedMotion()
+    val dismissal = LocalKiyoriSheetDismissal.current
+    val sheetDragModifier = LocalKiyoriSheetDragModifier.current
+    val canNavigateBack = LocalKiyoriSheetCanNavigateBack.current
+    val onSheetBack = LocalKiyoriSheetNavigateBack.current
     val horizontalPad = if (compact) 16.dp else 20.dp
     val verticalPad = if (compact) 8.dp else 12.dp
     val itemSpacing = if (compact) 8.dp else 12.dp
     val footerVerticalPad = if (compact) 10.dp else 12.dp
     val scrollState = if (scrollableContent) rememberScrollState() else null
+    val effectiveScrolled = isScrolled ?: ((scrollState?.value ?: 0) > 4)
     val scrolledDividerAlpha by animateFloatAsState(
-        targetValue = if ((scrollState?.value ?: 0) > 4) 1f else 0f,
+        targetValue = if (effectiveScrolled) 1f else 0f,
         animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
         label = "drawerHeaderScrolledDivider",
     )
+    val circleButtonFill = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.10f else 0.06f)
 
     Row(
-        Modifier.fillMaxWidth().padding(
-            start = horizontalPad,
-            end = (horizontalPad - 8.dp).coerceAtLeast(8.dp),
-            top = 0.dp,
-            bottom = if (compact) 4.dp else 6.dp,
-        ),
+        Modifier
+            .fillMaxWidth()
+            .then(sheetDragModifier)
+            .padding(
+                start = if (canNavigateBack) (horizontalPad - 8.dp).coerceAtLeast(8.dp) else horizontalPad,
+                end = (horizontalPad - 8.dp).coerceAtLeast(8.dp),
+                top = 0.dp,
+                bottom = if (compact) 4.dp else 6.dp,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (canNavigateBack && onSheetBack != null) {
+            val backInteraction = remember { MutableInteractionSource() }
+            IconButton(
+                onClick = onSheetBack,
+                interactionSource = backInteraction,
+                modifier = Modifier
+                    .size(48.dp)
+                    .kiyoriPressScale(backInteraction),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(circleButtonFill),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Outlined.ArrowBack,
+                        stringResource(R.string.back),
+                        tint = closeIconTint,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
         Text(
             title,
             Modifier.weight(1f).semantics { heading() },
@@ -87,28 +123,29 @@ internal fun ColumnScope.KiyoriDrawerScaffold(
         if (headerAction != null) {
             headerAction()
         }
-        val closeInteraction = remember { MutableInteractionSource() }
-        val closeCircleFill = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.10f else 0.06f)
-        IconButton(
-            onClick = onClose,
-            interactionSource = closeInteraction,
-            modifier = Modifier
-                .size(48.dp)
-                .kiyoriPressScale(closeInteraction),
-        ) {
-            Box(
+        if (dismissal != KiyoriSheetDismissal.DRAG) {
+            val closeInteraction = remember { MutableInteractionSource() }
+            IconButton(
+                onClick = onClose,
+                interactionSource = closeInteraction,
                 modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(closeCircleFill),
-                contentAlignment = Alignment.Center,
+                    .size(48.dp)
+                    .kiyoriPressScale(closeInteraction),
             ) {
-                Icon(
-                    Icons.Outlined.Close,
-                    stringResource(R.string.close),
-                    tint = closeIconTint,
-                    modifier = Modifier.size(18.dp),
-                )
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(circleButtonFill),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Outlined.Close,
+                        stringResource(R.string.close),
+                        tint = closeIconTint,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
     }
@@ -135,6 +172,13 @@ internal fun ColumnScope.KiyoriDrawerScaffold(
             }
         }
     } else {
+        if (isScrolled != null) {
+            HorizontalDivider(
+                modifier = Modifier.alpha(scrolledDividerAlpha),
+                thickness = KiyoriSurfaceTokens.outlineWidth,
+                color = mist.chromeHairline,
+            )
+        }
         Column(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             verticalArrangement = Arrangement.Top,

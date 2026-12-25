@@ -26,9 +26,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -45,18 +47,22 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.LocalKiyoriResolvedAppearance
 import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
@@ -94,13 +100,17 @@ internal fun KiyoriDraggableBottomDrawer(
     confirmDismiss: () -> Boolean = { true },
     scrimAlpha: Float = KiyoriSurfaceTokens.modalScrimAlphaFor(resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)),
     surfaceBorder: androidx.compose.foundation.BorderStroke? = null,
+    dismissal: KiyoriSheetDismissal = KiyoriSheetDismissal.BOTH,
+    maxWidth: Dp? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     require(partialVisibleFraction in 0f..1f) {
         "partialVisibleFraction must be between 0 and 1"
     }
 
+    val effectiveGesturesEnabled = gesturesEnabled && dismissal != KiyoriSheetDismissal.BUTTON
     val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
     val reducedMotion = rememberKiyoriReducedMotion()
     val drawerAnimationSpec = remember(reducedMotion) { kiyoriBottomDrawerAnimationSpec(reducedMotion) }
     val scope = rememberCoroutineScope()
@@ -110,6 +120,7 @@ internal fun KiyoriDraggableBottomDrawer(
     var dragDistancePx by remember { mutableFloatStateOf(0f) }
     var isDragging by remember { mutableStateOf(false) }
     var draggedFraction by remember { mutableFloatStateOf(1f) }
+    var thresholdHapticFired by remember { mutableStateOf(false) }
     val presentedFraction = if (isDragging) draggedFraction else offsetFraction.value
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -166,7 +177,7 @@ internal fun KiyoriDraggableBottomDrawer(
                         MaterialTheme.colorScheme.scrim.copy(alpha = effectiveMaxScrim * visibleFraction),
                     )
                     .clickable(
-                        enabled = isVisible,
+                        enabled = isVisible && effectiveGesturesEnabled,
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = { if (confirmDismiss()) onDismissRequest() },
@@ -178,16 +189,24 @@ internal fun KiyoriDraggableBottomDrawer(
                 dragDistancePx += deltaPx
                 // 每个触摸事件同步累加，不为每个像素启动协程，避免动画与拖动互相覆盖。
                 draggedFraction = (dragStartFraction + dragDistancePx / drawerHeightPx).coerceIn(0f, 1f)
+                val crossedThreshold = abs(dragDistancePx) >= drawerHeightPx * 0.08f
+                if (crossedThreshold && !thresholdHapticFired) {
+                    thresholdHapticFired = true
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                } else if (!crossedThreshold && thresholdHapticFired) {
+                    thresholdHapticFired = false
+                }
             }
         val dragModifier =
             Modifier.draggable(
                 state = dragState,
                 orientation = Orientation.Vertical,
-                enabled = isVisible && gesturesEnabled,
+                enabled = isVisible && effectiveGesturesEnabled,
                 onDragStarted = {
                     dragStartFraction = offsetFraction.value
                     dragDistancePx = 0f
                     draggedFraction = dragStartFraction
+                    thresholdHapticFired = false
                     isDragging = true
                     scope.launch { offsetFraction.stop() }
                 },
@@ -239,14 +258,22 @@ internal fun KiyoriDraggableBottomDrawer(
             )
 
         val mistColors = kiyoriMistBackdropColors()
+        val resolvedAppearance = LocalKiyoriResolvedAppearance.current
+        val sheetMaxWidth = maxWidth ?: if (this.maxWidth >= 600.dp) 600.dp else Dp.Unspecified
         // 对齐 dsh-Go SlidingGlass(tier = sheet) 降级与边缘高光纪律：
         // 无系统实时模糊时使用实润 sheetFallbackFill 叠晨雾竖向渐变，防底层正文透字，
-        // 同时绘制顶部 28dp 连续圆角发丝描边与柔和顶缘高光（rim）。
+        // 同时绘制顶部 28dp 连续圆角发丝描边与柔和顶缘高光（rim）。宽屏自动居中限宽 600dp。
         Surface(
             modifier =
                 Modifier
                     .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
+                    .then(
+                        if (sheetMaxWidth != Dp.Unspecified) {
+                            Modifier.widthIn(max = sheetMaxWidth).fillMaxWidth()
+                        } else {
+                            Modifier.fillMaxWidth()
+                        },
+                    )
                     .height(drawerHeight)
                     .offset {
                         IntOffset(
@@ -289,66 +316,75 @@ internal fun KiyoriDraggableBottomDrawer(
             contentColor = MaterialTheme.colorScheme.onSurface,
             border = surfaceBorder,
             tonalElevation = 0.dp,
-            shadowElevation = if (isDarkSurface) 24.dp else 16.dp,
+            shadowElevation = KiyoriSurfaceTokens.bottomSheetShadowElevation(isDarkSurface),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .kiyoriMistBackdrop(mistColors, glow = false),
+                    .kiyoriMistBackdrop(mistColors, glow = false, appearance = resolvedAppearance),
             ) {
-                val handleDescription =
-                    "${stringResource(R.string.expand_verb)} / ${stringResource(R.string.collapse_verb)}"
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .height(KIYORI_BOTTOM_DRAWER_HANDLE_HEIGHT_DP.dp)
-                            .then(dragModifier)
-                            .clickable(enabled = isVisible && gesturesEnabled, role = Role.Button) {
-                                val targetValue =
-                                    if (drawerValue == KiyoriBottomDrawerValue.EXPANDED) {
-                                        KiyoriBottomDrawerValue.PARTIAL
-                                    } else {
-                                        KiyoriBottomDrawerValue.EXPANDED
-                                    }
-                                drawerValue = targetValue
-                                scope.launch {
-                                    offsetFraction.stop()
-                                    offsetFraction.animateTo(
-                                        targetValue.offsetFraction(partialOffsetFraction),
-                                        drawerAnimationSpec,
-                                    )
-                                }
-                            }
-                            .semantics {
-                                contentDescription = handleDescription
-                                role = Role.Button
-                            },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Spacer(
+                if (dismissal != KiyoriSheetDismissal.BUTTON) {
+                    val handleDescription =
+                        "${stringResource(R.string.expand_verb)} / ${stringResource(R.string.collapse_verb)}"
+                    Box(
                         modifier =
                             Modifier
-                                .width(36.dp)
-                                .height(4.dp)
-                                .background(
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f),
-                                    shape = KiyoriUiShapes.pill,
-                                ),
-                    )
+                                .fillMaxWidth()
+                                .height(KIYORI_BOTTOM_DRAWER_HANDLE_HEIGHT_DP.dp)
+                                .then(dragModifier)
+                                .clickable(enabled = isVisible && effectiveGesturesEnabled, role = Role.Button) {
+                                    val targetValue =
+                                        if (drawerValue == KiyoriBottomDrawerValue.EXPANDED) {
+                                            KiyoriBottomDrawerValue.PARTIAL
+                                        } else {
+                                            KiyoriBottomDrawerValue.EXPANDED
+                                        }
+                                    drawerValue = targetValue
+                                    scope.launch {
+                                        offsetFraction.stop()
+                                        offsetFraction.animateTo(
+                                            targetValue.offsetFraction(partialOffsetFraction),
+                                            drawerAnimationSpec,
+                                        )
+                                    }
+                                }
+                                .semantics {
+                                    contentDescription = handleDescription
+                                    role = Role.Button
+                                },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Spacer(
+                            modifier =
+                                Modifier
+                                    .width(36.dp)
+                                    .height(4.dp)
+                                    .background(
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f),
+                                        shape = KiyoriUiShapes.pill,
+                                    ),
+                        )
+                    }
+                } else {
+                    Spacer(Modifier.height(10.dp))
                 }
 
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            // 抽屉 Surface 保持完整高度以稳定偏移动画；内容视口必须跟随实际可见高度，
-                            // 否则部分展开时列表会测量到屏幕外，末尾项目与固定操作区无法触达。
-                            .height(contentViewportHeight)
-                            .navigationBarsPadding()
-                            .imePadding(),
-                    content = content,
-                )
+                CompositionLocalProvider(
+                    LocalKiyoriSheetDismissal provides dismissal,
+                    LocalKiyoriSheetDragModifier provides if (effectiveGesturesEnabled) dragModifier else Modifier,
+                ) {
+                    Column(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                // 抽屉 Surface 保持完整高度以稳定偏移动画；内容视口必须跟随实际可见高度，
+                                // 否则部分展开时列表会测量到屏幕外，末尾项目与固定操作区无法触达。
+                                .height(contentViewportHeight)
+                                .navigationBarsPadding()
+                                .imePadding(),
+                        content = content,
+                    )
+                }
             }
         }
     }

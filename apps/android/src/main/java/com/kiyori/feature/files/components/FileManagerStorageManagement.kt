@@ -54,62 +54,17 @@ internal fun FileManagerModalStorageDrawer(
 }
 
 /**
- * 文件管理统一晨雾玻璃侧栏容器：对齐 [com.kiyori.ui.components.KiyoriModalSideDrawer]，
- * 使用不透明 [KiyoriSurfaceTier.SHEET] 回退底 + 晨雾光晕 + 28dp 末端连续圆角 + 0.5dp 边缘发丝线与顶边高光。
+ * 文件管理存储抽屉内容壳：外层表面材质、圆角、发丝描边、投影与状态栏安全区已统一交由
+ * [com.kiyori.ui.components.KiyoriModalNavigationDrawer] -> [com.kiyori.ui.components.KiyoriDrawerSurface] 托管，
+ * 此处仅保持与 AI / 音乐侧栏一致的轻量内容容器边界，避免重复绘制双层 Surface 与投影。
  */
 @Composable
 internal fun FileManagerStorageDrawerSheet(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val isDarkSurface = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
-    val sheet = kiyoriSurfaceTier(KiyoriSurfaceTier.SHEET)
-    val mist = kiyoriMistBackdropColors()
-    val drawerShape = RoundedCornerShape(
-        topStart = 0.dp,
-        topEnd = 28.dp,
-        bottomEnd = 28.dp,
-        bottomStart = 0.dp,
-    )
-    Surface(
-        modifier = modifier
-            .fillMaxHeight()
-            .drawWithContent {
-                drawContent()
-                val strokePx = KiyoriSurfaceTokens.outlineWidth.toPx().coerceAtLeast(0.5.dp.toPx())
-                val edge = if (rtl) strokePx / 2f else size.width - strokePx / 2f
-                drawLine(
-                    color = sheet.hairline,
-                    start = Offset(edge, 28.dp.toPx()),
-                    end = Offset(edge, (size.height - 28.dp.toPx()).coerceAtLeast(28.dp.toPx())),
-                    strokeWidth = strokePx,
-                )
-                if (sheet.rim.alpha > 0f) {
-                    drawLine(
-                        brush = Brush.horizontalGradient(
-                            0f to sheet.rim,
-                            0.85f to sheet.rim.copy(alpha = sheet.rim.alpha * 0.4f),
-                            1f to Color.Transparent,
-                        ),
-                        start = Offset(0f, strokePx / 2f),
-                        end = Offset((size.width - 28.dp.toPx()).coerceAtLeast(0f), strokePx / 2f),
-                        strokeWidth = maxOf(strokePx, 0.8.dp.toPx()),
-                    )
-                }
-            },
-        shape = drawerShape,
-        color = sheet.fallbackFill,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shadowElevation = if (isDarkSurface) 20.dp else 14.dp,
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .kiyoriMistBackdrop(mist, glow = true),
-        ) {
-            content()
-        }
+    Box(modifier = modifier.fillMaxSize()) {
+        content()
     }
 }
 

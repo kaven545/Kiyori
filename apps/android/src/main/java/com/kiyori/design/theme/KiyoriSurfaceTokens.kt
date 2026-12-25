@@ -366,6 +366,14 @@ object KiyoriSurfaceTokens {
 
     fun modalScrimAlphaFor(isDark: Boolean): Float =
         if (isDark) darkModalScrimAlpha else modalScrimAlpha
+
+    /** 四个主左抽屉共用的单源投影高度（消除 2/8/14/20dp 漂移）。 */
+    fun drawerShadowElevation(isDark: Boolean): Dp =
+        if (isDark) 20.dp else 14.dp
+
+    /** 底部模态抽屉共用的单源投影高度。 */
+    fun bottomSheetShadowElevation(isDark: Boolean): Dp =
+        if (isDark) 24.dp else 16.dp
 }
 
 @Immutable

@@ -4,78 +4,207 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import com.kiyori.design.theme.KiyoriMotion
-import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriSurfaceTier
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.LocalKiyoriResolvedAppearance
+import com.kiyori.design.theme.calculateKiyoriDrawerWidthDp
 import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriSurfaceTier
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
-import kotlinx.coroutines.flow.collect
+import com.kiyori.design.theme.resolveKiyoriIsDarkSurface
+import kotlinx.coroutines.launch
 
-/** AI 与图片生成共用同一个侧抽屉容器，宽度、折叠屏、遮罩和 Back 行为一致。 */
+/** 供 AI 对话内嵌会话历史抽屉感知宿主 AI 功能抽屉的打开态，互斥关闭以杜绝双遮罩叠层。 */
+internal val LocalKiyoriAiDrawerOpen = compositionLocalOf { false }
+
+private val KiyoriSideDrawerShape = RoundedCornerShape(
+    topStart = 0.dp,
+    topEnd = 28.dp,
+    bottomEnd = 28.dp,
+    bottomStart = 0.dp,
+)
+
+/**
+ * 全应用四个主左抽屉（AI 功能、AI 会话历史、文件存储、音乐导航）与扩展侧栏共享的唯一表面基元：
+ * - 背景与材质全高连续延伸至状态栏与底部导航栏背后，消除顶部状态栏露黑条；
+ * - 无系统实时模糊时统一采用不透明 [KiyoriSurfaceTier.SHEET] 回退底 + 柔和晨雾渐变光晕与主题包底纹；
+ * - 统一 28dp 末端圆角、RTL 镜像顶缘高光（rim）、0.5dp 尾侧发丝描边及单源投影高度；
+ * - 可选在表面内部消费一次 [statusBarsPadding]，避免调用方外层裁切抽屉背景或重复加顶部留白。
+ */
+@Composable
+internal fun KiyoriDrawerSurface(
+    modifier: Modifier = Modifier,
+    applyInternalStatusBarPadding: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val isDarkSurface = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
+    val sheet = kiyoriSurfaceTier(KiyoriSurfaceTier.SHEET)
+    val mist = kiyoriMistBackdropColors()
+    val resolvedAppearance = LocalKiyoriResolvedAppearance.current
+
+    Surface(
+        modifier = modifier
+            .fillMaxSize()
+            .drawWithContent {
+                drawContent()
+                val strokePx = KiyoriSurfaceTokens.outlineWidth.toPx().coerceAtLeast(0.5.dp.toPx())
+                val cornerPx = 28.dp.toPx()
+                val edge = if (rtl) strokePx / 2f else size.width - strokePx / 2f
+                drawLine(
+                    color = sheet.hairline,
+                    start = Offset(edge, cornerPx),
+                    end = Offset(edge, (size.height - cornerPx).coerceAtLeast(cornerPx)),
+                    strokeWidth = strokePx,
+                )
+                if (sheet.rim.alpha > 0f && size.width > cornerPx) {
+                    val rimStart = if (rtl) size.width else 0f
+                    val rimEnd = if (rtl) cornerPx else (size.width - cornerPx).coerceAtLeast(0f)
+                    drawLine(
+                        brush = Brush.horizontalGradient(
+                            0f to sheet.rim,
+                            0.85f to sheet.rim.copy(alpha = sheet.rim.alpha * 0.4f),
+                            1f to Color.Transparent,
+                            startX = rimStart,
+                            endX = rimEnd,
+                        ),
+                        start = Offset(rimStart, strokePx / 2f),
+                        end = Offset(rimEnd, strokePx / 2f),
+                        strokeWidth = maxOf(strokePx, 0.8.dp.toPx()),
+                    )
+                }
+            },
+        shape = KiyoriSideDrawerShape,
+        color = sheet.fallbackFill,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        tonalElevation = 0.dp,
+        shadowElevation = KiyoriSurfaceTokens.drawerShadowElevation(isDarkSurface),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .kiyoriMistBackdrop(mist, glow = true, appearance = resolvedAppearance)
+                .then(if (applyInternalStatusBarPadding) Modifier.statusBarsPadding() else Modifier),
+        ) {
+            content()
+        }
+    }
+}
+
+/** 计算 RTL 感知的侧栏拖动关闭进度（0f 保持打开，1f 完全关闭）。 */
+internal fun resolveKiyoriSideDrawerDragProgress(
+    cumulativeDeltaPx: Float,
+    drawerWidthPx: Float,
+    isRtl: Boolean,
+): Float {
+    if (drawerWidthPx <= 0f) return 0f
+    // LTR 向左（负 delta）关闭；RTL 向右（正 delta）关闭。
+    val closingDistancePx = if (isRtl) cumulativeDeltaPx else -cumulativeDeltaPx
+    return (closingDistancePx / drawerWidthPx).coerceIn(0f, 1f)
+}
+
+/** 判断手势释放时是否应当关闭侧栏。 */
+internal fun shouldDismissKiyoriSideDrawerOnRelease(
+    dragProgress: Float,
+    thresholdFraction: Float = 0.28f,
+): Boolean = dragProgress >= thresholdFraction
+
+/**
+ * AI 功能、AI 会话历史、图片生成与角色卡共用的统一模态侧抽屉宿主：
+ * - 共享连续无断崖宽度几何与折叠屏竖向铰链避让；
+ * - 表面全高延伸至系统状态栏背后，内部单次消费状态栏安全区；
+ * - 支持 RTL 感知的跟手滑动关闭、外部协同拖动进度（如对话拖放引用）与可配置 Back 所有权。
+ */
 @Composable
 internal fun KiyoriModalSideDrawer(
     isOpen: Boolean,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    backHandlerEnabled: Boolean = true,
+    dismissLabel: String? = null,
+    swipeToDismissEnabled: Boolean = true,
+    applyInternalStatusBarPadding: Boolean = true,
+    overrideWidth: Dp? = null,
+    externalDragProgressProvider: (() -> Float)? = null,
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val reducedMotion = rememberKiyoriReducedMotion()
-    val drawerTopInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val scope = rememberCoroutineScope()
     val separatingFoldLeftPx = rememberSeparatingVerticalFoldLeftPx()
     val visibilityFraction by
         animateFloatAsState(
             targetValue = if (isOpen) 1f else 0f,
             animationSpec = KiyoriMotion.emphasizedEffectsSpec(reducedMotion),
-            label = "kiyoriAiDrawerVisibility",
+            label = "kiyoriSideDrawerVisibility",
         )
+    var isDragging by remember { mutableStateOf(false) }
+    var dragCloseFraction by remember { mutableFloatStateOf(0f) }
+    val snapBackAnim = remember { Animatable(0f) }
+
+    LaunchedEffect(isOpen) {
+        if (!isOpen) {
+            isDragging = false
+            dragCloseFraction = 0f
+            snapBackAnim.snapTo(0f)
+        }
+    }
+
     val isVisible = isOpen || visibilityFraction > 0.001f
 
-    BackHandler(enabled = isVisible) {
-        if (isOpen) {
-            onDismiss()
+    if (backHandlerEnabled) {
+        BackHandler(enabled = isVisible) {
+            if (isOpen) {
+                onDismiss()
+            }
         }
     }
 
@@ -89,38 +218,110 @@ internal fun KiyoriModalSideDrawer(
                 foldLeftPx / density.density
             }
         val drawerWidth =
-            com.kiyori.design.theme.calculateKiyoriDrawerWidthDp(
-                windowWidthDp = maxWidth.value,
-                separatingFoldLeftDp = foldLeftDp,
-            ).dp
+            overrideWidth
+                ?: calculateKiyoriDrawerWidthDp(
+                    windowWidthDp = maxWidth.value,
+                    separatingFoldLeftDp = foldLeftDp,
+                ).dp
+        val drawerWidthPx = with(density) { drawerWidth.toPx() }.coerceAtLeast(1f)
         val backgroundInteractionSource = remember { MutableInteractionSource() }
         val drawerInteractionSource = remember { MutableInteractionSource() }
+        val isDarkSurface = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
 
-        val isDarkSurface = com.kiyori.design.theme.resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
+        val activeDragClose = if (isDragging) dragCloseFraction else snapBackAnim.value
+        val effectiveOpenFraction = (visibilityFraction * (1f - activeDragClose)).coerceIn(0f, 1f)
+
+        val swipeDismissModifier =
+            if (swipeToDismissEnabled && isOpen) {
+                Modifier.pointerInput(rtl, drawerWidthPx, isOpen) {
+                    var cumulativeDeltaPx = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = {
+                            cumulativeDeltaPx = 0f
+                            isDragging = true
+                            dragCloseFraction = 0f
+                            scope.launch { snapBackAnim.stop() }
+                        },
+                        onDragCancel = {
+                            val current = dragCloseFraction
+                            isDragging = false
+                            dragCloseFraction = 0f
+                            scope.launch {
+                                snapBackAnim.snapTo(current)
+                                snapBackAnim.animateTo(0f, KiyoriMotion.standardEffectsSpec(reducedMotion))
+                            }
+                        },
+                        onDragEnd = {
+                            val current = dragCloseFraction
+                            isDragging = false
+                            if (shouldDismissKiyoriSideDrawerOnRelease(current)) {
+                                dragCloseFraction = 0f
+                                scope.launch { snapBackAnim.snapTo(0f) }
+                                onDismiss()
+                            } else {
+                                dragCloseFraction = 0f
+                                scope.launch {
+                                    snapBackAnim.snapTo(current)
+                                    snapBackAnim.animateTo(0f, KiyoriMotion.standardEffectsSpec(reducedMotion))
+                                }
+                            }
+                        },
+                    ) { _, dragAmount ->
+                        cumulativeDeltaPx += dragAmount
+                        dragCloseFraction = resolveKiyoriSideDrawerDragProgress(
+                            cumulativeDeltaPx = cumulativeDeltaPx,
+                            drawerWidthPx = drawerWidthPx,
+                            isRtl = rtl,
+                        )
+                    }
+                }
+            } else {
+                Modifier
+            }
+
         Box(
             modifier =
                 Modifier
                     .fillMaxSize()
+                    .graphicsLayer {
+                        val externalProgress = externalDragProgressProvider?.invoke()?.coerceIn(0f, 1f) ?: 0f
+                        alpha = (effectiveOpenFraction * (1f - externalProgress)).coerceIn(0f, 1f)
+                    }
                     .background(
                         MaterialTheme.colorScheme.scrim.copy(
-                            alpha = KiyoriSurfaceTokens.modalScrimAlphaFor(isDarkSurface) * visibilityFraction,
+                            alpha = KiyoriSurfaceTokens.modalScrimAlphaFor(isDarkSurface),
                         ),
+                    )
+                    .then(
+                        if (dismissLabel != null) {
+                            Modifier.semantics {
+                                contentDescription = dismissLabel
+                                role = Role.Button
+                            }
+                        } else {
+                            Modifier
+                        },
                     )
                     .clickable(
                         interactionSource = backgroundInteractionSource,
                         indication = null,
                         onClick = { if (isOpen) onDismiss() },
-                    ),
+                    )
+                    .then(swipeDismissModifier),
         )
 
         Box(
             modifier =
                 Modifier
                     .width(drawerWidth)
-                    .padding(top = drawerTopInset)
                     .fillMaxHeight()
                     .graphicsLayer {
-                        translationX = (if (rtl) 1f else -1f) * drawerWidth.toPx() * (1f - visibilityFraction)
+                        val externalProgress = externalDragProgressProvider?.invoke()?.coerceIn(0f, 1f) ?: 0f
+                        val combinedClose = (1f - effectiveOpenFraction + externalProgress).coerceIn(0f, 1f)
+                        translationX = (if (rtl) 1f else -1f) * drawerWidthPx * combinedClose
+                        if (externalProgress > 0f) {
+                            alpha = (1f - externalProgress * 0.85f).coerceIn(0f, 1f)
+                        }
                     }
                     .clickable(
                         interactionSource = drawerInteractionSource,
@@ -129,64 +330,18 @@ internal fun KiyoriModalSideDrawer(
                     )
                     .zIndex(1f),
         ) {
-            val sheet = kiyoriSurfaceTier(KiyoriSurfaceTier.SHEET)
-            val mist = kiyoriMistBackdropColors()
-            val resolvedAppearance = com.kiyori.design.theme.LocalKiyoriResolvedAppearance.current
-            // 无系统 BackdropFilter 时严格使用不透明的 sheet.fallbackFill（对齐 dsh-Go 降级纪律），
-            // 再叠柔和晨雾渐变光晕与主题包底纹，避免底层对话文字透出干扰侧栏阅读。
-            Surface(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .drawWithContent {
-                        drawContent()
-                        val strokePx = KiyoriSurfaceTokens.outlineWidth.toPx().coerceAtLeast(0.5.dp.toPx())
-                        val edge = if (rtl) strokePx / 2f else size.width - strokePx / 2f
-                        drawLine(
-                            color = sheet.hairline,
-                            start = Offset(edge, 28.dp.toPx()),
-                            end = Offset(edge, size.height - 28.dp.toPx()),
-                            strokeWidth = strokePx,
-                        )
-                        if (sheet.rim.alpha > 0f) {
-                            drawLine(
-                                brush = Brush.horizontalGradient(
-                                    0f to sheet.rim,
-                                    0.85f to sheet.rim.copy(alpha = sheet.rim.alpha * 0.4f),
-                                    1f to Color.Transparent,
-                                ),
-                                start = Offset(0f, strokePx / 2f),
-                                end = Offset(size.width - 28.dp.toPx(), strokePx / 2f),
-                                strokeWidth = maxOf(strokePx, 0.8.dp.toPx()),
-                            )
-                        }
-                    },
-                shape =
-                    RoundedCornerShape(
-                        topStart = 0.dp,
-                        topEnd = 28.dp,
-                        bottomEnd = 28.dp,
-                        bottomStart = 0.dp,
-                    ),
-                color = sheet.fallbackFill,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                shadowElevation = if (isDarkSurface) 20.dp else 14.dp,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .kiyoriMistBackdrop(mist, glow = true, appearance = resolvedAppearance),
-                ) {
-                    content()
-                }
-            }
+            KiyoriDrawerSurface(
+                applyInternalStatusBarPadding = applyInternalStatusBarPadding,
+                content = content,
+            )
         }
     }
 }
 
 @Composable
-private fun rememberSeparatingVerticalFoldLeftPx(): Int? {
+internal fun rememberSeparatingVerticalFoldLeftPx(): Int? {
     val context = LocalContext.current
-    val activity = remember(context) { context.findActivity() }
+    val activity = remember(context) { context.findActivityOrNull() } ?: return null
     val foldLeftPx by
         produceState<Int?>(initialValue = null, activity) {
             WindowInfoTracker.getOrCreate(context)
@@ -206,9 +361,9 @@ private fun rememberSeparatingVerticalFoldLeftPx(): Int? {
     return foldLeftPx
 }
 
-private tailrec fun Context.findActivity(): Activity =
+private tailrec fun Context.findActivityOrNull(): Activity? =
     when (this) {
         is Activity -> this
-        is ContextWrapper -> baseContext.findActivity()
-        else -> error("KiyoriModalSideDrawer must be hosted by an Activity")
+        is ContextWrapper -> baseContext.findActivityOrNull()
+        else -> null
     }
