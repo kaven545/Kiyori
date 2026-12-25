@@ -40,14 +40,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.invisibleToUser
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -590,6 +588,7 @@ internal fun KiyoriAppShell(
                 state = state,
                 elevateAiHostAboveShellSurfaces = elevateAiHostAboveShellSurfaces,
                 aiPageOffset = aiPageOffset,
+                documentWorkbenchVisible = documentWorkspace.visible,
             )
         val aiHostInteractive =
             shouldAllowKiyoriAiHostInteraction(
@@ -607,82 +606,80 @@ internal fun KiyoriAppShell(
                     viewportWidthPx = viewportWidthPx,
                 )
             }
-        Box(
+        KiyoriAiHostContainer(
+            placed = aiHostRenderVisible,
+            translationX = { aiHostTranslationX.roundToInt() },
             modifier =
                 Modifier
                     .matchParentSize()
-                    .graphicsLayer { alpha = if (aiHostRenderVisible) 1f else 0f }
-                    .focusProperties { canFocus = aiHostInteractive }
-                    .then(
-                        if (aiHostInteractive) {
-                            Modifier
-                        } else {
-                            // 后台保留 AI 会话与草稿，但禁止 TalkBack 读取、键盘焦点侵入或触摸穿透。
-                            Modifier
-                                .clearAndSetSemantics { invisibleToUser() }
-                                .pointerInput(Unit) {
-                                    awaitPointerEventScope {
-                                        while (true) {
-                                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                                            event.changes.forEach { it.consume() }
-                                        }
-                                    }
-                                }
-                        },
-                    )
-                    .offset { IntOffset(aiHostTranslationX.roundToInt(), 0) }
-                    .observeKiyoriAiHomePagerGesture(
-                        bridge = aiHomePagerGestureBridge,
-                        enabled = aiHomePagerGestureEnabled,
-                        ownership = aiContentHorizontalGestureOwnership,
-                    )
-                    .scrollable(
-                        state = aiHomePagerGestureBridge.scrollableState,
-                        orientation = Orientation.Horizontal,
-                        // HorizontalPager reverses LTR drag deltas before dispatching them to
-                        // PagerState. The AI host sits above the pager, so it must use the same
-                        // direction or a rightward drag is consumed against the last-page edge.
-                        reverseDirection = pagerReverseDirection,
-                        enabled = aiHomePagerGestureEnabled,
-                        flingBehavior = aiHomePagerGestureBridge.flingBehavior,
-                    )
                     .zIndex(if (elevateAiHostAboveShellSurfaces) 20f else 2f),
         ) {
-            if (
-                shouldComposeKiyoriAiHost(
-                    aiHostIsRoot = aiHostIsRoot,
-                    softwareHomePage = state.softwareHomePage,
-                    startupPreloadReady = startupPreloadReady,
-                )
-            ) {
-                CompositionLocalProvider(
-                    com.kiyori.app.ai.navigation.LocalOpenDownloadDrawer provides {
-                        latestOnStateChange(latestState.openDownloadDrawer())
-                    },
-                    // 保留 AI 子页的会话，但后台子页内部的 BackHandler 不能越过 Shell 接收系统返回。
-                    LocalOnBackPressedDispatcherOwner provides
-                        if (state.primaryDestination == PrimaryDestination.SOFTWARE_HOME ||
-                            state.settingsNavigation?.presentation == KiyoriSettingsPresentation.OPERIT_ROUTE_DETAIL)
-                            parentBackOwner else inactiveBackOwner,
-                    LocalAiContentHorizontalGestureOwnership provides
-                        aiContentHorizontalGestureOwnership,
-                    LocalKiyoriAiHostSystemBackEnabled provides
-                        shouldEnableKiyoriAiHostSystemBack(
-                            state = state,
-                            aiHostIsRoot = aiHostIsRoot,
-                            settledPagerPage =
-                                SoftwareHomePage.fromPagerIndex(pagerState.settledPage),
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .focusProperties { canFocus = aiHostInteractive }
+                        .then(
+                            if (aiHostInteractive) {
+                                Modifier
+                            } else {
+                                // 抽屉或半透明覆盖层打开在 AI 首页之上时，屏蔽后台 AI 的焦点与读屏，
+                                // 不再使用全屏透明指针拦截器，避免遮挡或吞噬软件首页与 Pager 触摸。
+                                Modifier.clearAndSetSemantics { hideFromAccessibility() }
+                            },
+                        )
+                        .observeKiyoriAiHomePagerGesture(
+                            bridge = aiHomePagerGestureBridge,
+                            enabled = aiHomePagerGestureEnabled && aiHostInteractive,
+                            ownership = aiContentHorizontalGestureOwnership,
+                        )
+                        .scrollable(
+                            state = aiHomePagerGestureBridge.scrollableState,
+                            orientation = Orientation.Horizontal,
+                            // HorizontalPager reverses LTR drag deltas before dispatching them to
+                            // PagerState. The AI host sits above the pager, so it must use the same
+                            // direction or a rightward drag is consumed against the last-page edge.
+                            reverseDirection = pagerReverseDirection,
+                            enabled = aiHomePagerGestureEnabled && aiHostInteractive,
+                            flingBehavior = aiHomePagerGestureBridge.flingBehavior,
                         ),
+            ) {
+                if (
+                    shouldComposeKiyoriAiHost(
+                        aiHostIsRoot = aiHostIsRoot,
+                        softwareHomePage = state.softwareHomePage,
+                        startupPreloadReady = startupPreloadReady,
+                    )
                 ) {
                     CompositionLocalProvider(
-                        LocalKiyoriOpenFileManager provides { onStateChange(latestState.openFileManager()) },
-                        com.kiyori.app.ai.components.LocalKiyoriOpenSettingsHome provides {
-                            latestOnStateChange(latestState.openSettings(origin = KiyoriSettingsOrigin.AI_HOST))
+                        com.kiyori.app.ai.navigation.LocalOpenDownloadDrawer provides {
+                            latestOnStateChange(latestState.openDownloadDrawer())
                         },
-                        com.kiyori.app.ai.components.LocalKiyoriOpenDownloadSettings provides {
-                            latestOnStateChange(latestState.openSettings(origin = KiyoriSettingsOrigin.AI_HOST,initialRoute = KiyoriSettingsRoute.DOWNLOAD))
-                        },
-                    ) { aiHost() }
+                        // 保留 AI 子页的会话，但后台子页内部的 BackHandler 不能越过 Shell 接收系统返回。
+                        LocalOnBackPressedDispatcherOwner provides
+                            if (state.primaryDestination == PrimaryDestination.SOFTWARE_HOME ||
+                                state.settingsNavigation?.presentation == KiyoriSettingsPresentation.OPERIT_ROUTE_DETAIL)
+                                parentBackOwner else inactiveBackOwner,
+                        LocalAiContentHorizontalGestureOwnership provides
+                            aiContentHorizontalGestureOwnership,
+                        LocalKiyoriAiHostSystemBackEnabled provides
+                            shouldEnableKiyoriAiHostSystemBack(
+                                state = state,
+                                aiHostIsRoot = aiHostIsRoot,
+                                settledPagerPage =
+                                    SoftwareHomePage.fromPagerIndex(pagerState.settledPage),
+                            ),
+                    ) {
+                        CompositionLocalProvider(
+                            LocalKiyoriOpenFileManager provides { onStateChange(latestState.openFileManager()) },
+                            com.kiyori.app.ai.components.LocalKiyoriOpenSettingsHome provides {
+                                latestOnStateChange(latestState.openSettings(origin = KiyoriSettingsOrigin.AI_HOST))
+                            },
+                            com.kiyori.app.ai.components.LocalKiyoriOpenDownloadSettings provides {
+                                latestOnStateChange(latestState.openSettings(origin = KiyoriSettingsOrigin.AI_HOST,initialRoute = KiyoriSettingsRoute.DOWNLOAD))
+                            },
+                        ) { aiHost() }
+                    }
                 }
             }
         }
@@ -1206,14 +1203,47 @@ internal fun shouldComposeKiyoriAiHost(
 ): Boolean =
     startupPreloadReady || !aiHostIsRoot || softwareHomePage == SoftwareHomePage.AI_HOME
 
+/**
+ * 独立的 AI 宿主布局容器：
+ * - 保持 `aiHost()` 组合与测量尺寸（维持输入草稿、会话滚动与流式协程存活）；
+ * - 仅当 [placed] 为 true 时在 placement 阶段放置子节点并应用 [translationX]；
+ * - 当 [placed] 为 false 时跳过子节点放置（child.isPlaced == false），彻底退出绘制、
+ *   触摸命中、TalkBack 与键盘焦点链路，同时外层容器不挂任何指针输入或拦截器。
+ */
+@Composable
+internal fun KiyoriAiHostContainer(
+    placed: Boolean,
+    translationX: () -> Int,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Layout(
+        content = content,
+        modifier = modifier,
+    ) { measurables, constraints ->
+        val placeables = measurables.map { it.measure(constraints) }
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            if (placed) {
+                val offsetX = translationX()
+                placeables.forEach { placeable ->
+                    placeable.placeRelative(offsetX, 0)
+                }
+            }
+        }
+    }
+}
+
 internal fun shouldRenderKiyoriAiHostLayer(
     state: KiyoriShellState,
     elevateAiHostAboveShellSurfaces: Boolean,
     aiPageOffset: Float,
+    documentWorkbenchVisible: Boolean = false,
 ): Boolean {
     if (elevateAiHostAboveShellSurfaces) return true
+    if (documentWorkbenchVisible || state.musicVisible || state.weatherVisible) return false
+    if (state.child != null || shouldPresentKiyoriSettingsOverlay(state)) return false
     if (state.primaryDestination != PrimaryDestination.SOFTWARE_HOME) return false
-    return state.softwareHomePage == SoftwareHomePage.AI_HOME || abs(aiPageOffset) < 0.99f
+    return state.softwareHomePage == SoftwareHomePage.AI_HOME || abs(aiPageOffset) < 0.999f
 }
 
 internal fun shouldAllowKiyoriAiHostInteraction(
@@ -1224,10 +1254,17 @@ internal fun shouldAllowKiyoriAiHostInteraction(
 ): Boolean {
     if (documentWorkbenchVisible || state.musicVisible || state.weatherVisible) return false
     if (state.child != null || shouldPresentKiyoriSettingsOverlay(state)) return false
-    if (state.isBookmarkDrawerOpen || state.isHistoryDrawerOpen || state.isDownloadDrawerOpen) return false
+    if (
+        state.isAiDrawerOpen ||
+            state.isBookmarkDrawerOpen ||
+            state.isHistoryDrawerOpen ||
+            state.isDownloadDrawerOpen
+    ) {
+        return false
+    }
     if (elevateAiHostAboveShellSurfaces) return true
     return state.primaryDestination == PrimaryDestination.SOFTWARE_HOME &&
-        (state.softwareHomePage == SoftwareHomePage.AI_HOME || abs(aiPageOffset) < 0.99f)
+        (state.softwareHomePage == SoftwareHomePage.AI_HOME || abs(aiPageOffset) < 0.999f)
 }
 
 internal fun shouldElevateKiyoriAiHost(
