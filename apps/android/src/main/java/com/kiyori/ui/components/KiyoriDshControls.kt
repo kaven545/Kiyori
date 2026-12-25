@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -63,11 +64,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,7 +82,9 @@ import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSurfaceTier
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriTextStyles
+import com.kiyori.design.theme.KiyoriThemeEmptyStateSpec
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.LocalKiyoriResolvedAppearance
 import com.kiyori.design.theme.kiyoriGlassCardEdge
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriPressScale
@@ -551,13 +556,65 @@ fun KiyoriSectionHeader(
     }
 }
 
+internal data class KiyoriResolvedEmptyStatePresentation(
+    val title: String,
+    val message: String?,
+    val heroStyle: String,
+    val heroGlyph: String?,
+    val heroScale: Float,
+    val useReadingFontForTitle: Boolean,
+    val compact: Boolean,
+)
+
+internal fun resolveKiyoriEmptyStatePresentation(
+    callerTitle: String,
+    callerMessage: String?,
+    callerCompact: Boolean,
+    packEmptyState: KiyoriThemeEmptyStateSpec?,
+    languageCode: String?,
+    usePackHero: Boolean = true,
+    usePackCopyFallback: Boolean = true,
+    globalCompactDensity: Boolean = false,
+): KiyoriResolvedEmptyStatePresentation {
+    val packGreeting = if (usePackCopyFallback) packEmptyState?.greeting?.resolve(languageCode) else null
+    val packSubtitle = if (usePackCopyFallback) packEmptyState?.subtitle?.resolve(languageCode) else null
+    val usedPackGreeting = callerTitle.isBlank() && !packGreeting.isNullOrBlank()
+    val effectiveTitle = when {
+        callerTitle.isNotBlank() -> callerTitle
+        !packGreeting.isNullOrBlank() -> packGreeting
+        else -> ""
+    }
+    val effectiveMessage = when {
+        !callerMessage.isNullOrBlank() -> callerMessage
+        callerTitle.isBlank() && !packSubtitle.isNullOrBlank() -> packSubtitle
+        else -> null
+    }
+    val effectiveHeroStyle = if (usePackHero && packEmptyState != null) packEmptyState.heroStyle else "badge"
+    val effectiveHeroGlyph = if (usePackHero) packEmptyState?.heroGlyph?.takeIf { it.isNotBlank() } else null
+    val effectiveHeroScale = if (usePackHero && packEmptyState != null) {
+        packEmptyState.heroScale.toFloat().coerceIn(0.6f, 2.0f)
+    } else {
+        1f
+    }
+    return KiyoriResolvedEmptyStatePresentation(
+        title = effectiveTitle,
+        message = effectiveMessage,
+        heroStyle = effectiveHeroStyle,
+        heroGlyph = effectiveHeroGlyph,
+        heroScale = effectiveHeroScale,
+        useReadingFontForTitle = usedPackGreeting && packEmptyState?.useReadingFontForGreeting == true,
+        compact = callerCompact || globalCompactDensity || packEmptyState?.layout == "compact",
+    )
+}
+
 /**
  * 统一空状态与加载失败视图（对齐 dsh-Go `EmptyView`）：
- * 柔和圆形玻璃图标徽章 + 单行标题 + 可选简短说明 + 至多一个主操作按钮。
+ * 柔和圆形玻璃图标徽章 + 单行标题 + 可选简短说明 + 至多一个主操作按钮；
+ * 接入当前生效主题包的 `emptyState`（`greeting`、`subtitle`、`heroGlyph`、`heroStyle`）而不覆盖调用方显式文案。
  */
 @Composable
 fun KiyoriEmptyState(
-    title: String,
+    title: String = "",
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     tone: KiyoriSemanticTone = KiyoriSemanticTone.BLUE,
@@ -565,48 +622,149 @@ fun KiyoriEmptyState(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
     compact: Boolean = false,
+    usePackHero: Boolean = true,
+    usePackCopyFallback: Boolean = true,
 ) {
     val scheme = MaterialTheme.colorScheme
     val toneColors = tone.resolveColors()
     val mist = kiyoriMistBackdropColors()
+    val resolvedAppearance = LocalKiyoriResolvedAppearance.current
+    val configuration = LocalConfiguration.current
+    val languageCode = configuration.locales.takeIf { !it.isEmpty }?.get(0)?.language
+    val presentation = resolveKiyoriEmptyStatePresentation(
+        callerTitle = title,
+        callerMessage = message,
+        callerCompact = compact,
+        packEmptyState = resolvedAppearance?.activePack?.emptyState,
+        languageCode = languageCode,
+        usePackHero = usePackHero,
+        usePackCopyFallback = usePackCopyFallback,
+        globalCompactDensity = resolvedAppearance?.config?.compactDensity == true,
+    )
+    val effectiveCompact = presentation.compact
+    val baseBadgeSize = if (effectiveCompact) 46.dp else 58.dp
+    val heroBadgeSize = (baseBadgeSize * presentation.heroScale).coerceIn(36.dp, 88.dp)
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(
-                horizontal = if (compact) 20.dp else 32.dp,
-                vertical = if (compact) 20.dp else 36.dp,
+                horizontal = if (effectiveCompact) 20.dp else 32.dp,
+                vertical = if (effectiveCompact) 20.dp else 36.dp,
             ),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
+        verticalArrangement = Arrangement.spacedBy(if (effectiveCompact) 8.dp else 12.dp),
     ) {
-        if (icon != null) {
-            Surface(
-                modifier = Modifier.size(if (compact) 46.dp else 58.dp),
-                shape = CircleShape,
-                color = toneColors.container,
-                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.pillHairline),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        modifier = Modifier.size(if (compact) 22.dp else 28.dp),
-                        tint = toneColors.icon,
-                    )
+        when {
+            presentation.heroStyle == "hidden" -> Unit
+            presentation.heroStyle == "seal" && !presentation.heroGlyph.isNullOrBlank() -> {
+                Surface(
+                    modifier = Modifier.size(heroBadgeSize),
+                    shape = RoundedCornerShape(12.dp),
+                    color = scheme.primaryContainer.copy(alpha = 0.78f),
+                    border = BorderStroke(1.5.dp, scheme.primary.copy(alpha = 0.75f)),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = presentation.heroGlyph,
+                            style = if (effectiveCompact) {
+                                MaterialTheme.typography.titleMedium
+                            } else {
+                                MaterialTheme.typography.headlineSmall
+                            }.copy(
+                                fontFamily = FontFamily.Serif,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = scheme.primary,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+            presentation.heroStyle == "glyph" && !presentation.heroGlyph.isNullOrBlank() -> {
+                val glyph = presentation.heroGlyph
+                val isAsciiGlyph = glyph.all { it.code in 0x20..0x7E }
+                Surface(
+                    modifier = Modifier.size(heroBadgeSize),
+                    shape = CircleShape,
+                    color = toneColors.container,
+                    border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.pillHairline),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = glyph,
+                            style = if (effectiveCompact) {
+                                MaterialTheme.typography.titleMedium
+                            } else {
+                                MaterialTheme.typography.titleLarge
+                            }.copy(
+                                fontFamily = if (isAsciiGlyph) FontFamily.Monospace else FontFamily.Serif,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = toneColors.icon,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+            icon != null -> {
+                val badgeStyle = resolveIconBadgeStyle(colors = toneColors, enabled = true)
+                Surface(
+                    modifier = Modifier.size(heroBadgeSize),
+                    shape = CircleShape,
+                    color = badgeStyle.containerColor,
+                    border = badgeStyle.border ?: BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.pillHairline),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(if (effectiveCompact) 22.dp else 28.dp),
+                            tint = badgeStyle.iconTint,
+                        )
+                    }
+                }
+            }
+            !presentation.heroGlyph.isNullOrBlank() -> {
+                Surface(
+                    modifier = Modifier.size(heroBadgeSize),
+                    shape = CircleShape,
+                    color = toneColors.container,
+                    border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.pillHairline),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = presentation.heroGlyph,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = toneColors.icon,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
-        Text(
-            text = title,
-            style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = scheme.onSurface,
-            textAlign = TextAlign.Center,
-        )
-        if (!message.isNullOrBlank()) {
+        if (presentation.title.isNotBlank()) {
+            val baseTitleStyle = if (effectiveCompact) {
+                MaterialTheme.typography.titleSmall
+            } else {
+                MaterialTheme.typography.titleMedium
+            }
             Text(
-                text = message,
+                text = presentation.title,
+                style = if (presentation.useReadingFontForTitle) {
+                    baseTitleStyle.copy(fontFamily = FontFamily.Serif)
+                } else {
+                    baseTitleStyle
+                },
+                fontWeight = FontWeight.SemiBold,
+                color = scheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+        }
+        if (!presentation.message.isNullOrBlank()) {
+            Text(
+                text = presentation.message,
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

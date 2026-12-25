@@ -62,6 +62,10 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+private object WebToAppNoOpHapticFeedback : androidx.compose.ui.hapticfeedback.HapticFeedback {
+    override fun performHapticFeedback(hapticFeedbackType: androidx.compose.ui.hapticfeedback.HapticFeedbackType) = Unit
+}
+
 /**
  * 网页打包工具的纯 Kiyori UI 与宿主能力桥接实现。
  *
@@ -72,21 +76,34 @@ internal object KiyoriWebToAppChrome : WebToAppChrome {
     @Composable
     override fun Theme(
         appearance: Intent?,
-        content: @Composable (isDark: Boolean, reducedMotion: Boolean) -> Unit,
+        content: @Composable (isDark: Boolean, reducedMotion: Boolean, hapticsEnabled: Boolean) -> Unit,
     ) {
         val context = LocalContext.current
         val initialSnapshot = remember(appearance) {
             com.kiyori.design.theme.KiyoriCrossProcessAppearanceSnapshot.fromIntent(appearance)
                 ?: com.kiyori.design.theme.KiyoriCrossProcessAppearanceSnapshot(useSystemTheme = true)
         }
-        var snapshot by remember(initialSnapshot) { mutableStateOf(initialSnapshot) }
+        val snapshotState = remember { mutableStateOf(initialSnapshot) }
+        LaunchedEffect(initialSnapshot) {
+            if (com.kiyori.design.theme.KiyoriCrossProcessAppearance.shouldAcceptRevision(
+                    snapshotState.value.revision,
+                    initialSnapshot.revision,
+                )
+            ) {
+                snapshotState.value = initialSnapshot
+            }
+        }
         DisposableEffect(context) {
             val receiver = object : android.content.BroadcastReceiver() {
                 override fun onReceive(ctx: Context?, broadcast: Intent?) {
                     val incoming = com.kiyori.design.theme.KiyoriCrossProcessAppearanceSnapshot.fromIntent(broadcast)
                         ?: return
-                    if (com.kiyori.design.theme.KiyoriCrossProcessAppearance.shouldAcceptRevision(snapshot.revision, incoming.revision)) {
-                        snapshot = incoming
+                    if (com.kiyori.design.theme.KiyoriCrossProcessAppearance.shouldAcceptRevision(
+                            snapshotState.value.revision,
+                            incoming.revision,
+                        )
+                    ) {
+                        snapshotState.value = incoming
                     }
                 }
             }
@@ -98,28 +115,67 @@ internal object KiyoriWebToAppChrome : WebToAppChrome {
             )
             onDispose { runCatching { context.applicationContext.unregisterReceiver(receiver) } }
         }
+        val snapshot = snapshotState.value
         val config = remember(snapshot) { snapshot.toGlobalAppearanceConfig() }
         val dark = config.resolveDarkTheme(isSystemInDarkTheme())
         val packLibrary = remember(context) { com.kiyori.design.theme.KiyoriThemePackLibrary.getInstance(context) }
-        val activePack = remember(config.activeThemePackId, config.revision, packLibrary) {
-            config.activeThemePackId?.let(packLibrary::resolveById)
+        val targetPackId = config.activeThemePackId
+        val fastPathPack = remember(targetPackId, snapshot.themePackFingerprint, config.revision, packLibrary) {
+            targetPackId?.let(packLibrary::resolveCachedById)
+        }
+        val asyncActivePack by produceState<com.kiyori.design.theme.KiyoriThemePack?>(
+            initialValue = fastPathPack,
+            key1 = targetPackId,
+            key2 = snapshot.themePackFingerprint,
+            key3 = config.revision,
+        ) {
+            value = fastPathPack
+            if (targetPackId != null && com.kiyori.design.theme.KiyoriThemePack.isUserThemeId(targetPackId)) {
+                val resolvedPack = withContext(Dispatchers.IO) {
+                    packLibrary.resolveByIdWithFingerprint(targetPackId, snapshot.themePackFingerprint)
+                }
+                if (resolvedPack != value) {
+                    value = resolvedPack
+                }
+            }
+        }
+        val activePack = when {
+            targetPackId == null -> null
+            !com.kiyori.design.theme.KiyoriThemePack.isUserThemeId(targetPackId) -> fastPathPack
+            asyncActivePack?.id == targetPackId -> asyncActivePack
+            else -> fastPathPack
         }
         val resolved = remember(config, dark, activePack) {
             com.kiyori.design.theme.resolveKiyoriAppearance(config, dark, activePack)
         }
-        val typography = remember(snapshot) {
-            createCustomTypography(
-                context = context,
+        val typography = remember(
+            snapshot,
+            activePack?.id,
+            activePack?.assetRevision,
+            activePack?.folderPath,
+            activePack?.typography,
+        ) {
+            val fontSpec = com.kiyori.design.theme.resolveEffectiveFontSpec(
                 useCustomFont = snapshot.useCustomFont,
                 fontType = snapshot.fontType,
                 systemFontName = snapshot.systemFontName,
                 customFontPath = snapshot.customFontPath,
+                activePack = activePack,
+            )
+            createCustomTypography(
+                context = context,
+                useCustomFont = fontSpec.useCustomFont,
+                fontType = fontSpec.fontType,
+                systemFontName = fontSpec.systemFontName,
+                customFontPath = fontSpec.customFontPath,
                 fontScale = snapshot.fontScale,
             )
         }
         val colors = resolved.colorScheme
         val systemReducedMotion = rememberKiyoriReducedMotion()
         val effectiveReducedMotion = config.reduceMotion || systemReducedMotion
+        val defaultHapticFeedback = androidx.compose.ui.platform.LocalHapticFeedback.current
+        val effectiveHapticFeedback = if (config.hapticsEnabled) defaultHapticFeedback else WebToAppNoOpHapticFeedback
         com.kiyori.design.theme.ProvideKiyoriReducedMotion(effectiveReducedMotion) {
             com.kiyori.platform.window.KiyoriStatusBarAppearanceScope {
                 com.kiyori.platform.window.KiyoriApplicationSystemBars(
@@ -129,6 +185,7 @@ internal object KiyoriWebToAppChrome : WebToAppChrome {
                 )
                 androidx.compose.runtime.CompositionLocalProvider(
                     com.kiyori.design.theme.LocalKiyoriResolvedAppearance provides resolved,
+                    androidx.compose.ui.platform.LocalHapticFeedback provides effectiveHapticFeedback,
                 ) {
                     com.kiyori.design.theme.KiyoriTheme(
                         colorScheme = colors,
@@ -136,7 +193,7 @@ internal object KiyoriWebToAppChrome : WebToAppChrome {
                     ) {
                         val applyContent: @Composable () -> Unit = {
                             KiyoriSettingsTheme {
-                                content(dark, effectiveReducedMotion)
+                                content(dark, effectiveReducedMotion, config.hapticsEnabled)
                             }
                         }
                         if (resolved.shapes != com.kiyori.design.theme.KiyoriMaterialShapes) {

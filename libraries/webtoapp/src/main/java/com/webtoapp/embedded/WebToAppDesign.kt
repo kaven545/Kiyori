@@ -44,7 +44,7 @@ interface WebToAppChrome {
     @Composable
     fun Theme(
         appearance: Intent?,
-        content: @Composable (isDark: Boolean, reducedMotion: Boolean) -> Unit,
+        content: @Composable (isDark: Boolean, reducedMotion: Boolean, hapticsEnabled: Boolean) -> Unit,
     )
 
     @Composable
@@ -172,7 +172,10 @@ object WebToAppDesign {
 
     fun accept(intent: Intent?) {
         if (intent == null) return
-        if (intent.hasExtra("kiyori.appearance.system")) {
+        if (intent.hasExtra("kiyori.appearance.system") ||
+            intent.hasExtra("kiyori.appearance.dark") ||
+            intent.hasExtra("kiyori.appearance.revision")
+        ) {
             appearance = Intent(intent)
         }
         intent.getStringExtra(EXTRA_HOST_LANGUAGE)?.takeIf { it.isNotBlank() }?.let {
@@ -218,7 +221,7 @@ object WebToAppDesign {
         val themeManager = remember(context) { ThemeManager.getInstance(context) }
         val showDescriptions by themeManager.showDescriptionsFlow.collectAsState(initial = true)
 
-        host.Theme(appearance) { dark, reducedMotion ->
+        host.Theme(appearance) { dark, reducedMotion, hapticsEnabled ->
             LaunchedEffect(reducedMotion) {
                 WtaMotion.motionEnabled = !reducedMotion
                 WtaMotion.durationScale = 1f
@@ -229,7 +232,7 @@ object WebToAppDesign {
                 LocalWebToAppReducedMotion provides reducedMotion,
                 LocalAnimationSettings provides AnimationSettings(
                     enabled = !reducedMotion,
-                    hapticsEnabled = true,
+                    hapticsEnabled = hapticsEnabled,
                 ),
                 LocalShowDescriptions provides showDescriptions,
             ) {

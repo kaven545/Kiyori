@@ -109,6 +109,8 @@ data class ReaderHostAppearance(
     val reduceMotion: Boolean = false,
     val hapticsEnabled: Boolean = true,
     val compactDensity: Boolean = false,
+    val themePackFingerprint: String? = null,
+    val customFontFingerprint: String? = null,
 ) {
     fun resolveDarkTheme(systemDark: Boolean): Boolean =
         if (useSystemTheme) systemDark else darkTheme
@@ -139,6 +141,24 @@ class ReaderDesign(
 
     fun resolveShapes(appearance: ReaderHostAppearance? = ReaderDesignOwner.appearance): Shapes =
         resolvedShapes?.invoke(appearance) ?: shapes
+
+    companion object {
+        /** 与主进程协议一致的修订号防倒退守卫（拒绝旧 revision 及 0 覆写正 revision）。 */
+        fun shouldAcceptRevision(currentRevision: Long?, incomingRevision: Long): Boolean =
+            ReaderDesignOwner.shouldAcceptRevision(currentRevision, incomingRevision)
+
+        /** 供跨模块集成测试验证 [ReaderDesignOwner.accept] 行为的稳定入口。 */
+        fun acceptHostAppearance(intent: Intent?): ReaderHostAppearance? {
+            ReaderDesignOwner.accept(intent)
+            return ReaderDesignOwner.appearance
+        }
+
+        fun currentHostAppearance(): ReaderHostAppearance? = ReaderDesignOwner.appearance
+
+        fun resetHostAppearanceForTest() {
+            ReaderDesignOwner.resetForTest()
+        }
+    }
 }
 
 /** 宿主无状态 UI 插槽；阅读仍持有导航、弹层与配置，库不反向依赖宿主模块。 */
@@ -196,6 +216,12 @@ internal object ReaderDesignOwner {
         }
     }
 
+    internal fun shouldAcceptRevision(currentRevision: Long?, incomingRevision: Long): Boolean {
+        if (currentRevision == null) return true
+        if (incomingRevision == 0L && currentRevision == 0L) return true
+        return incomingRevision >= currentRevision
+    }
+
     fun accept(intent: Intent?) {
         if (intent == null) return
         if (!intent.hasExtra("kiyori.appearance.system") &&
@@ -204,7 +230,7 @@ internal object ReaderDesignOwner {
         ) return
         val incomingRevision = intent.getLongExtra("kiyori.appearance.revision", 0L)
         val currentRevision = appearance?.revision
-        if (currentRevision != null && currentRevision > 0L && incomingRevision in 1L until currentRevision) {
+        if (!shouldAcceptRevision(currentRevision, incomingRevision)) {
             return
         }
         appearance = ReaderHostAppearance(
@@ -229,6 +255,8 @@ internal object ReaderDesignOwner {
             reduceMotion = intent.getBooleanExtra("kiyori.appearance.reduceMotion", false),
             hapticsEnabled = intent.getBooleanExtra("kiyori.appearance.hapticsEnabled", true),
             compactDensity = intent.getBooleanExtra("kiyori.appearance.compactDensity", false),
+            themePackFingerprint = intent.getStringExtra("kiyori.appearance.themePackFingerprint"),
+            customFontFingerprint = intent.getStringExtra("kiyori.appearance.customFontFingerprint"),
         )
     }
 

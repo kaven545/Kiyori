@@ -159,10 +159,19 @@ class KiyoriApplication :
             // 必须先于浏览器、数据库、插件和全局网络初始化。阅读复用上游运行时，
             // 只使用自己的存储/WebView；不在这个进程启动第二个 Kiyori owner。
             val packLibrary = com.kiyori.design.theme.KiyoriThemePackLibrary.getInstance(this)
+            val readerAppearanceCacheLock = Any()
+            val readerAppearanceCache = LinkedHashMap<
+                Pair<Boolean, io.legado.app.embedded.ReaderHostAppearance?>,
+                com.kiyori.design.theme.KiyoriResolvedAppearance,
+            >(4, 0.75f, true)
             fun resolveReaderAppearance(
                 darkTheme: Boolean,
                 appearance: io.legado.app.embedded.ReaderHostAppearance?,
             ): com.kiyori.design.theme.KiyoriResolvedAppearance {
+                val key = darkTheme to appearance
+                synchronized(readerAppearanceCacheLock) {
+                    readerAppearanceCache[key]?.let { return it }
+                }
                 val cfg = if (appearance != null) {
                     com.kiyori.design.theme.KiyoriGlobalAppearanceConfig(
                         useSystemTheme = appearance.useSystemTheme,
@@ -184,8 +193,28 @@ class KiyoriApplication :
                 } else {
                     com.kiyori.design.theme.KiyoriGlobalAppearanceConfig(darkTheme = darkTheme)
                 }
-                val pack = cfg.activeThemePackId?.let(packLibrary::resolveById)
-                return com.kiyori.design.theme.resolveKiyoriAppearance(cfg, darkTheme, pack)
+                val pack = cfg.activeThemePackId?.let { id ->
+                    packLibrary.resolveByIdWithFingerprint(id, appearance?.themePackFingerprint)
+                }
+                val resolved = com.kiyori.design.theme.resolveKiyoriAppearance(cfg, darkTheme, pack)
+                synchronized(readerAppearanceCacheLock) {
+                    readerAppearanceCache[key] = resolved
+                    while (readerAppearanceCache.size > 4) {
+                        val oldest = readerAppearanceCache.keys.firstOrNull() ?: break
+                        readerAppearanceCache.remove(oldest)
+                    }
+                }
+                return resolved
+            }
+            fun resolveReaderShapes(
+                appearance: io.legado.app.embedded.ReaderHostAppearance?,
+            ): androidx.compose.material3.Shapes {
+                synchronized(readerAppearanceCacheLock) {
+                    readerAppearanceCache.entries.firstOrNull { it.key.second == appearance }?.value?.shapes?.let {
+                        return it
+                    }
+                }
+                return resolveReaderAppearance(appearance?.darkTheme == true, appearance).shapes
             }
             io.legado.app.embedded.LegadoReaderRuntime.initialize(
                 this, processName,
@@ -200,12 +229,20 @@ class KiyoriApplication :
                     chrome = com.kiyori.integration.reading.KiyoriReaderChrome,
                     legacySheetTheme = R.style.KiyoriReaderBottomSheetDialog,
                     typographyFactory = { ctx, appearance ->
-                        com.kiyori.design.theme.createCustomTypography(
-                            context = ctx,
+                        val activePack = resolveReaderAppearance(appearance.darkTheme, appearance).activePack
+                        val fontSpec = com.kiyori.design.theme.resolveEffectiveFontSpec(
                             useCustomFont = appearance.useCustomFont,
                             fontType = appearance.fontType,
                             systemFontName = appearance.systemFontName,
                             customFontPath = appearance.customFontPath,
+                            activePack = activePack,
+                        )
+                        com.kiyori.design.theme.createCustomTypography(
+                            context = ctx,
+                            useCustomFont = fontSpec.useCustomFont,
+                            fontType = fontSpec.fontType,
+                            systemFontName = fontSpec.systemFontName,
+                            customFontPath = fontSpec.customFontPath,
                             fontScale = appearance.fontScale,
                         )
                     },
@@ -249,7 +286,7 @@ class KiyoriApplication :
                         )
                     },
                     resolvedShapes = { appearance ->
-                        resolveReaderAppearance(appearance?.darkTheme == true, appearance).shapes
+                        resolveReaderShapes(appearance)
                     },
                 ),
             )

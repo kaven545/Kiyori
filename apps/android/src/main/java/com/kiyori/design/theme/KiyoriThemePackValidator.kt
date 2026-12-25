@@ -6,11 +6,16 @@ import kotlinx.serialization.json.JsonObject
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.InputStream
+import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.channels.OverlappingFileLockException
+import java.security.MessageDigest
 import java.text.Normalizer
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -40,7 +45,90 @@ data class KiyoriValidatedThemePack(
     val pack: KiyoriThemePack,
     val normalizedJson: String,
     val assets: Map<String, ByteArray>,
+    val contentFingerprint: String = KiyoriThemePackValidator.computeContentFingerprint(normalizedJson, assets),
 )
+
+/**
+ * 结合用户自定义字体设置与当前激活主题包解析出的最终生效字体请求。
+ * 位于 `com.kiyori.design.theme` 以便主进程与隔离进程（`:reader`/`:webtoapp`/`:nightmare`）共用且不引入 `com.kiyori.data` 依赖。
+ */
+data class KiyoriEffectiveFontSpec(
+    val useCustomFont: Boolean,
+    val fontType: String,
+    val systemFontName: String,
+    val customFontPath: String?,
+)
+
+fun resolveEffectiveFontSpec(
+    useCustomFont: Boolean,
+    fontType: String,
+    systemFontName: String,
+    customFontPath: String?,
+    activePack: KiyoriThemePack?,
+): KiyoriEffectiveFontSpec {
+    if (useCustomFont || activePack == null) {
+        return KiyoriEffectiveFontSpec(
+            useCustomFont = useCustomFont,
+            fontType = fontType,
+            systemFontName = systemFontName,
+            customFontPath = customFontPath,
+        )
+    }
+    val uiFont = activePack.typography.uiFont
+    return when {
+        uiFont == "system" -> KiyoriEffectiveFontSpec(
+            useCustomFont = false,
+            fontType = fontType,
+            systemFontName = systemFontName,
+            customFontPath = customFontPath,
+        )
+        uiFont == "serif" -> KiyoriEffectiveFontSpec(
+            useCustomFont = true,
+            fontType = "system",
+            systemFontName = "serif",
+            customFontPath = null,
+        )
+        uiFont in setOf("mono", "monospace", "JetBrainsMono") -> KiyoriEffectiveFontSpec(
+            useCustomFont = true,
+            fontType = "system",
+            systemFontName = "monospace",
+            customFontPath = null,
+        )
+        KiyoriThemePack.isSafeAssetName(uiFont, KiyoriThemePack.ALLOWED_FONT_EXTENSIONS) -> {
+            val folderPath = activePack.folderPath
+            val bundledPath = if (!folderPath.isNullOrBlank()) {
+                runCatching {
+                    val dir = File(folderPath).canonicalFile
+                    val fontFile = File(dir, uiFont).canonicalFile
+                    if (fontFile.parentFile == dir && fontFile.isFile) fontFile.absolutePath else null
+                }.getOrNull()
+            } else {
+                null
+            }
+            if (bundledPath != null) {
+                KiyoriEffectiveFontSpec(
+                    useCustomFont = true,
+                    fontType = "file",
+                    systemFontName = systemFontName,
+                    customFontPath = bundledPath,
+                )
+            } else {
+                KiyoriEffectiveFontSpec(
+                    useCustomFont = false,
+                    fontType = fontType,
+                    systemFontName = systemFontName,
+                    customFontPath = customFontPath,
+                )
+            }
+        }
+        else -> KiyoriEffectiveFontSpec(
+            useCustomFont = false,
+            fontType = fontType,
+            systemFontName = systemFontName,
+            customFontPath = customFontPath,
+        )
+    }
+}
 
 object KiyoriThemePackValidator {
     private val strictJson = Json { ignoreUnknownKeys = false }
@@ -128,6 +216,63 @@ object KiyoriThemePackValidator {
         return validateParts(pack, emptyMap())
     }
 
+    /**
+     * 校验已解包落盘的主题包目录：
+     * - 检查 `theme.json` 与所有引用图片/字体均严格位于 `dir` 规范路径内（阻断软链/路径穿越）；
+     * - 按与 ZIP 导入完全一致的字节上限、魔数、尺寸与像素上限规则读取并校验附件；
+     * - 生成覆盖 `theme.json` 与排序后附件字节的确定性内容指纹。
+     */
+    fun validateFolder(dir: File): KiyoriValidatedThemePack {
+        need(dir.isDirectory, "theme-storage", "directory missing")
+        val canonicalDir = runCatching { dir.canonicalFile }
+            .getOrElse { throw KiyoriThemePackValidationException("theme-storage", it.message) }
+        val manifest = File(canonicalDir, "theme.json")
+        val canonicalManifest = runCatching { manifest.canonicalFile }
+            .getOrElse { throw KiyoriThemePackValidationException("theme-storage", it.message) }
+        need(canonicalManifest.parentFile == canonicalDir, "archive-unsafe-path", "theme.json")
+        need(canonicalManifest.isFile, "theme-asset-missing", "theme.json")
+
+        val jsonBytes = FileInputStream(canonicalManifest).use { stream ->
+            readBounded(stream, KiyoriThemePackLimits.THEME_JSON_BYTE_CAP, "theme.json")
+        }
+        val rawJsonText = runCatching { jsonBytes.toString(Charsets.UTF_8) }
+            .getOrElse { throw KiyoriThemePackValidationException("theme-json-utf8") }
+        val root = runCatching { strictJson.parseToJsonElement(rawJsonText) }
+            .getOrElse { throw KiyoriThemePackValidationException("theme-json-syntax", it.message) }
+        val rootObj = root as? JsonObject
+            ?: throw KiyoriThemePackValidationException("theme-json-object")
+        val pack = runCatching { KiyoriThemePack.parseJsonObject(rootObj) }
+            .getOrElse { throw KiyoriThemePackValidationException("theme-schema", it.message) }
+
+        val referencedImages = pack.referencedImages
+        val referencedFonts = pack.referencedFonts
+        val assets = linkedMapOf<String, ByteArray>()
+        var totalReadBytes = 0L
+        val totalCap = KiyoriThemePackLimits.TOTAL_ASSET_BYTE_CAP.toLong()
+
+        for (name in referencedImages + referencedFonts) {
+            val candidate = File(canonicalDir, name)
+            val canonicalAsset = runCatching { candidate.canonicalFile }
+                .getOrElse { throw KiyoriThemePackValidationException("archive-unsafe-path", name) }
+            need(canonicalAsset.parentFile == canonicalDir, "archive-unsafe-path", name)
+            need(canonicalAsset.isFile, "theme-asset-missing", name)
+            val perEntryCap = if (name in referencedFonts) {
+                KiyoriThemePackLimits.FONT_BYTE_CAP
+            } else {
+                KiyoriThemePackLimits.IMAGE_BYTE_CAP
+            }
+            val remaining = (totalCap - totalReadBytes).coerceAtLeast(0L)
+            val cap = minOf(perEntryCap.toLong(), remaining).toInt()
+            val bytes = FileInputStream(canonicalAsset).use { stream ->
+                readBounded(stream, cap, name)
+            }
+            totalReadBytes += bytes.size
+            assets[name] = bytes
+        }
+
+        return validateParts(pack, assets)
+    }
+
     fun validateParts(
         pack: KiyoriThemePack,
         assets: Map<String, ByteArray>,
@@ -168,7 +313,31 @@ object KiyoriThemePackValidator {
 
         val normalizedJson = pack.toPrettyJson()
         need(normalizedJson.toByteArray(Charsets.UTF_8).size <= KiyoriThemePackLimits.THEME_JSON_BYTE_CAP, "theme-size")
-        return KiyoriValidatedThemePack(pack = pack, normalizedJson = normalizedJson, assets = kept.toMap())
+        val assetMap = kept.toMap()
+        return KiyoriValidatedThemePack(
+            pack = pack,
+            normalizedJson = normalizedJson,
+            assets = assetMap,
+            contentFingerprint = computeContentFingerprint(normalizedJson, assetMap),
+        )
+    }
+
+    /** 计算由规范化 `theme.json` 与按名称排序的引用附件字节构成的确定性 SHA-256 指纹。 */
+    fun computeContentFingerprint(
+        normalizedJson: String,
+        assets: Map<String, ByteArray>,
+    ): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val jsonBytes = normalizedJson.toByteArray(Charsets.UTF_8)
+        digest.update("theme.json\u0000${jsonBytes.size}\u0000".toByteArray(Charsets.UTF_8))
+        digest.update(jsonBytes)
+        digest.update('\n'.code.toByte())
+        assets.entries.sortedBy { it.key }.forEach { (name, bytes) ->
+            digest.update("$name\u0000${bytes.size}\u0000".toByteArray(Charsets.UTF_8))
+            digest.update(bytes)
+            digest.update('\n'.code.toByte())
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     /** 将任意主题包导出为展开 `extends` 后的标准 ZIP 字节数组。 */
@@ -291,29 +460,125 @@ object KiyoriThemePackValidator {
 
 /**
  * 本地自定义主题包原子存储仓库：保存在 `<filesDir>/kiyori_theme_packs/user-<id>/`。
- * 支持原子导入、保存编辑副本、删除清理及无损导出，绝不影响共享资源或已应用主题的完整性。
+ * 支持原子导入、保存编辑副本、崩溃自动恢复、跨进程文件锁保护的临时目录清理、内存指纹缓存与无损导出，
+ * 绝不影响共享资源或已应用主题的完整性。
  */
 class KiyoriThemePackLibrary(
     private val rootDir: File,
 ) {
+    private data class CacheKey(
+        val id: String,
+        val manifestLength: Long,
+        val manifestLastModified: Long,
+        val contentFingerprint: String,
+    )
+
+    private data class CachedPackEntry(
+        val key: CacheKey,
+        val pack: KiyoriThemePack,
+        val assetStats: Map<String, Pair<Long, Long>>,
+    )
+
     private val lock = Any()
+    private val cache = ConcurrentHashMap<String, CachedPackEntry>()
+
+    /** 仅用于测试在原子切换后、重新加载前注入故障，验证回滚保留旧包。 */
+    internal var onBeforeReloadForTesting: ((File) -> Unit)? = null
+
+    /** 仅用于测试覆盖临时目录清理 TTL。 */
+    internal var transientTtlMsForTesting: Long = DEFAULT_TRANSIENT_TTL_MS
+
+    /** 仅用于测试断言缓存命中避免了重复磁盘校验。 */
+    internal var folderValidationCountForTesting: Int = 0
+        private set
 
     fun listUserPacks(): List<KiyoriThemePack> = synchronized(lock) {
-        tidyTransientDirs()
-        if (!rootDir.exists()) return emptyList()
+        if (!rootDir.isDirectory) return emptyList()
+        recoverTransientState()
         val dirs = rootDir.listFiles { file ->
             file.isDirectory && file.name.startsWith(KiyoriThemePack.USER_THEME_PREFIX)
         }?.sortedBy { File(it, "theme.json").lastModified() }.orEmpty()
-        dirs.mapNotNull { dir -> loadFromFolder(dir) }
+        dirs.mapNotNull { dir -> loadFromFolderLocked(dir, forceRefresh = false) }
     }
 
-    fun resolveById(id: String?): KiyoriThemePack? {
+    /** 同步零磁盘 I/O 快速查询：优先命中内置包与已预热的内存缓存。 */
+    fun resolveCachedById(id: String?): KiyoriThemePack? {
+        if (id.isNullOrBlank()) return null
+        KiyoriThemePack.builtInById(id)?.let { return it }
+        if (!KiyoriThemePack.isUserThemeId(id)) return null
+        return cache[id]?.pack
+    }
+
+    /** 同步零磁盘 I/O 查询主题包内容指纹（供主线程跨进程快照发布使用）。 */
+    fun cachedFingerprintForId(id: String?): String? {
+        if (id.isNullOrBlank()) return null
+        KiyoriThemePack.builtInById(id)?.let { return "builtin:${it.id}" }
+        if (!KiyoriThemePack.isUserThemeId(id)) return null
+        return cache[id]?.key?.contentFingerprint
+    }
+
+    /** 查询主题包内容指纹（缓存未命中时按需校验目录并写入缓存）。 */
+    fun fingerprintForId(id: String?): String? {
+        if (id.isNullOrBlank()) return null
+        KiyoriThemePack.builtInById(id)?.let { return "builtin:${it.id}" }
+        if (!KiyoriThemePack.isUserThemeId(id)) return null
+        cache[id]?.key?.contentFingerprint?.let { return it }
+        resolveById(id)
+        return cache[id]?.key?.contentFingerprint
+    }
+
+    fun resolveById(id: String?): KiyoriThemePack? =
+        resolveByIdWithFingerprint(id = id, expectedFingerprint = null)
+
+    /**
+     * 按 ID 解析主题包；当调用方携带跨进程新指纹且与本地缓存不一致时强制重读磁盘，
+     * 解决同 ID 覆盖替换后隔离进程缓存滞后问题。
+     */
+    fun resolveByIdWithFingerprint(
+        id: String?,
+        expectedFingerprint: String?,
+    ): KiyoriThemePack? {
         if (id.isNullOrBlank()) return null
         KiyoriThemePack.builtInById(id)?.let { return it }
         if (!KiyoriThemePack.isUserThemeId(id)) return null
         return synchronized(lock) {
-            val dir = File(rootDir, id)
-            if (!dir.isDirectory) null else loadFromFolder(dir)
+            if (!rootDir.isDirectory) return null
+            var dir = File(rootDir, id)
+            if (!dir.isDirectory) {
+                recoverTransientState()
+                dir = File(rootDir, id)
+            }
+            if (!dir.isDirectory) {
+                cache.remove(id)
+                return null
+            }
+            val cached = cache[id]
+            val forceRefresh = expectedFingerprint != null && cached?.key?.contentFingerprint != expectedFingerprint
+            loadFromFolderLocked(dir, forceRefresh = forceRefresh)
+        }
+    }
+
+    /**
+     * 崩溃恢复：若某主题包存在 `.old-*-<localId>` 备份目录且对应的 `liveDir` 缺失或已损坏，
+     * 在校验备份完整无损后自动恢复回 `liveDir`。绝不删除 `.staging-*` 或活动备份目录。
+     */
+    fun recoverTransientState(): Int = synchronized(lock) {
+        if (!rootDir.isDirectory) return 0
+        withCrossProcessTryLock {
+            recoverTransientStateLocked()
+        } ?: 0
+    }
+
+    /**
+     * 在跨进程文件锁与陈旧 TTL（默认 5 分钟）保护下清理遗留临时目录：
+     * - 仅清理超过 TTL 的 `.staging-*`；
+     * - 仅清理超过 TTL 且对应 `liveDir` 已完好（或备份自身已损坏）的 `.old-*`。
+     */
+    fun tidyTransientDirs(nowMs: Long = System.currentTimeMillis()) = synchronized(lock) {
+        if (!rootDir.isDirectory) return@synchronized
+        withCrossProcessTryLock {
+            recoverTransientStateLocked()
+            tidyTransientDirsLocked(nowMs)
         }
     }
 
@@ -345,8 +610,9 @@ class KiyoriThemePackLibrary(
         for (name in pack.referencedImages + pack.referencedFonts) {
             if (name in mergedAssets) continue
             for (dir in sourceDirs) {
-                val candidate = File(dir, name)
-                if (candidate.isFile) {
+                val canonicalDir = runCatching { dir.canonicalFile }.getOrNull() ?: continue
+                val candidate = runCatching { File(canonicalDir, name).canonicalFile }.getOrNull() ?: continue
+                if (candidate.parentFile == canonicalDir && candidate.isFile) {
                     mergedAssets[name] = candidate.readBytes()
                     break
                 }
@@ -361,9 +627,14 @@ class KiyoriThemePackLibrary(
         val assets = linkedMapOf<String, ByteArray>()
         val folder = pack.folderPath?.let(::File)
         if (folder != null && folder.isDirectory) {
-            for (name in pack.referencedImages + pack.referencedFonts) {
-                val f = File(folder, name)
-                if (f.isFile) assets[name] = f.readBytes()
+            val canonicalDir = runCatching { folder.canonicalFile }.getOrNull()
+            if (canonicalDir != null) {
+                for (name in pack.referencedImages + pack.referencedFonts) {
+                    val candidate = runCatching { File(canonicalDir, name).canonicalFile }.getOrNull() ?: continue
+                    if (candidate.parentFile == canonicalDir && candidate.isFile) {
+                        assets[name] = candidate.readBytes()
+                    }
+                }
             }
         }
         KiyoriThemePackValidator.exportToZipBytes(pack, assets)
@@ -374,17 +645,23 @@ class KiyoriThemePackLibrary(
         if (!KiyoriThemePack.isUserThemeId(localId)) return false
         val publicId = KiyoriThemePack.publicThemeIdFor(localId)
         if (!KiyoriThemePack.isValidThemeId(publicId)) return false
-        val target = File(rootDir, localId)
-        if (!target.exists() || target.parentFile?.canonicalPath != rootDir.canonicalPath) return false
-        target.deleteRecursively()
+        if (!rootDir.isDirectory) return false
+        withCrossProcessWriteLock {
+            val target = File(rootDir, localId)
+            if (!target.exists() || target.parentFile?.canonicalPath != rootDir.canonicalPath) {
+                return@withCrossProcessWriteLock false
+            }
+            cache.remove(localId)
+            target.deleteRecursively()
+        }
     }
 
     private fun installValidated(
         validated: KiyoriValidatedThemePack,
         replaceExisting: Boolean,
-    ): KiyoriThemePack {
-        rootDir.mkdirs()
-        tidyTransientDirs()
+    ): KiyoriThemePack = withCrossProcessWriteLock {
+        recoverTransientStateLocked()
+        tidyTransientDirsLocked(System.currentTimeMillis())
         val publicId = KiyoriThemePack.publicThemeIdFor(validated.pack.id)
         val localId = KiyoriThemePack.userThemeIdFor(publicId)
         val liveDir = File(rootDir, localId)
@@ -392,54 +669,260 @@ class KiyoriThemePackLibrary(
             throw KiyoriThemePackValidationException("theme-exists", publicId)
         }
         val stamp = System.nanoTime()
-        val stagingDir = File(rootDir, ".staging-$stamp")
+        val stagingDir = File(rootDir, ".staging-$stamp-$localId")
         val backupDir = File(rootDir, ".old-$stamp-$localId")
+        var movedToBackup = false
+        var promotedStaging = false
         try {
-            stagingDir.mkdirs()
-            validated.assets.forEach { (name, data) ->
-                File(stagingDir, name).writeBytes(data)
+            if (!stagingDir.mkdirs()) {
+                throw KiyoriThemePackValidationException("theme-storage", "staging mkdir failed")
             }
-            File(stagingDir, "theme.json").writeText(validated.normalizedJson, Charsets.UTF_8)
+            val canonicalStaging = stagingDir.canonicalFile
+            validated.assets.forEach { (name, data) ->
+                val target = File(canonicalStaging, name).canonicalFile
+                if (target.parentFile != canonicalStaging) {
+                    throw KiyoriThemePackValidationException("archive-unsafe-path", name)
+                }
+                target.writeBytes(data)
+            }
+            File(canonicalStaging, "theme.json").writeText(validated.normalizedJson, Charsets.UTF_8)
+
             val replaced = liveDir.exists()
-            if (replaced && !liveDir.renameTo(backupDir)) {
-                throw KiyoriThemePackValidationException("theme-storage", "backup rename failed")
+            if (replaced) {
+                if (!liveDir.renameTo(backupDir)) {
+                    throw KiyoriThemePackValidationException("theme-storage", "backup rename failed")
+                }
+                movedToBackup = true
             }
             if (!stagingDir.renameTo(liveDir)) {
-                if (replaced) backupDir.renameTo(liveDir)
+                if (movedToBackup && !liveDir.exists() && backupDir.exists()) {
+                    backupDir.renameTo(liveDir)
+                }
                 throw KiyoriThemePackValidationException("theme-storage", "atomic publish failed")
             }
-            if (replaced) backupDir.deleteRecursively()
-            return loadFromFolder(liveDir)
-                ?: throw KiyoriThemePackValidationException("theme-storage", "reload failed")
+            promotedStaging = true
+
+            // 先完成真实目录重载校验，确认无损后再删除 backupDir；任何异常立即完整回滚。
+            val reloaded = runCatching {
+                onBeforeReloadForTesting?.invoke(liveDir)
+                loadFromFolderLocked(liveDir, forceRefresh = true)
+            }.getOrNull()
+
+            if (reloaded == null) {
+                cache.remove(localId)
+                if (liveDir.exists()) liveDir.deleteRecursively()
+                if (movedToBackup && backupDir.exists()) {
+                    if (backupDir.renameTo(liveDir)) {
+                        loadFromFolderLocked(liveDir, forceRefresh = true)
+                    }
+                }
+                throw KiyoriThemePackValidationException("theme-storage", "reload failed")
+            }
+
+            if (movedToBackup && backupDir.exists()) {
+                backupDir.deleteRecursively()
+            }
+            reloaded
+        } catch (t: Throwable) {
+            if (promotedStaging && movedToBackup && backupDir.exists()) {
+                cache.remove(localId)
+                if (liveDir.exists()) liveDir.deleteRecursively()
+                if (!liveDir.exists()) {
+                    backupDir.renameTo(liveDir)
+                }
+            }
+            throw t
         } finally {
             if (stagingDir.exists()) stagingDir.deleteRecursively()
         }
     }
 
-    private fun loadFromFolder(dir: File): KiyoriThemePack? {
+    private fun loadFromFolderLocked(
+        dir: File,
+        forceRefresh: Boolean,
+    ): KiyoriThemePack? {
         val manifest = File(dir, "theme.json")
-        if (!manifest.isFile) return null
+        if (!manifest.isFile) {
+            cache.remove(dir.name)
+            return null
+        }
+        val manifestLen = manifest.length()
+        val manifestMod = manifest.lastModified()
+        if (!forceRefresh) {
+            val cached = cache[dir.name]
+            if (cached != null &&
+                cached.key.manifestLength == manifestLen &&
+                cached.key.manifestLastModified == manifestMod &&
+                assetStatsMatch(dir, cached.assetStats)
+            ) {
+                return cached.pack
+            }
+        }
         return runCatching {
-            val validated = KiyoriThemePackValidator.validateStandaloneJson(manifest.readText(Charsets.UTF_8))
-            validated.pack.copy(
+            folderValidationCountForTesting += 1
+            val validated = KiyoriThemePackValidator.validateFolder(dir)
+            val assetStats = validated.assets.keys.associateWith { name ->
+                val f = File(dir, name)
+                f.length() to f.lastModified()
+            }
+            val revision = revisionFromFingerprint(validated.contentFingerprint)
+            val loaded = validated.pack.copy(
                 id = dir.name,
                 builtIn = false,
                 folderPath = dir.absolutePath,
-                assetRevision = (manifest.lastModified() and 0x7FFFFFFFL).toInt(),
+                assetRevision = revision,
             )
+            cache[dir.name] = CachedPackEntry(
+                key = CacheKey(
+                    id = dir.name,
+                    manifestLength = manifest.length(),
+                    manifestLastModified = manifest.lastModified(),
+                    contentFingerprint = validated.contentFingerprint,
+                ),
+                pack = loaded,
+                assetStats = assetStats,
+            )
+            loaded
+        }.onFailure {
+            cache.remove(dir.name)
         }.getOrNull()
     }
 
-    private fun tidyTransientDirs() {
-        if (!rootDir.isDirectory) return
+    private fun assetStatsMatch(dir: File, expected: Map<String, Pair<Long, Long>>): Boolean {
+        for ((name, stat) in expected) {
+            val f = File(dir, name)
+            if (!f.isFile || f.length() != stat.first || f.lastModified() != stat.second) {
+                return false
+            }
+        }
+        return true
+    }
+
+    private fun recoverTransientStateLocked(): Int {
+        if (!rootDir.isDirectory) return 0
+        val backupsById = linkedMapOf<String, MutableList<File>>()
         rootDir.listFiles()?.forEach { child ->
-            if (child.isDirectory && (child.name.startsWith(".staging-") || child.name.startsWith(".old-"))) {
-                child.deleteRecursively()
+            if (child.isDirectory && child.name.startsWith(".old-")) {
+                val localId = parseBackupLocalId(child.name) ?: return@forEach
+                backupsById.getOrPut(localId) { mutableListOf() }.add(child)
+            }
+        }
+        var restoredCount = 0
+        for ((localId, candidates) in backupsById) {
+            val liveDir = File(rootDir, localId)
+            val liveValid = liveDir.isDirectory && loadFromFolderLocked(liveDir, forceRefresh = true) != null
+            if (liveValid) continue
+            val ordered = candidates.sortedWith(
+                compareByDescending<File> { it.lastModified() }.thenByDescending { it.name },
+            )
+            for (backup in ordered) {
+                val backupValid = runCatching { KiyoriThemePackValidator.validateFolder(backup) }.isSuccess
+                if (!backupValid) continue
+                cache.remove(localId)
+                if (liveDir.exists()) liveDir.deleteRecursively()
+                if (backup.renameTo(liveDir)) {
+                    loadFromFolderLocked(liveDir, forceRefresh = true)
+                    restoredCount += 1
+                    break
+                }
+            }
+        }
+        return restoredCount
+    }
+
+    private fun tidyTransientDirsLocked(nowMs: Long) {
+        if (!rootDir.isDirectory) return
+        val ttlMs = transientTtlMsForTesting.coerceAtLeast(0L)
+        rootDir.listFiles()?.forEach { child ->
+            if (!child.isDirectory) return@forEach
+            val ageMs = nowMs - child.lastModified()
+            if (ageMs < ttlMs) return@forEach
+            when {
+                child.name.startsWith(".staging-") -> {
+                    child.deleteRecursively()
+                }
+                child.name.startsWith(".old-") -> {
+                    val localId = parseBackupLocalId(child.name)
+                    if (localId == null) {
+                        child.deleteRecursively()
+                    } else {
+                        val liveDir = File(rootDir, localId)
+                        val liveValid = liveDir.isDirectory && loadFromFolderLocked(liveDir, forceRefresh = false) != null
+                        val backupValid = runCatching { KiyoriThemePackValidator.validateFolder(child) }.isSuccess
+                        if (liveValid || !backupValid) {
+                            child.deleteRecursively()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun parseBackupLocalId(dirName: String): String? {
+        if (!dirName.startsWith(".old-")) return null
+        val marker = "-${KiyoriThemePack.USER_THEME_PREFIX}"
+        val idx = dirName.indexOf(marker)
+        if (idx <= 4) return null
+        val localId = dirName.substring(idx + 1)
+        val publicId = KiyoriThemePack.publicThemeIdFor(localId)
+        return if (KiyoriThemePack.isUserThemeId(localId) && KiyoriThemePack.isValidThemeId(publicId)) {
+            localId
+        } else {
+            null
+        }
+    }
+
+    private fun revisionFromFingerprint(fingerprint: String): Int {
+        val parsed = runCatching { fingerprint.take(8).toLong(16).toInt() and 0x7FFFFFFF }
+            .getOrDefault(fingerprint.hashCode() and 0x7FFFFFFF)
+        return if (parsed == 0) 1 else parsed
+    }
+
+    private inline fun <T> withCrossProcessTryLock(block: () -> T): T? {
+        val dirKey = runCatching { rootDir.canonicalPath }.getOrDefault(rootDir.absolutePath)
+        val jvmLock = jvmDirLocks.computeIfAbsent(dirKey) { Any() }
+        return synchronized(jvmLock) {
+            val lockFile = File(rootDir, LOCK_FILE_NAME)
+            val raf = runCatching { RandomAccessFile(lockFile, "rw") }.getOrNull() ?: return@synchronized null
+            raf.use { file ->
+                val fileLock = try {
+                    file.channel.tryLock()
+                } catch (_: OverlappingFileLockException) {
+                    null
+                } catch (_: Throwable) {
+                    null
+                } ?: return@synchronized null
+                try {
+                    block()
+                } finally {
+                    runCatching { fileLock.release() }
+                }
+            }
+        }
+    }
+
+    private inline fun <T> withCrossProcessWriteLock(block: () -> T): T {
+        rootDir.mkdirs()
+        val dirKey = runCatching { rootDir.canonicalPath }.getOrDefault(rootDir.absolutePath)
+        val jvmLock = jvmDirLocks.computeIfAbsent(dirKey) { Any() }
+        return synchronized(jvmLock) {
+            val lockFile = File(rootDir, LOCK_FILE_NAME)
+            RandomAccessFile(lockFile, "rw").use { file ->
+                val fileLock = file.channel.lock()
+                try {
+                    block()
+                } finally {
+                    runCatching { fileLock.release() }
+                }
             }
         }
     }
 
     companion object {
+        private const val LOCK_FILE_NAME = ".lock"
+        const val DEFAULT_TRANSIENT_TTL_MS: Long = 5L * 60L * 1000L
+        private val jvmDirLocks = ConcurrentHashMap<String, Any>()
+
         @Volatile
         private var instance: KiyoriThemePackLibrary? = null
 

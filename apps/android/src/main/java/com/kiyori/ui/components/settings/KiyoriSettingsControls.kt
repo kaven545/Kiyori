@@ -66,6 +66,7 @@ import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.LocalKiyoriResolvedAppearance
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
@@ -77,13 +78,49 @@ import kotlin.math.abs
 
 internal const val KIYORI_SETTINGS_ROW_MIN_HEIGHT_DP = 52
 internal const val KIYORI_SETTINGS_ROW_TWO_LINE_MIN_HEIGHT_DP = 64
+internal const val KIYORI_SETTINGS_ROW_COMPACT_MIN_HEIGHT_DP = 48
+internal const val KIYORI_SETTINGS_ROW_COMPACT_TWO_LINE_MIN_HEIGHT_DP = 56
+internal const val KIYORI_SETTINGS_SECTION_BOTTOM_SPACING_DP = 24
+internal const val KIYORI_SETTINGS_SECTION_COMPACT_BOTTOM_SPACING_DP = 14
+internal const val KIYORI_SETTINGS_ROW_VERTICAL_PADDING_DP = 10
+internal const val KIYORI_SETTINGS_ROW_COMPACT_VERTICAL_PADDING_DP = 6
 internal const val KIYORI_SETTINGS_ICON_SLOT_DP = 32
 internal const val KIYORI_SETTINGS_ICON_GLYPH_DP = 18
 internal const val KIYORI_SETTINGS_LINE_ICON_GLYPH_DP = 20
 
+internal data class KiyoriSettingsDensityMetrics(
+    val sectionBottomSpacingDp: Int,
+    val rowVerticalPaddingDp: Int,
+    val rowMinHeightDp: Int,
+    val rowTwoLineMinHeightDp: Int,
+)
+
+internal fun resolveKiyoriSettingsDensityMetrics(compact: Boolean): KiyoriSettingsDensityMetrics =
+    if (compact) {
+        KiyoriSettingsDensityMetrics(
+            sectionBottomSpacingDp = KIYORI_SETTINGS_SECTION_COMPACT_BOTTOM_SPACING_DP,
+            rowVerticalPaddingDp = KIYORI_SETTINGS_ROW_COMPACT_VERTICAL_PADDING_DP,
+            rowMinHeightDp = KIYORI_SETTINGS_ROW_COMPACT_MIN_HEIGHT_DP,
+            rowTwoLineMinHeightDp = KIYORI_SETTINGS_ROW_COMPACT_TWO_LINE_MIN_HEIGHT_DP,
+        )
+    } else {
+        KiyoriSettingsDensityMetrics(
+            sectionBottomSpacingDp = KIYORI_SETTINGS_SECTION_BOTTOM_SPACING_DP,
+            rowVerticalPaddingDp = KIYORI_SETTINGS_ROW_VERTICAL_PADDING_DP,
+            rowMinHeightDp = KIYORI_SETTINGS_ROW_MIN_HEIGHT_DP,
+            rowTwoLineMinHeightDp = KIYORI_SETTINGS_ROW_TWO_LINE_MIN_HEIGHT_DP,
+        )
+    }
+
+@Composable
+private fun rememberKiyoriSettingsDensityMetrics(): KiyoriSettingsDensityMetrics =
+    resolveKiyoriSettingsDensityMetrics(
+        compact = LocalKiyoriResolvedAppearance.current?.config?.compactDensity == true,
+    )
+
 /**
  * 全软件唯一的设置分组容器（对齐 dsh-Go SettingsSection 外置标题规范）：
- * 组标题外置在卡片上方，独立组距 24dp，卡片 20dp 圆角、0dp 阴影 + 0.5dp 发丝描边 + 顶边高光，底部可选说明脚注。
+ * 组标题外置在卡片上方，独立组距 24dp（紧凑模式 14dp），卡片 20dp 圆角、0dp 阴影 + 0.5dp 发丝描边 + 顶边高光，底部可选说明脚注。
  */
 @Composable
 internal fun KiyoriSettingsSection(
@@ -94,9 +131,10 @@ internal fun KiyoriSettingsSection(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = LocalKiyoriSettingsColors.current
+    val density = rememberKiyoriSettingsDensityMetrics()
     val textHorizontalPadding = horizontalPadding + 8.dp
     Column(
-        modifier = modifier.fillMaxWidth().padding(bottom = 24.dp),
+        modifier = modifier.fillMaxWidth().padding(bottom = density.sectionBottomSpacingDp.dp),
     ) {
         if (!title.isNullOrBlank()) {
             Text(
@@ -194,6 +232,7 @@ internal fun KiyoriSettingsNavRow(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalKiyoriSettingsColors.current
+    val density = rememberKiyoriSettingsDensityMetrics()
     val reducedMotion = rememberKiyoriReducedMotion()
     val highlightColor by animateColorAsState(
         targetValue = if (highlighted) colors.accent.copy(alpha = 0.10f) else Color.Transparent,
@@ -226,14 +265,14 @@ internal fun KiyoriSettingsNavRow(
                 .heightIn(
                     min =
                         if (!subtitle.isNullOrBlank()) {
-                            KIYORI_SETTINGS_ROW_TWO_LINE_MIN_HEIGHT_DP.dp
+                            density.rowTwoLineMinHeightDp.dp
                         } else {
-                            KIYORI_SETTINGS_ROW_MIN_HEIGHT_DP.dp
+                            density.rowMinHeightDp.dp
                         },
                 )
                 .alpha(if (enabled) 1f else 0.42f)
                 .then(clickableMod)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = density.rowVerticalPaddingDp.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
@@ -301,6 +340,7 @@ internal fun KiyoriSettingsInfoRow(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalKiyoriSettingsColors.current
+    val density = rememberKiyoriSettingsDensityMetrics()
     val labelStyle = MaterialTheme.typography.bodyMedium
     val baseValueStyle = MaterialTheme.typography.bodyMedium
     val valueStyle = when {
@@ -319,8 +359,8 @@ internal fun KiyoriSettingsInfoRow(
         valueStyle = valueStyle.copy(fontWeight = FontWeight.Medium),
         valueColor = valueColor,
         modifier = modifier.fillMaxWidth()
-            .heightIn(min = KIYORI_SETTINGS_ROW_MIN_HEIGHT_DP.dp)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .heightIn(min = density.rowMinHeightDp.dp)
+            .padding(horizontal = 16.dp, vertical = density.rowVerticalPaddingDp.dp),
         valueFraction = 0.55f,
     ) {
         Text(label, style = labelStyle, color = colors.secondaryText)
@@ -341,6 +381,8 @@ private fun SettingsLabelValue(
         Column(modifier) { label() }
         return
     }
+    val density = rememberKiyoriSettingsDensityMetrics()
+    val stackedMinContentDp = density.rowTwoLineMinHeightDp - (density.rowVerticalPaddingDp * 2)
     Layout(
         modifier = modifier,
         content = {
@@ -361,7 +403,7 @@ private fun SettingsLabelValue(
         )
         val separation = 2.dp.roundToPx()
         val contentHeight = if (stacked) start.height + separation + end.height else maxOf(start.height, end.height)
-        val minHeight = if (stacked) (KIYORI_SETTINGS_ROW_TWO_LINE_MIN_HEIGHT_DP - 20).dp.roundToPx() else 0
+        val minHeight = if (stacked) stackedMinContentDp.dp.roundToPx() else 0
         val height = maxOf(contentHeight, minHeight).coerceIn(constraints.minHeight, constraints.maxHeight)
         val width = if (constraints.hasBoundedWidth) constraints.maxWidth else
             maxOf(constraints.minWidth, if (stacked) maxOf(start.width, end.width) else start.width + gap + end.width)
@@ -469,6 +511,7 @@ internal fun KiyoriSettingsExpandableRow(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = LocalKiyoriSettingsColors.current
+    val density = rememberKiyoriSettingsDensityMetrics()
     val summaryColor = when (summaryTone) {
         null -> colors.secondaryText
         KiyoriSemanticTone.RED -> MaterialTheme.colorScheme.error
@@ -479,9 +522,9 @@ internal fun KiyoriSettingsExpandableRow(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = KIYORI_SETTINGS_ROW_MIN_HEIGHT_DP.dp)
+                    .heightIn(min = density.rowMinHeightDp.dp)
                     .clickable(role = Role.Button, onClick = onToggle)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = 16.dp, vertical = density.rowVerticalPaddingDp.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -557,11 +600,12 @@ internal fun KiyoriSettingsSwitchRow(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalKiyoriSettingsColors.current
+    val density = rememberKiyoriSettingsDensityMetrics()
     Row(
         modifier =
             modifier
                 .fillMaxWidth()
-                .heightIn(min = KIYORI_SETTINGS_ROW_MIN_HEIGHT_DP.dp)
+                .heightIn(min = density.rowMinHeightDp.dp)
                 .alpha(if (enabled) 1f else 0.45f)
                 .toggleable(
                     value = checked,
@@ -569,7 +613,7 @@ internal fun KiyoriSettingsSwitchRow(
                     role = Role.Switch,
                     onValueChange = onCheckedChange,
                 )
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = density.rowVerticalPaddingDp.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
@@ -616,6 +660,7 @@ internal fun KiyoriSettingsSliderRow(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalKiyoriSettingsColors.current
+    val density = rememberKiyoriSettingsDensityMetrics()
     val latestValue by rememberUpdatedState(value)
     val latestRange by rememberUpdatedState(valueRange)
     val latestOnFinished by rememberUpdatedState(onValueChangeFinished)
@@ -630,7 +675,7 @@ internal fun KiyoriSettingsSliderRow(
             modifier
                 .fillMaxWidth()
                 .alpha(if (enabled) 1f else 0.45f)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = density.rowVerticalPaddingDp.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

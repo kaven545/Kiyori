@@ -1,5 +1,6 @@
 package com.kiyori.app.theme
 
+import android.net.Uri
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -7,8 +8,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.core.net.toFile
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.design.theme.KiyoriAppearancePreviewController
 import com.kiyori.design.theme.KiyoriCrossProcessAppearance
@@ -16,14 +22,23 @@ import com.kiyori.design.theme.KiyoriCrossProcessAppearanceSnapshot
 import com.kiyori.design.theme.KiyoriGlobalAppearanceConfig
 import com.kiyori.design.theme.KiyoriMaterialShapes
 import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.KiyoriThemePack
 import com.kiyori.design.theme.KiyoriThemePackLibrary
 import com.kiyori.design.theme.LocalKiyoriResolvedAppearance
 import com.kiyori.design.theme.ProvideKiyoriReducedMotion
 import com.kiyori.design.theme.createCustomTypography
+import com.kiyori.design.theme.resolveEffectiveFontSpec
 import com.kiyori.design.theme.resolveKiyoriAppearance
 import com.kiyori.platform.util.LocaleUtils
 import com.kiyori.platform.window.KiyoriApplicationSystemBars
 import com.kiyori.platform.window.KiyoriStatusBarAppearanceScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+
+private object NoOpHapticFeedback : HapticFeedback {
+    override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) = Unit
+}
 
 /**
  * Kiyori 应用根主题宿主（唯一全局外观解析与广播中心）：
@@ -31,8 +46,10 @@ import com.kiyori.platform.window.KiyoriStatusBarAppearanceScope
  * 1. 读取唯一持久化的 [UserPreferencesManager.globalAppearanceConfigFlow] 与字体偏好；
  * 2. 若存在内存态预览草稿 [KiyoriAppearancePreviewController.previewDraft]，仅在 UI 层临时渲染，
  *    绝不写回偏好，取消或返回立即恢复原貌；
- * 3. 经 [resolveKiyoriAppearance] 解析出完整 ColorScheme、MistBackdropColors 与 Shapes 接管整棵应用树；
- * 4. 同步通过跨进程协议向 `:reader` / `:webtoapp` / `:nightmare` 下发最新修订快照与实时广播。
+ * 3. 用户主题包经由缓存同步快路径 + `Dispatchers.IO` 异步校验加载，避免主线程磁盘 I/O；
+ * 4. 经 [resolveKiyoriAppearance] 解析出完整 ColorScheme、MistBackdropColors 与 Shapes，并统一按
+ *    `hapticsEnabled` 管控整棵树的 [LocalHapticFeedback]；
+ * 5. 同步通过跨进程协议向 `:reader` / `:webtoapp` / `:nightmare` 下发带资源指纹的最新修订快照与实时广播。
  */
 @Composable
 fun KiyoriTheme(content: @Composable () -> Unit) {
@@ -58,35 +75,114 @@ fun KiyoriTheme(content: @Composable () -> Unit) {
     val fontScale by preferencesManager.fontScale.collectAsState(initial = 1.0f)
 
     val effectiveConfig = previewDraft?.config ?: appliedConfig
-    val effectivePack = remember(previewDraft, appliedConfig.activeThemePackId, appliedConfig.revision, packLibrary) {
-        previewDraft?.previewPack
-            ?: effectiveConfig.activeThemePackId?.let { id -> packLibrary.resolveById(id) }
+    val previewPack = previewDraft?.previewPack
+    val targetPackId = if (previewPack != null) null else effectiveConfig.activeThemePackId
+    val fastPathPack = remember(targetPackId, appliedConfig.revision, packLibrary) {
+        targetPackId?.let(packLibrary::resolveCachedById)
+    }
+    val asyncLoadedPack by produceState<KiyoriThemePack?>(
+        initialValue = fastPathPack,
+        key1 = targetPackId,
+        key2 = appliedConfig.revision,
+        key3 = packLibrary,
+    ) {
+        value = fastPathPack
+        if (targetPackId != null && KiyoriThemePack.isUserThemeId(targetPackId)) {
+            val resolved = withContext(Dispatchers.IO) {
+                packLibrary.resolveById(targetPackId)
+            }
+            if (resolved != value) {
+                value = resolved
+            }
+        }
+    }
+    val effectivePack = when {
+        previewPack != null -> previewPack
+        targetPackId == null -> null
+        !KiyoriThemePack.isUserThemeId(targetPackId) -> fastPathPack
+        asyncLoadedPack?.id == targetPackId -> asyncLoadedPack
+        else -> fastPathPack
     }
 
+    val appliedPackId = appliedConfig.activeThemePackId
+    val cachedAppliedFingerprint = remember(
+        appliedPackId,
+        appliedConfig.revision,
+        effectivePack?.id,
+        effectivePack?.assetRevision,
+        packLibrary,
+    ) {
+        packLibrary.cachedFingerprintForId(appliedPackId)
+    }
+    val asyncAppliedPackFingerprint by produceState<String?>(
+        initialValue = cachedAppliedFingerprint,
+        key1 = appliedPackId,
+        key2 = appliedConfig.revision,
+        key3 = cachedAppliedFingerprint,
+    ) {
+        value = cachedAppliedFingerprint
+        if (value == null && appliedPackId != null && KiyoriThemePack.isUserThemeId(appliedPackId)) {
+            value = withContext(Dispatchers.IO) {
+                packLibrary.fingerprintForId(appliedPackId)
+            }
+        }
+    }
+    val appliedPackFingerprint = when {
+        appliedPackId == null -> null
+        !KiyoriThemePack.isUserThemeId(appliedPackId) -> cachedAppliedFingerprint
+        else -> cachedAppliedFingerprint ?: asyncAppliedPackFingerprint
+    }
+
+    val customFontFileActive =
+        useCustomFont && fontType == UserPreferencesManager.FONT_TYPE_FILE && !customFontPath.isNullOrBlank()
+    val asyncCustomFontFingerprint by produceState<String?>(
+        initialValue = null,
+        key1 = customFontFileActive,
+        key2 = customFontPath,
+    ) {
+        value = if (!customFontFileActive) {
+            null
+        } else {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val path = customFontPath!!
+                    val file = if (path.startsWith("file://")) {
+                        Uri.parse(path).toFile()
+                    } else {
+                        File(path)
+                    }
+                    if (file.isFile) "${file.length()}:${file.lastModified()}" else null
+                }.getOrNull()
+            }
+        }
+    }
+    val customFontFingerprint = if (customFontFileActive) asyncCustomFontFingerprint else null
+
     val customTypography =
-        remember(useCustomFont, fontType, systemFontName, customFontPath, fontScale, effectivePack?.id) {
-            val packFontType = when {
-                useCustomFont -> fontType
-                effectivePack?.typography?.uiFont == "serif" -> UserPreferencesManager.FONT_TYPE_SYSTEM
-                effectivePack?.typography?.uiFont in setOf("mono", "monospace", "JetBrainsMono") ->
-                    UserPreferencesManager.FONT_TYPE_SYSTEM
-                else -> fontType
-            }
-            val packSystemFont = when {
-                useCustomFont -> systemFontName
-                effectivePack?.typography?.uiFont == "serif" -> UserPreferencesManager.SYSTEM_FONT_SERIF
-                effectivePack?.typography?.uiFont in setOf("mono", "monospace", "JetBrainsMono") ->
-                    UserPreferencesManager.SYSTEM_FONT_MONOSPACE
-                else -> systemFontName
-            }
-            val effectiveUseCustomFont = useCustomFont ||
-                (effectivePack != null && effectivePack.typography.uiFont != "system")
+        remember(
+            useCustomFont,
+            fontType,
+            systemFontName,
+            customFontPath,
+            fontScale,
+            effectivePack?.id,
+            effectivePack?.assetRevision,
+            effectivePack?.folderPath,
+            effectivePack?.typography,
+        ) {
+            val fontSpec = resolveEffectiveFontSpec(
+                useCustomFont = useCustomFont,
+                fontType = fontType,
+                systemFontName = systemFontName,
+                customFontPath = customFontPath,
+                activePack = effectivePack,
+            )
             createCustomTypography(
                 context = context,
-                useCustomFont = effectiveUseCustomFont,
-                fontType = packFontType,
-                systemFontName = packSystemFont,
-                customFontPath = customFontPath,
+                useCustomFont = fontSpec.useCustomFont,
+                fontType = fontSpec.fontType,
+                systemFontName = fontSpec.systemFontName,
+                customFontPath = fontSpec.customFontPath,
                 fontScale = fontScale,
             )
         }
@@ -104,6 +200,8 @@ fun KiyoriTheme(content: @Composable () -> Unit) {
     val appliedDarkTheme = appliedConfig.resolveDarkTheme(systemDarkTheme)
     val languageCode = remember(context) { LocaleUtils.getPreferredLanguageCode(context) }
     val systemReducedMotion = remember(context) { KiyoriMotion.isSystemReducedMotion(context) }
+    val defaultHapticFeedback = LocalHapticFeedback.current
+    val effectiveHapticFeedback = if (effectiveConfig.hapticsEnabled) defaultHapticFeedback else NoOpHapticFeedback
 
     // 仅下发已正式应用的外观快照到隔离进程，预览草稿不污染其他进程或持久化。
     SideEffect {
@@ -134,6 +232,8 @@ fun KiyoriTheme(content: @Composable () -> Unit) {
                 tableTintMode = appliedConfig.tableTintMode.wireName,
                 dynamicMediaAccent = appliedConfig.dynamicMediaAccent.wireName,
                 compactDensity = appliedConfig.compactDensity,
+                themePackFingerprint = appliedPackFingerprint,
+                customFontFingerprint = customFontFingerprint,
             ),
         )
         com.kiyori.integration.imagegeneration.KiyoriImageGenerationAppearance.installIntentApplier(
@@ -152,7 +252,10 @@ fun KiyoriTheme(content: @Composable () -> Unit) {
     }
 
     ProvideKiyoriReducedMotion(reducedMotion = effectiveConfig.reduceMotion || systemReducedMotion) {
-        CompositionLocalProvider(LocalKiyoriResolvedAppearance provides resolvedAppearance) {
+        CompositionLocalProvider(
+            LocalKiyoriResolvedAppearance provides resolvedAppearance,
+            LocalHapticFeedback provides effectiveHapticFeedback,
+        ) {
             KiyoriStatusBarAppearanceScope {
                 KiyoriApplicationSystemBars(
                     darkTheme = darkTheme,

@@ -3,6 +3,8 @@ package com.kiyori.design.theme
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import java.io.File
+import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -10,10 +12,11 @@ import java.util.concurrent.atomic.AtomicLong
  *
  * 约束：
  * 1. 仅携带原生轻量键值（布尔/整型/浮点/短字符串），绝不在 Bundle 中传递大图、字体字节或任意外部路径；
- * 2. 兼容既有 `kiyori.appearance.*` 键，同时新增配色、主题包 ID、材质、圆角缩放、动效与语言；
- * 3. 单调递增 [revision] 防止晚到的旧 Intent 覆盖更新后的已生效外观；
- * 4. 变更时通过仅限本包名的内部广播 [ACTION_APPEARANCE_CHANGED] 通知已打开的隔离窗口实时刷新，
- *    隔离进程不反向创建第二个宿主 DataStore 或覆写主配置。
+ * 2. 兼容既有 `kiyori.appearance.*` 键，同时新增配色、主题包 ID/指纹、自定义字体指纹、材质、圆角缩放、动效与语言；
+ * 3. 单调递增 [revision]（并持久化跨重启基线）防止晚到的旧 Intent 或主进程重启覆盖更新后的已生效外观；
+ * 4. 变更时先比对内容指纹（含 [themePackFingerprint] 与 [customFontFingerprint]）再递增 revision 并广播，
+ *    避免无关重组空耗序列号，同时确保同 ID 主题包/自定义字体替换可被隔离进程即时感知；
+ * 5. 隔离进程只读接收，不反向创建第二个宿主 DataStore 或覆写主配置。
  */
 data class KiyoriCrossProcessAppearanceSnapshot(
     val revision: Long = 0L,
@@ -40,7 +43,42 @@ data class KiyoriCrossProcessAppearanceSnapshot(
     val tableTintMode: String = KiyoriTableTintMode.FOLLOW.wireName,
     val dynamicMediaAccent: String = KiyoriDynamicMediaAccentPolicy.SUBTLE_AMBIENT.wireName,
     val compactDensity: Boolean = false,
+    val themePackFingerprint: String? = null,
+    val customFontFingerprint: String? = null,
 ) {
+    /** 计算覆盖全部外观与资源指纹字段（不含 [revision]）的确定性内容哈希。 */
+    fun contentFingerprint(): String {
+        val payload = buildString(256) {
+            append(useSystemTheme).append('|')
+            append(darkTheme).append('|')
+            append(useCustomFont).append('|')
+            append(fontType).append('|')
+            append(systemFontName).append('|')
+            append(customFontPath.orEmpty()).append('|')
+            append(fontScale.toBits()).append('|')
+            append(statusBarHidden).append('|')
+            append(languageCode).append('|')
+            append(accentSource).append('|')
+            append(accentPresetId).append('|')
+            append(customAccentArgb).append('|')
+            append(wallpaperAccentArgb).append('|')
+            append(activeThemePackId.orEmpty()).append('|')
+            append(surfacePreset).append('|')
+            append(cornerScale.toBits()).append('|')
+            append(reduceTransparency).append('|')
+            append(reduceMotion).append('|')
+            append(hapticsEnabled).append('|')
+            append(featureIconStyle).append('|')
+            append(tableTintMode).append('|')
+            append(dynamicMediaAccent).append('|')
+            append(compactDensity).append('|')
+            append(themePackFingerprint.orEmpty()).append('|')
+            append(customFontFingerprint.orEmpty())
+        }
+        val digest = MessageDigest.getInstance("SHA-256").digest(payload.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
     fun toGlobalAppearanceConfig(): KiyoriGlobalAppearanceConfig =
         KiyoriGlobalAppearanceConfig(
             useSystemTheme = useSystemTheme,
@@ -61,6 +99,9 @@ data class KiyoriCrossProcessAppearanceSnapshot(
             compactDensity = compactDensity,
             revision = revision,
         )
+
+    fun toIntent(action: String = ACTION_APPEARANCE_CHANGED): Intent =
+        Intent(action).putExtras(toBundle())
 
     fun toBundle(): Bundle = Bundle().apply {
         putInt(EXTRA_PROTOCOL_VERSION, PROTOCOL_VERSION)
@@ -88,6 +129,8 @@ data class KiyoriCrossProcessAppearanceSnapshot(
         putString(EXTRA_TABLE_TINT_MODE, tableTintMode)
         putString(EXTRA_DYNAMIC_MEDIA_ACCENT, dynamicMediaAccent)
         putBoolean(EXTRA_COMPACT_DENSITY, compactDensity)
+        putString(EXTRA_THEME_PACK_FINGERPRINT, themePackFingerprint)
+        putString(EXTRA_CUSTOM_FONT_FINGERPRINT, customFontFingerprint)
     }
 
     companion object {
@@ -119,6 +162,8 @@ data class KiyoriCrossProcessAppearanceSnapshot(
         const val EXTRA_TABLE_TINT_MODE = "kiyori.appearance.tableTintMode"
         const val EXTRA_DYNAMIC_MEDIA_ACCENT = "kiyori.appearance.dynamicMediaAccent"
         const val EXTRA_COMPACT_DENSITY = "kiyori.appearance.compactDensity"
+        const val EXTRA_THEME_PACK_FINGERPRINT = "kiyori.appearance.themePackFingerprint"
+        const val EXTRA_CUSTOM_FONT_FINGERPRINT = "kiyori.appearance.customFontFingerprint"
 
         fun fromIntent(intent: Intent?): KiyoriCrossProcessAppearanceSnapshot? {
             if (intent == null) return null
@@ -160,6 +205,8 @@ data class KiyoriCrossProcessAppearanceSnapshot(
                 dynamicMediaAccent = bundle.getString(EXTRA_DYNAMIC_MEDIA_ACCENT)
                     ?: KiyoriDynamicMediaAccentPolicy.SUBTLE_AMBIENT.wireName,
                 compactDensity = bundle.getBoolean(EXTRA_COMPACT_DENSITY, false),
+                themePackFingerprint = bundle.getString(EXTRA_THEME_PACK_FINGERPRINT),
+                customFontFingerprint = bundle.getString(EXTRA_CUSTOM_FONT_FINGERPRINT),
             )
         }
     }
@@ -169,32 +216,91 @@ data class KiyoriCrossProcessAppearanceSnapshot(
  * 跨进程外观发布与代际防倒退总线（主进程写入，隔离进程只读接收）。
  */
 object KiyoriCrossProcessAppearance {
-    private val sequence = AtomicLong(1L)
+    private const val STATE_FILE_NAME = "kiyori_cross_process_appearance_sync.state"
+
+    private val publishLock = Any()
+    private val sequence = AtomicLong(0L)
 
     @Volatile
     private var latestSnapshot: KiyoriCrossProcessAppearanceSnapshot = KiyoriCrossProcessAppearanceSnapshot()
 
     @Volatile
-    private var lastBroadcastFingerprint: String? = null
+    private var lastContentFingerprint: String? = null
+
+    @Volatile
+    private var hydratedFromDisk: Boolean = false
+
+    /** 仅用于测试捕获真实触发广播的快照，不依赖 Android Context。 */
+    internal var broadcastSinkForTest: ((KiyoriCrossProcessAppearanceSnapshot) -> Unit)? = null
 
     fun currentSnapshot(): KiyoriCrossProcessAppearanceSnapshot = latestSnapshot
+
+    private fun stateFile(context: Context): File =
+        File(context.applicationContext.noBackupFilesDir, STATE_FILE_NAME)
 
     fun publish(
         context: Context?,
         snapshot: KiyoriCrossProcessAppearanceSnapshot,
     ) {
-        val effectiveRevision = maxOf(snapshot.revision, sequence.incrementAndGet())
-        val stamped = snapshot.copy(revision = effectiveRevision)
-        latestSnapshot = stamped
-        val fingerprint = stamped.copy(revision = 0L).toString()
-        if (context != null && fingerprint != lastBroadcastFingerprint) {
-            lastBroadcastFingerprint = fingerprint
-            runCatching {
-                val broadcast = Intent(KiyoriCrossProcessAppearanceSnapshot.ACTION_APPEARANCE_CHANGED).apply {
-                    setPackage(context.packageName)
-                    putExtras(stamped.toBundle())
+        val toBroadcast: KiyoriCrossProcessAppearanceSnapshot? = synchronized(publishLock) {
+            if (context != null && !hydratedFromDisk) {
+                runCatching {
+                    val file = stateFile(context)
+                    if (file.isFile) {
+                        val lines = file.readLines(Charsets.UTF_8)
+                        val persistedRevision = lines.getOrNull(0)?.trim()?.toLongOrNull() ?: 0L
+                        val persistedHash = lines.getOrNull(1)?.takeIf { it.isNotBlank() }
+                        if (persistedRevision > sequence.get()) {
+                            sequence.set(persistedRevision)
+                        }
+                        if (lastContentFingerprint == null && persistedHash != null) {
+                            lastContentFingerprint = persistedHash
+                        }
+                    }
                 }
-                context.applicationContext.sendBroadcast(broadcast)
+                hydratedFromDisk = true
+            }
+
+            val incomingFingerprint = snapshot.contentFingerprint()
+            if (incomingFingerprint == lastContentFingerprint) {
+                val stableRevision = maxOf(latestSnapshot.revision, sequence.get(), snapshot.revision)
+                if (stableRevision > sequence.get()) {
+                    sequence.set(stableRevision)
+                }
+                latestSnapshot = snapshot.copy(revision = stableRevision)
+                return@synchronized null
+            }
+
+            val nextRevision = maxOf(snapshot.revision, sequence.get() + 1L)
+            sequence.set(nextRevision)
+            lastContentFingerprint = incomingFingerprint
+            val stamped = snapshot.copy(revision = nextRevision)
+            latestSnapshot = stamped
+
+            if (context != null) {
+                runCatching {
+                    val target = stateFile(context)
+                    target.parentFile?.mkdirs()
+                    val tmp = File(target.parentFile, "$STATE_FILE_NAME.tmp")
+                    tmp.writeText("$nextRevision\n$incomingFingerprint\n", Charsets.UTF_8)
+                    if (!tmp.renameTo(target)) {
+                        target.writeText("$nextRevision\n$incomingFingerprint\n", Charsets.UTF_8)
+                        tmp.delete()
+                    }
+                }
+            }
+            stamped
+        }
+
+        if (toBroadcast != null) {
+            broadcastSinkForTest?.invoke(toBroadcast)
+            if (context != null) {
+                runCatching {
+                    val broadcast = toBroadcast.toIntent().apply {
+                        setPackage(context.packageName)
+                    }
+                    context.applicationContext.sendBroadcast(broadcast)
+                }
             }
         }
     }
@@ -203,16 +309,33 @@ object KiyoriCrossProcessAppearance {
         intent.putExtras(latestSnapshot.toBundle())
     }
 
-    /** 隔离进程判断新收到的快照是否允许覆盖当前快照（拒绝晚到旧 revision）。 */
+    /** 隔离进程判断新收到的快照是否允许覆盖当前快照（拒绝晚到旧 revision 及 0 覆写正 revision）。 */
     fun shouldAcceptRevision(currentRevision: Long?, incomingRevision: Long): Boolean {
         if (currentRevision == null) return true
         if (incomingRevision == 0L && currentRevision == 0L) return true
         return incomingRevision >= currentRevision
     }
 
+    /** 仅用于测试模拟主进程重启后从持久化恢复的单调 revision 与内容哈希。 */
+    internal fun restorePersistedStateForTest(
+        revision: Long,
+        contentFingerprint: String?,
+    ) {
+        synchronized(publishLock) {
+            sequence.set(revision.coerceAtLeast(0L))
+            lastContentFingerprint = contentFingerprint
+            latestSnapshot = KiyoriCrossProcessAppearanceSnapshot(revision = revision.coerceAtLeast(0L))
+            hydratedFromDisk = true
+        }
+    }
+
     internal fun resetForTest() {
-        sequence.set(1L)
-        latestSnapshot = KiyoriCrossProcessAppearanceSnapshot()
-        lastBroadcastFingerprint = null
+        synchronized(publishLock) {
+            sequence.set(0L)
+            latestSnapshot = KiyoriCrossProcessAppearanceSnapshot()
+            lastContentFingerprint = null
+            hydratedFromDisk = false
+            broadcastSinkForTest = null
+        }
     }
 }
