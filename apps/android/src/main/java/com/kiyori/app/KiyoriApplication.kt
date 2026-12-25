@@ -125,7 +125,10 @@ class KiyoriApplication :
     // 懒加载数据库实例
     private val database by lazy { AppDatabase.getDatabase(this) }
 
+    private val openMpConfigured = java.util.concurrent.atomic.AtomicBoolean(false)
+
     private fun configureOpenMpEnvironment() {
+        if (!openMpConfigured.compareAndSet(false, true)) return
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 Os.setenv("KMP_AFFINITY", "disabled", true)
@@ -177,6 +180,24 @@ class KiyoriApplication :
                             fontScale = appearance.fontScale,
                         )
                     },
+                    mistTokens = { darkTheme ->
+                        val mist = com.kiyori.design.theme.resolveKiyoriMistBackdropColors(darkTheme)
+                        io.legado.app.embedded.ReaderMistTokens(
+                            backdropTop = mist.backdropTop,
+                            backdropBottom = mist.backdropBottom,
+                            backdropTopGlow = mist.glowPrimary,
+                            backdropBottomGlow = mist.glowSecondary,
+                            cardFill = mist.cardFill,
+                            cardHairline = mist.cardHairline,
+                            cardTopHighlight = mist.cardRim,
+                            chromeFill = mist.chromeFill,
+                            chromeHairline = mist.chromeHairline,
+                            sheetFill = mist.sheetFill,
+                            sheetHairline = mist.sheetHairline,
+                            sunkenFill = mist.sunkenFill,
+                            rowDivider = mist.rowDivider,
+                        )
+                    },
                 ),
             )
             return
@@ -213,21 +234,25 @@ class KiyoriApplication :
             }
             // The main process is the sole embedded-proxy owner; secondary runtimes must not
             // create another manager or compete for the process-wide WebView proxy override.
-            val proxyManager = KiyoriNetworkProxyManager.getInstance(this)
-            // 启动阶段即注册浏览器网站直连策略，避免用户先进入番剧或播放器时漏掉网站级代理旁路。
-            val browserSettingsStore = WebSessionBrowserSettingsStore.getInstance(this)
-            proxyManager.setBrowserSiteProxyPolicy(
-                disabledHostProvider = { host ->
-                    browserSettingsStore.current.isNetworkProxyDisabledForSite(host)
-                },
-                disabledDomainsProvider = {
-                    browserSettingsStore.current.siteSettingsRules
-                        .filter { rule ->
-                            WebSessionSiteFeature.DISABLE_NETWORK_PROXY in rule.disabledFeatures
-                        }.mapTo(linkedSetOf()) { rule -> rule.domain }
-                },
-            )
-            proxyManager.scheduleStartupReconciliation()
+            // 代理配置读取涉及 Android Keystore Binder IPC 与 AES-GCM 解密，放到 IO 协程与首帧并行，
+            // 避免同步阻塞 Application.onCreate 主线程。
+            applicationScope.launch(Dispatchers.IO) {
+                val proxyManager = KiyoriNetworkProxyManager.getInstance(this@KiyoriApplication)
+                // 启动阶段即注册浏览器网站直连策略，避免用户先进入番剧或播放器时漏掉网站级代理旁路。
+                val browserSettingsStore = WebSessionBrowserSettingsStore.getInstance(this@KiyoriApplication)
+                proxyManager.setBrowserSiteProxyPolicy(
+                    disabledHostProvider = { host ->
+                        browserSettingsStore.current.isNetworkProxyDisabledForSite(host)
+                    },
+                    disabledDomainsProvider = {
+                        browserSettingsStore.current.siteSettingsRules
+                            .filter { rule ->
+                                WebSessionSiteFeature.DISABLE_NETWORK_PROXY in rule.disabledFeatures
+                            }.mapTo(linkedSetOf()) { rule -> rule.domain }
+                    },
+                )
+                proxyManager.scheduleStartupReconciliation()
+            }
         }
         KiyoriLogger.bindContext(this, KiyoriPaths::packageLogsPath)
 
@@ -622,10 +647,17 @@ class KiyoriApplication :
             Locale.setDefault(locale)
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                // Android 13+ 使用AppCompatDelegate API
-                val localeList = LocaleListCompat.create(locale)
-                AppCompatDelegate.setApplicationLocales(localeList)
-                KiyoriLogger.d(TAG, "使用AppCompatDelegate设置语言: $languageCode")
+                // Android 13+ 使用 AppCompatDelegate API：AUTO 跟随系统时使用空 LocaleList 避免锁死为固定语言，
+                // 且仅在与当前已应用语言列表不同时才提交，消除每次冷启动多余的 LocaleManagerService Binder IPC。
+                val localeList = if (languageCode.isBlank() || languageCode == LocaleUtils.LanguageCodes.AUTO) {
+                    LocaleListCompat.getEmptyLocaleList()
+                } else {
+                    LocaleListCompat.create(locale)
+                }
+                if (AppCompatDelegate.getApplicationLocales() != localeList) {
+                    AppCompatDelegate.setApplicationLocales(localeList)
+                    KiyoriLogger.d(TAG, "使用AppCompatDelegate设置语言: $languageCode")
+                }
             } else {
                 // 较旧版本Android - 此处使用的部分更新将在attachBaseContext中完成更完整更新
                 val config = Configuration()

@@ -139,8 +139,11 @@ class MainActivity : KiyoriExternalIntentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        try { com.kiyori.app.startup.clearKiyoriLauncherShortcuts(this) }
-        catch (failure: Exception) { AppLogger.e(TAG, "清除桌面长按快捷项失败", failure) }
+        // 清理动态桌面快捷项涉及 ShortcutManager Binder IPC，放到 IO 协程避免阻塞首帧。
+        lifecycleScope.launch(Dispatchers.IO) {
+            try { com.kiyori.app.startup.clearKiyoriLauncherShortcuts(this@MainActivity) }
+            catch (failure: Exception) { AppLogger.e(TAG, "清除桌面长按快捷项失败", failure) }
+        }
         orientationCoordinator.initialize(resources.configuration.orientation)
         AppLogger.d(TAG, "onCreate: Android SDK version: ${Build.VERSION.SDK_INT}")
 
@@ -217,8 +220,8 @@ class MainActivity : KiyoriExternalIntentActivity() {
         val handlingResult = handleIntent(intent)
 
         if (handlingResult.handledShortcutIntent) {
+            // pendingRequests 已是 Compose 响应式状态，无需重复调用 setAppContent() 销毁重建整棵 UI 树。
             processPendingGitHubAuth()
-            setAppContent()
             return
         }
 

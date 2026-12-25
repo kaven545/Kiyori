@@ -681,10 +681,14 @@ android {
             // Fix for duplicate Netty files
             excludes += "META-INF/io.netty.versions.properties"
             excludes += "META-INF/INDEX.LIST"
-            // 清理第三方库误打包进 APK 根路径/META-INF 的 IDE 格式配置、变更日志与 Maven 元数据
+            // 清理第三方库误打包进 APK 根路径/META-INF 的 IDE 格式配置、变更日志、Proto 定义与 Maven 元数据
             excludes += "jieba.java.code.style.xml"
             excludes += "META-INF/legado-md3/CHANGES"
             excludes += "META-INF/legado-md3/maven/**"
+            excludes += "google/protobuf/*.proto"
+            excludes += "META-INF/maven/**"
+            excludes += "META-INF/proguard/**"
+            excludes += "META-INF/com.android.tools/**"
         }
     }
 val verifyPlayerNativeInputs =

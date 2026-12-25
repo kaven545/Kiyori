@@ -195,7 +195,7 @@ android {
     }
 }
 
-val syncShellRuntimeSources by tasks.registering(Sync::class) {
+val syncShellRuntimeSources = tasks.register<Sync>("syncShellRuntimeSources") {
     description = "Sync runtime-only Kotlin sources from app module to shell"
     group = "build"
 
@@ -319,7 +319,7 @@ val syncShellRuntimeSources by tasks.registering(Sync::class) {
 tasks.named("preBuild") { dependsOn(syncShellRuntimeSources) }
 
 
-val generateShellStrings by tasks.registering(GenerateShellStringsTask::class) {
+val generateShellStrings = tasks.register<GenerateShellStringsTask>("generateShellStrings") {
     description = "Generate reduced Strings*.kt for shell runtime (referenced members only)"
     group = "build"
     dependsOn(syncShellRuntimeSources)
@@ -333,7 +333,7 @@ val generateShellStrings by tasks.registering(GenerateShellStringsTask::class) {
 
 tasks.named("preBuild") { dependsOn(generateShellStrings) }
 
-val syncShellRuntimeAssets by tasks.registering(Copy::class) {
+val syncShellRuntimeAssets = tasks.register<Copy>("syncShellRuntimeAssets") {
     description = "Mirror runtime-only asset files from app module to shell template (single source of truth: app/src/main/assets)."
     group = "build"
 
