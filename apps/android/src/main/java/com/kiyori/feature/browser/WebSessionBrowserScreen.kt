@@ -927,13 +927,17 @@ internal fun WebSessionBrowserScreen(
             // BrowserContent now exists only in the App Shell. The custom drawer keeps the
             // browser-owned drag and viewport contract shared by its child routes.
             if (mountedDrawerRoute == WebSessionBrowserSheetRoute.TOOLBOX) {
+                val openGlobalAppearance = com.kiyori.design.theme.LocalKiyoriOpenAppearanceSettings.current
                 if (activeSheetRoute == WebSessionBrowserSheetRoute.TOOLBOX) BrowserToolboxDrawer(
                     onDismiss = dismissSheet,
                     onOpenAiDialogue = onOpenAiDialogue,
                     pageTools = pageTools,
                     onImageMode = { imageModeSheet = true },
-                    dark = dark,
-                    onToggleTheme = { displayScope.launch { themePreferences.saveThemeSettings(useSystemTheme = false, themeMode = if (dark) UserPreferencesManager.THEME_MODE_LIGHT else UserPreferencesManager.THEME_MODE_DARK) } },
+                    // 不再在浏览器工具箱内直接覆盖全局 useSystemTheme / themeMode；统一进入「设置 › 界面定制」。
+                    onOpenAppearanceSettings = {
+                        dismissSheet()
+                        if (openGlobalAppearance != null) openGlobalAppearance() else onOpenSettingsHome()
+                    },
                     onSharePage = ::shareCurrentPageFromBrowser,
                     onCopyUrl = onCopyCurrentUrl,
                 )

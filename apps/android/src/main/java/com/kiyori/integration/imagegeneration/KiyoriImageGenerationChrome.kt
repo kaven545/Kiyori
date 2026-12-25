@@ -77,29 +77,91 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
     @Composable override fun Theme(intent: android.content.Intent?, content: @Composable () -> Unit) {
         val context = LocalContext.current
         val activity = remember(context) { context.activity() }
-        val appearance = intent ?: activity.intent
-        val dark = if (appearance.getBooleanExtra("kiyori.appearance.system", false)) isSystemInDarkTheme()
-            else appearance.getBooleanExtra("kiyori.appearance.dark", false)
-        val typography = remember(appearance) {
-            createCustomTypography(context,
-                useCustomFont = appearance.getBooleanExtra("kiyori.appearance.custom", false),
-                fontType = appearance.getStringExtra("kiyori.appearance.fontType") ?: "system",
-                systemFontName = appearance.getStringExtra("kiyori.appearance.systemFont") ?: "default",
-                customFontPath = appearance.getStringExtra("kiyori.appearance.fontPath"),
-                fontScale = appearance.getFloatExtra("kiyori.appearance.scale", 1f))
+        val initialSnapshot = remember(intent, activity.intent) {
+            com.kiyori.design.theme.KiyoriCrossProcessAppearanceSnapshot.fromIntent(intent ?: activity.intent)
+                ?: com.kiyori.design.theme.KiyoriCrossProcessAppearanceSnapshot()
         }
-        val colors = resolveKiyoriColorScheme(dark)
+        var snapshot by remember(initialSnapshot) { mutableStateOf(initialSnapshot) }
+        DisposableEffect(context) {
+            val receiver = object : android.content.BroadcastReceiver() {
+                override fun onReceive(ctx: Context?, broadcast: android.content.Intent?) {
+                    val incoming = com.kiyori.design.theme.KiyoriCrossProcessAppearanceSnapshot.fromIntent(broadcast)
+                        ?: return
+                    if (com.kiyori.design.theme.KiyoriCrossProcessAppearance.shouldAcceptRevision(snapshot.revision, incoming.revision)) {
+                        snapshot = incoming
+                    }
+                }
+            }
+            androidx.core.content.ContextCompat.registerReceiver(
+                context.applicationContext,
+                receiver,
+                android.content.IntentFilter(com.kiyori.design.theme.KiyoriCrossProcessAppearanceSnapshot.ACTION_APPEARANCE_CHANGED),
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+            onDispose { runCatching { context.applicationContext.unregisterReceiver(receiver) } }
+        }
+        val config = remember(snapshot) { snapshot.toGlobalAppearanceConfig() }
+        val dark = config.resolveDarkTheme(isSystemInDarkTheme())
+        val packLibrary = remember(context) { com.kiyori.design.theme.KiyoriThemePackLibrary.getInstance(context) }
+        val activePack = remember(config.activeThemePackId, config.revision, packLibrary) {
+            config.activeThemePackId?.let(packLibrary::resolveById)
+        }
+        val resolved = remember(config, dark, activePack) {
+            com.kiyori.design.theme.resolveKiyoriAppearance(config, dark, activePack)
+        }
+        val typography = remember(snapshot) {
+            createCustomTypography(
+                context,
+                useCustomFont = snapshot.useCustomFont,
+                fontType = snapshot.fontType,
+                systemFontName = snapshot.systemFontName,
+                customFontPath = snapshot.customFontPath,
+                fontScale = snapshot.fontScale,
+            )
+        }
+        val colors = resolved.colorScheme
         val navigation = LocalNavigationOverlay.current ?: remember { NavigationOverlay() }
-        com.kiyori.platform.window.KiyoriStatusBarAppearanceScope {
-            com.kiyori.platform.window.KiyoriApplicationSystemBars(dark, colors.background,
-                appearance.getBooleanExtra("kiyori.appearance.hideStatus", false))
-            CompositionLocalProvider(LocalNavigationOverlay provides navigation) {
-                KiyoriTheme(colorScheme = colors, typography = typography) {
-                    val tokens = rememberKiyoriUiTokens().colors
-                    com.kiyori.design.theme.KiyoriSettingsTheme {
-                        CompositionLocalProvider(com.abrah.nightmare.ui.LocalStudioColors provides
-                            com.abrah.nightmare.ui.StudioColors(colors.primary, colors.outline,
-                                tokens.success, tokens.warning), content = content)
+        val systemReducedMotion = remember(context) { com.kiyori.design.theme.KiyoriMotion.isSystemReducedMotion(context) }
+        com.kiyori.design.theme.ProvideKiyoriReducedMotion(config.reduceMotion || systemReducedMotion) {
+            com.kiyori.platform.window.KiyoriStatusBarAppearanceScope {
+                com.kiyori.platform.window.KiyoriApplicationSystemBars(
+                    dark,
+                    colors.background,
+                    snapshot.statusBarHidden,
+                )
+                CompositionLocalProvider(
+                    LocalNavigationOverlay provides navigation,
+                    com.kiyori.design.theme.LocalKiyoriResolvedAppearance provides resolved,
+                ) {
+                    KiyoriTheme(
+                        colorScheme = colors,
+                        typography = typography,
+                    ) {
+                        val applyContent: @Composable () -> Unit = {
+                            val tokens = rememberKiyoriUiTokens().colors
+                            com.kiyori.design.theme.KiyoriSettingsTheme {
+                                CompositionLocalProvider(
+                                    com.abrah.nightmare.ui.LocalStudioColors provides
+                                        com.abrah.nightmare.ui.StudioColors(
+                                            colors.primary,
+                                            colors.outline,
+                                            tokens.success,
+                                            tokens.warning,
+                                        ),
+                                    content = content,
+                                )
+                            }
+                        }
+                        if (resolved.shapes != com.kiyori.design.theme.KiyoriMaterialShapes) {
+                            MaterialTheme(
+                                colorScheme = colors,
+                                typography = typography,
+                                shapes = resolved.shapes,
+                                content = applyContent,
+                            )
+                        } else {
+                            applyContent()
+                        }
                     }
                 }
             }

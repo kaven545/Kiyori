@@ -118,9 +118,11 @@ private fun circularHueDistance(a: Int, b: Int): Int {
     return min(diff, 12 - diff)
 }
 
-/** 异步提取并缓存专辑封面动态色板，切歌时自动带平滑色彩过渡动画；本地音频同步支持从缓存内嵌封面取色。 */
+/** 异步提取并缓存专辑封面动态色板，并受全局「界面定制 → 音乐封面动态取色策略」统一约束。 */
 @Composable
 internal fun rememberMusicCoverPalette(coverUrl: String, localUri: String = ""): MusicCoverPalette {
+    val dynamicPolicy = com.kiyori.design.theme.LocalKiyoriResolvedAppearance.current?.config?.dynamicMediaAccent
+        ?: com.kiyori.design.theme.KiyoriDynamicMediaAccentPolicy.SUBTLE_AMBIENT
     val fallbackPrimary = MaterialTheme.colorScheme.primary
     val fallbackSecondary = MaterialTheme.colorScheme.tertiary
     val fallbackAccent = MaterialTheme.colorScheme.secondary
@@ -129,13 +131,21 @@ internal fun rememberMusicCoverPalette(coverUrl: String, localUri: String = ""):
     }
     val context = LocalContext.current
     val cacheKey = coverUrl.ifBlank { localUri }
-    var target by remember(cacheKey) {
+    var target by remember(cacheKey, dynamicPolicy) {
         mutableStateOf(
-            if (cacheKey.isNotBlank()) MusicCoverPaletteCache.get(cacheKey) ?: fallback else fallback,
+            if (dynamicPolicy == com.kiyori.design.theme.KiyoriDynamicMediaAccentPolicy.SUBTLE_AMBIENT && cacheKey.isNotBlank()) {
+                MusicCoverPaletteCache.get(cacheKey) ?: fallback
+            } else {
+                fallback
+            },
         )
     }
 
-    LaunchedEffect(coverUrl, localUri, fallback) {
+    LaunchedEffect(coverUrl, localUri, fallback, dynamicPolicy) {
+        if (dynamicPolicy != com.kiyori.design.theme.KiyoriDynamicMediaAccentPolicy.SUBTLE_AMBIENT) {
+            target = fallback
+            return@LaunchedEffect
+        }
         val resolvedUrl = coverUrl.ifBlank {
             if (localUri.startsWith("file:") || localUri.startsWith("content:")) {
                 com.kiyori.runtime.player.resolveLocalMusicArtworkUri(context, localUri)
@@ -197,7 +207,9 @@ internal fun MusicAuroraMeshBackdrop(
     playing: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    if (!enabled) return
+    val dynamicPolicy = com.kiyori.design.theme.LocalKiyoriResolvedAppearance.current?.config?.dynamicMediaAccent
+        ?: com.kiyori.design.theme.KiyoriDynamicMediaAccentPolicy.SUBTLE_AMBIENT
+    if (!enabled || dynamicPolicy == com.kiyori.design.theme.KiyoriDynamicMediaAccentPolicy.OFF) return
     val reducedMotion = rememberKiyoriReducedMotion()
     val isDark = com.kiyori.design.theme.resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
     val baseAlpha = if (isDark) 0.24f else 0.16f

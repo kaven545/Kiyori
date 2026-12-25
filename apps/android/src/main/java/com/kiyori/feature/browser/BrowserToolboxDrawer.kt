@@ -18,8 +18,7 @@ internal fun BrowserToolboxDrawer(
     onOpenAiDialogue: () -> Unit,
     pageTools: BrowserPageTools,
     onImageMode: () -> Unit,
-    onToggleTheme: () -> Unit,
-    dark: Boolean,
+    onOpenAppearanceSettings: () -> Unit,
     onSharePage: (() -> Unit)? = null,
     onCopyUrl: (() -> Unit)? = null,
 ) {
@@ -30,7 +29,7 @@ internal fun BrowserToolboxDrawer(
         KiyoriToolboxAction("文件管理", Icons.Outlined.Folder, KiyoriIconRole.FOLDER, openFiles != null, onClick = { openFiles?.invoke() }),
         KiyoriToolboxAction("阅读模式", KiyoriActionIcons.reader, KiyoriIconRole.READING, pageTools.hasPage, onClick = { pageTools.open(BrowserPageTool.READER) }),
         KiyoriToolboxAction("无图模式", Icons.Outlined.HideImage, KiyoriIconRole.READING, onClick = onImageMode),
-        KiyoriToolboxAction(if (dark) "日间模式" else "夜间模式", if (dark) Icons.Outlined.LightMode else Icons.Outlined.DarkMode, KiyoriIconRole.READING, onClick = onToggleTheme),
+        KiyoriToolboxAction("外观主题", Icons.Outlined.Palette, KiyoriIconRole.READING, onClick = onOpenAppearanceSettings),
         KiyoriToolboxAction("密码管理", Icons.Outlined.Key, KiyoriIconRole.SECURITY, openPasswords != null, onClick = { openPasswords?.invoke() }),
         KiyoriToolboxAction("网页翻译", Icons.Outlined.Translate, KiyoriIconRole.READING, pageTools.hasPage, onClick = { pageTools.open(BrowserPageTool.TRANSLATE) }),
         KiyoriToolboxAction("网页朗读", Icons.Outlined.RecordVoiceOver, KiyoriIconRole.AUDIO, pageTools.hasPage, onClick = { pageTools.open(BrowserPageTool.SPEAK) }),

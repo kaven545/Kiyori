@@ -75,33 +75,81 @@ internal object KiyoriWebToAppChrome : WebToAppChrome {
         content: @Composable (isDark: Boolean, reducedMotion: Boolean) -> Unit,
     ) {
         val context = LocalContext.current
-        val input = appearance ?: Intent()
-        val dark = if (input.getBooleanExtra("kiyori.appearance.system", true)) {
-            isSystemInDarkTheme()
-        } else {
-            input.getBooleanExtra("kiyori.appearance.dark", false)
+        val initialSnapshot = remember(appearance) {
+            com.kiyori.design.theme.KiyoriCrossProcessAppearanceSnapshot.fromIntent(appearance)
+                ?: com.kiyori.design.theme.KiyoriCrossProcessAppearanceSnapshot(useSystemTheme = true)
         }
-        val typography = remember(appearance) {
+        var snapshot by remember(initialSnapshot) { mutableStateOf(initialSnapshot) }
+        DisposableEffect(context) {
+            val receiver = object : android.content.BroadcastReceiver() {
+                override fun onReceive(ctx: Context?, broadcast: Intent?) {
+                    val incoming = com.kiyori.design.theme.KiyoriCrossProcessAppearanceSnapshot.fromIntent(broadcast)
+                        ?: return
+                    if (com.kiyori.design.theme.KiyoriCrossProcessAppearance.shouldAcceptRevision(snapshot.revision, incoming.revision)) {
+                        snapshot = incoming
+                    }
+                }
+            }
+            androidx.core.content.ContextCompat.registerReceiver(
+                context.applicationContext,
+                receiver,
+                android.content.IntentFilter(com.kiyori.design.theme.KiyoriCrossProcessAppearanceSnapshot.ACTION_APPEARANCE_CHANGED),
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+            onDispose { runCatching { context.applicationContext.unregisterReceiver(receiver) } }
+        }
+        val config = remember(snapshot) { snapshot.toGlobalAppearanceConfig() }
+        val dark = config.resolveDarkTheme(isSystemInDarkTheme())
+        val packLibrary = remember(context) { com.kiyori.design.theme.KiyoriThemePackLibrary.getInstance(context) }
+        val activePack = remember(config.activeThemePackId, config.revision, packLibrary) {
+            config.activeThemePackId?.let(packLibrary::resolveById)
+        }
+        val resolved = remember(config, dark, activePack) {
+            com.kiyori.design.theme.resolveKiyoriAppearance(config, dark, activePack)
+        }
+        val typography = remember(snapshot) {
             createCustomTypography(
                 context = context,
-                useCustomFont = input.getBooleanExtra("kiyori.appearance.custom", false),
-                fontType = input.getStringExtra("kiyori.appearance.fontType") ?: "system",
-                systemFontName = input.getStringExtra("kiyori.appearance.systemFont") ?: "default",
-                customFontPath = input.getStringExtra("kiyori.appearance.fontPath"),
-                fontScale = input.getFloatExtra("kiyori.appearance.scale", 1f),
+                useCustomFont = snapshot.useCustomFont,
+                fontType = snapshot.fontType,
+                systemFontName = snapshot.systemFontName,
+                customFontPath = snapshot.customFontPath,
+                fontScale = snapshot.fontScale,
             )
         }
-        val colors = resolveKiyoriColorScheme(dark)
-        val reducedMotion = rememberKiyoriReducedMotion()
-        com.kiyori.platform.window.KiyoriStatusBarAppearanceScope {
-            com.kiyori.platform.window.KiyoriApplicationSystemBars(
-                darkTheme = dark,
-                navigationBarColor = colors.background,
-                statusBarHidden = input.getBooleanExtra("kiyori.appearance.hideStatus", false),
-            )
-            com.kiyori.design.theme.KiyoriTheme(colorScheme = colors, typography = typography) {
-                KiyoriSettingsTheme {
-                    content(dark, reducedMotion)
+        val colors = resolved.colorScheme
+        val systemReducedMotion = rememberKiyoriReducedMotion()
+        val effectiveReducedMotion = config.reduceMotion || systemReducedMotion
+        com.kiyori.design.theme.ProvideKiyoriReducedMotion(effectiveReducedMotion) {
+            com.kiyori.platform.window.KiyoriStatusBarAppearanceScope {
+                com.kiyori.platform.window.KiyoriApplicationSystemBars(
+                    darkTheme = dark,
+                    navigationBarColor = colors.background,
+                    statusBarHidden = snapshot.statusBarHidden,
+                )
+                androidx.compose.runtime.CompositionLocalProvider(
+                    com.kiyori.design.theme.LocalKiyoriResolvedAppearance provides resolved,
+                ) {
+                    com.kiyori.design.theme.KiyoriTheme(
+                        colorScheme = colors,
+                        typography = typography,
+                    ) {
+                        val applyContent: @Composable () -> Unit = {
+                            KiyoriSettingsTheme {
+                                content(dark, effectiveReducedMotion)
+                            }
+                        }
+                        if (resolved.shapes != com.kiyori.design.theme.KiyoriMaterialShapes) {
+                            MaterialTheme(
+                                colorScheme = colors,
+                                typography = typography,
+                                shapes = resolved.shapes,
+                                content = applyContent,
+                            )
+                        } else {
+                            applyContent()
+                        }
+                    }
                 }
             }
         }

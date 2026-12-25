@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.ai.assistance.operit.data.db.ObjectBoxManager
@@ -248,6 +249,23 @@ class UserPreferencesManager private constructor(private val context: Context) {
         private val KEY_SHOW_THINKING_PROCESS = booleanPreferencesKey("show_thinking_process")
         private val KEY_SHOW_STATUS_TAGS = booleanPreferencesKey("show_status_tags")
         private val KEY_SHOW_MODEL_PROVIDER = booleanPreferencesKey("show_model_provider")
+
+        // 全局界面定制（唯一外观控制中心持久化键）
+        private val KEY_GLOBAL_ACCENT_SOURCE = stringPreferencesKey("global_accent_source")
+        private val KEY_GLOBAL_ACCENT_PRESET_ID = stringPreferencesKey("global_accent_preset_id")
+        private val KEY_GLOBAL_CUSTOM_ACCENT_ARGB = intPreferencesKey("global_custom_accent_argb")
+        private val KEY_GLOBAL_WALLPAPER_ACCENT_ARGB = intPreferencesKey("global_wallpaper_accent_argb")
+        private val KEY_GLOBAL_ACTIVE_THEME_PACK_ID = stringPreferencesKey("global_active_theme_pack_id")
+        private val KEY_GLOBAL_SURFACE_PRESET = stringPreferencesKey("global_surface_preset")
+        private val KEY_GLOBAL_CORNER_SCALE = floatPreferencesKey("global_corner_scale")
+        private val KEY_GLOBAL_REDUCE_TRANSPARENCY = booleanPreferencesKey("global_reduce_transparency")
+        private val KEY_GLOBAL_REDUCE_MOTION = booleanPreferencesKey("global_reduce_motion")
+        private val KEY_GLOBAL_HAPTICS_ENABLED = booleanPreferencesKey("global_haptics_enabled")
+        private val KEY_GLOBAL_FEATURE_ICON_STYLE = stringPreferencesKey("global_feature_icon_style")
+        private val KEY_GLOBAL_TABLE_TINT_MODE = stringPreferencesKey("global_table_tint_mode")
+        private val KEY_GLOBAL_DYNAMIC_MEDIA_ACCENT = stringPreferencesKey("global_dynamic_media_accent")
+        private val KEY_GLOBAL_COMPACT_DENSITY = booleanPreferencesKey("global_compact_density")
+        private val KEY_GLOBAL_APPEARANCE_REVISION = longPreferencesKey("global_appearance_revision")
         private val KEY_SHOW_MODEL_NAME = booleanPreferencesKey("show_model_name")
         private val KEY_SHOW_ROLE_NAME = booleanPreferencesKey("show_role_name")
         private val KEY_SHOW_USER_NAME = booleanPreferencesKey("show_user_name")
@@ -2113,5 +2131,80 @@ class UserPreferencesManager private constructor(private val context: Context) {
             showMessageTimestamp = booleanValue(KEY_SHOW_MESSAGE_TIMESTAMP, false),
             showInputProcessingStatus = booleanValue(KEY_SHOW_INPUT_PROCESSING_STATUS, true)
         )
+    }
+
+    /** 唯一全局外观配置流：驱动主应用、工具箱、阅读、WebToApp 与图像生成的完整外观。 */
+    val globalAppearanceConfigFlow: Flow<com.kiyori.design.theme.KiyoriGlobalAppearanceConfig> =
+        context.userPreferencesDataStore.data.map { preferences ->
+            val mode = preferences[THEME_MODE] ?: THEME_MODE_LIGHT
+            com.kiyori.design.theme.KiyoriGlobalAppearanceConfig(
+                useSystemTheme = preferences[USE_SYSTEM_THEME] ?: false,
+                darkTheme = mode == THEME_MODE_DARK,
+                accentSource = com.kiyori.design.theme.KiyoriAccentSource.parse(
+                    preferences[KEY_GLOBAL_ACCENT_SOURCE],
+                ),
+                accentPresetId = preferences[KEY_GLOBAL_ACCENT_PRESET_ID]
+                    ?: com.kiyori.design.theme.KiyoriAppAccent.ID_MIST,
+                customAccentArgb = preferences[KEY_GLOBAL_CUSTOM_ACCENT_ARGB] ?: 0xFF256DB0.toInt(),
+                wallpaperAccentArgb = preferences[KEY_GLOBAL_WALLPAPER_ACCENT_ARGB],
+                activeThemePackId = preferences[KEY_GLOBAL_ACTIVE_THEME_PACK_ID],
+                surfacePreset = com.kiyori.design.theme.KiyoriThemeSurfacePreset.parseOrNull(
+                    preferences[KEY_GLOBAL_SURFACE_PRESET],
+                ) ?: com.kiyori.design.theme.KiyoriThemeSurfacePreset.GLASS,
+                cornerScale = (preferences[KEY_GLOBAL_CORNER_SCALE] ?: 1.0f).coerceIn(0f, 1.6f),
+                reduceTransparency = preferences[KEY_GLOBAL_REDUCE_TRANSPARENCY] ?: false,
+                reduceMotion = preferences[KEY_GLOBAL_REDUCE_MOTION] ?: false,
+                hapticsEnabled = preferences[KEY_GLOBAL_HAPTICS_ENABLED] ?: true,
+                featureIconStyle = com.kiyori.design.theme.KiyoriFeatureIconStyle.parse(
+                    preferences[KEY_GLOBAL_FEATURE_ICON_STYLE],
+                ),
+                tableTintMode = com.kiyori.design.theme.KiyoriTableTintMode.parse(
+                    preferences[KEY_GLOBAL_TABLE_TINT_MODE],
+                ),
+                dynamicMediaAccent = com.kiyori.design.theme.KiyoriDynamicMediaAccentPolicy.parse(
+                    preferences[KEY_GLOBAL_DYNAMIC_MEDIA_ACCENT],
+                ),
+                compactDensity = preferences[KEY_GLOBAL_COMPACT_DENSITY] ?: false,
+                revision = preferences[KEY_GLOBAL_APPEARANCE_REVISION] ?: 0L,
+            )
+        }
+
+    /** 原子写入全局外观配置并递增单调修订号，绝不清空其他用户偏好。 */
+    suspend fun saveGlobalAppearanceConfig(
+        config: com.kiyori.design.theme.KiyoriGlobalAppearanceConfig,
+    ) {
+        context.userPreferencesDataStore.edit { preferences ->
+            val nextRevision = (preferences[KEY_GLOBAL_APPEARANCE_REVISION] ?: 0L) + 1L
+            preferences[USE_SYSTEM_THEME] = config.useSystemTheme
+            preferences[THEME_MODE] = if (config.darkTheme) THEME_MODE_DARK else THEME_MODE_LIGHT
+            preferences[KEY_GLOBAL_ACCENT_SOURCE] = config.accentSource.wireName
+            preferences[KEY_GLOBAL_ACCENT_PRESET_ID] = config.accentPresetId
+            preferences[KEY_GLOBAL_CUSTOM_ACCENT_ARGB] = config.customAccentArgb
+            if (config.wallpaperAccentArgb != null) {
+                preferences[KEY_GLOBAL_WALLPAPER_ACCENT_ARGB] = config.wallpaperAccentArgb
+            } else {
+                preferences.remove(KEY_GLOBAL_WALLPAPER_ACCENT_ARGB)
+            }
+            if (!config.activeThemePackId.isNullOrBlank()) {
+                preferences[KEY_GLOBAL_ACTIVE_THEME_PACK_ID] = config.activeThemePackId
+            } else {
+                preferences.remove(KEY_GLOBAL_ACTIVE_THEME_PACK_ID)
+            }
+            preferences[KEY_GLOBAL_SURFACE_PRESET] = config.surfacePreset.wireName
+            preferences[KEY_GLOBAL_CORNER_SCALE] = config.cornerScale.coerceIn(0f, 1.6f)
+            preferences[KEY_GLOBAL_REDUCE_TRANSPARENCY] = config.reduceTransparency
+            preferences[KEY_GLOBAL_REDUCE_MOTION] = config.reduceMotion
+            preferences[KEY_GLOBAL_HAPTICS_ENABLED] = config.hapticsEnabled
+            preferences[KEY_GLOBAL_FEATURE_ICON_STYLE] = config.featureIconStyle.wireName
+            preferences[KEY_GLOBAL_TABLE_TINT_MODE] = config.tableTintMode.wireName
+            preferences[KEY_GLOBAL_DYNAMIC_MEDIA_ACCENT] = config.dynamicMediaAccent.wireName
+            preferences[KEY_GLOBAL_COMPACT_DENSITY] = config.compactDensity
+            preferences[KEY_GLOBAL_APPEARANCE_REVISION] = nextRevision
+        }
+    }
+
+    /** 仅恢复外观与主题包至 Kiyori 默认晨雾，不影响语言、账号、对话或工具设置。 */
+    suspend fun resetGlobalAppearanceToDefault() {
+        saveGlobalAppearanceConfig(com.kiyori.design.theme.KiyoriGlobalAppearanceConfig())
     }
 }

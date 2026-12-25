@@ -158,12 +158,41 @@ class KiyoriApplication :
         if (processName == "$packageName:reader") {
             // 必须先于浏览器、数据库、插件和全局网络初始化。阅读复用上游运行时，
             // 只使用自己的存储/WebView；不在这个进程启动第二个 Kiyori owner。
+            val packLibrary = com.kiyori.design.theme.KiyoriThemePackLibrary.getInstance(this)
+            fun resolveReaderAppearance(
+                darkTheme: Boolean,
+                appearance: io.legado.app.embedded.ReaderHostAppearance?,
+            ): com.kiyori.design.theme.KiyoriResolvedAppearance {
+                val cfg = if (appearance != null) {
+                    com.kiyori.design.theme.KiyoriGlobalAppearanceConfig(
+                        useSystemTheme = appearance.useSystemTheme,
+                        darkTheme = appearance.darkTheme,
+                        accentSource = com.kiyori.design.theme.KiyoriAccentSource.parse(appearance.accentSource),
+                        accentPresetId = appearance.accentPresetId,
+                        customAccentArgb = appearance.customAccentArgb,
+                        wallpaperAccentArgb = appearance.wallpaperAccentArgb.takeIf { it != 0 },
+                        activeThemePackId = appearance.activeThemePackId,
+                        surfacePreset = com.kiyori.design.theme.KiyoriThemeSurfacePreset.parseOrNull(appearance.surfacePreset)
+                            ?: com.kiyori.design.theme.KiyoriThemeSurfacePreset.GLASS,
+                        cornerScale = appearance.cornerScale,
+                        reduceTransparency = appearance.reduceTransparency,
+                        reduceMotion = appearance.reduceMotion,
+                        hapticsEnabled = appearance.hapticsEnabled,
+                        compactDensity = appearance.compactDensity,
+                        revision = appearance.revision,
+                    )
+                } else {
+                    com.kiyori.design.theme.KiyoriGlobalAppearanceConfig(darkTheme = darkTheme)
+                }
+                val pack = cfg.activeThemePackId?.let(packLibrary::resolveById)
+                return com.kiyori.design.theme.resolveKiyoriAppearance(cfg, darkTheme, pack)
+            }
             io.legado.app.embedded.LegadoReaderRuntime.initialize(
                 this, processName,
                 io.legado.app.embedded.ReaderDesign(
-                    // 全应用主题统一由「设置 - 界面定制」全局接管，阅读界面使用同一套 Kiyori 晨雾色板与自定义字体，正文纸色仍由阅读器持有。
+                    // 全应用主题统一由「设置 - 界面定制」全局接管，阅读界面实时同步配色、材质、主题包与圆角。
                     colorScheme = { darkTheme ->
-                        com.kiyori.design.theme.resolveKiyoriColorScheme(darkTheme)
+                        resolveReaderAppearance(darkTheme, null).colorScheme
                     },
                     typography = com.kiyori.design.theme.KiyoriTypography,
                     shapes = com.kiyori.design.theme.KiyoriMaterialShapes,
@@ -181,7 +210,7 @@ class KiyoriApplication :
                         )
                     },
                     mistTokens = { darkTheme ->
-                        val mist = com.kiyori.design.theme.resolveKiyoriMistBackdropColors(darkTheme)
+                        val mist = resolveReaderAppearance(darkTheme, null).mistBackdropColors
                         io.legado.app.embedded.ReaderMistTokens(
                             backdropTop = mist.backdropTop,
                             backdropBottom = mist.backdropBottom,
@@ -197,6 +226,30 @@ class KiyoriApplication :
                             sunkenFill = mist.sunkenFill,
                             rowDivider = mist.rowDivider,
                         )
+                    },
+                    resolvedColorScheme = { darkTheme, appearance ->
+                        resolveReaderAppearance(darkTheme, appearance).colorScheme
+                    },
+                    resolvedMistTokens = { darkTheme, appearance ->
+                        val mist = resolveReaderAppearance(darkTheme, appearance).mistBackdropColors
+                        io.legado.app.embedded.ReaderMistTokens(
+                            backdropTop = mist.backdropTop,
+                            backdropBottom = mist.backdropBottom,
+                            backdropTopGlow = mist.glowPrimary,
+                            backdropBottomGlow = mist.glowSecondary,
+                            cardFill = mist.cardFill,
+                            cardHairline = mist.cardHairline,
+                            cardTopHighlight = mist.cardRim,
+                            chromeFill = mist.chromeFill,
+                            chromeHairline = mist.chromeHairline,
+                            sheetFill = mist.sheetFill,
+                            sheetHairline = mist.sheetHairline,
+                            sunkenFill = mist.sunkenFill,
+                            rowDivider = mist.rowDivider,
+                        )
+                    },
+                    resolvedShapes = { appearance ->
+                        resolveReaderAppearance(appearance?.darkTheme == true, appearance).shapes
                     },
                 ),
             )

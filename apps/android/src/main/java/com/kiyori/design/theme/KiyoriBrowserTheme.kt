@@ -5,14 +5,15 @@ import androidx.compose.runtime.Composable
 
 /**
  * 全应用主题统一由「设置 - 界面定制」全局接管：
- * 浏览器不再覆盖独立灰白配色方案，直接继承宿主当前全局 ColorScheme 与字体体系，保持全软件视觉一致。
+ * 浏览器不再覆盖独立灰白配色或独立圆角，直接继承宿主当前全局 ColorScheme、字体与形状体系。
  */
 @Composable
 fun KiyoriBrowserTheme(content: @Composable () -> Unit) {
+    val resolved = LocalKiyoriResolvedAppearance.current
     MaterialTheme(
-        colorScheme = MaterialTheme.colorScheme,
+        colorScheme = resolved?.colorScheme ?: MaterialTheme.colorScheme,
         typography = MaterialTheme.typography,
-        shapes = KiyoriMaterialShapes,
+        shapes = resolved?.shapes ?: MaterialTheme.shapes,
         content = content,
     )
 }

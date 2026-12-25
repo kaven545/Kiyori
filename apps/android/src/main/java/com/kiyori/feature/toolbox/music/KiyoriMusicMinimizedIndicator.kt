@@ -52,31 +52,29 @@ internal fun KiyoriMusicMinimizedIndicator(
     val music by session.music.collectAsState()
     val isPlaying = com.kiyori.runtime.player.projectMusicSystem(state, music).status == com.kiyori.runtime.player.MusicSystemStatus.PLAYING
     val currentTitle = music.queue.getOrNull(music.index)?.title.orEmpty()
-    KiyoriBrowserTheme {
-        BoxWithConstraints(modifier.statusBarsPadding().navigationBarsPadding()) {
-            val density = LocalDensity.current
-            // 预留右上角关闭按钮的边界，靠边停靠时叉号仍可完整点击。
-            val topInset = with(density) { 18.dp.toPx() }
-            val maxX = with(density) { (maxWidth - 46.dp).toPx().coerceAtLeast(0f) }
-            val maxY = with(density) { (maxHeight - 58.dp).toPx().coerceAtLeast(0f) }
-            Box(Modifier.offset { IntOffset((xFraction * maxX).roundToInt(), (topInset + yFraction * maxY).roundToInt()) }.size(40.dp)) {
-                WebSessionMinimizedIndicator(
-                    contentDescription = if (currentTitle.isNotBlank()) "恢复音乐播放器：$currentTitle" else "恢复音乐播放器",
-                    activeDownloadCount = 0,
-                    hasFailedDownloads = false, downloadPrompt = null,
-                    onOpenBrowser = { closeEvent(BrowserMinimizedIndicatorCloseEvent.RESET); onRestore() },
-                    onDragBy = { dx, dy ->
-                        if (maxX > 0) xFraction = (xFraction + dx / maxX).coerceIn(0f, 1f)
-                        if (maxY > 0) yFraction = (yFraction + dy / maxY).coerceAtLeast(0f).coerceAtMost(1f)
-                    },
-                    onLongPress = { closeEvent(BrowserMinimizedIndicatorCloseEvent.LONG_PRESS_RECOGNIZED) },
-                    onLongPressGestureFinished = { closeEvent(BrowserMinimizedIndicatorCloseEvent.GESTURE_FINISHED) },
-                    onConfirmBrowserDownload = {}, onCancelBrowserDownload = {}, idleIcon = Icons.Outlined.Audiotrack,
-                    accentColor = if (isPlaying) KiyoriSemanticTone.GREEN.resolveColors().icon else KiyoriSemanticTone.BLUE.resolveColors().icon,
-                )
-                if (closeState.isCloseActionVisible && !closeState.isLongPressGestureActive) Box(Modifier.offset(x = 18.dp, y = (-18).dp).size(BROWSER_MINIMIZED_INDICATOR_CLOSE_ACTION_SIZE_DP.dp)) {
-                    WebSessionMinimizedCloseAction("关闭音乐播放器", onClose)
-                }
+    BoxWithConstraints(modifier.statusBarsPadding().navigationBarsPadding()) {
+        val density = LocalDensity.current
+        // 预留右上角关闭按钮的边界，靠边停靠时叉号仍可完整点击。
+        val topInset = with(density) { 18.dp.toPx() }
+        val maxX = with(density) { (maxWidth - 46.dp).toPx().coerceAtLeast(0f) }
+        val maxY = with(density) { (maxHeight - 58.dp).toPx().coerceAtLeast(0f) }
+        Box(Modifier.offset { IntOffset((xFraction * maxX).roundToInt(), (topInset + yFraction * maxY).roundToInt()) }.size(40.dp)) {
+            WebSessionMinimizedIndicator(
+                contentDescription = if (currentTitle.isNotBlank()) "恢复音乐播放器：$currentTitle" else "恢复音乐播放器",
+                activeDownloadCount = 0,
+                hasFailedDownloads = false, downloadPrompt = null,
+                onOpenBrowser = { closeEvent(BrowserMinimizedIndicatorCloseEvent.RESET); onRestore() },
+                onDragBy = { dx, dy ->
+                    if (maxX > 0) xFraction = (xFraction + dx / maxX).coerceIn(0f, 1f)
+                    if (maxY > 0) yFraction = (yFraction + dy / maxY).coerceAtLeast(0f).coerceAtMost(1f)
+                },
+                onLongPress = { closeEvent(BrowserMinimizedIndicatorCloseEvent.LONG_PRESS_RECOGNIZED) },
+                onLongPressGestureFinished = { closeEvent(BrowserMinimizedIndicatorCloseEvent.GESTURE_FINISHED) },
+                onConfirmBrowserDownload = {}, onCancelBrowserDownload = {}, idleIcon = Icons.Outlined.Audiotrack,
+                accentColor = if (isPlaying) KiyoriSemanticTone.GREEN.resolveColors().icon else KiyoriSemanticTone.BLUE.resolveColors().icon,
+            )
+            if (closeState.isCloseActionVisible && !closeState.isLongPressGestureActive) Box(Modifier.offset(x = 18.dp, y = (-18).dp).size(BROWSER_MINIMIZED_INDICATOR_CLOSE_ACTION_SIZE_DP.dp)) {
+                WebSessionMinimizedCloseAction("关闭音乐播放器", onClose)
             }
         }
     }

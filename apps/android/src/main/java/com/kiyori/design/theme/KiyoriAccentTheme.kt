@@ -4,16 +4,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 
 /**
- * 功能弹层恢复应用彩色 Material 色板，避免继承浏览器 chrome 的中性 primary。
- * 明暗及字体继续跟随当前宿主，不新增主题偏好或异步读取，防止首帧颜色跳变。
- * 应用与浏览器色板共用中性表面，只恢复按钮、开关、焦点等交互角色。
+ * 继承当前全局界面定制解析出的唯一 ColorScheme 与 Shapes，绝不回退或覆写回默认固定色板。
  */
 @Composable
 fun KiyoriAccentTheme(content: @Composable () -> Unit) {
+    val resolved = LocalKiyoriResolvedAppearance.current
     MaterialTheme(
-        colorScheme = resolveKiyoriColorScheme(resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)),
+        colorScheme = resolved?.colorScheme ?: resolveKiyoriColorScheme(resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)),
         typography = MaterialTheme.typography,
-        shapes = KiyoriMaterialShapes,
+        shapes = resolved?.shapes ?: MaterialTheme.shapes,
         content = content,
     )
 }

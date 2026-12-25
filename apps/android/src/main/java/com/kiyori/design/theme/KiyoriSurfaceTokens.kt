@@ -146,40 +146,169 @@ internal fun resolveKiyoriMistBackdropColors(isDark: Boolean): KiyoriMistBackdro
 
 @Composable
 fun kiyoriMistBackdropColors(): KiyoriMistBackdropColors =
-    resolveKiyoriMistBackdropColors(resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme))
+    LocalKiyoriResolvedAppearance.current?.mistBackdropColors
+        ?: resolveKiyoriMistBackdropColors(resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme))
 
 /**
- * 单次 Canvas 绘制全屏晨雾渐变 + 右上主色光晕 + 左下暮紫光晕（零离屏模糊开销）。
+ * 单次 Canvas 绘制全屏大气渐变 + 双光晕 + 可选程序化底纹（dots/grid/lines/diagonal/grain/cross/waves）。
  */
 fun Modifier.kiyoriMistBackdrop(
     colors: KiyoriMistBackdropColors,
     glow: Boolean = true,
+    appearance: KiyoriResolvedAppearance? = null,
 ): Modifier = drawBehind {
-    drawRect(
-        brush = Brush.verticalGradient(
+    val gradientType = appearance?.backdropGradient ?: KiyoriBackdropGradient.VERTICAL
+    val bgBrush = when (gradientType) {
+        KiyoriBackdropGradient.VERTICAL -> Brush.verticalGradient(
             colors = listOf(colors.backdropTop, colors.backdropBottom),
             startY = 0f,
             endY = size.height,
-        ),
-    )
+        )
+        KiyoriBackdropGradient.HORIZONTAL -> Brush.horizontalGradient(
+            colors = listOf(colors.backdropTop, colors.backdropBottom),
+            startX = 0f,
+            endX = size.width,
+        )
+        KiyoriBackdropGradient.DIAGONAL -> Brush.linearGradient(
+            colors = listOf(colors.backdropTop, colors.backdropBottom),
+            start = Offset.Zero,
+            end = Offset(size.width, size.height),
+        )
+        KiyoriBackdropGradient.RADIAL -> Brush.radialGradient(
+            colors = listOf(colors.backdropTop, colors.backdropBottom),
+            center = Offset(size.width * 0.5f, size.height * 0.25f),
+            radius = max(size.width, size.height).coerceAtLeast(1f),
+        )
+    }
+    drawRect(brush = bgBrush)
+
     if (glow && size.width > 0f && size.height > 0f) {
         val major = max(size.width, size.height)
-        val topRightCenter = Offset(size.width * 0.92f, size.height * 0.08f)
-        drawRect(
-            brush = Brush.radialGradient(
-                colors = listOf(colors.glowPrimary, Color.Transparent),
-                center = topRightCenter,
-                radius = major * 0.66f,
-            ),
-        )
-        val bottomLeftCenter = Offset(size.width * 0.08f, size.height * 0.88f)
-        drawRect(
-            brush = Brush.radialGradient(
-                colors = listOf(colors.glowSecondary, Color.Transparent),
-                center = bottomLeftCenter,
-                radius = major * 0.62f,
-            ),
-        )
+        val (primaryCenter, secondaryCenter) = when (appearance?.glowLayout ?: KiyoriGlowLayout.CORNERS) {
+            KiyoriGlowLayout.CORNERS ->
+                Offset(size.width * 0.92f, size.height * 0.08f) to Offset(size.width * 0.08f, size.height * 0.88f)
+            KiyoriGlowLayout.TOP ->
+                Offset(size.width * 0.50f, size.height * 0.04f) to Offset(size.width * 0.20f, size.height * 0.22f)
+            KiyoriGlowLayout.BOTTOM ->
+                Offset(size.width * 0.50f, size.height * 0.96f) to Offset(size.width * 0.80f, size.height * 0.78f)
+            KiyoriGlowLayout.CENTER ->
+                Offset(size.width * 0.50f, size.height * 0.42f) to Offset(size.width * 0.50f, size.height * 0.62f)
+        }
+        if (colors.glowPrimary.alpha > 0.001f) {
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(colors.glowPrimary, Color.Transparent),
+                    center = primaryCenter,
+                    radius = major * 0.66f,
+                ),
+            )
+        }
+        if (colors.glowSecondary.alpha > 0.001f) {
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(colors.glowSecondary, Color.Transparent),
+                    center = secondaryCenter,
+                    radius = major * 0.62f,
+                ),
+            )
+        }
+    }
+
+    val pattern = appearance?.backdropPattern ?: KiyoriBackdropPattern.NONE
+    val patternAlpha = appearance?.backdropPatternOpacity ?: 0f
+    if (pattern != KiyoriBackdropPattern.NONE && patternAlpha > 0.001f && size.width > 0f && size.height > 0f) {
+        val ink = appearance!!.backdropPatternInk.copy(alpha = patternAlpha)
+        val scale = appearance.backdropPatternScale.coerceIn(0.5f, 3f)
+        val strokePx = max(0.75f * density, 1f)
+        when (pattern) {
+            KiyoriBackdropPattern.DOTS -> {
+                val step = (24.dp.toPx() * scale).coerceAtLeast(8f)
+                val radius = (1.1.dp.toPx()).coerceAtLeast(1f)
+                var y = step * 0.5f
+                while (y < size.height) {
+                    var x = step * 0.5f
+                    while (x < size.width) {
+                        drawCircle(color = ink, radius = radius, center = Offset(x, y))
+                        x += step
+                    }
+                    y += step
+                }
+            }
+            KiyoriBackdropPattern.GRID -> {
+                val step = (24.dp.toPx() * scale).coerceAtLeast(10f)
+                var x = 0f
+                while (x <= size.width) {
+                    drawLine(ink, Offset(x, 0f), Offset(x, size.height), strokeWidth = strokePx)
+                    x += step
+                }
+                var y = 0f
+                while (y <= size.height) {
+                    drawLine(ink, Offset(0f, y), Offset(size.width, y), strokeWidth = strokePx)
+                    y += step
+                }
+            }
+            KiyoriBackdropPattern.LINES -> {
+                val step = (28.dp.toPx() * scale).coerceAtLeast(12f)
+                var y = step
+                while (y < size.height) {
+                    drawLine(ink, Offset(0f, y), Offset(size.width, y), strokeWidth = strokePx)
+                    y += step
+                }
+            }
+            KiyoriBackdropPattern.DIAGONAL -> {
+                val step = (16.dp.toPx() * scale).coerceAtLeast(10f)
+                var start = -size.height
+                while (start < size.width + size.height) {
+                    drawLine(ink, Offset(start, 0f), Offset(start + size.height, size.height), strokeWidth = strokePx)
+                    start += step
+                }
+            }
+            KiyoriBackdropPattern.CROSS -> {
+                val step = (28.dp.toPx() * scale).coerceAtLeast(12f)
+                val arm = 3.dp.toPx()
+                var y = step * 0.5f
+                while (y < size.height) {
+                    var x = step * 0.5f
+                    while (x < size.width) {
+                        drawLine(ink, Offset(x - arm, y), Offset(x + arm, y), strokeWidth = strokePx)
+                        drawLine(ink, Offset(x, y - arm), Offset(x, y + arm), strokeWidth = strokePx)
+                        x += step
+                    }
+                    y += step
+                }
+            }
+            KiyoriBackdropPattern.GRAIN -> {
+                val step = (14.dp.toPx() * scale).coerceAtLeast(8f)
+                val dot = (0.9.dp.toPx()).coerceAtLeast(0.8f)
+                var row = 0
+                var y = 0f
+                while (y < size.height) {
+                    var col = 0
+                    var x = 0f
+                    while (x < size.width) {
+                        val hash = ((row * 73856093) xor (col * 19349663)) and 0xFF
+                        if (hash < 96) {
+                            val jx = ((hash and 0x0F) - 8) * 0.45f
+                            val jy = (((hash ushr 4) and 0x0F) - 8) * 0.45f
+                            drawCircle(ink, radius = dot, center = Offset(x + jx, y + jy))
+                        }
+                        x += step
+                        col += 1
+                    }
+                    y += step
+                    row += 1
+                }
+            }
+            KiyoriBackdropPattern.WAVES -> {
+                val step = (36.dp.toPx() * scale).coerceAtLeast(16f)
+                var y = step
+                while (y < size.height + step) {
+                    drawLine(ink, Offset(0f, y), Offset(size.width, y - step * 0.18f), strokeWidth = strokePx)
+                    y += step
+                }
+            }
+            KiyoriBackdropPattern.NONE -> Unit
+        }
     }
 }
 
@@ -312,8 +441,45 @@ fun kiyoriSurfaceColors(): KiyoriSurfaceColors {
 }
 
 @Composable
-fun kiyoriSurfaceTier(tier: KiyoriSurfaceTier): KiyoriSurfaceSpec =
-    resolveKiyoriSurfaceTier(MaterialTheme.colorScheme, tier)
+fun kiyoriSurfaceTier(tier: KiyoriSurfaceTier): KiyoriSurfaceSpec {
+    val resolved = LocalKiyoriResolvedAppearance.current
+    if (resolved != null) {
+        val mist = resolved.mistBackdropColors
+        val allowsBlur = !resolved.config.reduceTransparency &&
+            resolved.surfacePreset == KiyoriThemeSurfacePreset.GLASS
+        return when (tier) {
+            KiyoriSurfaceTier.CHROME -> KiyoriSurfaceSpec(
+                fill = mist.chromeFill,
+                fallbackFill = mist.chromeFallbackFill,
+                hairline = mist.chromeHairline,
+                allowsBlur = allowsBlur,
+                rim = mist.chromeRim,
+            )
+            KiyoriSurfaceTier.SHEET -> KiyoriSurfaceSpec(
+                fill = mist.sheetFill,
+                fallbackFill = mist.sheetFallbackFill,
+                hairline = mist.sheetHairline,
+                allowsBlur = allowsBlur,
+                rim = mist.sheetRim,
+            )
+            KiyoriSurfaceTier.CARD -> KiyoriSurfaceSpec(
+                fill = mist.cardFill,
+                fallbackFill = mist.cardFallbackFill,
+                hairline = mist.cardHairline,
+                allowsBlur = false,
+                rim = mist.cardRim,
+            )
+            KiyoriSurfaceTier.PILL -> KiyoriSurfaceSpec(
+                fill = mist.pillFill,
+                fallbackFill = mist.pillFallbackFill,
+                hairline = mist.pillHairline,
+                allowsBlur = false,
+                rim = mist.pillRim,
+            )
+        }
+    }
+    return resolveKiyoriSurfaceTier(MaterialTheme.colorScheme, tier)
+}
 
 /** 对话宿主的所有嵌套弹窗共享画布色，不改写其他页面或用户的输入框配色。 */
 val LocalKiyoriPopupContainerColor = compositionLocalOf<Color?> { null }
