@@ -285,11 +285,11 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                     onClose = { keyboard?.hide(); drawerOpen = false; onClose() },
                 )
             }) {
-                // safeDrawing 包含 IME；底栏只避让系统栏。输入区域单独避让键盘，底栏不跟随上移。
+                // 背景延伸至系统栏边缘；内容层按角色单次消费安全区，顶栏延伸进状态栏、迷你底栏延伸进导航栏。
                 Column(Modifier.fillMaxSize()
                     .then(if (settingsOpen) Modifier.clearAndSetSemantics {} else Modifier)
                     .musicSheetBackgroundSemantics(sheetController.hasActiveSheet)
-                    .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) {
+                    .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
                     AnimatedContent(
                         targetState = detail,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -299,7 +299,7 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                         label = "musicDetailTransition",
                     ) { showDetail ->
                         if (showDetail) {
-                            Column(Modifier.fillMaxSize()) {
+                            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) {
                                 (error ?: workspace.error ?: workspace.notice)?.let { message ->
                                     Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Text(message, Modifier.weight(1f), maxLines = 3, overflow = TextOverflow.Ellipsis,

@@ -85,7 +85,14 @@ internal fun DocumentViewerScaffold(
             .graphicsLayer { translationY = -topHeight * hiddenFraction }.then(semantics)) {
             KiyoriBrowserTheme {
                 DocumentReaderTheme(readingPaper) {
-                    Box(Modifier.background(MaterialTheme.colorScheme.surface)
+                    val mist = kiyoriMistBackdropColors()
+                    // 状态栏与工具栏共用同一连续材质层，避免状态栏与顶栏之间出现横色带。
+                    val topChromeColor = if (readingPaper != null) {
+                        MaterialTheme.colorScheme.surface
+                    } else {
+                        mist.chromeFallbackFill
+                    }
+                    Box(Modifier.background(topChromeColor)
                         .windowInsetsPadding(if (hideStatusBar) WindowInsets(0, 0, 0, 0)
                             else WindowInsets.systemBarsIgnoringVisibility.only(WindowInsetsSides.Top))) { topBar() }
                 }

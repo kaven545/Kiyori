@@ -38,9 +38,15 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.invisibleToUser
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -479,12 +485,16 @@ internal fun KiyoriAppShell(
 
         if (state.primaryDestination != PrimaryDestination.SOFTWARE_HOME) {
             if (state.primaryDestination == PrimaryDestination.BROWSER_HOME) {
-                browserHome(
-                    Modifier
-                        .fillMaxSize()
-                        .zIndex(4f),
-                    shouldEnableKiyoriBrowserHostBackHandler(state),
-                )
+                CompositionLocalProvider(
+                    com.kiyori.design.theme.LocalKiyoriOpenAppearanceSettings provides onOpenAppearanceSettingsFromKiyoriSettings,
+                ) {
+                    browserHome(
+                        Modifier
+                            .fillMaxSize()
+                            .zIndex(4f),
+                        shouldEnableKiyoriBrowserHostBackHandler(state),
+                    )
+                }
             } else {
                 primaryPageState.SaveableStateProvider(state.primaryDestination.name) {
                     KiyoriPrimaryRootPage(
@@ -575,6 +585,19 @@ internal fun KiyoriAppShell(
                 settingsPresentation = state.settingsNavigation?.presentation,
                 primaryDestination = state.primaryDestination,
             )
+        val aiHostRenderVisible =
+            shouldRenderKiyoriAiHostLayer(
+                state = state,
+                elevateAiHostAboveShellSurfaces = elevateAiHostAboveShellSurfaces,
+                aiPageOffset = aiPageOffset,
+            )
+        val aiHostInteractive =
+            shouldAllowKiyoriAiHostInteraction(
+                state = state,
+                elevateAiHostAboveShellSurfaces = elevateAiHostAboveShellSurfaces,
+                aiPageOffset = aiPageOffset,
+                documentWorkbenchVisible = documentWorkspace.visible,
+            )
         val aiHostTranslationX =
             if (forceAiHostFullscreen) {
                 0f
@@ -588,6 +611,25 @@ internal fun KiyoriAppShell(
             modifier =
                 Modifier
                     .matchParentSize()
+                    .graphicsLayer { alpha = if (aiHostRenderVisible) 1f else 0f }
+                    .focusProperties { canFocus = aiHostInteractive }
+                    .then(
+                        if (aiHostInteractive) {
+                            Modifier
+                        } else {
+                            // 后台保留 AI 会话与草稿，但禁止 TalkBack 读取、键盘焦点侵入或触摸穿透。
+                            Modifier
+                                .clearAndSetSemantics { invisibleToUser() }
+                                .pointerInput(Unit) {
+                                    awaitPointerEventScope {
+                                        while (true) {
+                                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                                            event.changes.forEach { it.consume() }
+                                        }
+                                    }
+                                }
+                        },
+                    )
                     .offset { IntOffset(aiHostTranslationX.roundToInt(), 0) }
                     .observeKiyoriAiHomePagerGesture(
                         bridge = aiHomePagerGestureBridge,
@@ -1163,6 +1205,30 @@ internal fun shouldComposeKiyoriAiHost(
     startupPreloadReady: Boolean,
 ): Boolean =
     startupPreloadReady || !aiHostIsRoot || softwareHomePage == SoftwareHomePage.AI_HOME
+
+internal fun shouldRenderKiyoriAiHostLayer(
+    state: KiyoriShellState,
+    elevateAiHostAboveShellSurfaces: Boolean,
+    aiPageOffset: Float,
+): Boolean {
+    if (elevateAiHostAboveShellSurfaces) return true
+    if (state.primaryDestination != PrimaryDestination.SOFTWARE_HOME) return false
+    return state.softwareHomePage == SoftwareHomePage.AI_HOME || abs(aiPageOffset) < 0.99f
+}
+
+internal fun shouldAllowKiyoriAiHostInteraction(
+    state: KiyoriShellState,
+    elevateAiHostAboveShellSurfaces: Boolean,
+    aiPageOffset: Float,
+    documentWorkbenchVisible: Boolean,
+): Boolean {
+    if (documentWorkbenchVisible || state.musicVisible || state.weatherVisible) return false
+    if (state.child != null || shouldPresentKiyoriSettingsOverlay(state)) return false
+    if (state.isBookmarkDrawerOpen || state.isHistoryDrawerOpen || state.isDownloadDrawerOpen) return false
+    if (elevateAiHostAboveShellSurfaces) return true
+    return state.primaryDestination == PrimaryDestination.SOFTWARE_HOME &&
+        (state.softwareHomePage == SoftwareHomePage.AI_HOME || abs(aiPageOffset) < 0.99f)
+}
 
 internal fun shouldElevateKiyoriAiHost(
     aiHostIsRoot: Boolean,

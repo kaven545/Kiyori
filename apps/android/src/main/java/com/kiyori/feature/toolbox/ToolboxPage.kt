@@ -4,6 +4,7 @@ import androidx.compose.ui.draw.clip
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -226,12 +227,25 @@ internal fun ToolboxPage(
         )
     }
 
+    val headerVeilAlpha by remember(listState, density) {
+        derivedStateOf {
+            val veilPx = with(density) { 24.dp.toPx() }.coerceAtLeast(1f)
+            if (listState.firstVisibleItemIndex > 0) 1f
+            else (listState.firstVisibleItemScrollOffset / veilPx).coerceIn(0f, 1f)
+        }
+    }
+
     KiyoriSettingsTheme {
         val mistColors = kiyoriMistBackdropColors()
         val statusBarHeight = with(density) {
             WindowInsets.statusBars.getTop(this).toDp()
         }
-        Box(modifier.fillMaxSize().kiyoriMistBackdrop(mistColors)) {
+        Box(
+            modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .kiyoriMistBackdrop(mistColors),
+        ) {
             CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
             // Shell 决定全屏呈现；搜索与 AI 来源不占用底栏留白。
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(
@@ -243,6 +257,7 @@ internal fun ToolboxPage(
                     navigationIconVisible = onBack != null,
                     statusBarHeight = statusBarHeight,
                     frame = calculateKiyoriSettingsHeaderFrame(headerCollapseFraction),
+                    veilAlpha = headerVeilAlpha,
                     headerActionWidth = (KiyoriTopBarGeometry.action * 3).dp,
                     headerAction = {
                         Row {
@@ -292,22 +307,35 @@ internal fun ToolboxPage(
                         }
                     },
                 ) else {
-                    Spacer(Modifier.height(statusBarHeight))
-                    KiyoriSearchTopBar(
-                        leading = { IconButton(onClick = { closeSearch() }, modifier = Modifier.size(KiyoriSearchGeometry.leadingAction.dp)) {
-                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.ktm_exit_search), Modifier.size(21.dp))
-                        } },
-                        trailing = {
-                            if (query.isNotEmpty()) IconButton(onClick = { query = ""; requester.requestFocus() }) {
-                                Icon(Icons.Outlined.Close, stringResource(R.string.ktm_clear), Modifier.size(21.dp))
-                            }
-                        },
+                    Surface(
+                        color = mistColors.chromeFill,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
                     ) {
-                        KiyoriSearchField(query, { query = it }, Modifier.weight(1f).focusRequester(requester)
-                            .semantics { contentDescription = searchLabel },
-                            placeholder = stringResource(R.string.ktm_search),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }))
+                        Column {
+                            Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars))
+                            KiyoriSearchTopBar(
+                                leading = { IconButton(onClick = { closeSearch() }, modifier = Modifier.size(KiyoriSearchGeometry.leadingAction.dp)) {
+                                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.ktm_exit_search), Modifier.size(21.dp))
+                                } },
+                                trailing = {
+                                    if (query.isNotEmpty()) IconButton(onClick = { query = ""; requester.requestFocus() }) {
+                                        Icon(Icons.Outlined.Close, stringResource(R.string.ktm_clear), Modifier.size(21.dp))
+                                    }
+                                },
+                            ) {
+                                KiyoriSearchField(query, { query = it }, Modifier.weight(1f).focusRequester(requester)
+                                    .semantics { contentDescription = searchLabel },
+                                    placeholder = stringResource(R.string.ktm_search),
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                    keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }))
+                            }
+                            HorizontalDivider(
+                                thickness = com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth,
+                                color = mistColors.chromeHairline,
+                            )
+                        }
                     }
                 }
                 if (preferences.value != null || preferences.error == null) {

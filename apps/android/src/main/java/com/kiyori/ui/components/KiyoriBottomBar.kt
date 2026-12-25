@@ -1,8 +1,11 @@
 package com.kiyori.ui.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
@@ -10,12 +13,18 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -29,6 +38,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kiyori.design.theme.KiyoriBottomBarGeometry
+import com.kiyori.design.theme.KiyoriPressableMotion
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriPressableScale
 
 /** 固定内容行与安全区分开测量；外层已消费安全区的页面传入零 inset。 */
 @Composable
@@ -67,15 +79,17 @@ internal fun RowScope.KiyoriBottomBarItem(
     icon: @Composable (Modifier) -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val focusColor = MaterialTheme.colorScheme.primary
+    val visualShape = if (label == null) KiyoriUiShapes.pill else RoundedCornerShape(14.dp)
     Box(
         modifier.weight(weight).height(KiyoriBottomBarGeometry.contentHeight.dp)
-            .clipToBounds()
             .clickable(
                 enabled = enabled,
                 role = role,
                 interactionSource = interaction,
-                // Material ripple 同时拥有按压、焦点和悬停状态层，不能再叠一层手绘 alpha。
-                indication = ripple(bounded = true, color = contentColor),
+                // 整格保持完整触控热区，而水波纹与按压反馈收束在内部胶囊/圆角视觉区，消除矩形槽位阴影。
+                indication = null,
                 onClick = onClick,
             )
             .semantics(mergeDescendants = true) {
@@ -84,13 +98,75 @@ internal fun RowScope.KiyoriBottomBarItem(
                 if (selected != null) this.selected = selected
             }
             .alpha(if (visualEnabled) 1f else .38f),
+        contentAlignment = if (label == null) Alignment.TopCenter else Alignment.Center,
     ) {
         CompositionLocalProvider(LocalContentColor provides contentColor) {
             if (label == null) {
-                Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(KiyoriBottomBarGeometry.actionHeight.dp),
-                    contentAlignment = Alignment.Center) { icon(Modifier.size(iconSize)) }
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(KiyoriBottomBarGeometry.actionHeight.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        Modifier
+                            .size(width = 56.dp, height = 38.dp)
+                            .kiyoriPressableScale(interactionSource = interaction, enabled = enabled)
+                            .clip(visualShape)
+                            .indication(interaction, ripple(bounded = true, color = contentColor))
+                            .drawWithContent {
+                                drawContent()
+                                if (focused && enabled) {
+                                    val strokePx = KiyoriPressableMotion.FOCUS_RING_WIDTH_DP.dp.toPx()
+                                    val half = strokePx / 2f
+                                    val radius = size.height / 2f
+                                    drawRoundRect(
+                                        color = focusColor,
+                                        topLeft = Offset(half, half),
+                                        size = Size(
+                                            (size.width - strokePx).coerceAtLeast(0f),
+                                            (size.height - strokePx).coerceAtLeast(0f),
+                                        ),
+                                        cornerRadius = CornerRadius(radius, radius),
+                                        style = Stroke(width = strokePx),
+                                    )
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        icon(Modifier.size(iconSize))
+                    }
+                }
             } else {
-                KiyoriBottomBarLabeledContent(label, selected == true, iconSize, Modifier.fillMaxSize(), icon)
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 4.dp)
+                        .kiyoriPressableScale(interactionSource = interaction, enabled = enabled)
+                        .clip(visualShape)
+                        .indication(interaction, ripple(bounded = true, color = contentColor))
+                        .drawWithContent {
+                            drawContent()
+                            if (focused && enabled) {
+                                val strokePx = KiyoriPressableMotion.FOCUS_RING_WIDTH_DP.dp.toPx()
+                                val half = strokePx / 2f
+                                val radius = (14.dp.toPx() - half).coerceAtLeast(0f)
+                                drawRoundRect(
+                                    color = focusColor,
+                                    topLeft = Offset(half, half),
+                                    size = Size(
+                                        (size.width - strokePx).coerceAtLeast(0f),
+                                        (size.height - strokePx).coerceAtLeast(0f),
+                                    ),
+                                    cornerRadius = CornerRadius(radius, radius),
+                                    style = Stroke(width = strokePx),
+                                )
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    KiyoriBottomBarLabeledContent(label, selected == true, iconSize, Modifier.fillMaxSize(), icon)
+                }
             }
         }
     }

@@ -131,8 +131,9 @@ internal fun KiyoriModalSideDrawer(
         ) {
             val sheet = kiyoriSurfaceTier(KiyoriSurfaceTier.SHEET)
             val mist = kiyoriMistBackdropColors()
+            val resolvedAppearance = com.kiyori.design.theme.LocalKiyoriResolvedAppearance.current
             // 无系统 BackdropFilter 时严格使用不透明的 sheet.fallbackFill（对齐 dsh-Go 降级纪律），
-            // 再叠柔和晨雾渐变光晕，避免底层对话文字透出干扰侧栏阅读。
+            // 再叠柔和晨雾渐变光晕与主题包底纹，避免底层对话文字透出干扰侧栏阅读。
             Surface(
                 modifier = Modifier
                     .fillMaxSize()
@@ -173,7 +174,7 @@ internal fun KiyoriModalSideDrawer(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .kiyoriMistBackdrop(mist, glow = true),
+                        .kiyoriMistBackdrop(mist, glow = true, appearance = resolvedAppearance),
                 ) {
                     content()
                 }

@@ -23,27 +23,54 @@ import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.browser.chrome.WebSessionBrowserWindowCountIcon
 
-/** 与 FileManagerTopBar 使用同一主题、字号、默认高度和返回按钮；安全区由工作台外层消费一次。 */
+/** 与 FileManagerTopBar 使用同一主题、字号、默认高度和返回按钮；安全区由外层消费一次或通过 [windowInsets] 传入。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DocumentTopBar(title: String, onBack: () -> Unit, backEnabled: Boolean = true,
-    subtitle: String? = null, inheritTheme: Boolean = false, actions: @Composable RowScope.() -> Unit = {}) {
+internal fun DocumentTopBar(
+    title: String,
+    onBack: () -> Unit,
+    backEnabled: Boolean = true,
+    subtitle: String? = null,
+    inheritTheme: Boolean = false,
+    windowInsets: WindowInsets = WindowInsets(0, 0, 0, 0),
+    containerColorOverride: androidx.compose.ui.graphics.Color? = null,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
     val bar: @Composable () -> Unit = {
         val mist = kiyoriMistBackdropColors()
-        Column {
-            TopAppBar(windowInsets = WindowInsets(0, 0, 0, 0),
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = if (inheritTheme) MaterialTheme.colorScheme.surface else mist.chromeFill,
-                ),
-                title = { Column {
-                    Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    subtitle?.let { Text(it, style = MaterialTheme.typography.labelSmall, maxLines = 1,
-                        overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                } },
-                navigationIcon = { IconButton(onClick = onBack, enabled = backEnabled) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", Modifier.size(KiyoriSearchGeometry.icon.dp)) } },
-                actions = { com.kiyori.ui.components.KiyoriTopBarActions(content = actions) })
-            if (!inheritTheme) {
-                HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
+        val resolvedContainerColor = containerColorOverride
+            ?: if (inheritTheme) MaterialTheme.colorScheme.surface else mist.chromeFill
+        androidx.compose.material3.Surface(
+            color = resolvedContainerColor,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ) {
+            Column {
+                TopAppBar(
+                    windowInsets = windowInsets,
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                        scrolledContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                    ),
+                    title = {
+                        Column {
+                            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            subtitle?.let {
+                                Text(
+                                    it,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    },
+                    navigationIcon = { IconButton(onClick = onBack, enabled = backEnabled) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", Modifier.size(KiyoriSearchGeometry.icon.dp)) } },
+                    actions = { com.kiyori.ui.components.KiyoriTopBarActions(content = actions) },
+                )
+                if (!inheritTheme) {
+                    HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
+                }
             }
         }
     }

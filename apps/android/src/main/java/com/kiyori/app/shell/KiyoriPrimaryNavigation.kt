@@ -168,6 +168,7 @@ internal fun KiyoriPrimaryRootPage(
     onOpenDataSettings: () -> Unit,
     onOpenMoreFeatures: () -> Unit,
 ) {
+    val opaqueRootModifier = modifier.background(MaterialTheme.colorScheme.background)
     when (destination) {
         PrimaryDestination.MINI_APP_HOME -> {
             ToolboxPage(
@@ -180,7 +181,7 @@ internal fun KiyoriPrimaryRootPage(
                 active = toolboxActive,
                 searching = toolboxSearching,
                 onSearchChange = onToolboxSearchChange,
-                modifier = modifier,
+                modifier = opaqueRootModifier,
             )
             return
         }
@@ -197,7 +198,7 @@ internal fun KiyoriPrimaryRootPage(
                 onOpenBrowserUrl = onFileHomeBrowserUrl,
                 onOpenAiDialogue = onFileHomeAiDialogue,
                 onOpenBrowser = onFileHomeBrowser,
-                modifier = modifier,
+                modifier = opaqueRootModifier,
             )
             return
         }
@@ -217,8 +218,10 @@ internal fun KiyoriPrimaryRootPage(
                 onOpenAppearanceSettings = onOpenAppearanceSettings,
                 onOpenDataSettings = onOpenDataSettings,
                 onOpenMoreFeatures = onOpenMoreFeatures,
-                // 仅底栏主目的地保留软件栏高度；来源覆盖式首页没有底栏。
-                modifier = modifier.padding(bottom = KiyoriBottomBarGeometry.contentHeight.dp),
+                // 设置页实色基底与晨雾背景延伸至整个窗口底部（含半透明软件底栏与系统导航栏之后），
+                // 仅在滚动内容底部为软件底栏预留操作空间，杜绝底栏透出后台 AI 对话页面。
+                bottomContentPadding = KiyoriBottomBarGeometry.contentHeight.dp,
+                modifier = opaqueRootModifier,
             )
             return
         }

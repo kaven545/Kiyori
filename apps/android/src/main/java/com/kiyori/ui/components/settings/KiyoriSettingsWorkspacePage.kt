@@ -72,6 +72,7 @@ internal fun KiyoriSettingsWorkspacePage(
     KiyoriSettingsTheme {
         val colors = LocalKiyoriSettingsColors.current
         val mistColors = kiyoriMistBackdropColors()
+        val resolvedAppearance = com.kiyori.design.theme.LocalKiyoriResolvedAppearance.current
         val density = LocalDensity.current
         val statusBarHeight = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
         val collapseDistancePx = with(density) {
@@ -125,7 +126,8 @@ internal fun KiyoriSettingsWorkspacePage(
             modifier =
                 modifier
                     .fillMaxSize()
-                    .kiyoriMistBackdrop(mistColors)
+                    .background(androidx.compose.material3.MaterialTheme.colorScheme.background)
+                    .kiyoriMistBackdrop(mistColors, appearance = resolvedAppearance)
                     .navigationBarsPadding()
                     .imePadding()
                     .nestedScroll(nestedScrollConnection),

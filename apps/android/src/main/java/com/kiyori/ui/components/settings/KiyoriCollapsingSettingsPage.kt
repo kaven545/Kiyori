@@ -144,6 +144,7 @@ internal fun KiyoriCollapsingSettingsPage(
             Column(
                 modifier
                     .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
                     .kiyoriMistBackdrop(mistColors)
                     .windowInsetsPadding(WindowInsets.safeDrawing),
             ) {
@@ -175,6 +176,7 @@ internal fun KiyoriCollapsingSettingsPage(
     headerActionWidth: Dp = KiyoriTopBarGeometry.action.dp,
     listState: LazyListState = rememberLazyListState(),
     snackbarHostState: SnackbarHostState? = null,
+    bottomContentPadding: Dp = 0.dp,
     content: LazyListScope.() -> Unit,
 ) {
     KiyoriSettingsTheme {
@@ -187,6 +189,7 @@ internal fun KiyoriCollapsingSettingsPage(
             collapseOnScroll = collapseOnScroll,
             headerAction = headerAction,
             headerActionWidth = headerActionWidth,
+            bottomContentPadding = bottomContentPadding,
             modifier = modifier,
             listState = listState,
             content = content,
@@ -204,11 +207,13 @@ private fun KiyoriCollapsingSettingsPageContent(
     collapseOnScroll: Boolean,
     headerAction: (@Composable () -> Unit)?,
     headerActionWidth: Dp,
+    bottomContentPadding: Dp,
     modifier: Modifier,
     listState: LazyListState,
     content: LazyListScope.() -> Unit,
 ) {
     val mistColors = kiyoriMistBackdropColors()
+    val resolvedAppearance = com.kiyori.design.theme.LocalKiyoriResolvedAppearance.current
     val density = LocalDensity.current
     val statusBarHeight = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
     val collapseDistancePx = with(density) {
@@ -246,7 +251,9 @@ private fun KiyoriCollapsingSettingsPageContent(
             modifier =
                 modifier
                     .fillMaxSize()
-                    .kiyoriMistBackdrop(mistColors),
+                    // 先铺实色基底再绘全屏晨雾渐变，确保半透明软件底栏与系统导航区永不透出底层页面。
+                    .background(MaterialTheme.colorScheme.background)
+                    .kiyoriMistBackdrop(mistColors, appearance = resolvedAppearance),
         ) {
         LazyColumn(
             state = listState,
@@ -264,7 +271,7 @@ private fun KiyoriCollapsingSettingsPageContent(
             }
             content()
             item(key = "kiyori_settings_bottom_space") {
-                Spacer(modifier = Modifier.height(28.dp))
+                Spacer(modifier = Modifier.height(28.dp + bottomContentPadding))
             }
         }
 
@@ -284,7 +291,7 @@ private fun KiyoriCollapsingSettingsPageContent(
             SnackbarHost(
                 host,
                 Modifier.align(Alignment.BottomCenter).zIndex(2f).navigationBarsPadding().imePadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp + bottomContentPadding),
             )
         }
         }

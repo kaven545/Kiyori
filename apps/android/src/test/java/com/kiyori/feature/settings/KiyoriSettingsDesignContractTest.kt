@@ -25,7 +25,7 @@ class KiyoriSettingsDesignContractTest {
         assertTrue(cardBlock.contains("defaultElevation = 0.dp"))
 
         val workspaceHost = source("ui/components/settings/KiyoriSettingsWorkspacePage.kt")
-        assertTrue(workspaceHost.contains(".kiyoriMistBackdrop(mistColors)"))
+        assertTrue(workspaceHost.contains(".kiyoriMistBackdrop(mistColors"))
         assertTrue(workspaceHost.contains("containerColor = Color.Transparent"))
     }
 

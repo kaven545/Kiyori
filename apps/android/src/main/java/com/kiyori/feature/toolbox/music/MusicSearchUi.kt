@@ -43,60 +43,70 @@ import com.kiyori.ui.components.KiyoriSearchHistoryHeader
 @Composable
 internal fun MusicBrowseTopBar(workspace: MusicWorkspace, onMenu: () -> Unit) {
     val mist = kiyoriMistBackdropColors()
-    Column {
-        TopAppBar(
-            // 父容器已消费状态栏，只留一个与 AI 对话相同的标准工具栏。
-            windowInsets = WindowInsets(0),
-            title = {
-                Column {
-                    Text(
-                        if (workspace.tab == "搜索") "在线音乐" else workspace.tab,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+    Surface(
+        color = mist.chromeFill,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+        Column {
+            TopAppBar(
+                // 顶栏材质延伸至系统状态栏区域，内容区单次消费 statusBars 安全距。
+                windowInsets = WindowInsets.statusBars,
+                title = {
+                    Column {
+                        Text(
+                            if (workspace.tab == "搜索") "在线音乐" else workspace.tab,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
+                navigationIcon = {
+                    KiyoriGlassIconButton(
+                        icon = Icons.Filled.Menu,
+                        contentDescription = "打开音乐导航",
+                        onClick = onMenu,
                     )
-                }
-            },
-            navigationIcon = {
-                KiyoriGlassIconButton(
-                    icon = Icons.Filled.Menu,
-                    contentDescription = "打开音乐导航",
-                    onClick = onMenu,
-                )
-            },
-            actions = {
-                if (workspace.tab == "搜索") Row(Modifier.widthIn(max = 208.dp).horizontalScroll(rememberScrollState())) {
-                    MusicSearchType.entries.forEach { type ->
-                        val selected = workspace.searchType == type
-                        Column(
-                            Modifier.widthIn(min = 48.dp).heightIn(min = 48.dp)
-                                .semantics { this.selected = selected }
-                                .clickable(role = Role.Tab) { workspace.selectSearchType(type) }
-                                .padding(horizontal = 6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            Text(
-                                type.label,
-                                style = MaterialTheme.typography.bodySmall,
-                                maxLines = 1,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            HorizontalDivider(
-                                Modifier.width(18.dp),
-                                thickness = 2.dp,
-                                color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                            )
+                },
+                actions = {
+                    if (workspace.tab == "搜索") Row(Modifier.widthIn(max = 208.dp).horizontalScroll(rememberScrollState())) {
+                        MusicSearchType.entries.forEach { type ->
+                            val selected = workspace.searchType == type
+                            Column(
+                                Modifier.widthIn(min = 48.dp).heightIn(min = 48.dp)
+                                    .semantics { this.selected = selected }
+                                    .clickable(role = Role.Tab) { workspace.selectSearchType(type) }
+                                    .padding(horizontal = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Text(
+                                    type.label,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                HorizontalDivider(
+                                    Modifier.width(18.dp),
+                                    thickness = 2.dp,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                )
+                            }
                         }
                     }
-                }
-            },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-        )
-        HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.rowDivider)
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = Color.Transparent,
+                ),
+            )
+            HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
+        }
     }
 }
 

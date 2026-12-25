@@ -271,7 +271,7 @@ internal fun MusicBottomBar(session: PlayerSession, onOpen: () -> Unit, onQueue:
         shadowElevation = 0.dp,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
             HorizontalDivider(
                 thickness = com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth,
                 color = mist.chromeHairline,
