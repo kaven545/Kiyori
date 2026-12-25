@@ -41,7 +41,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -103,32 +102,40 @@ internal fun HistoryQuickScrollButton(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    Surface(
-        shape = CircleShape,
-        color =
-            if (enabled) {
-                MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.62f)
-            } else {
-                Color.Transparent
-            },
-        shadowElevation = if (enabled) 1.dp else 0.dp,
+    Box(
+        modifier = Modifier
+            .width(24.dp)
+            .height(48.dp)
+            .clip(CircleShape),
+        contentAlignment = Alignment.CenterEnd,
     ) {
-        IconButton(
-            onClick = onClick,
-            enabled = enabled,
-            modifier = Modifier.width(16.dp).height(48.dp),
+        Surface(
+            shape = CircleShape,
+            color =
+                if (enabled) {
+                    MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.68f)
+                } else {
+                    Color.Transparent
+                },
+            shadowElevation = if (enabled) 1.dp else 0.dp,
         ) {
-            KiyoriFolderIcon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                modifier = Modifier.size(14.dp),
-                tint =
-                    if (enabled) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.22f)
-                    },
-            )
+            IconButton(
+                onClick = onClick,
+                enabled = enabled,
+                modifier = Modifier.width(20.dp).height(44.dp),
+            ) {
+                KiyoriFolderIcon(
+                    imageVector = icon,
+                    contentDescription = contentDescription,
+                    modifier = Modifier.size(14.dp),
+                    tint =
+                        if (enabled) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.22f)
+                        },
+                )
+            }
         }
     }
 }
@@ -172,7 +179,8 @@ internal fun HistoryQuickScroller(
     val coroutineScope = rememberCoroutineScope()
     val density = LocalDensity.current
     val minThumbHeight = with(density) { 36.dp.toPx() }
-    val trackWidth = 12.dp
+    val touchStripWidth = 24.dp
+    val trackWidth = 10.dp
     var trackHeightPx by remember { mutableFloatStateOf(0f) }
     var isHandlingTouch by remember { mutableStateOf(false) }
     val scrollProgress =
@@ -252,7 +260,7 @@ internal fun HistoryQuickScroller(
     val viewConfiguration = LocalViewConfiguration.current
     val edgeViewConfiguration = remember(viewConfiguration) {
         object : ViewConfiguration by viewConfiguration {
-            override val minimumTouchTargetSize = DpSize(16.dp, 48.dp)
+            override val minimumTouchTargetSize = DpSize(touchStripWidth, 48.dp)
         }
     }
     CompositionLocalProvider(
@@ -261,10 +269,10 @@ internal fun HistoryQuickScroller(
     ) {
         Column(
             modifier = modifier
-                .width(16.dp)
+                .width(touchStripWidth)
                 .alpha(quickScrollerAlpha)
                 .fillMaxHeight(),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             HistoryQuickScrollButton(
@@ -288,7 +296,11 @@ internal fun HistoryQuickScroller(
                     }
                     .pointerInput(Unit) {
                         awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false)
+                            // 优先在 Initial 阶段抢占快速滚动条内的触摸，防止侧边抽屉的边缘滑动手势误触发关闭。
+                            val down = awaitFirstDown(
+                                requireUnconsumed = false,
+                                pass = PointerEventPass.Initial,
+                            )
                             startHandlingTouch(down.position.y)
                             down.consume()
                             try {
@@ -319,7 +331,8 @@ internal fun HistoryQuickScroller(
             ) {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.Center)
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 3.dp)
                         .width(trackWidth)
                         .fillMaxHeight(),
                 ) {
@@ -335,10 +348,14 @@ internal fun HistoryQuickScroller(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .padding(top = thumbOffsetDp)
-                            .width(8.dp)
+                            .width(if (isHandlingTouch) 6.dp else 4.dp)
                             .height(thumbHeightDp)
                             .clip(KiyoriUiShapes.pill)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+                            .background(
+                                MaterialTheme.colorScheme.primary.copy(
+                                    alpha = if (isHandlingTouch) 0.82f else 0.58f,
+                                ),
+                            ),
                     )
                 }
             }

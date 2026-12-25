@@ -4,18 +4,21 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -44,7 +47,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -57,7 +59,9 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.ChatMessage
 import com.ai.assistance.operit.data.model.messageTokenStatistics
 import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -71,7 +75,7 @@ import kotlinx.coroutines.delay
  * Regenerate, Read Aloud, Favorite toggle, More (opens [MessageActionBottomDrawer]),
  * accessible 48dp-target variant switcher pill (`‹ 2 / 3 ›`), and compact clickable metadata.
  */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun AiMessageActionBar(
     message: ChatMessage,
@@ -110,13 +114,14 @@ internal fun AiMessageActionBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 10.dp, end = 12.dp, top = 2.dp),
+            .padding(start = 4.dp, end = 8.dp, top = 2.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -124,6 +129,7 @@ internal fun AiMessageActionBar(
             ) {
                 // 1. One-tap Copy (long-press opens Copy Preview sheet)
                 val quickCopyDescription = stringResource(R.string.chat_menu_quick_copy)
+                val copyInteractionSource = remember { MutableInteractionSource() }
                 val copyTint by animateColorAsState(
                     targetValue =
                         when {
@@ -137,9 +143,12 @@ internal fun AiMessageActionBar(
                 Box(
                     modifier =
                         Modifier
-                            .defaultMinSize(minWidth = 42.dp, minHeight = 40.dp)
-                            .clip(KiyoriUiShapes.small)
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .kiyoriPressScale(copyInteractionSource, enabled = hasReadableText)
+                            .clip(CircleShape)
                             .combinedClickable(
+                                interactionSource = copyInteractionSource,
+                                indication = LocalIndication.current,
                                 enabled = hasReadableText,
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -254,16 +263,16 @@ internal fun AiMessageActionBar(
         if (metadataLine.isNotEmpty()) {
             Text(
                 text = metadataLine,
-                style = MaterialTheme.typography.labelSmall,
+                style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelSmall),
                 color = colorScheme.onSurfaceVariant.copy(alpha = 0.62f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier =
                     Modifier
-                        .padding(start = 6.dp, bottom = 2.dp)
+                        .padding(start = 10.dp, bottom = 2.dp)
                         .clip(KiyoriUiShapes.extraSmall)
                         .clickable(onClick = onOpenMessageInfo)
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
             )
         }
     }
@@ -277,12 +286,20 @@ private fun CompactActionBarIconButton(
     tint: Color,
     onClick: () -> Unit,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier =
             Modifier
-                .defaultMinSize(minWidth = 42.dp, minHeight = 40.dp)
-                .clip(KiyoriUiShapes.small)
-                .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .kiyoriPressScale(interactionSource, enabled = enabled)
+                .clip(CircleShape)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
+                    enabled = enabled,
+                    role = Role.Button,
+                    onClick = onClick,
+                ),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -301,9 +318,12 @@ private fun VariantSwitcherPill(
     enabled: Boolean,
     onSelectVariant: (Int) -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     val colorScheme = MaterialTheme.colorScheme
     val hasPrev = enabled && selectedIndex > 0
     val hasNext = enabled && selectedIndex < variantCount - 1
+    val prevInteractionSource = remember { MutableInteractionSource() }
+    val nextInteractionSource = remember { MutableInteractionSource() }
 
     Surface(
         shape = KiyoriUiShapes.pill,
@@ -314,9 +334,16 @@ private fun VariantSwitcherPill(
             Box(
                 modifier =
                     Modifier
-                        .defaultMinSize(minWidth = 36.dp, minHeight = 36.dp)
-                        .clip(KiyoriUiShapes.pill)
-                        .clickable(enabled = hasPrev, role = Role.Button) {
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .kiyoriPressScale(prevInteractionSource, enabled = hasPrev)
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = prevInteractionSource,
+                            indication = LocalIndication.current,
+                            enabled = hasPrev,
+                            role = Role.Button,
+                        ) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onSelectVariant(selectedIndex - 1)
                         },
                 contentAlignment = Alignment.Center,
@@ -332,16 +359,23 @@ private fun VariantSwitcherPill(
             }
             Text(
                 text = stringResource(R.string.chat_message_variant_counter, selectedIndex + 1, variantCount),
-                style = MaterialTheme.typography.labelSmall,
+                style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelSmall),
                 fontWeight = FontWeight.Medium,
                 color = colorScheme.onSurfaceVariant,
             )
             Box(
                 modifier =
                     Modifier
-                        .defaultMinSize(minWidth = 36.dp, minHeight = 36.dp)
-                        .clip(KiyoriUiShapes.pill)
-                        .clickable(enabled = hasNext, role = Role.Button) {
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .kiyoriPressScale(nextInteractionSource, enabled = hasNext)
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = nextInteractionSource,
+                            indication = LocalIndication.current,
+                            enabled = hasNext,
+                            role = Role.Button,
+                        ) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onSelectVariant(selectedIndex + 1)
                         },
                 contentAlignment = Alignment.Center,
@@ -366,7 +400,6 @@ private fun rememberCompactMessageMetadataLine(
     showTimingStats: Boolean,
     showTimestamp: Boolean,
 ): String {
-    val resources = LocalResources.current
     val config = LocalConfiguration.current
     return remember(
         config,

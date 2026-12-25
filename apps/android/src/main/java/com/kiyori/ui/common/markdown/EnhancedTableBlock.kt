@@ -6,25 +6,30 @@ import android.text.TextPaint
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,6 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -48,12 +54,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -62,7 +69,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriTableTintMode
+import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.LocalAiMarkdownTextLayoutSettings
+import com.kiyori.design.theme.LocalKiyoriResolvedAppearance
+import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.ui.common.copyPlainTextToClipboard
 import com.kiyori.ui.common.gestures.ownAiContentHorizontalGestureOnTouch
 import com.kiyori.ui.common.gestures.rememberAiContentHorizontalGestureOwner
@@ -89,6 +100,57 @@ internal data class TableData(
     val rows: List<List<String>>,
     val hasHeader: Boolean
 )
+
+/** 表格表头与数据行底色解析结果，受全局 [KiyoriTableTintMode] 驱动。 */
+internal data class TableTintColors(
+    val headerBackground: Color,
+    val evenDataRowBackground: Color,
+    val oddDataRowBackground: Color,
+)
+
+internal fun resolveTableTintColors(
+    mode: KiyoriTableTintMode,
+    colorScheme: ColorScheme,
+): TableTintColors {
+    return when (mode) {
+        KiyoriTableTintMode.NONE ->
+            TableTintColors(
+                headerBackground = Color.Transparent,
+                evenDataRowBackground = Color.Transparent,
+                oddDataRowBackground = Color.Transparent,
+            )
+
+        KiyoriTableTintMode.FOLLOW ->
+            TableTintColors(
+                headerBackground = colorScheme.primaryContainer.copy(alpha = 0.55f),
+                evenDataRowBackground = Color.Transparent,
+                oddDataRowBackground = Color.Transparent,
+            )
+
+        KiyoriTableTintMode.FILL ->
+            TableTintColors(
+                headerBackground = colorScheme.primaryContainer.copy(alpha = 0.55f),
+                evenDataRowBackground = Color.Transparent,
+                oddDataRowBackground = colorScheme.onSurface.copy(alpha = 0.055f),
+            )
+    }
+}
+
+internal fun resolveTableRowBackgroundColor(
+    rowIndex: Int,
+    hasHeader: Boolean,
+    tintColors: TableTintColors,
+): Color {
+    if (hasHeader && rowIndex == 0) {
+        return tintColors.headerBackground
+    }
+    val dataRowIndex = if (hasHeader) rowIndex - 1 else rowIndex
+    return if (dataRowIndex % 2 == 1) {
+        tintColors.oddDataRowBackground
+    } else {
+        tintColors.evenDataRowBackground
+    }
+}
 
 /**
  * Append-only incremental Markdown table parser cache.
@@ -369,9 +431,30 @@ fun EnhancedTableBlock(
     modifier: Modifier = Modifier,
     textColor: Color = MaterialTheme.colorScheme.onSurface
 ) {
+    EnhancedTableBlockContent(
+        tableContent = tableContent,
+        modifier = modifier,
+        textColor = textColor,
+        allowFullscreen = true,
+    )
+}
+
+@Composable
+private fun EnhancedTableBlockContent(
+    tableContent: String,
+    modifier: Modifier,
+    textColor: Color,
+    allowFullscreen: Boolean,
+) {
     val density = LocalDensity.current
     val typography = MaterialTheme.typography
+    val colorScheme = MaterialTheme.colorScheme
     val textLayoutSettings = LocalAiMarkdownTextLayoutSettings.current
+    val tableTintMode =
+        LocalKiyoriResolvedAppearance.current?.config?.tableTintMode ?: KiyoriTableTintMode.FOLLOW
+    val tableTintColors = remember(tableTintMode, colorScheme) {
+        resolveTableTintColors(tableTintMode, colorScheme)
+    }
     val fontFamily = typography.bodyMedium.fontFamily
     val resolver = LocalFontFamilyResolver.current
     val normalTypeface = remember(resolver, fontFamily) {
@@ -391,14 +474,14 @@ fun EnhancedTableBlock(
     if (tableData.rows.isEmpty()) return
 
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val horizontalGestureOwner = rememberAiContentHorizontalGestureOwner()
     // 流式追加会不断改变 tableContent；滚动状态必须绑定当前表格节点而不是内容快照。
     val horizontalScrollState = rememberScrollState()
     val tableBlockDesc = stringResource(R.string.table_block)
-    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)
-    val headerBackground = MaterialTheme.colorScheme.surfaceContainerLow
-    val surfaceColor = MaterialTheme.colorScheme.surface
-    val primaryColor = MaterialTheme.colorScheme.primary
+    val borderColor = colorScheme.outlineVariant.copy(alpha = 0.72f)
+    val surfaceColor = colorScheme.surface
+    val primaryColor = colorScheme.primary
     var copiedTable by remember { mutableStateOf(false) }
     var showFullscreenTable by remember { mutableStateOf(false) }
 
@@ -416,9 +499,9 @@ fun EnhancedTableBlock(
                 .padding(vertical = TABLE_OUTER_VERTICAL_PADDING)
                 .semantics { contentDescription = tableBlockDesc },
     ) {
-        // 轻盈顶部操作条：行列计数 + 一键复制 Markdown + 全屏查看大表
+        // 轻盈顶部操作条：行列计数 + 48dp 一键复制 Markdown + 48dp 全屏查看大表
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 2.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -426,34 +509,47 @@ fun EnhancedTableBlock(
             val colCount = tableData.rows.maxOfOrNull { it.size } ?: 0
             Text(
                 text = stringResource(R.string.table_dimensions_badge, dataRowCount, colCount),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelSmall),
+                color = colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
+                val copyInteractionSource = remember { MutableInteractionSource() }
                 IconButton(
                     onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         context.copyPlainTextToClipboard("Kiyori table", tableContent.trim())
                         copiedTable = true
                     },
-                    modifier = Modifier.size(30.dp),
+                    interactionSource = copyInteractionSource,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .kiyoriPressScale(copyInteractionSource)
+                        .clip(CircleShape),
                 ) {
                     Icon(
                         imageVector = if (copiedTable) Icons.Rounded.Check else Icons.Outlined.ContentCopy,
                         contentDescription = stringResource(R.string.copy),
-                        tint = if (copiedTable) primaryColor else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-                        modifier = Modifier.size(15.dp),
-                    )
-                }
-                IconButton(
-                    onClick = { showFullscreenTable = true },
-                    modifier = Modifier.size(30.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Fullscreen,
-                        contentDescription = stringResource(R.string.visual_fullscreen),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                        tint = if (copiedTable) primaryColor else colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                         modifier = Modifier.size(16.dp),
                     )
+                }
+                if (allowFullscreen) {
+                    val fullscreenInteractionSource = remember { MutableInteractionSource() }
+                    IconButton(
+                        onClick = { showFullscreenTable = true },
+                        interactionSource = fullscreenInteractionSource,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .kiyoriPressScale(fullscreenInteractionSource)
+                            .clip(CircleShape),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Fullscreen,
+                            contentDescription = stringResource(R.string.visual_fullscreen),
+                            tint = colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                            modifier = Modifier.size(17.dp),
+                        )
+                    }
                 }
             }
         }
@@ -499,7 +595,7 @@ fun EnhancedTableBlock(
         val maxScrollPx = (renderLayout.totalWidthPx - availableWidthPx).coerceAtLeast(0).toFloat()
 
         Box(modifier = Modifier.fillMaxWidth()) {
-        androidx.compose.foundation.layout.Box(
+        Box(
             modifier =
                 Modifier
                     .fillMaxWidth()
@@ -514,28 +610,28 @@ fun EnhancedTableBlock(
                 modifier =
                     Modifier
                         .width(totalWidthDp)
-                        .height(totalHeightDp),
+                        .height(totalHeightDp)
+                        .clip(RoundedCornerShape(TABLE_CORNER_RADIUS)),
             ) {
-                drawRoundRect(
-                    color = borderColor,
-                    size = Size(renderLayout.totalWidthPx.toFloat(), renderLayout.totalHeightPx.toFloat()),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(cornerRadiusPx, cornerRadiusPx),
-                    style = Stroke(width = outerBorderWidthPx)
-                )
-
                 var currentY = 0f
                 renderLayout.rowHeightsPx.forEachIndexed { rowIndex, rowHeightPx ->
+                    val rowFillColor =
+                        resolveTableRowBackgroundColor(
+                            rowIndex = rowIndex,
+                            hasHeader = tableData.hasHeader,
+                            tintColors = tableTintColors,
+                        )
+                    if (rowFillColor.alpha > 0f) {
+                        drawRect(
+                            color = rowFillColor,
+                            topLeft = Offset(0f, currentY),
+                            size = Size(renderLayout.totalWidthPx.toFloat(), rowHeightPx.toFloat()),
+                        )
+                    }
+
                     var currentX = 0f
                     renderLayout.columnWidthsPx.forEachIndexed { colIndex, colWidthPx ->
                         val cell = renderLayout.cells[rowIndex][colIndex]
-
-                        if (cell.isHeader) {
-                            drawRect(
-                                color = headerBackground,
-                                topLeft = Offset(currentX, currentY),
-                                size = Size(colWidthPx.toFloat(), rowHeightPx.toFloat())
-                            )
-                        }
 
                         if (rowIndex > 0) {
                             drawLine(
@@ -572,6 +668,18 @@ fun EnhancedTableBlock(
                     }
                     currentY += rowHeightPx
                 }
+
+                val halfBorder = outerBorderWidthPx / 2f
+                drawRoundRect(
+                    color = borderColor,
+                    topLeft = Offset(halfBorder, halfBorder),
+                    size = Size(
+                        (renderLayout.totalWidthPx.toFloat() - outerBorderWidthPx).coerceAtLeast(0f),
+                        (renderLayout.totalHeightPx.toFloat() - outerBorderWidthPx).coerceAtLeast(0f),
+                    ),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(cornerRadiusPx, cornerRadiusPx),
+                    style = Stroke(width = outerBorderWidthPx)
+                )
             }
         }
         // 右侧边缘柔和渐变提示表格可继续横向滑动；使用 derivedStateOf 避免横向滚动每像素触发整个表格重组。
@@ -597,42 +705,63 @@ fun EnhancedTableBlock(
     }
     }
 
-    if (showFullscreenTable) {
+    if (allowFullscreen && showFullscreenTable) {
         Dialog(
             onDismissRequest = { showFullscreenTable = false },
             properties = DialogProperties(usePlatformDefaultWidth = false),
         ) {
-            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.table_block),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        IconButton(onClick = { showFullscreenTable = false }) {
-                            Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.close))
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(colorScheme.surface),
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding(),
+                    color = colorScheme.surface,
+                ) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.table_block),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            val closeInteractionSource = remember { MutableInteractionSource() }
+                            IconButton(
+                                onClick = { showFullscreenTable = false },
+                                interactionSource = closeInteractionSource,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .kiyoriPressScale(closeInteractionSource)
+                                    .clip(CircleShape),
+                            ) {
+                                Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.close))
+                            }
                         }
-                    }
-                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .padding(16.dp),
-                    ) {
-                        EnhancedTableBlock(
-                            tableContent = tableContent,
-                            textColor = textColor,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                        HorizontalDivider(thickness = 0.5.dp, color = colorScheme.outlineVariant)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .padding(16.dp),
+                        ) {
+                            EnhancedTableBlockContent(
+                                tableContent = tableContent,
+                                textColor = textColor,
+                                modifier = Modifier.fillMaxWidth(),
+                                allowFullscreen = false,
+                            )
+                        }
                     }
                 }
             }

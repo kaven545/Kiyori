@@ -105,6 +105,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isShiftPressed
@@ -112,6 +113,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -194,6 +197,39 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+
+/**
+ * 对齐 dsh-Go `Composer.linesFor`：根据软键盘可见性与系统字号缩放动态计算输入最大行数，
+ * 在键盘弹出或大字号下为对话流保留足够阅读空间，同时始终至少保留 2 行编辑视野。
+ */
+internal fun resolveComposerMaxLines(
+    imeVisible: Boolean,
+    fontScale: Float,
+): Int {
+    val safeFontScale = fontScale.coerceIn(0.75f, 3.0f)
+    return if (imeVisible) {
+        when {
+            safeFontScale <= 1.05f -> 4
+            safeFontScale <= 1.30f -> 3
+            else -> 2
+        }
+    } else {
+        when {
+            safeFontScale <= 1.15f -> 6
+            safeFontScale <= 1.45f -> 5
+            safeFontScale <= 1.80f -> 4
+            else -> 3
+        }
+    }
+}
+
+internal fun shouldShowComposerFullscreenButton(
+    text: String,
+    measuredLineCount: Int = 1,
+): Boolean {
+    if (text.isBlank()) return false
+    return measuredLineCount > 1 || text.contains('\n') || text.length >= 48
+}
 
 @Composable
 fun AgentChatInputSection(
@@ -281,7 +317,16 @@ fun AgentChatInputSection(
     var showCharacterCardMemoryBindingSwitchConfirm by remember { mutableStateOf(false) }
     var pendingCharacterCardMemorySelection by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
     val localizedResources = LocalResources.current
+    val imeVisible = WindowInsets.ime.getBottom(density) > 0
+    val composerMaxLines = remember(imeVisible, density.fontScale) {
+        resolveComposerMaxLines(imeVisible = imeVisible, fontScale = density.fontScale)
+    }
+    val showFullscreenButton = remember(userMessage.text) {
+        shouldShowComposerFullscreenButton(userMessage.text)
+    }
     val uiTokens = rememberKiyoriUiTokens()
     val inputFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -538,6 +583,7 @@ fun AgentChatInputSection(
     fun handleEnterSendAction() {
         if (!canSendMessage) return
         if (showQueueAction) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             onQueueMessage()
             setShowAttachmentPanel(false)
             return
@@ -546,6 +592,7 @@ fun AgentChatInputSection(
             showTokenLimitDialog.value = true
             return
         }
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         onSendMessage()
         setShowAttachmentPanel(false)
     }
@@ -585,16 +632,9 @@ fun AgentChatInputSection(
             isDarkTheme -> MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
             else -> MaterialTheme.colorScheme.surface
         }
-    val modelLabel = execution?.label ?:
-        if (displayModelName.isBlank()) {
-            localizedResources.getString(R.string.model_config)
-        } else {
-            if (displayModelName.length > 26) {
-                displayModelName.take(26) + "..."
-            } else {
-                displayModelName
-            }
-        }
+    val modelLabel = execution?.label ?: displayModelName.ifBlank {
+        localizedResources.getString(R.string.model_config)
+    }
 
     val onSelectModel: (String, Int) -> Unit = { selectedId, modelIndex ->
         if (isModelSelectionLockedByCharacterCard) {
@@ -897,7 +937,7 @@ fun AgentChatInputSection(
                                 .focusRequester(inputFocusRequester)
                                 .onPreviewKeyEvent(onEnterToSendKeyEvent),
                         textStyle = inputTextStyle,
-                        maxLines = 6,
+                        maxLines = composerMaxLines,
                         minLines = 1,
                         singleLine = false,
                         keyboardOptions =
@@ -924,18 +964,22 @@ fun AgentChatInputSection(
                                 unfocusedContainerColor = Color.Transparent,
                                 disabledContainerColor = Color.Transparent,
                             ),
-                        trailingIcon = {
-                            IconButton(
-                                onClick = { showFullscreenInput.value = true },
-                                modifier = Modifier.size(48.dp).clip(CircleShape),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Fullscreen,
-                                    contentDescription = stringResource(R.string.chat_fullscreen_input),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
-                                )
+                        trailingIcon = if (showFullscreenButton) {
+                            {
+                                IconButton(
+                                    onClick = { showFullscreenInput.value = true },
+                                    modifier = Modifier.size(48.dp).clip(CircleShape),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Fullscreen,
+                                        contentDescription = stringResource(R.string.chat_fullscreen_input),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
+                        } else {
+                            null
                         },
                         enabled = !isProcessing || allowTextInputWhileProcessing,
                     )
@@ -983,7 +1027,7 @@ fun AgentChatInputSection(
                                 color = modelChipBg,
                                 modifier =
                                     Modifier
-                                        .widthIn(min = 0.dp)
+                                        .widthIn(min = 0.dp, max = 220.dp)
                                         .heightIn(min = 40.dp)
                                         .kiyoriPressScale(modelChipInteraction)
                                         .border(
@@ -1247,7 +1291,10 @@ fun AgentChatInputSection(
                             // B10：生成期间即使有草稿，也在排队按钮旁常驻独立停止按钮，无需清空草稿即可随时中断生成。
                             if (showQueueAction) {
                                 IconButton(
-                                    onClick = onCancelMessage,
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onCancelMessage()
+                                    },
                                     modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                                 ) {
                                     Box(
@@ -1271,8 +1318,12 @@ fun AgentChatInputSection(
                             IconButton(
                                 onClick = {
                                     when {
-                                        showCancelAction -> onCancelMessage()
+                                        showCancelAction -> {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            onCancelMessage()
+                                        }
                                         showQueueAction -> {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             val activeChatId = currentChatId
                                             val assembly = com.kiyori.integration.ai.engines.EngineAssembly.getInstance(context)
                                             val runner = assembly.externalTurnRunner
@@ -1354,11 +1405,13 @@ fun AgentChatInputSection(
                                             if (isOverTokenLimit) {
                                                 showTokenLimitDialog.value = true
                                             } else {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 onSendMessage()
                                                 setShowAttachmentPanel(false)
                                             }
                                         }
                                         else -> {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                             actualViewModel.onFloatingButtonClick(
                                                 FloatingMode.FULLSCREEN,
                                                 voicePermissionLauncher,

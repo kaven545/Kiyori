@@ -612,6 +612,15 @@ internal fun buildMarkdownInlineSpannableFromChildren(
     return builder
 }
 
+private fun mayContainInlineMarkdownOrLink(text: String): Boolean {
+    for (i in 0 until text.length) {
+        when (text[i]) {
+            '*', '_', '`', '[', ']', '~', '$', '\\', '<', '>', '&', '!', ':', '/' -> return true
+        }
+    }
+    return false
+}
+
 internal fun buildMarkdownInlineSpannableFromText(
     text: String,
     textColor: Color,
@@ -620,6 +629,9 @@ internal fun buildMarkdownInlineSpannableFromText(
     fontSize: TextUnit? = null
 ): SpannableStringBuilder {
     if (text.isEmpty()) return SpannableStringBuilder()
+    if (!mayContainInlineMarkdownOrLink(text)) {
+        return SpannableStringBuilder(text)
+    }
 
     val inlineNodes = NestedInlineNodeCache.getOrParse(text)
     if (inlineNodes.isEmpty()) {

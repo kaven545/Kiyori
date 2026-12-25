@@ -5,6 +5,7 @@ import android.webkit.WebView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -19,9 +20,13 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -29,6 +34,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -37,6 +43,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.platform.util.RenderProcessSafeWebViewClient
 import com.kiyori.ui.common.copyPlainTextToClipboard
 import com.kiyori.ui.common.gestures.ownAiContentInteractiveSurface
@@ -270,6 +277,7 @@ internal class IncrementalCodeLineSplitter {
 @Composable
 fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     var showCopiedToast by remember { mutableStateOf(false) }
     var autoWrapEnabled by remember { mutableStateOf(true) }
@@ -306,6 +314,7 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
 
     // 处理复制事件
     val handleCopy: () -> Unit = {
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         context.copyPlainTextToClipboard("Kiyori code", code)
         scope.launch {
             showCopiedToast = true
@@ -405,70 +414,65 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(toolbarBackground)
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .padding(horizontal = 4.dp, vertical = 0.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // 语言标记（如果有）
+                // 语言标记（始终保留 leading weight(1f) 占位，避免 language 为空时右侧按钮左偏）
                 if (language.isNotEmpty()) {
                     Text(
                         text = if (isMermaid) "Mermaid" else language,
                         style = MaterialTheme.typography.bodySmall,
                         color = toolbarContentTint,
-                        modifier = Modifier.padding(start = 10.dp)
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 10.dp, end = 8.dp)
                     )
+                } else {
+                    Spacer(modifier = Modifier.weight(1f))
                 }
 
-                // 工具栏按钮
+                // 工具栏按钮（48dp 无障碍触控热区 + 圆形裁剪 + 按压微缩放）
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    horizontalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
                     // Mermaid渲染按钮（如果是Mermaid图表则显示）
                     if (isMermaid) {
-                        IconButton(
+                        CodeBlockToolbarIconButton(
                             onClick = handleToggleMermaid,
-                            modifier = Modifier.size(38.dp),
                             enabled = !preferStreamingBody,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.PlayArrow,
-                                contentDescription =
-                                    if (showRenderedMermaid) stringResource(R.string.common_show_code) else stringResource(R.string.common_render_mermaid),
-                                tint =
-                                    if (preferStreamingBody)
-                                        toolbarContentTint.copy(alpha = 0.45f)
-                                    else if (showRenderedMermaid)
-                                        MaterialTheme.colorScheme.primary
-                                    else toolbarContentTint,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
+                            icon = Icons.Default.PlayArrow,
+                            contentDescription =
+                                if (showRenderedMermaid) stringResource(R.string.common_show_code) else stringResource(R.string.common_render_mermaid),
+                            tint =
+                                if (preferStreamingBody)
+                                    toolbarContentTint.copy(alpha = 0.45f)
+                                else if (showRenderedMermaid)
+                                    MaterialTheme.colorScheme.primary
+                                else toolbarContentTint,
+                        )
                     }
 
                     // HTML预览按钮（如果是HTML则显示）
                     if (isHtml) {
-                        IconButton(
+                        CodeBlockToolbarIconButton(
                             onClick = handleToggleHtml,
-                            modifier = Modifier.size(38.dp),
                             enabled = !preferStreamingBody,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.PlayArrow,
-                                contentDescription = if (showRenderedHtml) stringResource(R.string.common_show_code) else stringResource(R.string.common_preview_html),
-                                tint =
-                                    if (preferStreamingBody)
-                                        toolbarContentTint.copy(alpha = 0.45f)
-                                    else if (showRenderedHtml)
-                                        MaterialTheme.colorScheme.primary
-                                    else toolbarContentTint,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
+                            icon = Icons.Default.PlayArrow,
+                            contentDescription = if (showRenderedHtml) stringResource(R.string.common_show_code) else stringResource(R.string.common_preview_html),
+                            tint =
+                                if (preferStreamingBody)
+                                    toolbarContentTint.copy(alpha = 0.45f)
+                                else if (showRenderedHtml)
+                                    MaterialTheme.colorScheme.primary
+                                else toolbarContentTint,
+                        )
                     }
 
                     if (isPreviewMode) {
-                        IconButton(
+                        CodeBlockToolbarIconButton(
                             onClick = {
                                 fullscreenPreviewType =
                                     when {
@@ -480,40 +484,28 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
                                     showFullscreenPreview = true
                                 }
                             },
-                            modifier = Modifier.size(38.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Fullscreen,
-                                contentDescription = stringResource(R.string.common_fullscreen_preview),
-                                tint = toolbarContentTint,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
+                            icon = Icons.Default.Fullscreen,
+                            contentDescription = stringResource(R.string.common_fullscreen_preview),
+                            tint = toolbarContentTint,
+                        )
                     }
 
                     if (!isPreviewMode) {
-                        IconButton(
+                        CodeBlockToolbarIconButton(
                             onClick = { autoWrapEnabled = !autoWrapEnabled },
-                            modifier = Modifier.size(38.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.SwapHoriz,
-                                contentDescription = if (autoWrapEnabled) stringResource(R.string.common_disable_autowrap) else stringResource(R.string.common_enable_autowrap),
-                                tint = if (!autoWrapEnabled) MaterialTheme.colorScheme.primary else toolbarContentTint,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-
-                    // 复制按钮（带 1.5s 绿勾微动效反馈）
-                    IconButton(onClick = handleCopy, modifier = Modifier.size(38.dp)) {
-                        Icon(
-                            imageVector = if (showCopiedToast) Icons.Rounded.Check else Icons.Outlined.ContentCopy,
-                            contentDescription = stringResource(R.string.common_copy_code),
-                            tint = if (showCopiedToast) Color(0xFF0E9F57) else toolbarContentTint,
-                            modifier = Modifier.size(16.dp)
+                            icon = Icons.Default.SwapHoriz,
+                            contentDescription = if (autoWrapEnabled) stringResource(R.string.common_disable_autowrap) else stringResource(R.string.common_enable_autowrap),
+                            tint = if (!autoWrapEnabled) MaterialTheme.colorScheme.primary else toolbarContentTint,
                         )
                     }
+
+                    // 复制按钮（带 1.5s 绿勾微动效反馈 + 触觉反馈）
+                    CodeBlockToolbarIconButton(
+                        onClick = handleCopy,
+                        icon = if (showCopiedToast) Icons.Rounded.Check else Icons.Outlined.ContentCopy,
+                        contentDescription = stringResource(R.string.common_copy_code),
+                        tint = if (showCopiedToast) Color(0xFF0E9F57) else toolbarContentTint,
+                    )
                 }
             }
 
@@ -617,6 +609,33 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CodeBlockToolbarIconButton(
+    onClick: () -> Unit,
+    icon: ImageVector,
+    contentDescription: String,
+    tint: Color,
+    enabled: Boolean = true,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        interactionSource = interactionSource,
+        modifier = Modifier
+            .size(48.dp)
+            .kiyoriPressScale(interactionSource = interactionSource, enabled = enabled)
+            .clip(CircleShape),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(16.dp),
+        )
     }
 }
 

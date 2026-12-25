@@ -124,6 +124,8 @@ import com.kiyori.data.repository.ChatOrderMove
 import com.kiyori.data.repository.ChatPositionSnapshot
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriPressScale
+import com.kiyori.design.theme.resolveKiyoriIsDarkSurface
 import com.kiyori.feature.chat.viewmodel.ChatHistoryDisplayMode
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.common.rememberLocal
@@ -2061,12 +2063,15 @@ internal fun ChatHistorySelector(
         LocalExternalRunningChatIds provides externalRunningChatIds,
     ) {
     Column(modifier = modifier) {
+        val isDarkSurface = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
+        val headerCircleButtonFill =
+            MaterialTheme.colorScheme.onSurface.copy(alpha = if (isDarkSurface) 0.10f else 0.06f)
         // 抽屉自身是左侧面板，右上角是“收起”，不是页面级返回；标题下给出当前可见口径，
         // 让搜索或显示模式造成的过滤结果始终可解释，而不是让用户面对一个来历不明的短列表。
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                .padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -2107,29 +2112,55 @@ internal fun ChatHistorySelector(
                 )
             }
             if (activeDrawerMode == HistoryDrawerMode.RECENT) {
+                val tuneInteraction = remember { MutableInteractionSource() }
                 IconButton(
                     onClick = { showSettingsDialog = true },
-                    modifier = Modifier.size(40.dp)
+                    interactionSource = tuneInteraction,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .kiyoriPressScale(tuneInteraction)
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Tune,
-                        contentDescription = stringResource(R.string.chat_history_settings),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(headerCircleButtonFill),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Tune,
+                            contentDescription = stringResource(R.string.chat_history_settings),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
             if (onBack != null) {
+                val closeInteraction = remember { MutableInteractionSource() }
                 IconButton(
                     onClick = onBack,
-                    modifier = Modifier.size(40.dp)
+                    interactionSource = closeInteraction,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .kiyoriPressScale(closeInteraction)
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = stringResource(R.string.chat_history_collapse),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(headerCircleButtonFill),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = stringResource(R.string.chat_history_collapse),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
         }
@@ -2140,9 +2171,9 @@ internal fun ChatHistorySelector(
             archivedCount = archivedHistories.size,
             showProjects = workspaceRepository != null,
             onModeChange = { drawerMode = it.name },
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
         )
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(4.dp))
 
         // 搜索常驻。折叠式搜索会在收起时保留查询词，列表继续被一个看不见的条件过滤；
         // 常驻输入框让过滤条件始终可见，清空也只需要一次点击。
@@ -2161,7 +2192,7 @@ internal fun ChatHistorySelector(
             modifier = Modifier.padding(horizontal = 16.dp)
         )
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         if (activeDrawerMode == HistoryDrawerMode.RECENT && activeHistories.isNotEmpty()) {
             val filterProfiles = remember(runtimeCountsByEngine) {
@@ -2178,7 +2209,7 @@ internal fun ChatHistorySelector(
                 profiles = filterProfiles,
                 countsByEngine = runtimeCountsByEngine,
                 onSelect = { engineFilter = it },
-                modifier = Modifier.padding(bottom = 8.dp),
+                modifier = Modifier.padding(bottom = 6.dp),
             )
         }
 
@@ -2363,7 +2394,7 @@ internal fun ChatHistorySelector(
             )
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         if (showGestureHint && chatHistories.isNotEmpty()) {
             Row(

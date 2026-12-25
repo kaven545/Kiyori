@@ -85,10 +85,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.positionInRoot
@@ -96,6 +98,7 @@ import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -124,7 +127,11 @@ import com.ai.assistance.operit.data.model.messageTokenStatistics
 import com.kiyori.app.ai.components.LocalKiyoriAiHostSystemBackEnabled
 import com.kiyori.app.ai.navigation.LocalSearchWebText
 import com.kiyori.data.preferences.UserPreferencesManager
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriThemeEmptyStateSpec
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.LocalKiyoriResolvedAppearance
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.browser.BrowserSelectedTextTranslationDialog
@@ -147,6 +154,8 @@ import com.kiyori.ui.common.copyPlainTextToClipboard
 import com.kiyori.ui.common.icons.MaterialIconNameResolver
 import com.kiyori.ui.common.markdown.markdownToPlainTextForCopy
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriCapsuleChip
+import com.kiyori.ui.components.KiyoriGlassCard
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import java.text.SimpleDateFormat
@@ -271,6 +280,7 @@ fun ChatArea(
     showChatFloatingDotsAnimation: Boolean = true,
     onShowToast: ((String) -> Unit)? = null,
     chatHistoryPrefixEpoch: Long? = null,
+    onSelectStarterPrompt: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val localizedResources = LocalResources.current
@@ -318,10 +328,12 @@ fun ChatArea(
             exitTextSelection()
         }
     }
-    LaunchedEffect(chatHistory, activeTextSelectionKey) {
-        val activeKey = activeTextSelectionKey ?: return@LaunchedEffect
-        if (chatHistory.none { it.timestamp == activeKey.timestamp }) {
-            exitTextSelection()
+    val activeSelectionForValidityCheck = activeTextSelectionKey
+    if (activeSelectionForValidityCheck != null) {
+        LaunchedEffect(chatHistory, activeSelectionForValidityCheck) {
+            if (chatHistory.none { it.timestamp == activeSelectionForValidityCheck.timestamp }) {
+                exitTextSelection()
+            }
         }
     }
     BackHandler(enabled = aiHostSystemBackEnabled && activeTextSelectionKey != null) {
@@ -815,6 +827,31 @@ fun ChatArea(
                 Spacer(modifier = Modifier.height(4.dp))
             }
 
+            if (
+                rowsProjection.rows.isEmpty() &&
+                !isLoadingDisplayWindow &&
+                !hasOlderDisplayHistory &&
+                !hasNewerDisplayHistory
+            ) {
+                val viewportHeightDp = with(density) { viewportHeightPx.toDp() }
+                val emptyStateMinHeight =
+                    (viewportHeightDp - topPadding - failureHeight - bottomPadding - 24.dp)
+                        .coerceAtLeast(240.dp)
+                ChatEmptyConversationState(
+                    hasBackgroundImage = hasBackgroundImage,
+                    minHeight = emptyStateMinHeight,
+                    onStarterClick = { starterPrompt ->
+                        val directHandler = onSelectStarterPrompt ?: onAskAiAboutSelectedText
+                        if (directHandler != null) {
+                            directHandler(starterPrompt)
+                        } else {
+                            context.copyPlainTextToClipboard("Kiyori starter prompt", starterPrompt)
+                            notifyMessage(localizedResources.getString(R.string.message_copied_to_clipboard))
+                        }
+                    },
+                )
+            }
+
             rowsProjection.rows.forEach { row ->
                 key(row.stableKey) {
                     ChatMessageRowHost(
@@ -982,6 +1019,8 @@ fun ChatArea(
 
         val isProgrammaticFollowActiveProvider: () -> Boolean =
             remember(autoFollowController) { { autoFollowController.isProgrammaticFollowActive } }
+        val scrollNavigatorVerticalOffset =
+            ((topPadding + failureHeight - bottomPadding) / 2f).coerceIn((-96).dp, 48.dp)
         ChatScrollNavigator(
             chatHistory = chatHistory,
             currentChatId = currentChatId,
@@ -1029,7 +1068,7 @@ fun ChatArea(
             modifier =
                 Modifier
                     .align(Alignment.CenterEnd)
-                    .offset(y = (-56).dp)
+                    .offset(y = scrollNavigatorVerticalOffset)
                     .padding(end = 10.dp),
         )
 
@@ -2284,6 +2323,286 @@ private fun LoadingDotsIndicator(textColor: Color) {
                 style = MaterialTheme.typography.labelMedium,
                 color = textColor.copy(alpha = 0.78f),
             )
+        }
+    }
+}
+
+private data class ChatStarterSuggestion(
+    val title: String,
+    val subtitle: String,
+    val prompt: String,
+    val icon: ImageVector,
+)
+
+@Composable
+private fun ChatEmptyConversationState(
+    hasBackgroundImage: Boolean,
+    minHeight: Dp,
+    onStarterClick: (String) -> Unit,
+) {
+    val resolvedAppearance = LocalKiyoriResolvedAppearance.current
+    val emptyStateSpec: KiyoriThemeEmptyStateSpec? = resolvedAppearance?.activePack?.emptyState
+    val mist = kiyoriMistBackdropColors()
+    val colorScheme = MaterialTheme.colorScheme
+    val haptic = LocalHapticFeedback.current
+    val configuration = LocalConfiguration.current
+    val languageCode =
+        remember(configuration) {
+            configuration.locales.takeIf { !it.isEmpty }?.get(0)?.language
+                ?: Locale.getDefault().language
+        }
+    val isZh = languageCode.startsWith("zh", ignoreCase = true)
+
+    val greeting =
+        emptyStateSpec?.greeting?.resolve(languageCode)?.takeIf { it.isNotBlank() }
+            ?: if (isZh) "今天想聊点什么？" else "What would you like to explore?"
+    val explicitSubtitle = emptyStateSpec?.subtitle?.resolve(languageCode)?.takeIf { it.isNotBlank() }
+    val subtitle =
+        explicitSubtitle
+            ?: if (emptyStateSpec?.showConnectedSubtitle != false) {
+                if (isZh) "提问、写作、分析代码或整理思路，随时开始"
+                else "Ask a question, draft, analyze code, or organize ideas."
+            } else {
+                null
+            }
+
+    val starters =
+        remember(isZh) {
+            if (isZh) {
+                listOf(
+                    ChatStarterSuggestion(
+                        title = "梳理复杂问题",
+                        subtitle = "把想法拆成清晰步骤与权衡要点",
+                        prompt = "帮我把下面这个主题拆解成清晰的执行步骤，并列出关键风险与权衡：",
+                        icon = Icons.Outlined.AutoAwesome,
+                    ),
+                    ChatStarterSuggestion(
+                        title = "提炼长文要点",
+                        subtitle = "快速总结结论、关键数据与待办",
+                        prompt = "请帮我提炼以下内容的核心结论、关键论据和可执行待办：",
+                        icon = Icons.Outlined.Summarize,
+                    ),
+                    ChatStarterSuggestion(
+                        title = "分析与排查代码",
+                        subtitle = "定位根因、优化性能或解释实现",
+                        prompt = "请帮我审查下面这段代码，指出潜在边界问题并给出更简洁的改法：",
+                        icon = Icons.Outlined.Extension,
+                    ),
+                    ChatStarterSuggestion(
+                        title = "润色与改写表达",
+                        subtitle = "让文案更自然克制、重点突出",
+                        prompt = "请帮我润色下面这段文字，保持原意的同时让表达更清晰自然：",
+                        icon = Icons.Outlined.Edit,
+                    ),
+                )
+            } else {
+                listOf(
+                    ChatStarterSuggestion(
+                        title = "Break down a topic",
+                        subtitle = "Turn an idea into clear steps and tradeoffs",
+                        prompt = "Help me break down this topic into clear steps, key risks, and tradeoffs: ",
+                        icon = Icons.Outlined.AutoAwesome,
+                    ),
+                    ChatStarterSuggestion(
+                        title = "Summarize key points",
+                        subtitle = "Distill conclusions, facts, and action items",
+                        prompt = "Summarize the key conclusions, supporting facts, and action items from: ",
+                        icon = Icons.Outlined.Summarize,
+                    ),
+                    ChatStarterSuggestion(
+                        title = "Review & debug code",
+                        subtitle = "Find root causes, edge cases, or cleaner patterns",
+                        prompt = "Review this code for root-cause bugs, edge cases, and cleaner structure: ",
+                        icon = Icons.Outlined.Extension,
+                    ),
+                    ChatStarterSuggestion(
+                        title = "Polish & rewrite",
+                        subtitle = "Make drafts clearer, tighter, and more natural",
+                        prompt = "Polish and tighten the following draft while preserving its original intent: ",
+                        icon = Icons.Outlined.Edit,
+                    ),
+                )
+            }
+        }
+
+    val isEditorialLayout =
+        emptyStateSpec?.layout.equals("editorial", ignoreCase = true) ||
+            emptyStateSpec?.layout.equals("top", ignoreCase = true)
+    val horizontalAlignment = if (isEditorialLayout) Alignment.Start else Alignment.CenterHorizontally
+    val textAlign = if (isEditorialLayout) TextAlign.Start else TextAlign.Center
+    val heroStyle = emptyStateSpec?.heroStyle ?: "badge"
+    val heroScale = (emptyStateSpec?.heroScale ?: 1.0).toFloat().coerceIn(0.75f, 1.35f)
+    val heroGlyph = emptyStateSpec?.heroGlyph?.takeIf { it.isNotBlank() }
+    val useReadingFont = emptyStateSpec?.useReadingFontForGreeting == true
+    val suggestionsDisplay = emptyStateSpec?.suggestionsDisplay ?: "expanded"
+
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = minHeight)
+                .padding(horizontal = 4.dp, vertical = 20.dp),
+        horizontalAlignment = horizontalAlignment,
+        verticalArrangement = if (isEditorialLayout) Arrangement.Top else Arrangement.Center,
+    ) {
+        val headerContent: @Composable () -> Unit = {
+            Column(
+                modifier = Modifier.fillMaxWidth().widthIn(max = 460.dp),
+                horizontalAlignment = horizontalAlignment,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (!heroStyle.equals("none", ignoreCase = true)) {
+                    val badgeSize = (48f * heroScale).dp
+                    val isSeal =
+                        heroStyle.equals("seal", ignoreCase = true) ||
+                            heroStyle.equals("squircle", ignoreCase = true)
+                    val badgeShape = if (isSeal) KiyoriUiShapes.card else CircleShape
+                    Surface(
+                        shape = badgeShape,
+                        color = colorScheme.primaryContainer.copy(alpha = 0.72f),
+                        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
+                        modifier = Modifier.size(badgeSize),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            if (heroGlyph != null) {
+                                Text(
+                                    text = heroGlyph,
+                                    style =
+                                        MaterialTheme.typography.titleLarge.copy(
+                                            fontFamily = if (useReadingFont || isSeal) FontFamily.Serif else null,
+                                            fontWeight = FontWeight.SemiBold,
+                                        ),
+                                    color = colorScheme.onPrimaryContainer,
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Outlined.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = colorScheme.primary,
+                                    modifier = Modifier.size((22f * heroScale).dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Text(
+                    text = greeting,
+                    style =
+                        MaterialTheme.typography.headlineSmall.copy(
+                            fontFamily = if (useReadingFont) FontFamily.Serif else null,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                    color = colorScheme.onSurface,
+                    textAlign = textAlign,
+                    modifier = Modifier.semantics { heading() },
+                )
+
+                if (subtitle != null) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colorScheme.onSurfaceVariant,
+                        textAlign = textAlign,
+                    )
+                }
+            }
+        }
+
+        if (hasBackgroundImage) {
+            KiyoriGlassCard(
+                modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp),
+                cornerRadius = 20.dp,
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
+            ) {
+                headerContent()
+            }
+        } else {
+            headerContent()
+        }
+
+        if (!suggestionsDisplay.equals("hidden", ignoreCase = true)) {
+            Spacer(modifier = Modifier.height(22.dp))
+            if (suggestionsDisplay.equals("compact", ignoreCase = true)) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp),
+                    horizontalArrangement =
+                        if (isEditorialLayout) Arrangement.spacedBy(8.dp)
+                        else Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    starters.forEach { starter ->
+                        KiyoriCapsuleChip(
+                            label = starter.title,
+                            selected = false,
+                            icon = starter.icon,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onStarterClick(starter.prompt)
+                            },
+                        )
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    starters.forEach { starter ->
+                        KiyoriGlassCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            cornerRadius = 14.dp,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onStarterClick(starter.prompt)
+                            },
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .size(34.dp)
+                                            .clip(KiyoriUiShapes.small)
+                                            .background(colorScheme.primaryContainer.copy(alpha = 0.56f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = starter.icon,
+                                        contentDescription = null,
+                                        tint = colorScheme.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        text = starter.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = starter.subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

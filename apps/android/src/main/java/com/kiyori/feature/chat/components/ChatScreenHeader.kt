@@ -263,7 +263,7 @@ fun ChatScreenHeader(
                             // 对齐 dsh-Go 悬浮玻璃顶栏：无整条实底色带，靠悬浮胶囊与滚动顶缘羽化表达层级。
                             .padding(horizontal = 16.dp, vertical = KIYORI_SECONDARY_BAR_VERTICAL_PADDING_DP.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         ChatHeader(
                 showChatHistorySelector = showChatHistorySelector,
@@ -272,7 +272,7 @@ fun ChatScreenHeader(
                 isFloatingMode = isFloatingMode,
                 onLaunchFloatingWindow = {
                     if (isExternalSession) {
-                        actualViewModel.showToast("外部引擎对话请在主界面使用")
+                        actualViewModel.showToast(EXTERNAL_ENGINE_FLOATING_UNSUPPORTED_MESSAGE)
                     } else {
                         launchFloatingWindow()
                     }
@@ -285,6 +285,14 @@ fun ChatScreenHeader(
                 activeCharacterName = activeCharacterGroup?.name ?: activeCharacterCard?.name ?: "",
                 activeCharacterAvatarUri = activeCharacterAvatarUri,
                 onCharacterClick = onCharacterSwitcherClick,
+                onNewChat = {
+                    when (val prompt = activePrompt) {
+                        is ActivePrompt.CharacterGroup ->
+                            actualViewModel.createNewChat(characterGroupId = prompt.id)
+                        is ActivePrompt.CharacterCard ->
+                            actualViewModel.createNewChat(characterCardName = activeCharacterCard?.name)
+                    }
+                },
         )
 
         VirtualDisplayHeaderCapsule()
@@ -328,14 +336,7 @@ fun ChatScreenHeader(
                     if (isCodexSession && !currentChatId.isNullOrBlank()) {
                         headerScope.launch {
                             val rec = withContext(Dispatchers.IO) { engineAssembly.compactCodexChatDetailed(currentChatId!!) }
-                            val msg = when (rec?.phase) {
-                                com.kiyori.runtime.engines.codex.CompactionPhase.COMPLETED -> "Codex 上下文压缩已完成"
-                                com.kiyori.runtime.engines.codex.CompactionPhase.UNVERIFIED -> "压缩状态待核对"
-                                com.kiyori.runtime.engines.codex.CompactionPhase.REJECTED,
-                                com.kiyori.runtime.engines.codex.CompactionPhase.FAILED -> rec.detail ?: "当前无法压缩"
-                                else -> "当前无法压缩，请稍后重试"
-                            }
-                            actualViewModel.showToast(msg)
+                            actualViewModel.showToast(resolveCodexCompactionToastMessage(rec))
                         }
                     } else {
                         lastCompressibleMessage?.let(actualViewModel::insertSummary)
@@ -344,4 +345,16 @@ fun ChatScreenHeader(
             },
         )
     }
+}
+
+private const val EXTERNAL_ENGINE_FLOATING_UNSUPPORTED_MESSAGE = "外部引擎对话请在主界面使用"
+
+private fun resolveCodexCompactionToastMessage(
+    record: com.kiyori.runtime.engines.codex.CompactionRecord?,
+): String = when (record?.phase) {
+    com.kiyori.runtime.engines.codex.CompactionPhase.COMPLETED -> "Codex 上下文压缩已完成"
+    com.kiyori.runtime.engines.codex.CompactionPhase.UNVERIFIED -> "压缩状态待核对"
+    com.kiyori.runtime.engines.codex.CompactionPhase.REJECTED,
+    com.kiyori.runtime.engines.codex.CompactionPhase.FAILED -> record.detail ?: "当前无法压缩"
+    else -> "当前无法压缩，请稍后重试"
 }

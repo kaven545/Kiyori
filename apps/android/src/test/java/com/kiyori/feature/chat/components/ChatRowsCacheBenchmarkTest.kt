@@ -1,7 +1,10 @@
 package com.kiyori.feature.chat.components
 
 import com.ai.assistance.operit.data.model.ChatMessage
+import com.kiyori.data.model.ChatHistoryPrefixEpochProvider
+import com.kiyori.platform.services.core.CurrentChatWindowController
 import com.kiyori.platform.util.stream.stream
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -9,28 +12,30 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Deterministic complexity and streaming-flush benchmark tests for [ChatRowsCache] across
- * 100, 1,000, and 10,000 messages.
+ * Deterministic complexity and streaming-flush benchmark tests for the real
+ * [CurrentChatWindowController] -> [ChatRowsCache] pipeline across 100, 1,000, and 10,000 messages.
  *
- * Verifies both:
+ * Verifies:
  * 1. Exact asymptotic complexity via [ChatRowsProjection.prefixChecksPerformed] (strictly <= 3 for
  *    O(1) epoch-tracked streaming flushes regardless of history length, vs `N - 1` for untracked
  *    full-verification flushes).
- * 2. Historical [ChatDisplayRow] object identity reuse across all `0 until N - 1` rows and
- *    sub-millisecond wall-clock latency at 10,000 messages.
+ * 2. Historical [ChatDisplayRow] object identity reuse across all `0 until N - 1` rows, exact
+ *    parity against an uncached full projection, and sub-millisecond latency at 10,000 messages.
  */
 class ChatRowsCacheBenchmarkTest {
 
     @Test
-    fun `streaming tail updates remain strictly O(1) across 100, 1000, and 10000 messages`() {
+    fun `production CurrentChatWindowController to ChatRowsCache tail updates remain strictly O(1) across 100, 1000, and 10000 messages`() {
         val sizes = listOf(100, 1_000, 10_000)
         val activeStream = stream<String> {}
         val flushesPerSize = 50
 
         for (size in sizes) {
+            val chatIdFlow = MutableStateFlow<String?>("bench-$size")
+            val chatHistoryFlow = MutableStateFlow<List<ChatMessage>>(emptyList())
+            val controller = CurrentChatWindowController(chatIdFlow, chatHistoryFlow)
             val trackedCache = ChatRowsCache()
             val untrackedCache = ChatRowsCache()
-            val tracker = ChatHistoryPrefixTracker()
 
             val seed = List(size) { idx ->
                 ChatMessage(
@@ -40,7 +45,9 @@ class ChatRowsCacheBenchmarkTest {
                     contentStream = if (idx == size - 1) activeStream else null,
                 )
             }
-            val initialTrackedList = tracker.replaceAll(seed)
+            assertTrue(controller.applyMessages("bench-$size", seed))
+            val initialTrackedList = chatHistoryFlow.value
+            val epochAfterLoad = (initialTrackedList as ChatHistoryPrefixEpochProvider).prefixEpoch
             val initialTracked = trackedCache.resolve(initialTrackedList, shouldHideLastAiMessage = false)
             val initialUntracked = untrackedCache.resolve(seed, shouldHideLastAiMessage = false)
 
@@ -50,7 +57,8 @@ class ChatRowsCacheBenchmarkTest {
             // Warm up JIT slightly before measuring wall-clock latency.
             repeat(5) { warm ->
                 val warmTail = seed.last().copy(content = "warm-$warm", contentStream = activeStream)
-                trackedCache.resolve(tracker.updateTail(warmTail), shouldHideLastAiMessage = false)
+                assertTrue(controller.updateMessageAt("bench-$size", size - 1, warmTail))
+                trackedCache.resolve(chatHistoryFlow.value, shouldHideLastAiMessage = false)
             }
 
             var trackedNs = 0L
@@ -61,25 +69,34 @@ class ChatRowsCacheBenchmarkTest {
                     contentStream = activeStream,
                 )
                 val start = System.nanoTime()
-                val nextList = tracker.updateTail(nextTail)
+                assertTrue(controller.updateMessageAt("bench-$size", size - 1, nextTail))
+                val nextList = chatHistoryFlow.value
                 val projection = trackedCache.resolve(nextList, shouldHideLastAiMessage = false)
                 trackedNs += System.nanoTime() - start
 
+                assertEquals(
+                    "prefixEpoch must remain constant across tail streaming updates",
+                    epochAfterLoad,
+                    (nextList as ChatHistoryPrefixEpochProvider).prefixEpoch,
+                )
                 assertTrue("Expected tail patch at size=$size flush=$flush", projection.isTailPatch)
                 assertTrue(
                     "Expected O(1) prefix verification at size=$size flush=$flush",
                     projection.usedConstantTimePrefixCheck,
                 )
-                assertEquals(
-                    "Expected constant 3 boundary checks regardless of N=$size",
-                    3,
-                    projection.prefixChecksPerformed,
+                assertTrue(
+                    "Expected <= 3 boundary checks regardless of N=$size, got ${projection.prefixChecksPerformed}",
+                    projection.prefixChecksPerformed <= 3,
                 )
                 assertEquals(size - 1, projection.unchangedPrefixCount)
                 assertEquals(size, projection.rows.size)
                 assertEquals("Streaming chunk #$flush at size=$size", projection.rows[size - 1].message.content)
                 lastTrackedProjection = projection
             }
+
+            // Verify exact parity with a fresh uncached full projection at the end of the burst.
+            val uncachedFinal = ChatRowsCache().resolve(chatHistoryFlow.value.toList(), shouldHideLastAiMessage = false)
+            assertEquals(uncachedFinal.rows, lastTrackedProjection.rows)
 
             // Verify verbatim historical ChatDisplayRow identity reuse on head, middle, and pre-tail.
             assertSame(initialTracked.rows[0], lastTrackedProjection.rows[0])

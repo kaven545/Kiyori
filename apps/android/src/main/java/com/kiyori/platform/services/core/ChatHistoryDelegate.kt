@@ -142,20 +142,6 @@ class ChatHistoryDelegate(
         currentChatWindow.clearMessages()
     }
 
-    private fun setCurrentChatMessagesInMemory(
-        chatId: String,
-        messages: List<ChatMessage>,
-        hasOlderPersistedHistory: Boolean? = null,
-        hasNewerPersistedHistory: Boolean? = null,
-    ) {
-        currentChatWindow.applyMessages(
-            chatId = chatId,
-            messages = messages,
-            hasOlderPersistedHistory = hasOlderPersistedHistory,
-            hasNewerPersistedHistory = hasNewerPersistedHistory,
-        )
-    }
-
     private suspend fun refreshCurrentChatDisplayFlags(
         chatId: String,
     ) {
@@ -1839,26 +1825,21 @@ class ChatHistoryDelegate(
         if (existingIndex >= 0) {
             if (message.contentStream == null || currentMessages[existingIndex].contentStream == null) {
                 AppLogger.d(TAG, "更新当前会话内存消息, ts: ${message.timestamp}")
-                setCurrentChatMessagesInMemory(
+                currentChatWindow.updateMessageAt(
                     chatId = chatId,
-                    messages = currentMessages.mapIndexed { index, existingMessage ->
-                        if (index == existingIndex) {
-                            message
-                        } else {
-                            existingMessage
-                        }
-                    },
+                    index = existingIndex,
+                    message = message,
                 )
             } else {
-                // stream对象原地更新仍比在途SQL快照新，也必须撤销旧读取资格。
-                currentChatWindow.applyMessages(chatId, currentMessages)
+                // stream对象原地更新仍比在途SQL快照新，必须撤销旧读取资格，但保留 TailPatchedChatHistoryList 与 prefixEpoch。
+                currentChatWindow.invalidateActiveRead(chatId)
             }
             return@withCurrentChat true
         }
 
         if (currentChatWindow.hasPersistedNewerHistoryNow()) {
             AppLogger.d(TAG, "当前显示窗口不是最新窗口，跳过内存追加消息, ts: ${message.timestamp}")
-            currentChatWindow.applyMessages(chatId, currentMessages)
+            currentChatWindow.invalidateActiveRead(chatId)
             return@withCurrentChat false
         }
 
@@ -1866,9 +1847,10 @@ class ChatHistoryDelegate(
         val updatedMessages = currentMessages + message
         val windowMessages = takeNewestDisplayPages(updatedMessages, currentPageCount)
         AppLogger.d(TAG, "向当前会话内存追加消息, ts: ${message.timestamp}")
-        setCurrentChatMessagesInMemory(
+        currentChatWindow.appendMessage(
             chatId = chatId,
-            messages = windowMessages,
+            message = message,
+            windowMessages = windowMessages,
             hasOlderPersistedHistory = currentChatWindow.hasPersistedOlderHistoryNow(),
             hasNewerPersistedHistory = false,
         )

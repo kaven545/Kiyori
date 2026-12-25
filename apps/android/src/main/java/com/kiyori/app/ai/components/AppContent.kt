@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Menu
@@ -62,6 +63,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -86,6 +88,9 @@ import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.data.repository.ChatHistoryManager
 import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.KiyoriSettingsTheme
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.ui.common.NavItem
 import com.kiyori.ui.common.composedsl.ToolPkgComposeDslToolScreen
 import com.kiyori.ui.common.displays.FpsCounter
@@ -287,6 +292,7 @@ fun AppContent(
                 if (currentScreen.usesEmbeddedSettingsTopBar) {
                     return@Scaffold
                 }
+                val topBarMist = kiyoriMistBackdropColors()
                 // 单一工具栏 - 使用小型化的设计
                 // 使用 windowInsets 参数让 TopAppBar 自己处理状态栏的 insets
                 Column {
@@ -310,7 +316,10 @@ fun AppContent(
                                 // 最后的默认值
                                 else -> ""
                             }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(end = 4.dp),
+                            ) {
                                 if (primaryTitle.isNotBlank()) {
                                     Text(
                                         text = primaryTitle,
@@ -340,7 +349,8 @@ fun AppContent(
                         }
                     },
                     navigationIcon = {
-                        // 导航按钮逻辑
+                        // 导航按钮：48dp 圆形裁切热区 + dsh-Go 90ms 按压缩放反馈
+                        val navInteraction = remember { MutableInteractionSource() }
                         IconButton(
                             onClick = {
                                 if (showNavigationMenu) {
@@ -348,7 +358,12 @@ fun AppContent(
                                 } else {
                                     onGoBack()
                                 }
-                            }
+                            },
+                            interactionSource = navInteraction,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .kiyoriPressScale(navInteraction),
                         ) {
                             Icon(
                                 if (showNavigationMenu) Icons.Default.Menu
@@ -378,8 +393,8 @@ fun AppContent(
                     // Scaffold会处理 insets, 这里不再需要手动添加 modifier
                 )
                     HorizontalDivider(
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant,
+                        thickness = KiyoriSurfaceTokens.outlineWidth,
+                        color = topBarMist.chromeHairline,
                     )
                 }
             },

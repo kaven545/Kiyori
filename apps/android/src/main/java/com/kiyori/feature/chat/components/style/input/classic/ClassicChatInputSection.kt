@@ -4,8 +4,13 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -49,6 +55,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isShiftPressed
@@ -56,6 +63,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -83,6 +92,8 @@ import com.kiyori.feature.chat.components.AttachmentChip
 import com.kiyori.feature.chat.components.AttachmentSelectorPanel
 import com.kiyori.feature.chat.components.FullscreenInputDialog
 import com.kiyori.feature.chat.components.SimpleLinearProgressIndicator
+import com.kiyori.feature.chat.components.style.input.agent.resolveComposerMaxLines
+import com.kiyori.feature.chat.components.style.input.agent.shouldShowComposerFullscreenButton
 import com.kiyori.feature.chat.components.style.input.common.PendingMessageQueuePanel
 import com.kiyori.feature.chat.components.style.input.common.PendingQueueMessageItem
 import com.kiyori.feature.chat.components.style.input.common.handleChatEnterKey
@@ -146,9 +157,19 @@ fun ClassicChatInputSection(
     val showTokenLimitDialog = remember { mutableStateOf(false) }
     val showFullscreenInput = remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val execution = LocalConversationExecution.current
     val localizedResources = LocalResources.current
+    val imeVisible = WindowInsets.ime.getBottom(density) > 0
+    val composerMaxLines = remember(imeVisible, density.fontScale) {
+        resolveComposerMaxLines(imeVisible = imeVisible, fontScale = density.fontScale)
+    }
+    var measuredLineCount by remember { mutableIntStateOf(1) }
+    val showFullscreenButton = remember(userMessage.text, measuredLineCount) {
+        shouldShowComposerFullscreenButton(userMessage.text, measuredLineCount)
+    }
     val uiTokens = rememberKiyoriUiTokens()
     val inputFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -191,7 +212,7 @@ fun ClassicChatInputSection(
     val colorScheme = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
     val reducedMotion = rememberKiyoriReducedMotion()
-    val modernTextStyle = typography.bodySmall
+    val modernTextStyle = typography.bodyMedium
     val mentionVisualTransformation = rememberMentionVisualTransformation(modernTextStyle)
 
     val toolProgressEvent by remember(photoChatId) {
@@ -280,6 +301,7 @@ fun ClassicChatInputSection(
     fun handleEnterSendAction() {
         if (!canSendMessage) return
         if (showQueueAction) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             onQueueMessage()
             setShowAttachmentPanel(false)
             return
@@ -288,6 +310,7 @@ fun ClassicChatInputSection(
             showTokenLimitDialog.value = true
             return
         }
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         onSendMessage()
         setShowAttachmentPanel(false)
     }
@@ -566,7 +589,8 @@ fun ClassicChatInputSection(
                     textStyle = modernTextStyle.copy(color = MaterialTheme.colorScheme.onSurface),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     visualTransformation = mentionVisualTransformation,
-                    maxLines = 5,
+                    onTextLayout = { layoutResult -> measuredLineCount = layoutResult.lineCount },
+                    maxLines = composerMaxLines,
                     minLines = 1,
                     keyboardOptions =
                     KeyboardOptions(imeAction = if (enableEnterToSend) ImeAction.Send else ImeAction.Default),
@@ -595,14 +619,14 @@ fun ClassicChatInputSection(
                                             MaterialTheme.colorScheme.surface
                                         }
                                     )
-                                    .padding(start = 14.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
+                                    .padding(start = 14.dp, end = if (showFullscreenButton) 2.dp else 12.dp, top = 7.dp, bottom = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(
                                 modifier =
                                     Modifier
                                         .weight(1f)
-                                        .padding(end = 6.dp, top = 7.dp, bottom = 7.dp),
+                                        .padding(end = if (showFullscreenButton) 4.dp else 0.dp, top = 7.dp, bottom = 7.dp),
                                 contentAlignment = Alignment.CenterStart,
                             ) {
                                 if (userMessage.text.isEmpty()) {
@@ -620,16 +644,22 @@ fun ClassicChatInputSection(
                                 innerTextField()
                             }
 
-                            IconButton(
-                                onClick = { showFullscreenInput.value = true },
-                                modifier = Modifier.size(36.dp).clip(CircleShape),
+                            AnimatedVisibility(
+                                visible = showFullscreenButton,
+                                enter = fadeIn(KiyoriMotion.fastEffectsSpec(reducedMotion)) + expandHorizontally(),
+                                exit = fadeOut(KiyoriMotion.fastEffectsSpec(reducedMotion)) + shrinkHorizontally(),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Fullscreen,
-                                    contentDescription = stringResource(R.string.chat_fullscreen_input),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
-                                )
+                                IconButton(
+                                    onClick = { showFullscreenInput.value = true },
+                                    modifier = Modifier.size(48.dp).clip(CircleShape),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Fullscreen,
+                                        contentDescription = stringResource(R.string.chat_fullscreen_input),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
                         }
                     },
@@ -730,7 +760,10 @@ fun ClassicChatInputSection(
                 // B10：Classic 风格生成期间带草稿时同样保留独立停止按钮，与排队按钮并列。
                 if (showQueueAction) {
                     IconButton(
-                        onClick = onCancelMessage,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onCancelMessage()
+                        },
                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                     ) {
                         Box(
@@ -754,9 +787,12 @@ fun ClassicChatInputSection(
                 IconButton(
                     onClick = {
                         when {
-                            showCancelAction ->
+                            showCancelAction -> {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 onCancelMessage()
+                            }
                             showQueueAction -> {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 val activeChatId = actualViewModel.currentChatId.value
                                 val assembly = com.kiyori.integration.ai.engines.EngineAssembly.getInstance(context)
                                 val runner = assembly.externalTurnRunner
@@ -839,6 +875,7 @@ fun ClassicChatInputSection(
                                 if (isOverTokenLimit) {
                                     showTokenLimitDialog.value = true
                                 } else {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onSendMessage()
                                     // 发送消息后关闭附件面板
                                     setShowAttachmentPanel(
@@ -848,6 +885,7 @@ fun ClassicChatInputSection(
                             }
 
                             else -> {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 actualViewModel.onFloatingButtonClick(
                                     FloatingMode.FULLSCREEN,
                                     voicePermissionLauncher,
