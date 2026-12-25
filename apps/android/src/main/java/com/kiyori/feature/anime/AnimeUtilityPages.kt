@@ -162,10 +162,11 @@ private fun formatCatalogTimestamp(item: JSONObject): String {
                 Text("官方仓库镜像（仅作用于官方仓库地址）", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     AnimeRulesMirror.entries.forEach { mirror ->
-                        FilterChip(
+                        com.kiyori.ui.components.KiyoriCapsuleChip(
+                            label = "${mirror.label} · ${mirror.description}",
                             selected = state.rulesMirror == mirror,
                             onClick = { run("切换规则仓库镜像") { repo.update { it.copy(rulesMirror = mirror) } } },
-                            label = { Text("${mirror.label} · ${mirror.description}") },
+                            compact = true,
                         )
                     }
                 }
@@ -225,7 +226,7 @@ private fun formatCatalogTimestamp(item: JSONObject): String {
                             }
                             Text("v${rule.version} · API ${rule.apiVersion} · ${rule.searchMode}/${rule.chapterMode} · ${rule.host}",style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Switch(rule.key !in state.disabled,{ enabled -> run("更新规则状态") { repo.toggleRule(rule,enabled) } })
+                        com.kiyori.ui.components.KiyoriSwitch(rule.key !in state.disabled,{ enabled -> run("更新规则状态") { repo.toggleRule(rule,enabled) } })
                     var menu by remember { mutableStateOf(false) }
                     Box {
                         IconButton({ menu = true }) { Icon(Icons.Outlined.MoreHoriz,"操作",Modifier.size(20.dp)) }

@@ -569,12 +569,11 @@ internal fun <T> WorkspaceFilters(
     ) {
         options.forEach { option ->
             val active = option == selected
-            FilterChip(
+            com.kiyori.ui.components.KiyoriCapsuleChip(
+                label = label(option),
                 selected = active,
                 onClick = { if (!active) select(option) },
-                label = { Text(label(option)) },
-                leadingIcon =
-                    if (active) ({ Icon(Icons.Outlined.Check, null, Modifier.size(16.dp)) }) else null,
+                icon = if (active) Icons.Outlined.Check else null,
             )
         }
     }
@@ -598,12 +597,11 @@ internal fun <T> WorkspaceHorizontalFilters(
     ) {
         options.forEach { option ->
             val active = option == selected
-            FilterChip(
+            com.kiyori.ui.components.KiyoriCapsuleChip(
+                label = label(option),
                 selected = active,
                 onClick = { if (!active) select(option) },
-                label = { Text(label(option), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                leadingIcon =
-                    if (active) ({ Icon(Icons.Outlined.Check, null, Modifier.size(15.dp)) }) else null,
+                icon = if (active) Icons.Outlined.Check else null,
             )
         }
     }

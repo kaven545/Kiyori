@@ -241,26 +241,18 @@ internal fun KiyoriOpenSourceLicensesPage(
                             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            FilterChip(
+                            com.kiyori.ui.components.KiyoriCapsuleChip(
+                                label = "全部分类 ${familyMatchedLibraries.size}",
                                 selected = selectedCategory == null,
                                 onClick = { selectedCategory = null },
-                                label = { Text("全部分类 ${familyMatchedLibraries.size}") },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = colors.accent.copy(alpha = 0.14f),
-                                    selectedLabelColor = colors.accent,
-                                ),
                             )
                             openSourceCategoryOrder.forEach { category ->
                                 val count = categoryCounts[category] ?: 0
                                 val selected = selectedCategory == category
-                                FilterChip(
+                                com.kiyori.ui.components.KiyoriCapsuleChip(
+                                    label = "$category $count",
                                     selected = selected,
                                     onClick = { selectedCategory = if (selected) null else category },
-                                    label = { Text("$category $count") },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = colors.accent.copy(alpha = 0.14f),
-                                        selectedLabelColor = colors.accent,
-                                    ),
                                 )
                             }
                         }
@@ -272,14 +264,10 @@ internal fun KiyoriOpenSourceLicensesPage(
                             OpenSourceLicenseFamily.entries.forEach { family ->
                                 val count = familyCounts[family] ?: 0
                                 val selected = selectedFamily == family
-                                FilterChip(
+                                com.kiyori.ui.components.KiyoriCapsuleChip(
+                                    label = "${family.label} $count",
                                     selected = selected,
                                     onClick = { selectedFamily = if (selected && family != OpenSourceLicenseFamily.ALL) OpenSourceLicenseFamily.ALL else family },
-                                    label = { Text("${family.label} $count") },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    ),
                                 )
                             }
                         }

@@ -73,10 +73,10 @@ internal data class AnimeSearchFilters(
                 AnimeIndexFilters(tags,{ tags = ArrayList(it) },year,{ year = it },rating,{ rating = it },"heat",{},
                     months,{ months = ArrayList(it) },weekdays,{ weekdays = ArrayList(it) },true,{},showSort = false,showExpansion = false)
                 Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
-                    Text("隐藏看过",Modifier.weight(1f)); Switch(hideWatched,{ hideWatched = it })
+                    Text("隐藏看过",Modifier.weight(1f)); com.kiyori.ui.components.KiyoriSwitch(hideWatched,{ hideWatched = it })
                 }
                 Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
-                    Text("隐藏抛弃",Modifier.weight(1f)); Switch(hideAbandoned,{ hideAbandoned = it })
+                    Text("隐藏抛弃",Modifier.weight(1f)); com.kiyori.ui.components.KiyoriSwitch(hideAbandoned,{ hideAbandoned = it })
                 }
             }
             Row(Modifier.fillMaxWidth().padding(12.dp),horizontalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -2713,20 +2713,14 @@ private fun GroupCardDialog(
             dismissOnClickOutside = !busy,
         )
     ) {
-        Card(
+        com.kiyori.ui.components.KiyoriGlassCard(
             modifier = Modifier
                 .widthIn(max = 560.dp)
                 .fillMaxWidth(0.95f)
                 .wrapContentHeight()
                 .imePadding(),
-            shape = KiyoriUiShapes.dialog,
-            colors = CardDefaults.cardColors(
-                containerColor = kiyoriSurfaceColors().popup
-            ),
-            border = BorderStroke(
-                width = KiyoriSurfaceTokens.outlineWidth,
-                color = kiyoriMistBackdropColors().cardHairline
-            )
+            tier = com.kiyori.design.theme.KiyoriSurfaceTier.SHEET,
+            cornerRadius = 24.dp,
         ) {
             Column(
                 modifier = Modifier

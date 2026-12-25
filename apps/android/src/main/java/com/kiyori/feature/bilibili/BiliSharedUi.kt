@@ -43,15 +43,23 @@ import kotlinx.coroutines.CancellationException
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun BiliTopBar(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit) {
+    val mist = com.kiyori.design.theme.kiyoriMistBackdropColors()
     Column {
         TopAppBar(windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
             title = { Text(title, modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            navigationIcon = { IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回", Modifier.size(KiyoriSearchGeometry.icon.dp))
-            } }, actions = { KiyoriTopBarActions(content = actions) },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface,
-                titleContentColor = MaterialTheme.colorScheme.onBackground, navigationIconContentColor = MaterialTheme.colorScheme.onBackground))
-        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+            navigationIcon = {
+                com.kiyori.ui.components.KiyoriGlassIconButton(
+                    icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                    contentDescription = "返回",
+                    onClick = onBack,
+                )
+            },
+            actions = { KiyoriTopBarActions(content = actions) },
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                scrolledContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                titleContentColor = MaterialTheme.colorScheme.onSurface,
+                navigationIconContentColor = MaterialTheme.colorScheme.onSurface))
+        HorizontalDivider(thickness = 0.5.dp, color = mist.cardHairline)
     }
 }
 

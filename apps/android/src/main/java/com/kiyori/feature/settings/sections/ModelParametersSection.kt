@@ -1228,15 +1228,9 @@ private fun ParameterItem(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Switch(
-                            checked = parameter.isEnabled,
-                            onCheckedChange = { onToggle(it) },
-                            colors =
-                                    SwitchDefaults.colors(
-                                            checkedThumbColor = MaterialTheme.colorScheme.primary,
-                                            checkedTrackColor =
-                                                    MaterialTheme.colorScheme.primaryContainer
-                                    )
+                    com.kiyori.ui.components.KiyoriSwitch(
+                        checked = parameter.isEnabled,
+                        onCheckedChange = { onToggle(it) },
                     )
 
                     if (parameter.isCustom) {
@@ -1454,9 +1448,9 @@ private fun ParameterItem(
                                     style = MaterialTheme.typography.bodyMedium,
                                     modifier = Modifier.padding(end = 16.dp)
                             )
-                            Switch(
-                                    checked = currentValue,
-                                    onCheckedChange = { onValueChange(it) }
+                            com.kiyori.ui.components.KiyoriSwitch(
+                                checked = currentValue,
+                                onCheckedChange = { onValueChange(it) },
                             )
                         }
                     }

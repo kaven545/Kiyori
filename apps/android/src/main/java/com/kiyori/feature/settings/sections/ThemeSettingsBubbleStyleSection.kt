@@ -599,27 +599,15 @@ private fun MessageSideFontBlock(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                FilterChip(
+                com.kiyori.ui.components.KiyoriCapsuleChip(
+                    label = stringResource(R.string.system_font),
                     selected = fontType == UserPreferencesManager.FONT_TYPE_SYSTEM,
                     onClick = { onFontTypeChange(UserPreferencesManager.FONT_TYPE_SYSTEM) },
-                    label = { Text(stringResource(R.string.system_font)) },
-                    shape = KiyoriUiShapes.control,
-                    colors =
-                        FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = colors.accent.copy(alpha = 0.14f),
-                            selectedLabelColor = colors.accent,
-                        ),
                 )
-                FilterChip(
+                com.kiyori.ui.components.KiyoriCapsuleChip(
+                    label = stringResource(R.string.custom_font_file),
                     selected = fontType == UserPreferencesManager.FONT_TYPE_FILE,
                     onClick = { onFontTypeChange(UserPreferencesManager.FONT_TYPE_FILE) },
-                    label = { Text(stringResource(R.string.custom_font_file)) },
-                    shape = KiyoriUiShapes.control,
-                    colors =
-                        FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = colors.accent.copy(alpha = 0.14f),
-                            selectedLabelColor = colors.accent,
-                        ),
                 )
             }
 

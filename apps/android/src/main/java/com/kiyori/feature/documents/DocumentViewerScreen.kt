@@ -1307,8 +1307,8 @@ internal fun DocumentOfficeFindBar(
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             itemVerticalAlignment = Alignment.CenterVertically) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(search.matchCase, { onSearch(search.copy(matchCase = !search.matchCase)) }, label = { Text("Aa") })
-                FilterChip(search.wholeWord, { onSearch(search.copy(wholeWord = !search.wholeWord)) }, label = { Text("整词") })
+                com.kiyori.ui.components.KiyoriCapsuleChip(label = "Aa", selected = search.matchCase, onClick = { onSearch(search.copy(matchCase = !search.matchCase)) })
+                com.kiyori.ui.components.KiyoriCapsuleChip(label = "整词", selected = search.wholeWord, onClick = { onSearch(search.copy(wholeWord = !search.wholeWord)) })
             }
             // 匹配数和前后跳转作为一组换行，窄窗不再把最后一个按钮量成零宽。
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1423,7 +1423,7 @@ private fun DocumentViewerChapterRow(count: Int, index: Int, section: DocumentSe
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = { onSelect(index - 1) }, enabled = index > 0) { Text("上一章", maxLines = 1) }
-            Slider(value = fraction, onValueChange = { value ->
+            com.kiyori.ui.components.KiyoriSlider(value = fraction, onValueChange = { value ->
                 dragging = value
                 if (range > 0) scope.launch { scroll.scrollToItem(index, documentChapterScroll(value, range)) }
             }, onValueChangeFinished = { dragging = null }, valueRange = 0f..1f,
@@ -1441,7 +1441,7 @@ private fun DocumentViewerNarrationRow(state: DocumentNarrationState, onPause: (
         else DocumentIconButton("暂停朗读", Icons.Outlined.Pause, onClick = onPause)
         Text(state.position, style = MaterialTheme.typography.labelMedium, maxLines = 1,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Slider(state.rate, onRate, Modifier.weight(1f).padding(horizontal = 8.dp),
+        com.kiyori.ui.components.KiyoriSlider(value = state.rate, onValueChange = onRate, modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
             valueRange = DOCUMENT_NARRATION_RATE_MIN..DOCUMENT_NARRATION_RATE_MAX)
         Text("${((state.rate * 10).roundToInt() / 10f)}×", style = MaterialTheme.typography.labelMedium,
             maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1696,8 +1696,8 @@ internal fun DocumentViewerFindBar(
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(search.matchCase, { onSearch(search.copy(matchCase = !search.matchCase)) }, label = { Text("Aa") })
-                FilterChip(search.wholeWord, { onSearch(search.copy(wholeWord = !search.wholeWord)) }, label = { Text("整词") })
+                com.kiyori.ui.components.KiyoriCapsuleChip(label = "Aa", selected = search.matchCase, onClick = { onSearch(search.copy(matchCase = !search.matchCase)) })
+                com.kiyori.ui.components.KiyoriCapsuleChip(label = "整词", selected = search.wholeWord, onClick = { onSearch(search.copy(wholeWord = !search.wholeWord)) })
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (state.loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)

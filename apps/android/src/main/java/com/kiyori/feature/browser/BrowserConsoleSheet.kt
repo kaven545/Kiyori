@@ -278,7 +278,7 @@ internal fun BrowserConsoleContent(tools: BrowserPageTools, webView: WebView, do
                 Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         BrowserConsoleMode.entries.forEach { item ->
-                            FilterChip(selected = mode == item, onClick = { mode = item }, label = { Text(item.label) }, enabled = !busy, shape = KiyoriUiShapes.control)
+                            com.kiyori.ui.components.KiyoriCapsuleChip(label = item.label, selected = mode == item, onClick = { mode = item }, enabled = !busy, compact = true)
                         }
                         Box {
                             AssistChip(onClick = { showExamples = true }, enabled = !busy, label = { Text("快捷片段") }, shape = KiyoriUiShapes.control)
@@ -341,9 +341,13 @@ internal fun BrowserConsoleContent(tools: BrowserPageTools, webView: WebView, do
                         "警告" to "警告 ($warnLogCount)",
                         "消息" to "消息 ($infoLogCount)",
                     ).forEach { (key, label) -> WebSessionFilterChip(label, level == key, WebSessionBrowserMenuTone.TOOLBOX, { level = key }) }
-                    FilterChip(followLogs, onClick = { followLogs = !followLogs },
-                        leadingIcon = { Icon(Icons.Outlined.VerticalAlignBottom, null, Modifier.size(15.dp)) },
-                        label = { Text("跟随") }, shape = KiyoriUiShapes.control)
+                    com.kiyori.ui.components.KiyoriCapsuleChip(
+                        label = "跟随",
+                        selected = followLogs,
+                        onClick = { followLogs = !followLogs },
+                        icon = Icons.Outlined.VerticalAlignBottom,
+                        compact = true,
+                    )
                 }
                 LaunchedEffect(filteredLogs.lastOrNull()?.id, followLogs, query, level) {
                     if (followLogs && filteredLogs.isNotEmpty()) logListState.scrollToItem(filteredLogs.lastIndex)

@@ -392,9 +392,15 @@ private fun GitHubEmbeddedLoginWebViewDialog(onDismissRequest: () -> Unit, onLog
     ) {
         KiyoriDialogOwnsScrim()
         BackHandler(enabled = canGoBack && !completing && !handled && !rendererGone) { webView.goBack() }
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+        val mist = com.kiyori.design.theme.kiyoriMistBackdropColors()
+        Surface(Modifier.fillMaxSize(), color = mist.backdropTop) {
             CustomScaffold(topBar = {
+                Column {
                 TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = mist.chromeFill,
+                        scrolledContainerColor = mist.chromeFill,
+                    ),
                     title = {
                         Column {
                             Text("登录 GitHub", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
@@ -421,6 +427,8 @@ private fun GitHubEmbeddedLoginWebViewDialog(onDismissRequest: () -> Unit, onLog
                         }
                     },
                 )
+                HorizontalDivider(thickness = com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
+                }
             }) { padding ->
                 Column(
                     Modifier

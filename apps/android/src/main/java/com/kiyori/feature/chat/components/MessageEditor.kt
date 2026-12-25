@@ -532,15 +532,13 @@ private fun XmlTagItem(
         animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
         label = "rotation"
     )
-    Card(
+    com.kiyori.ui.components.KiyoriGlassCard(
         modifier = Modifier
             .fillMaxWidth()
             .animateContentSize(animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion)),
-        shape = KiyoriUiShapes.control,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        tier = com.kiyori.design.theme.KiyoriSurfaceTier.CARD,
+        cornerRadius = 12.dp,
+        containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
     ) {
         Column {
             // Tag header

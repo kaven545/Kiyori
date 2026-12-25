@@ -300,9 +300,9 @@ fun UnifiedMarketDetailEntryScreen(
             val mainPublisherId = entry.publisher?.id ?: entry.publisherId
             val entryContributors = entry.contributors.filter { it.id != mainPublisherId && it.id.isNotBlank() }
             if (entryContributors.isNotEmpty()) {
-                Card(
+                com.kiyori.ui.components.KiyoriGlassCard(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                    cornerRadius = 16.dp,
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -352,9 +352,9 @@ fun UnifiedMarketDetailEntryScreen(
             }
             if (entry.allowPublicUpdates && entry.isOpen()) {
                 Spacer(modifier = Modifier.height(8.dp))
-                Card(
+                com.kiyori.ui.components.KiyoriGlassCard(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                    cornerRadius = 16.dp,
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(16.dp),

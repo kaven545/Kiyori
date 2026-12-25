@@ -199,7 +199,9 @@ internal fun OpenAIWebSearchToolResultDisplay(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        FilterChip(
+                        com.kiyori.ui.components.KiyoriCapsuleChip(
+                            label = if (english) "Cited (${evidence.citedSources.size})"
+                                else "正文引用 (${evidence.citedSources.size})",
                             selected = citedOnlyFilter,
                             onClick = {
                                 citedOnlyFilter = true
@@ -212,14 +214,10 @@ internal fun OpenAIWebSearchToolResultDisplay(
                                             )
                                     )
                             },
-                            label = {
-                                Text(
-                                    if (english) "Cited (${evidence.citedSources.size})"
-                                    else "正文引用 (${evidence.citedSources.size})"
-                                )
-                            },
                         )
-                        FilterChip(
+                        com.kiyori.ui.components.KiyoriCapsuleChip(
+                            label = if (english) "All (${evidence.allSources.size})"
+                                else "全部来源 (${evidence.allSources.size})",
                             selected = !citedOnlyFilter,
                             onClick = {
                                 citedOnlyFilter = false
@@ -231,12 +229,6 @@ internal fun OpenAIWebSearchToolResultDisplay(
                                                 OpenAIWebSearchResultPresentationPolicy.SOURCE_BATCH_SIZE,
                                             )
                                     )
-                            },
-                            label = {
-                                Text(
-                                    if (english) "All (${evidence.allSources.size})"
-                                    else "全部来源 (${evidence.allSources.size})"
-                                )
                             },
                         )
                     }
@@ -450,11 +442,11 @@ private fun OpenAIWebSearchCard(
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Card(
+    com.kiyori.ui.components.KiyoriGlassCard(
         modifier = modifier.fillMaxWidth().padding(vertical = 4.dp),
-        shape = KiyoriUiShapes.card,
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+        tier = com.kiyori.design.theme.KiyoriSurfaceTier.CARD,
+        cornerRadius = 16.dp,
+        containerColor = containerColor,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),

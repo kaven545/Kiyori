@@ -285,15 +285,15 @@ fun BubbleUserMessageComposable(
                 imageLinks.forEach { imageLink ->
                     imageLink.bitmap?.let { bitmap ->
                         // 图片还在池子里，显示图片
-                        Card(
+                        com.kiyori.ui.components.KiyoriGlassCard(
                             modifier = Modifier
                                 .size(120.dp)
                                 .clickable(enabled = enableDialogs) {
                                     selectedImageBitmap.value = bitmap
                                     showImagePreview.value = true
                                 },
-                            shape = KiyoriUiShapes.small,
-                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                            tier = com.kiyori.design.theme.KiyoriSurfaceTier.CARD,
+                            cornerRadius = 12.dp,
                         ) {
                             Image(
                                 bitmap = bitmap.asImageBitmap(),

@@ -398,13 +398,11 @@ internal fun NineSliceSourcePreviewCard(
     // 裁剪/重复参考线叠在任意底图上，使用语义 error 色保持与主题一致的对比度。
     val guideColor = MaterialTheme.colorScheme.error
 
-    Card(
+    com.kiyori.ui.components.KiyoriGlassCard(
         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-        shape = KiyoriUiShapes.control,
-        colors =
-            CardDefaults.cardColors(
-                containerColor = LocalKiyoriSettingsColors.current.pageBackground,
-            ),
+        tier = com.kiyori.design.theme.KiyoriSurfaceTier.CARD,
+        cornerRadius = 12.dp,
+        containerColor = LocalKiyoriSettingsColors.current.pageBackground,
     ) {
         Column(modifier = Modifier.padding(10.dp)) {
             Text(

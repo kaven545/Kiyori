@@ -449,7 +449,7 @@ private fun LazyListScope.browserSiteProxyDomains(
                         Text(host, style = MaterialTheme.typography.bodyMedium)
                         if (inherited) Text("继承 $matched 的直连规则；可在下面移除", style = MaterialTheme.typography.bodySmall)
                     }
-                    Switch(checked = matched != null, enabled = !inherited, onCheckedChange = { disabled ->
+                    com.kiyori.ui.components.KiyoriSwitch(checked = matched != null, enabled = !inherited, onCheckedChange = { disabled ->
                         onSetFeatureDisabled(host, WebSessionSiteFeature.DISABLE_NETWORK_PROXY, disabled)
                     })
                 }
@@ -638,21 +638,11 @@ private fun WebSessionSiteSettingRow(
                 fontWeight = FontWeight.Medium,
             )
         }
-        Switch(
+        com.kiyori.ui.components.KiyoriSwitch(
             checked = siteDisabled,
             onCheckedChange = onCheckedChange,
             enabled = enabled,
-            colors =
-                SwitchDefaults.colors(
-                    checkedThumbColor = Color.White,
-                    checkedTrackColor = toneColors.icon,
-                    uncheckedThumbColor = MaterialTheme.colorScheme.surface,
-                    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    uncheckedBorderColor =
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
-                    disabledCheckedThumbColor = MaterialTheme.colorScheme.surface,
-                    disabledCheckedTrackColor = toneColors.icon.copy(alpha = 0.42f),
-                ),
+            accentColor = toneColors.icon,
         )
     }
 }

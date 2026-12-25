@@ -1074,11 +1074,9 @@ private fun UnifiedMarketDetailCommentsSectionHeader(
 
 @Composable
 private fun UnifiedMarketDetailEmptyCommentsCard() {
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
-        ),
-        shape = KiyoriUiShapes.card
+    com.kiyori.ui.components.KiyoriGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 16.dp,
     ) {
         Column(
             modifier =

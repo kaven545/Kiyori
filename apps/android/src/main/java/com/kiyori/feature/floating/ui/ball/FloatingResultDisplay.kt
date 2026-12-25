@@ -38,10 +38,9 @@ fun FloatingResultDisplay(floatContext: FloatContext) {
         },
         contentAlignment = Alignment.Center
     ) {
-        Surface(
-            shape = KiyoriUiShapes.control,
-            color = kiyoriSurfaceColors().popup,
-            shadowElevation = 4.dp
+        com.kiyori.ui.components.KiyoriGlassCard(
+            tier = com.kiyori.design.theme.KiyoriSurfaceTier.CHROME,
+            cornerRadius = 16.dp,
         ) {
             Text(
                 text = displayText,

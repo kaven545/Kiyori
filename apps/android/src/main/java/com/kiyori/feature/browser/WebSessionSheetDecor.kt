@@ -309,30 +309,26 @@ private fun WebSessionFilterChipContent(
     modifier: Modifier,
 ) {
     val mist = kiyoriMistBackdropColors()
-    androidx.compose.material3.FilterChip(
+    Surface(
         selected = selected,
         onClick = onClick,
         modifier = modifier,
         shape = KiyoriUiShapes.pill,
-        colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
-            containerColor = mist.pillFill,
-            labelColor = MaterialTheme.colorScheme.onSurface,
-            selectedContainerColor = containerColor,
-            selectedLabelColor = iconColor,
-        ),
+        color = if (selected) containerColor else mist.pillFill,
         border =
             BorderStroke(
                 KiyoriSurfaceTokens.outlineWidth,
                 if (selected) iconColor.copy(alpha = 0.55f) else mist.pillHairline,
             ),
-        label = {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            )
-        },
-    )
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) iconColor else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+        )
+    }
 }
 
 @Composable
@@ -343,11 +339,12 @@ internal fun WebSessionSheetScaffold(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val mist = kiyoriMistBackdropColors()
     Column(
         modifier =
             modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface)
+                .background(mist.sheetFallbackFill)
                 .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {

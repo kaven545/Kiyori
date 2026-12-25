@@ -68,10 +68,10 @@ fun ExportPlatformDialog(
             onDismissRequest = onDismiss,
             properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = true)
     ) {
-        Card(
-                modifier = Modifier.fillMaxWidth(0.9f).wrapContentHeight(),
-                shape = KiyoriUiShapes.card,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        com.kiyori.ui.components.KiyoriGlassCard(
+            modifier = Modifier.fillMaxWidth(0.9f).wrapContentHeight(),
+            tier = com.kiyori.design.theme.KiyoriSurfaceTier.SHEET,
+            cornerRadius = 20.dp,
         ) {
             Column(
                     modifier = Modifier.padding(20.dp),
@@ -130,13 +130,11 @@ private fun PlatformButton(
             modifier = Modifier.width(100.dp).clickable(onClick = onClick).padding(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Card(
-                modifier = Modifier.size(60.dp).align(Alignment.CenterHorizontally),
-                shape = KiyoriUiShapes.small,
-                colors =
-                        CardDefaults.cardColors(
-                                containerColor = com.kiyori.ui.components.kiyoriIconColors(icon).container
-                        )
+        com.kiyori.ui.components.KiyoriGlassCard(
+            modifier = Modifier.size(60.dp).align(Alignment.CenterHorizontally),
+            tier = com.kiyori.design.theme.KiyoriSurfaceTier.CARD,
+            cornerRadius = 12.dp,
+            containerColor = com.kiyori.ui.components.kiyoriIconColors(icon).container,
         ) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Icon(
@@ -218,10 +216,10 @@ fun AndroidExportDialog(
             onDismissRequest = onDismiss,
             properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = false)
     ) {
-        Card(
-                modifier = cardModifier,
-                shape = KiyoriUiShapes.card,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        com.kiyori.ui.components.KiyoriGlassCard(
+            modifier = cardModifier,
+            tier = com.kiyori.design.theme.KiyoriSurfaceTier.SHEET,
+            cornerRadius = 20.dp,
         ) {
             Column(
                     modifier = contentModifier,
@@ -401,10 +399,10 @@ fun WindowsExportDialog(
             onDismissRequest = onDismiss,
             properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = false)
     ) {
-        Card(
-                modifier = cardModifier,
-                shape = KiyoriUiShapes.card,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        com.kiyori.ui.components.KiyoriGlassCard(
+            modifier = cardModifier,
+            tier = com.kiyori.design.theme.KiyoriSurfaceTier.SHEET,
+            cornerRadius = 20.dp,
         ) {
             Column(
                     modifier = contentModifier,
@@ -578,10 +576,10 @@ fun ExportProgressDialog(progress: Float, status: String, onCancel: () -> Unit) 
             onDismissRequest = { /* 不允许点击外部关闭 */},
             properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)
     ) {
-        Card(
-                modifier = Modifier.fillMaxWidth(0.9f).wrapContentHeight(),
-                shape = KiyoriUiShapes.card,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        com.kiyori.ui.components.KiyoriGlassCard(
+            modifier = Modifier.fillMaxWidth(0.9f).wrapContentHeight(),
+            tier = com.kiyori.design.theme.KiyoriSurfaceTier.SHEET,
+            cornerRadius = 20.dp,
         ) {
             Column(
                     modifier = Modifier.padding(20.dp).fillMaxWidth(),

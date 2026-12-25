@@ -1582,17 +1582,11 @@ private fun PluginListItem(
                     invalidConfigReason, Modifier.weight(1f))
 
                 // 保留 Material 默认触控区域，不以缩放压小独立开关。
-                Switch(
+                com.kiyori.ui.components.KiyoriSwitch(
                     checked = isEnabled,
                     onCheckedChange = onEnabledChange,
                     enabled = isConfigValid && !isUpdatingEnabled,
                     modifier = Modifier.semantics { contentDescription = displayName },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = MaterialTheme.colorScheme.primary,
-                        checkedTrackColor = MaterialTheme.colorScheme.primaryContainer,
-                        uncheckedThumbColor = MaterialTheme.colorScheme.outline,
-                        uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant
-                    )
                 )
             }
 

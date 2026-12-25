@@ -35,14 +35,17 @@ fun ThemeModeOption(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    Card(
+    val mist = com.kiyori.design.theme.kiyoriMistBackdropColors()
+    com.kiyori.ui.components.KiyoriGlassCard(
         modifier = modifier.clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(
-            containerColor = if (selected)
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
-            else MaterialTheme.colorScheme.surface
-        ),
-        border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
+        tier = com.kiyori.design.theme.KiyoriSurfaceTier.CARD,
+        cornerRadius = 12.dp,
+        containerColor = if (selected) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
+        } else {
+            mist.cardFill
+        },
+        borderColor = if (selected) MaterialTheme.colorScheme.primary else mist.cardHairline,
     ) {
         Box(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp).fillMaxWidth(),
@@ -70,14 +73,17 @@ fun MediaTypeOption(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    Card(
+    val mist = com.kiyori.design.theme.kiyoriMistBackdropColors()
+    com.kiyori.ui.components.KiyoriGlassCard(
         modifier = modifier.clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(
-            containerColor = if (selected)
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
-            else MaterialTheme.colorScheme.surface
-        ),
-        border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
+        tier = com.kiyori.design.theme.KiyoriSurfaceTier.CARD,
+        cornerRadius = 12.dp,
+        containerColor = if (selected) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
+        } else {
+            mist.cardFill
+        },
+        borderColor = if (selected) MaterialTheme.colorScheme.primary else mist.cardHairline,
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp).fillMaxWidth(),

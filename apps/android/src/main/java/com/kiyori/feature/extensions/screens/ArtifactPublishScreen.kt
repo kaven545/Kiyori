@@ -432,10 +432,10 @@ fun ArtifactPublishScreen(
                 }
             }
         } else if (activePublishContext != null) {
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.32f)
-                )
+            com.kiyori.ui.components.KiyoriGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 16.dp,
+                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.36f),
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -466,7 +466,11 @@ fun ArtifactPublishScreen(
         }
 
         if (!isLoggedIn) {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+            com.kiyori.ui.components.KiyoriGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 16.dp,
+                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),
+            ) {
                 Text(
                     stringResource(R.string.need_login_before_publish_artifact),
                     modifier = Modifier.padding(16.dp),
@@ -476,7 +480,11 @@ fun ArtifactPublishScreen(
         }
 
         if (!isEditMode && activePublishContext != null && filteredArtifacts.isEmpty()) {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+            com.kiyori.ui.components.KiyoriGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 16.dp,
+                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),
+            ) {
                 Text(
                     text = stringResource(R.string.artifact_publish_missing_local_continuation_artifact),
                     modifier = Modifier.padding(16.dp),
@@ -820,9 +828,9 @@ fun ArtifactPublishScreen(
             }
         }
         if (!isContinuationMode || canEditContinuationEntry) {
-            Card(
+            com.kiyori.ui.components.KiyoriGlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                cornerRadius = 16.dp,
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -840,7 +848,7 @@ fun ArtifactPublishScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Switch(
+                    com.kiyori.ui.components.KiyoriSwitch(
                         enabled = !isFormLocked,
                         checked = allowPublicUpdates,
                         onCheckedChange = {
@@ -853,9 +861,9 @@ viewModel.clearPendingMarketRegistrationRetry()
             }
         }
         if (!isEditMode && !useGitHubReleaseAsset) {
-            Card(
+            com.kiyori.ui.components.KiyoriGlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                cornerRadius = 16.dp,
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -883,7 +891,7 @@ viewModel.clearPendingMarketRegistrationRetry()
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Switch(
+                    com.kiyori.ui.components.KiyoriSwitch(
                         enabled = !isFormLocked,
                         checked = minifyArtifact,
                         onCheckedChange = {

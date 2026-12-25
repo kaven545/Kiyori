@@ -139,7 +139,7 @@ import java.time.ZoneId
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) { subject.tags.take(10).forEach { tag ->
                         SuggestionChip({ if(tag !in parsedTags) tags = (parsedTags + tag).joinToString("、") },label = { Text(tag) })
                     } }
-                    Row(verticalAlignment = Alignment.CenterVertically) { Text("Bangumi 仅自己可见",Modifier.weight(1f)); Switch(private,{ private = it }) }
+                    Row(verticalAlignment = Alignment.CenterVertically) { Text("Bangumi 仅自己可见",Modifier.weight(1f)); com.kiyori.ui.components.KiyoriSwitch(private,{ private = it }) }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(close, shape = KiyoriUiShapes.control) { Text("取消") }

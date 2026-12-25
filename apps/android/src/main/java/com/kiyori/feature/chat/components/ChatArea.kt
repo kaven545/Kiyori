@@ -1638,15 +1638,15 @@ private fun MessageCopyPreviewBottomSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    FilterChip(
+                    com.kiyori.ui.components.KiyoriCapsuleChip(
+                        label = stringResource(R.string.plain_text),
                         selected = showPlainText,
                         onClick = { showPlainText = true },
-                        label = { Text(stringResource(R.string.plain_text)) },
                     )
-                    FilterChip(
+                    com.kiyori.ui.components.KiyoriCapsuleChip(
+                        label = stringResource(R.string.markdown_source),
                         selected = !showPlainText,
                         onClick = { showPlainText = false },
-                        label = { Text(stringResource(R.string.markdown_source)) },
                     )
                 }
                 if (isReady && displayedText.isNotEmpty()) {

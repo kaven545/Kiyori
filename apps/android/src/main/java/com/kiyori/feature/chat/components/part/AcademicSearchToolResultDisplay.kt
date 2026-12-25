@@ -237,11 +237,10 @@ internal fun AcademicSearchToolResultDisplay(
     var showAll by remember(renderInstanceKey, evidence.papers.size) { mutableStateOf(false) }
     val visiblePapers = if (showAll) evidence.papers else evidence.papers.take(4)
 
-    Card(
+    com.kiyori.ui.components.KiyoriGlassCard(
         modifier = modifier.fillMaxWidth().padding(vertical = 3.dp),
-        shape = KiyoriUiShapes.card,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        tier = com.kiyori.design.theme.KiyoriSurfaceTier.CARD,
+        cornerRadius = 16.dp,
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(

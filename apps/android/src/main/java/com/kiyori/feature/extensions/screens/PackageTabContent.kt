@@ -374,7 +374,7 @@ private fun ScriptPackageRow(
             }
         }
         Spacer(modifier = Modifier.width(10.dp))
-        Switch(
+        com.kiyori.ui.components.KiyoriSwitch(
             checked = isImported,
             onCheckedChange = onToggleImport,
         )

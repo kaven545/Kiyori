@@ -1160,7 +1160,7 @@ private fun SkillListItem(
             }
 
             Spacer(modifier = Modifier.width(10.dp))
-            Switch(
+            com.kiyori.ui.components.KiyoriSwitch(
                 checked = visibleToAi,
                 onCheckedChange = { checked ->
                     visibleToAi = checked

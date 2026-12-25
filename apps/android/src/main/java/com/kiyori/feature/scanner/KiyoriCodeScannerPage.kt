@@ -272,10 +272,10 @@ internal fun KiyoriCodeScannerPage(onBack: () -> Unit, onOpenBrowser: (String) -
                     val formattedZoom = String.format(Locale.US, "%.1fx", displayZoom.coerceAtLeast(minZoom))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Outlined.ZoomIn, null, Modifier.size(20.dp))
-                        Slider(
+                        com.kiyori.ui.components.KiyoriSlider(
                             value = if (zoomDragging) zoomPreview else linearZoom,
                             onValueChange = { value ->
-                                val current = camera ?: return@Slider
+                                val current = camera ?: return@KiyoriSlider
                                 zoomDragging = true
                                 zoomPreview = value
                                 observeZoom(current, current.cameraControl.setLinearZoom(value.coerceIn(0f, 1f)))

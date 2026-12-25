@@ -364,7 +364,7 @@ private fun UserscriptDetailContent(
                                 )
                             }
                         }
-                        Switch(
+                        com.kiyori.ui.components.KiyoriSwitch(
                             checked = script.enabled,
                             onCheckedChange = onSetEnabled,
                             enabled = script.blockedReasons.isEmpty(),

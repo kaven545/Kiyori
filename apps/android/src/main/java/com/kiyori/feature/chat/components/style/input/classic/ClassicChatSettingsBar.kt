@@ -448,15 +448,10 @@ fun ClassicChatSettingsBar(
                 )
             ) {
                 Box(modifier = Modifier.padding(top = 0.dp, bottom = 76.dp)) {
-                    Card(
+                    com.kiyori.ui.components.KiyoriGlassCard(
                         modifier = Modifier.width(280.dp),
-                        shape = KiyoriUiShapes.control,
-                            colors =
-                                    CardDefaults.cardColors(
-                                            containerColor =
-                                                    kiyoriSurfaceColors().popup
-                        ),
-                        elevation = CardDefaults.cardElevation(defaultElevation = KiyoriSurfaceTokens.popupElevation)
+                        tier = com.kiyori.design.theme.KiyoriSurfaceTier.SHEET,
+                        cornerRadius = 14.dp,
                     ) {
                         Column(
                                 modifier =
@@ -774,15 +769,10 @@ fun ClassicChatSettingsBar(
                                         end = 40.dp
                                 ) // 调整边距，使其显示在左侧
                 ) {
-                    Card(
+                    com.kiyori.ui.components.KiyoriGlassCard(
                         modifier = Modifier.width(220.dp),
-                        shape = KiyoriUiShapes.control,
-                            colors =
-                                    CardDefaults.cardColors(
-                                            containerColor =
-                                                    kiyoriSurfaceColors().popup
-                        ),
-                        elevation = CardDefaults.cardElevation(defaultElevation = KiyoriSurfaceTokens.popupElevation)
+                        tier = com.kiyori.design.theme.KiyoriSurfaceTier.SHEET,
+                        cornerRadius = 14.dp,
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
@@ -878,20 +868,11 @@ private fun SettingItem(
                 .clearAndSetSemantics {}
         )
         // 开关
-        Switch(
+        com.kiyori.ui.components.KiyoriSwitch(
             checked = isChecked,
             onCheckedChange = null, // 由Row的toggleable处理
             enabled = isEnabled,
-            modifier = Modifier
-                .scale(0.65f)
-                .clearAndSetSemantics {},
-                colors =
-                        SwitchDefaults.colors(
-                checkedThumbColor = MaterialTheme.colorScheme.primary,
-                checkedTrackColor = MaterialTheme.colorScheme.primaryContainer,
-                uncheckedThumbColor = MaterialTheme.colorScheme.outline,
-                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant
-            )
+            modifier = Modifier.clearAndSetSemantics {},
         )
     }
 }
@@ -1012,7 +993,7 @@ private fun SettingSliderItem(
             }
         }
 
-        Slider(
+        com.kiyori.ui.components.KiyoriSlider(
             value = sliderValue,
             onValueChange = {
                 sliderValue = it
@@ -1307,20 +1288,12 @@ private fun ThinkingSettingsItem(
                     color = if (isChecked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f).padding(horizontal = 8.dp).clearAndSetSemantics {}
                 )
-                Switch(
+                com.kiyori.ui.components.KiyoriSwitch(
                     checked = isChecked,
                     onCheckedChange = null,
                     modifier =
                         Modifier.align(Alignment.CenterVertically)
-                            .scale(0.65f)
                             .clearAndSetSemantics {},
-                    colors =
-                        SwitchDefaults.colors(
-                            checkedThumbColor = MaterialTheme.colorScheme.primary,
-                            checkedTrackColor = MaterialTheme.colorScheme.primaryContainer,
-                            uncheckedThumbColor = MaterialTheme.colorScheme.outline,
-                            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant
-                        )
                 )
             }
         }

@@ -71,7 +71,7 @@ internal fun BrowserExtensionCards(
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(item.bundle.manifest.description, style = MaterialTheme.typography.bodySmall, maxLines = 2)
                 }
-                Switch(checked = item.enabled, enabled = !busy, onCheckedChange = { enabled ->
+                com.kiyori.ui.components.KiyoriSwitch(checked = item.enabled, enabled = !busy, onCheckedChange = { enabled ->
                     perform { coordinator.setBrowserExtensionEnabled(item.id, item.revision, enabled) }
                 })
             }

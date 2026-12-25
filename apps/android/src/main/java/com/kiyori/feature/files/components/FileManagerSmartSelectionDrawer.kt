@@ -172,7 +172,8 @@ internal fun FileManagerSmartSelectionDrawer(
                     SmartSelectRelativeTime.SAME_YEAR,
                 ).forEach { preset ->
                     val selected = criteria.relativeTime == preset
-                    FilterChip(
+                    com.kiyori.ui.components.KiyoriCapsuleChip(
+                        label = preset.label,
                         selected = selected,
                         enabled = refDateLabel != null,
                         onClick = {
@@ -180,16 +181,15 @@ internal fun FileManagerSmartSelectionDrawer(
                                 relativeTime = if (selected) SmartSelectRelativeTime.NONE else preset,
                             )
                         },
-                        label = { Text(preset.label) },
                     )
                 }
                 if (refExtLabel != null) {
-                    FilterChip(
+                    com.kiyori.ui.components.KiyoriCapsuleChip(
+                        label = "同类 · $refExtLabel",
                         selected = criteria.sameExtensionAsReference,
                         onClick = {
                             criteria = criteria.copy(sameExtensionAsReference = !criteria.sameExtensionAsReference)
                         },
-                        label = { Text("同类 · $refExtLabel") },
                     )
                 }
             }
@@ -199,10 +199,10 @@ internal fun FileManagerSmartSelectionDrawer(
         FileManagerFormSection("按文件时间选择")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SmartSelectTimePreset.entries.forEach { preset ->
-                FilterChip(
+                com.kiyori.ui.components.KiyoriCapsuleChip(
+                    label = preset.label,
                     selected = criteria.timePreset == preset,
                     onClick = { criteria = criteria.copy(timePreset = preset) },
-                    label = { Text(preset.label) },
                 )
             }
         }
@@ -231,20 +231,20 @@ internal fun FileManagerSmartSelectionDrawer(
         FileManagerFormSection("按文件大小选择")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SmartSelectSizePreset.entries.forEach { preset ->
-                FilterChip(
+                com.kiyori.ui.components.KiyoriCapsuleChip(
+                    label = preset.label,
                     selected = criteria.sizePreset == preset,
                     onClick = { criteria = criteria.copy(sizePreset = preset) },
-                    label = { Text(preset.label) },
                 )
             }
         }
         if (criteria.sizePreset == SmartSelectSizePreset.CUSTOM) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FileManagerSizeUnit.entries.forEach { unit ->
-                    FilterChip(
+                    com.kiyori.ui.components.KiyoriCapsuleChip(
+                        label = unit.name,
                         selected = criteria.sizeUnit == unit,
                         onClick = { criteria = criteria.copy(sizeUnit = unit) },
-                        label = { Text(unit.name) },
                     )
                 }
             }
@@ -287,10 +287,10 @@ internal fun FileManagerSmartSelectionDrawer(
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SmartSelectKeywordMode.entries.forEach { mode ->
-                FilterChip(
+                com.kiyori.ui.components.KiyoriCapsuleChip(
+                    label = mode.label,
                     selected = criteria.keywordMode == mode,
                     onClick = { criteria = criteria.copy(keywordMode = mode) },
-                    label = { Text(mode.label) },
                 )
             }
         }
@@ -312,10 +312,10 @@ internal fun FileManagerSmartSelectionDrawer(
 
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SmartSelectItemKind.entries.forEach { kind ->
-                FilterChip(
+                com.kiyori.ui.components.KiyoriCapsuleChip(
+                    label = kind.label,
                     selected = criteria.itemKind == kind,
                     onClick = { criteria = criteria.copy(itemKind = kind) },
-                    label = { Text(kind.label) },
                 )
             }
         }
@@ -325,14 +325,14 @@ internal fun FileManagerSmartSelectionDrawer(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 topExts.forEach { (ext, count) ->
                     val chosen = ext in criteria.extensions
-                    FilterChip(
+                    com.kiyori.ui.components.KiyoriCapsuleChip(
+                        label = "${ext.uppercase(Locale.ROOT)} ($count)",
                         selected = chosen,
                         onClick = {
                             criteria = criteria.copy(
                                 extensions = if (chosen) criteria.extensions - ext else criteria.extensions + ext,
                             )
                         },
-                        label = { Text("${ext.uppercase(Locale.ROOT)} ($count)") },
                     )
                 }
             }

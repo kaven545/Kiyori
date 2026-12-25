@@ -297,20 +297,39 @@ fun EngineApprovalSheet(
                                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         q.options.forEach { opt ->
                                             val isSelected = selectedOptionByQ[q.id] == opt.label
-                                            FilterChip(
-                                                selected = isSelected,
-                                                enabled = !submitted,
-                                                onClick = { selectedOptionByQ[q.id] = opt.label },
-                                                label = {
-                                                    Column {
-                                                        Text(opt.label)
-                                                        opt.description?.let {
-                                                            Text(it, style = MaterialTheme.typography.labelSmall)
-                                                        }
-                                                    }
-                                                },
+                                            val mist = com.kiyori.design.theme.kiyoriMistBackdropColors()
+                                            com.kiyori.ui.components.KiyoriGlassCard(
                                                 modifier = Modifier.fillMaxWidth(),
-                                            )
+                                                tier = com.kiyori.design.theme.KiyoriSurfaceTier.CARD,
+                                                cornerRadius = 12.dp,
+                                                containerColor = if (isSelected) {
+                                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                                } else {
+                                                    mist.cardFill
+                                                },
+                                                borderColor = if (isSelected) MaterialTheme.colorScheme.primary else mist.cardHairline,
+                                                onClick = if (!submitted) ({ selectedOptionByQ[q.id] = opt.label }) else null,
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                                ) {
+                                                    Text(
+                                                        text = opt.label,
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                                    )
+                                                    opt.description?.let {
+                                                        Text(
+                                                            text = it,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        )
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -396,7 +415,7 @@ fun EngineApprovalSheet(
                                                 Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                         }
-                                        Switch(
+                                        com.kiyori.ui.components.KiyoriSwitch(
                                             checked = checked,
                                             enabled = !submitted,
                                             onCheckedChange = { fieldValues[field.name] = it.toString() },
@@ -407,11 +426,11 @@ fun EngineApprovalSheet(
                                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text(field.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                                         field.enumValues.forEach { ev ->
-                                            FilterChip(
+                                            com.kiyori.ui.components.KiyoriCapsuleChip(
+                                                label = ev,
                                                 selected = fieldValues[field.name] == ev,
                                                 enabled = !submitted,
                                                 onClick = { fieldValues[field.name] = ev },
-                                                label = { Text(ev) },
                                             )
                                         }
                                     }

@@ -121,17 +121,10 @@ internal fun PlayerSettingToggleRow(
                 )
             }
         }
-        Switch(
+        com.kiyori.ui.components.KiyoriSwitch(
             checked = checked,
             onCheckedChange = null,
-            colors =
-                SwitchDefaults.colors(
-                    checkedThumbColor = colors.accentContent,
-                    checkedTrackColor = colors.accent,
-                    uncheckedThumbColor = colors.cardBackground,
-                    uncheckedTrackColor = colors.disabledTrack,
-                    uncheckedBorderColor = Color.Transparent,
-                ),
+            accentColor = colors.accent,
         )
     }
 }
@@ -176,17 +169,13 @@ internal fun PlayerSettingSliderRow(
                         .padding(horizontal = 8.dp, vertical = 3.dp),
             )
         }
-        Slider(
+        com.kiyori.ui.components.KiyoriSlider(
             value = draft,
             onValueChange = { draft = it },
             valueRange = range.first.toFloat()..range.last.toFloat(),
             onValueChangeFinished = { onChange(draft.roundToInt().coerceIn(range)) },
-            colors =
-                SliderDefaults.colors(
-                    thumbColor = colors.accent,
-                    activeTrackColor = colors.accent,
-                    inactiveTrackColor = colors.disabledTrack,
-                ),
+            accentColor = colors.accent,
+            inactiveTrackColor = colors.disabledTrack,
         )
     }
 }
@@ -211,34 +200,45 @@ internal fun <T> PlayerSettingChoiceRow(
     ) {
         options.forEach { (label, option) ->
             val selected = value == option
-            FilterChip(
-                selected = selected,
-                onClick = { onSelect(option) },
-                leadingIcon =
-                    swatchColor?.let { resolve ->
-                        {
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .size(12.dp)
-                                        .clip(CircleShape)
-                                        .background(resolve(option))
-                                        .border(1.dp, Color.Black.copy(alpha = 0.28f), CircleShape),
-                            )
-                        }
-                    },
-                label = {
-                    Text(
-                        text = label,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    )
-                },
-                colors =
-                    FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = colors.accent.copy(alpha = 0.14f),
-                        selectedLabelColor = colors.accent,
+            if (swatchColor != null) {
+                Surface(
+                    onClick = { onSelect(option) },
+                    shape = KiyoriUiShapes.pill,
+                    color = if (selected) colors.accent.copy(alpha = 0.14f) else com.kiyori.design.theme.kiyoriMistBackdropColors().pillFill,
+                    border = androidx.compose.foundation.BorderStroke(
+                        com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth,
+                        if (selected) colors.accent.copy(alpha = 0.35f) else com.kiyori.design.theme.kiyoriMistBackdropColors().pillHairline,
                     ),
-            )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .size(12.dp)
+                                    .clip(CircleShape)
+                                    .background(swatchColor(option))
+                                    .border(1.dp, Color.Black.copy(alpha = 0.28f), CircleShape),
+                        )
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (selected) colors.accent else colors.primaryText,
+                        )
+                    }
+                }
+            } else {
+                com.kiyori.ui.components.KiyoriCapsuleChip(
+                    label = label,
+                    selected = selected,
+                    onClick = { onSelect(option) },
+                    compact = true,
+                )
+            }
         }
     }
 }

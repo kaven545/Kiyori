@@ -167,11 +167,8 @@ fun MCPPackageDetailsDialog(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     item {
-                        Card(
-                            shape = KiyoriUiShapes.card,
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f)
-                            )
+                        com.kiyori.ui.components.KiyoriGlassCard(
+                            cornerRadius = 16.dp,
                         ) {
                             Text(
                                 text = introText?.takeIf { it.isNotBlank() }
@@ -206,11 +203,9 @@ fun MCPPackageDetailsDialog(
 
                         !loadError.isNullOrBlank() -> {
                             item {
-                                Card(
-                                    shape = KiyoriUiShapes.card,
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.28f)
-                                    )
+                                com.kiyori.ui.components.KiyoriGlassCard(
+                                    cornerRadius = 16.dp,
+                                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.28f),
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -291,12 +286,9 @@ private fun MCPPackageToolCard(
     val context = LocalContext.current
     val localizedResources = LocalResources.current
 
-    Card(
+    com.kiyori.ui.components.KiyoriGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = KiyoriUiShapes.card,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f)
-        )
+        cornerRadius = 16.dp,
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
             Row(
@@ -458,11 +450,8 @@ private fun MCPToolExecutionDialog(
                     modifier = Modifier.weight(1f, fill = true).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Card(
-                        shape = KiyoriUiShapes.card,
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f)
-                        )
+                    com.kiyori.ui.components.KiyoriGlassCard(
+                        cornerRadius = 16.dp,
                     ) {
                         Text(
                             text = tool.description.resolve(context).ifBlank {
@@ -559,23 +548,18 @@ private fun MCPToolExecutionDialog(
                             fontWeight = FontWeight.Bold
                         )
 
-                        Card(
-                            shape = KiyoriUiShapes.card,
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (result.success) {
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.24f)
-                                } else {
-                                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.24f)
-                                }
-                            ),
-                            border = BorderStroke(
-                                width = 1.dp,
-                                color = if (result.success) {
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
-                                } else {
-                                    MaterialTheme.colorScheme.error.copy(alpha = 0.22f)
-                                }
-                            )
+                        com.kiyori.ui.components.KiyoriGlassCard(
+                            cornerRadius = 16.dp,
+                            containerColor = if (result.success) {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.24f)
+                            } else {
+                                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.24f)
+                            },
+                            borderColor = if (result.success) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                            } else {
+                                MaterialTheme.colorScheme.error.copy(alpha = 0.22f)
+                            },
                         ) {
                             Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {

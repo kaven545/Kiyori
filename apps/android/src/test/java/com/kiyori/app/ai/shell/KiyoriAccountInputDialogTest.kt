@@ -141,6 +141,8 @@ class KiyoriAccountInputDialogTest {
     ) : java.io.Closeable {
         val decor: View get() = requireNotNull(ShadowDialog.getLatestDialog().window).decorView
         private var time = System.nanoTime()
+        private val frameBitmap = android.graphics.Bitmap.createBitmap(400, height, android.graphics.Bitmap.Config.ARGB_8888)
+        private val frameCanvas = android.graphics.Canvas(frameBitmap)
         fun frames() {
             repeat(4) {
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(32))
@@ -154,9 +156,7 @@ class KiyoriAccountInputDialogTest {
                 decor.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
                     View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
                 decor.layout(0, 0, 400, height)
-                val bitmap = android.graphics.Bitmap.createBitmap(400, height, android.graphics.Bitmap.Config.ARGB_8888)
-                decor.draw(android.graphics.Canvas(bitmap))
-                bitmap.recycle()
+                decor.draw(frameCanvas)
             }
         }
         fun fields() = nodes().filter { it.config.getOrNull(SemanticsProperties.EditableText) != null }
@@ -187,6 +187,9 @@ class KiyoriAccountInputDialogTest {
             }
             findRoot(decor)
         }
-        override fun close() = dispose()
+        override fun close() {
+            frameBitmap.recycle()
+            dispose()
+        }
     }
 }

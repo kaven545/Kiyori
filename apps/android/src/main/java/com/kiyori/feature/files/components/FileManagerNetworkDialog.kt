@@ -90,8 +90,14 @@ internal fun FileManagerNetworkDialog(profile: NetworkStorageProfile?, groups: L
         title = { Text(if (profile == null) "添加网络存储" else "编辑网络存储") }, text = {
         Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                NetworkStorageProtocol.entries.forEach { item -> FilterChip(selected = item == protocol, enabled = !busy, onClick = { protocol = item },
-                    label = { Text(when (item) { NetworkStorageProtocol.WEBDAV -> "WebDAV"; NetworkStorageProtocol.S3 -> "对象存储"; else -> item.name }) }) }
+                NetworkStorageProtocol.entries.forEach { item ->
+                    com.kiyori.ui.components.KiyoriCapsuleChip(
+                        label = when (item) { NetworkStorageProtocol.WEBDAV -> "WebDAV"; NetworkStorageProtocol.S3 -> "对象存储"; else -> item.name },
+                        selected = item == protocol,
+                        enabled = !busy,
+                        onClick = { protocol = item },
+                    )
+                }
             }
             KiyoriOutlinedTextField(name, { name = it }, modifier = Modifier.fillMaxWidth(), label = { Text("名称") }, singleLine = true, enabled = !busy)
             KiyoriOutlinedTextField(endpoint, { endpoint = it }, modifier = Modifier.fillMaxWidth(), label = { Text("服务器地址与端口") }, placeholder = { Text("example.com") }, singleLine = true, enabled = !busy)
@@ -105,7 +111,7 @@ internal fun FileManagerNetworkDialog(profile: NetworkStorageProfile?, groups: L
                 KiyoriOutlinedTextField(region, { region = it }, modifier = Modifier.fillMaxWidth(), label = { Text("区域") }, singleLine = true, enabled = !busy)
             }
             if (groups.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                (listOf("") + groups).forEach { item -> FilterChip(item == group, { group = item }, enabled = !busy, label = { Text(item.ifEmpty { "未分组" }) }) }
+                (listOf("") + groups).forEach { item -> com.kiyori.ui.components.KiyoriCapsuleChip(label = item.ifEmpty { "未分组" }, selected = item == group, enabled = !busy, onClick = { group = item }) }
             }
             Text("当前支持连接与目录浏览。FTPS 使用显式 TLS；对象存储使用 S3 路径式访问。远程文件打开与写入暂不可用。", style = MaterialTheme.typography.bodySmall)
             if (protocol == NetworkStorageProtocol.FTP) Text("FTP 以明文传输账户，建议使用 FTPS 或 SFTP。", style = MaterialTheme.typography.bodySmall)

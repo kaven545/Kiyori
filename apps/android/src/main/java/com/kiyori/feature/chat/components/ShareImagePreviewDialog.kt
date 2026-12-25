@@ -162,7 +162,7 @@ fun ShareImagePreviewDialog(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(stringResource(R.string.share_preview_expand_thinking), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(end = 8.dp))
-                        Switch(checked = thinkingExpanded, onCheckedChange = onThinkingExpandedChange)
+                        com.kiyori.ui.components.KiyoriSwitch(checked = thinkingExpanded, onCheckedChange = onThinkingExpandedChange)
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -170,7 +170,7 @@ fun ShareImagePreviewDialog(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(stringResource(R.string.share_preview_expand_tools_groups), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(end = 8.dp))
-                        Switch(checked = expandThinkToolsGroups, onCheckedChange = onExpandThinkToolsGroupsChange)
+                        com.kiyori.ui.components.KiyoriSwitch(checked = expandThinkToolsGroups, onCheckedChange = onExpandThinkToolsGroupsChange)
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -178,13 +178,13 @@ fun ShareImagePreviewDialog(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(stringResource(R.string.share_preview_include_background), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(end = 8.dp))
-                        Switch(checked = includeBackground, onCheckedChange = onIncludeBackgroundChange)
+                        com.kiyori.ui.components.KiyoriSwitch(checked = includeBackground, onCheckedChange = onIncludeBackgroundChange)
                     }
                     Text(
                         stringResource(R.string.share_preview_border_width, borderWidth),
                         style = MaterialTheme.typography.bodyMedium
                     )
-                    Slider(
+                    com.kiyori.ui.components.KiyoriSlider(
                         value = borderWidth,
                         onValueChange = onBorderWidthChange,
                         valueRange = 0f..6f,

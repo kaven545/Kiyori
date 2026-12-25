@@ -457,7 +457,7 @@ fun SubagentSettingsContent(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                Switch(
+                                com.kiyori.ui.components.KiyoriSwitch(
                                     checked = askWritesOnlyReadExempt,
                                     onCheckedChange = null,
                                 )
@@ -521,7 +521,7 @@ fun SubagentSettingsContent(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            Switch(
+                            com.kiyori.ui.components.KiyoriSwitch(
                                 checked = allowNestedDelegation,
                                 onCheckedChange = null,
                             )
@@ -556,7 +556,7 @@ fun SubagentSettingsContent(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            Switch(
+                            com.kiyori.ui.components.KiyoriSwitch(
                                 checked = loopBreakerEnabled,
                                 onCheckedChange = null,
                             )
@@ -644,7 +644,7 @@ fun SubagentSettingsContent(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            Switch(
+                            com.kiyori.ui.components.KiyoriSwitch(
                                 checked = effectiveSwitchOn,
                                 onCheckedChange = { next -> onToggleModelSelection(next) },
                             )

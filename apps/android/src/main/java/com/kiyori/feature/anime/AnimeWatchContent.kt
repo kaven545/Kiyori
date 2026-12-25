@@ -147,10 +147,11 @@ internal fun AnimeWatchContent(
                             TextButton(onEditAliases) { Text("管理别名") }
                             TextButton(onRules) { Text("规则") }
                             if (sources.orEmpty().isNotEmpty()) {
-                                FilterChip(
+                                com.kiyori.ui.components.KiyoriCapsuleChip(
+                                    label = "仅看有结果",
                                     selected = onlyWithResults,
                                     onClick = { onlyWithResults = !onlyWithResults },
-                                    label = { Text("仅看有结果") },
+                                    compact = true,
                                 )
                             }
                         }
@@ -293,10 +294,11 @@ internal fun AnimeWatchContent(
                                     items(rangeChunks.indices.toList()) { idx ->
                                         val chunk = rangeChunks[idx]
                                         val label = "${chunk.first() + 1}-${chunk.last() + 1}"
-                                        FilterChip(
+                                        com.kiyori.ui.components.KiyoriCapsuleChip(
+                                            label = label,
                                             selected = idx == activeRange,
                                             onClick = { rangePage = idx },
-                                            label = { Text(label) },
+                                            compact = true,
                                         )
                                     }
                                 }

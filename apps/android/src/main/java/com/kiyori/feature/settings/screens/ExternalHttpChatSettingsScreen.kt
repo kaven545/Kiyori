@@ -42,8 +42,6 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,7 +49,6 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -97,12 +94,14 @@ import com.kiyori.feature.settings.components.AssistantSections
 import com.kiyori.integration.http.ExternalChatHttpNetworkInfo
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriDshOverviewCard
 import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.KiyoriStatusDot
+import com.kiyori.ui.components.KiyoriSwitch
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.settings.KiyoriSettingsSection
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.ui.components.settings.kiyoriSettingsOutlinedTextFieldColors
-import com.kiyori.ui.components.settings.kiyoriSettingsSwitchColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -312,53 +311,22 @@ fun ExternalHttpChatSettingsScreen(onBackPressed: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             val statusTone = if (serviceState.isRunning) KiyoriSemanticTone.GREEN.resolveColors() else null
-            androidx.compose.material3.Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = KiyoriUiShapes.card,
-                color = sectionContainerColor,
-                border = BorderStroke(
-                    width = 0.9.dp,
-                    color = if (serviceState.isRunning && statusTone != null) {
-                        statusTone.icon.copy(alpha = 0.4f)
-                    } else {
-                        cardBorderColor
-                    }
-                )
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(9.dp)
-                            .clip(CircleShape)
-                            .background(
-                                statusTone?.icon ?: MaterialTheme.colorScheme.outlineVariant
-                            )
+            KiyoriDshOverviewCard(
+                title = when {
+                    runningPort != null -> stringResource(R.string.assistant_ws_running, runningPort)
+                    serviceState.isRunning -> stringResource(R.string.external_http_chat_status_inconsistent)
+                    else -> stringResource(R.string.external_http_chat_status_stopped)
+                },
+                subtitle = stringResource(R.string.assistant_ws_configured, savedPort) +
+                    if (dirty) " · " + stringResource(R.string.assistant_ws_draft) else "",
+                leading = {
+                    KiyoriStatusDot(
+                        color = statusTone?.icon ?: MaterialTheme.colorScheme.outlineVariant,
+                        size = 10.dp,
                     )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = when {
-                                runningPort != null -> stringResource(R.string.assistant_ws_running, runningPort)
-                                serviceState.isRunning -> stringResource(R.string.external_http_chat_status_inconsistent)
-                                else -> stringResource(R.string.external_http_chat_status_stopped)
-                            },
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = stringResource(R.string.assistant_ws_configured, savedPort) +
-                                if (dirty) " · " + stringResource(R.string.assistant_ws_draft) else "",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    if (runningPort != null) {
+                },
+                trailing = if (runningPort != null) {
+                    {
                         IconButton(
                             onClick = {
                                 copyText(
@@ -375,8 +343,10 @@ fun ExternalHttpChatSettingsScreen(onBackPressed: () -> Unit) {
                             )
                         }
                     }
-                }
-            }
+                } else {
+                    null
+                },
+            )
 
             val portDirty = portText != savedPort.toString()
             val tokenDirty = bearerTokenText != bearerToken
@@ -412,10 +382,9 @@ fun ExternalHttpChatSettingsScreen(onBackPressed: () -> Unit) {
                             },
                             style = MaterialTheme.typography.bodyLarge
                         )
-                        Switch(
+                        KiyoriSwitch(
                             enabled = !saving && !resettingToken,
                             checked = enabled,
-                            colors = kiyoriSettingsSwitchColors(),
                             onCheckedChange = { checked ->
                                 runSettingAction {
                                     if (checked) {
@@ -471,10 +440,9 @@ fun ExternalHttpChatSettingsScreen(onBackPressed: () -> Unit) {
                                 }
                             )
                         }
-                        Switch(
+                        KiyoriSwitch(
                             enabled = !saving && !resettingToken,
                             checked = allowLanAccess,
-                            colors = kiyoriSettingsSwitchColors(),
                             onCheckedChange = { allow ->
                                 runSettingAction {
                                     preferences.setAllowLanAccess(allow)
@@ -518,10 +486,9 @@ fun ExternalHttpChatSettingsScreen(onBackPressed: () -> Unit) {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Switch(
+                        KiyoriSwitch(
                             enabled = !saving && !resettingToken,
                             checked = intentIntegrationEnabled,
-                            colors = kiyoriSettingsSwitchColors(),
                             onCheckedChange = { allowIntent ->
                                 runSettingAction {
                                     if (allowIntent) {

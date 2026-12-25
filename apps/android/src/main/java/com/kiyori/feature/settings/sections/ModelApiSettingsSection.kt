@@ -1776,7 +1776,7 @@ internal fun SettingsSwitchRow(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+            com.kiyori.ui.components.KiyoriSwitch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
         }
     }
 }

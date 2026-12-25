@@ -221,9 +221,9 @@ fun RepoMarketPublishScreen(
         )
 
         if (!isVersionMode) {
-            Card(
+            com.kiyori.ui.components.KiyoriGlassCard(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                cornerRadius = 16.dp,
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -241,7 +241,7 @@ fun RepoMarketPublishScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Switch(
+                    com.kiyori.ui.components.KiyoriSwitch(
                         checked = allowPublicUpdates,
                         onCheckedChange = { allowPublicUpdates = it },
                         enabled = !isPublishing
@@ -289,9 +289,10 @@ fun RepoMarketPublishScreen(
             }
         }
         submitError?.let { error ->
-            Card(
+            com.kiyori.ui.components.KiyoriGlassCard(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+                cornerRadius = 16.dp,
+                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),
             ) {
                 Text(
                     text = error,
@@ -456,9 +457,10 @@ private fun RepoCategoryDropdown(
 
 @Composable
 private fun RepoPublishInfoCard(type: MarketStatsType, isEditMode: Boolean, isVersionMode: Boolean) {
-    Card(
+    com.kiyori.ui.components.KiyoriGlassCard(
         modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f))
+        cornerRadius = 16.dp,
+        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.34f),
     ) {
         Row(
             modifier = Modifier.padding(16.dp),

@@ -272,20 +272,14 @@ fun CharacterCardDialog(
             dismissOnClickOutside = !busy,
         )
     ) {
-        Card(
+        com.kiyori.ui.components.KiyoriGlassCard(
             modifier = Modifier
                 .widthIn(max = 560.dp)
                 .fillMaxWidth(0.95f)
                 .wrapContentHeight()
                 .imePadding(),
-            shape = KiyoriUiShapes.dialog,
-            colors = CardDefaults.cardColors(
-                containerColor = kiyoriSurfaceColors().popup
-            ),
-            border = BorderStroke(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant
-            )
+            tier = com.kiyori.design.theme.KiyoriSurfaceTier.SHEET,
+            cornerRadius = 24.dp,
         ) {
             Column(
                 modifier = Modifier
@@ -511,9 +505,10 @@ fun CharacterCardDialog(
                         ) {
                             availableTags.forEach { tag ->
                                 val isSelected = attachedTagIds.contains(tag.id)
-                                FilterChip(
-                                    enabled = !busy,
+                                com.kiyori.ui.components.KiyoriCapsuleChip(
+                                    label = tag.name,
                                     selected = isSelected,
+                                    enabled = !busy,
                                     onClick = {
                                         attachedTagIds = if (isSelected) {
                                             attachedTagIds.filter { it != tag.id }
@@ -521,8 +516,6 @@ fun CharacterCardDialog(
                                             attachedTagIds + tag.id
                                         }
                                     },
-                                    label = { Text(tag.name, style = MaterialTheme.typography.labelSmall) },
-                                    modifier = Modifier.heightIn(min = 48.dp)
                                 )
                             }
                         }
@@ -641,7 +634,7 @@ fun CharacterCardDialog(
                                     )
                                 }
 
-                                Switch(
+                                com.kiyori.ui.components.KiyoriSwitch(
                                     enabled = !busy,
                                     checked = chatModelBindingMode == CharacterCardChatModelBindingMode.FIXED_CONFIG,
                                     onCheckedChange = null
@@ -770,7 +763,7 @@ fun CharacterCardDialog(
                                     )
                                 }
 
-                                Switch(
+                                com.kiyori.ui.components.KiyoriSwitch(
                                     enabled = !busy,
                                     checked = memoryProfileBindingMode == CharacterCardMemoryProfileBindingMode.FIXED_PROFILE,
                                     onCheckedChange = null
@@ -878,7 +871,7 @@ fun CharacterCardDialog(
                                     )
                                 }
 
-                                Switch(
+                                com.kiyori.ui.components.KiyoriSwitch(
                                     enabled = !busy,
                                     checked = normalizedToolAccessConfig.enabled,
                                     onCheckedChange = null
@@ -1167,18 +1160,14 @@ private fun CharacterCardToolAccessDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Card(
+        com.kiyori.ui.components.KiyoriGlassCard(
             modifier = Modifier
                 .widthIn(max = 560.dp)
                 .fillMaxWidth(0.94f)
                 .wrapContentHeight()
                 .imePadding(),
-            shape = KiyoriUiShapes.dialog,
-            colors = CardDefaults.cardColors(containerColor = kiyoriSurfaceColors().popup),
-            border = BorderStroke(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant
-            )
+            tier = com.kiyori.design.theme.KiyoriSurfaceTier.SHEET,
+            cornerRadius = 24.dp,
         ) {
             Column(
                 modifier = Modifier
@@ -1389,19 +1378,13 @@ private fun CharacterCardFixedModelPickerDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Card(
+        com.kiyori.ui.components.KiyoriGlassCard(
             modifier = Modifier
                 .widthIn(max = 560.dp)
                 .fillMaxWidth(0.9f)
                 .wrapContentHeight(),
-            shape = KiyoriUiShapes.dialog,
-            colors = CardDefaults.cardColors(
-                containerColor = kiyoriSurfaceColors().popup
-            ),
-            border = BorderStroke(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant
-            )
+            tier = com.kiyori.design.theme.KiyoriSurfaceTier.SHEET,
+            cornerRadius = 24.dp,
         ) {
             Column(
                 modifier = Modifier
@@ -1682,17 +1665,15 @@ internal fun FullScreenEditDialog(
             decorFitsSystemWindows = false
         )
     ) {
-        Card(
+        com.kiyori.ui.components.KiyoriGlassCard(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .padding(8.dp)
                 .imePadding(),
-            shape = KiyoriUiShapes.dialog,
-            colors = CardDefaults.cardColors(
-                containerColor = kiyoriSurfaceColors().popup
-            )
+            tier = com.kiyori.design.theme.KiyoriSurfaceTier.SHEET,
+            cornerRadius = 24.dp,
         ) {
             Column(
                 modifier = Modifier

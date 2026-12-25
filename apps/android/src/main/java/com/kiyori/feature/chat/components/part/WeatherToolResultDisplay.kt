@@ -246,11 +246,10 @@ internal fun WeatherToolResultDisplay(
             else -> KiyoriSemanticTone.CYAN.resolveColors()
         }
 
-    Card(
+    com.kiyori.ui.components.KiyoriGlassCard(
         modifier = modifier.fillMaxWidth().padding(vertical = 3.dp),
-        shape = KiyoriUiShapes.card,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        tier = com.kiyori.design.theme.KiyoriSurfaceTier.CARD,
+        cornerRadius = 16.dp,
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

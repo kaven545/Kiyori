@@ -723,7 +723,7 @@ private fun UserscriptMetadataDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text("@noframes")
-                    Switch(
+                    com.kiyori.ui.components.KiyoriSwitch(
                         checked = noFrames,
                         onCheckedChange = { noFrames = it },
                     )

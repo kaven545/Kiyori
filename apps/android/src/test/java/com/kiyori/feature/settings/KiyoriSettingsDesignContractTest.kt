@@ -173,7 +173,7 @@ class KiyoriSettingsDesignContractTest {
         assertTrue(biliBar.contains("mistColors.chromeHairline"))
 
         val bangumi = source("feature/bilibili/bangumi/BangumiScreen.kt")
-        assertTrue(bangumi.contains("mistColors.cardHairline"))
+        assertTrue(bangumi.contains("KiyoriGlassCard(") || bangumi.contains("mistColors.cardHairline"))
 
         val animeMine = source("feature/anime/AnimeMinePage.kt")
         assertTrue(animeMine.contains("KiyoriSettingsGroupCard("))

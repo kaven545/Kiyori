@@ -2091,10 +2091,10 @@ internal fun DocumentOfficeSheetReaderView(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             itemsIndexed(index.sheets) { idx, item ->
-                FilterChip(
+                com.kiyori.ui.components.KiyoriCapsuleChip(
+                    label = "${item.name} (${item.rows.size})",
                     selected = idx == sheet.index,
                     onClick = { selectedSheet = idx; onSelectPart(idx) },
-                    label = { Text("${item.name} (${item.rows.size})") },
                 )
             }
         }
@@ -2127,7 +2127,11 @@ internal fun DocumentOfficeSheetReaderView(
                 }
             }
             items(rows, key = { "${sheet.index}-${it.rowNumber}" }) { row ->
-                ElevatedCard(Modifier.fillMaxWidth()) {
+                com.kiyori.ui.components.KiyoriGlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    tier = com.kiyori.design.theme.KiyoriSurfaceTier.CARD,
+                    cornerRadius = 14.dp,
+                ) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             "第 ${row.rowNumber} 行",

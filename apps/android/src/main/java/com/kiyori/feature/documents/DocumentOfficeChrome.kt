@@ -927,12 +927,11 @@ internal fun DocumentOfficeToolsDrawer(
                                     val percent = ((sliderPage / (total - 1).coerceAtLeast(1)) * 100f).roundToInt()
                                     Text("$percent%", style = MaterialTheme.typography.labelMedium, color = palette.secondaryInk)
                                 }
-                                Slider(
+                                com.kiyori.ui.components.KiyoriSlider(
                                     value = sliderPage,
                                     onValueChange = { sliderPage = it },
                                     onValueChangeFinished = { navigation.jumpToPage(sliderPage.roundToInt()) },
                                     valueRange = 0f..(total - 1).toFloat(),
-                                    colors = SliderDefaults.colors(thumbColor = palette.accent, activeTrackColor = palette.accent),
                                 )
                             }
                         }
@@ -1223,11 +1222,10 @@ internal fun DocumentOfficeToolsDrawer(
                                     IconButton(onClick = workspace::redoInk, modifier = Modifier.size(34.dp)) { Icon(Icons.AutoMirrored.Outlined.Redo, "重做笔迹", Modifier.size(19.dp), tint = palette.ink) }
                                     IconButton(onClick = workspace::clearInk, modifier = Modifier.size(34.dp)) { Icon(Icons.Outlined.DeleteOutline, "清除批注", Modifier.size(19.dp), tint = MaterialTheme.colorScheme.error) }
                                 }
-                                Slider(
+                                com.kiyori.ui.components.KiyoriSlider(
                                     value = prefs.width,
                                     onValueChange = { workspace.updateInkPreferences(prefs.copy(width = it)) },
                                     valueRange = .001f..0.02f,
-                                    colors = SliderDefaults.colors(thumbColor = palette.accent, activeTrackColor = palette.accent),
                                 )
                             }
                         }
@@ -1349,6 +1347,6 @@ private fun OfficeToolSwitch(label: String, checked: Boolean, palette: DocumentO
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, Modifier.weight(1f), color = palette.ink, style = MaterialTheme.typography.bodyMedium)
-        Switch(checked, onChecked, colors = SwitchDefaults.colors(checkedTrackColor = palette.accent))
+        com.kiyori.ui.components.KiyoriSwitch(checked = checked, onCheckedChange = onChecked)
     }
 }

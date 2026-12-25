@@ -172,7 +172,8 @@ internal fun PlayerFrameInterpolationPanelContent(
     ) {
         PlayerVisualPreset.entries.forEach { preset ->
             val selected = activeLivePreset == preset
-            FilterChip(
+            com.kiyori.ui.components.KiyoriCapsuleChip(
+                label = preset.title,
                 selected = selected,
                 modifier = Modifier.heightIn(min = 48.dp),
                 onClick = {
@@ -186,7 +187,6 @@ internal fun PlayerFrameInterpolationPanelContent(
                     )
                     store.setVideoColor(preset.colorPreset.settings)
                 },
-                label = { Text(preset.title) },
             )
         }
     }

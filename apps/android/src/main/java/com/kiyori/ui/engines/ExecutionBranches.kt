@@ -59,10 +59,14 @@ internal fun BranchButton(execution: ConversationExecution, next: DefaultEngineP
             Text(stringResource(R.string.ex_branch_notice), style = MaterialTheme.typography.bodySmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(R.string.ex_empty, R.string.ex_recent, R.string.ex_excerpt).forEachIndexed { idx, id ->
-                    FilterChip(selected = idx == mode, onClick = {
-                        mode = idx
-                        draft = branchDraft(execution.messages, idx)
-                    }, label = { Text(stringResource(id)) })
+                    com.kiyori.ui.components.KiyoriCapsuleChip(
+                        label = stringResource(id),
+                        selected = idx == mode,
+                        onClick = {
+                            mode = idx
+                            draft = branchDraft(execution.messages, idx)
+                        },
+                    )
                 }
             }
             KiyoriOutlinedTextField(draft, { if (it.length <= 12000) draft = it },

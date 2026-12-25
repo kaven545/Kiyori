@@ -322,10 +322,11 @@ internal fun AnimeSourcePage(
                                     items(rangeChunks.indices.toList()) { idx ->
                                         val chunk = rangeChunks[idx]
                                         val label = "${chunk.first() + 1}-${chunk.last() + 1}"
-                                        FilterChip(
+                                        com.kiyori.ui.components.KiyoriCapsuleChip(
+                                            label = label,
                                             selected = idx == activeRange,
                                             onClick = { rangePage = idx },
-                                            label = { Text(label) },
+                                            compact = true,
                                         )
                                     }
                                 }

@@ -194,7 +194,7 @@ private fun ConnectionSwitch(
                 color = colors.onSurfaceVariant,
             )
         }
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+        com.kiyori.ui.components.KiyoriSwitch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
 

@@ -222,11 +222,10 @@ fun CustomEmojiManagementScreen(
                                     Spacer(Modifier.width(6.dp))
                                     Text(stringResource(R.string.add_emoji))
                                 }
-                                FilterChip(
+                                com.kiyori.ui.components.KiyoriCapsuleChip(
+                                    label = "${stringResource(R.string.assistant_ws_edit)} · ${emojis.size}",
                                     selected = managing,
                                     onClick = { managing = !managing },
-                                    label = { Text("${stringResource(R.string.assistant_ws_edit)} · ${emojis.size}") },
-                                    shape = KiyoriUiShapes.control,
                                 )
                             }
                         }

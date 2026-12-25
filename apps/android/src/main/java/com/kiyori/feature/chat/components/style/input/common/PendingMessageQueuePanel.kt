@@ -78,10 +78,11 @@ fun PendingMessageQueuePanel(
     var editingItemId by remember { mutableStateOf<Long?>(null) }
     var editingDraftText by remember { mutableStateOf("") }
 
-    Card(
+    com.kiyori.ui.components.KiyoriGlassCard(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        tier = com.kiyori.design.theme.KiyoriSurfaceTier.CARD,
+        cornerRadius = 16.dp,
+        containerColor = containerColor,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -124,11 +125,11 @@ fun PendingMessageQueuePanel(
                         val isEditingThis = editingItemId == item.id && onUpdateMessage != null
                         val isUnconfirmed = item.status == PendingQueueItemStatus.UNCONFIRMED
                         val isSubmitting = item.status == PendingQueueItemStatus.SUBMITTING
-                        Card(
+                        com.kiyori.ui.components.KiyoriGlassCard(
                             modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = itemColor),
-                            shape = KiyoriUiShapes.control,
-                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                            tier = com.kiyori.design.theme.KiyoriSurfaceTier.CARD,
+                            cornerRadius = 12.dp,
+                            containerColor = itemColor,
                         ) {
                             if (isEditingThis) {
                                 Column(

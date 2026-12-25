@@ -124,15 +124,8 @@ fun ScriptExecutionDialog(
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    Card(
-                        shape = KiyoriUiShapes.card,
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-                        ),
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-                        )
+                    com.kiyori.ui.components.KiyoriGlassCard(
+                        cornerRadius = 16.dp,
                     ) {
                         TextField(
                             readOnly = executing,
@@ -213,15 +206,13 @@ fun ScriptExecutionDialog(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             executionResults.forEach { result ->
-                                Card(
+                                com.kiyori.ui.components.KiyoriGlassCard(
                                     modifier = Modifier.fillMaxWidth(),
-                                    shape = KiyoriUiShapes.control,
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = if (result.success)
-                                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-                                        else
-                                            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f)
-                                    )
+                                    cornerRadius = 14.dp,
+                                    containerColor = if (result.success)
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+                                    else
+                                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f),
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(10.dp).fillMaxWidth(),

@@ -265,11 +265,11 @@ private fun DeepSeekWebSearchCard(
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Card(
+    com.kiyori.ui.components.KiyoriGlassCard(
         modifier = modifier.fillMaxWidth().padding(vertical = 4.dp),
-        shape = KiyoriUiShapes.card,
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+        tier = com.kiyori.design.theme.KiyoriSurfaceTier.CARD,
+        cornerRadius = 16.dp,
+        containerColor = containerColor,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),

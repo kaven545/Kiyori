@@ -100,9 +100,11 @@ fun FloatingAttachmentPanel(
         enter = KiyoriMotion.panelEnter(reducedMotion),
         exit = KiyoriMotion.panelExit(reducedMotion)
     ) {
+        val mist = com.kiyori.design.theme.kiyoriMistBackdropColors()
         Surface(
-            color = MaterialTheme.colorScheme.surface,
-            shadowElevation = 1.dp,
+            color = mist.sheetFallbackFill,
+            border = androidx.compose.foundation.BorderStroke(com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
+            shadowElevation = 0.dp,
             shape = KiyoriUiShapes.sheet,
             modifier = Modifier.fillMaxWidth()
         ) {

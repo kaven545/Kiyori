@@ -779,7 +779,7 @@ internal fun HistorySettingsToggle(
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))
-            Switch(checked = checked, onCheckedChange = null)
+            com.kiyori.ui.components.KiyoriSwitch(checked = checked, onCheckedChange = null)
         }
     }
 }

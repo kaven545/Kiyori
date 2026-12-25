@@ -410,12 +410,9 @@ fun PackageDetailsDialog(
                                 }
                             } else {
                                 Column(modifier = Modifier.fillMaxWidth()) {
-                                    Card(
+                                    com.kiyori.ui.components.KiyoriGlassCard(
                                         modifier = Modifier.fillMaxWidth(),
-                                        shape = KiyoriUiShapes.card,
-                                        colors = CardDefaults.cardColors(
-                                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-                                        )
+                                        cornerRadius = 16.dp,
                                     ) {
                                         Column(modifier = Modifier.padding(12.dp)) {
                                             Text(text = stringResource(R.string.pkg_toolpkg_api_version, details.apiVersion), style = MaterialTheme.typography.bodySmall)
@@ -610,7 +607,7 @@ fun PackageDetailsDialog(
                                                             }
                                                         }
                                                         Spacer(modifier = Modifier.width(8.dp))
-                                                        Switch(
+                                                        com.kiyori.ui.components.KiyoriSwitch(
                                                             checked = subpackage.enabled,
                                                             onCheckedChange = { enabled -> applySubpackageToggle(enabled) },
                                                             enabled = !togglePending && !deleting && !detailsLoading && !detailsLoadFailed
@@ -1072,13 +1069,10 @@ private fun ToolCard(
     var expanded by remember(fullToolId) { mutableStateOf(false) }
     val resolvedDescription = remember(tool, context) { tool.description.resolve(context).trim() }
 
-    Card(
+    com.kiyori.ui.components.KiyoriGlassCard(
         onClick = { expanded = !expanded },
         modifier = Modifier.fillMaxWidth(),
-        shape = KiyoriUiShapes.card,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-        )
+        cornerRadius = 16.dp,
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
             Row(

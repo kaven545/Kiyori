@@ -403,7 +403,7 @@ internal fun DocumentNovelSettings(workspace: DocumentWorkspace, onAppearance: (
 internal fun DocumentNovelSwitch(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     DocumentReaderSettingRow(headlineContent = { Text(title) }, supportingContent = subtitle.takeIf { it.isNotBlank() }?.let { { Text(it) } },
         modifier = Modifier.toggleable(checked, role = Role.Switch, onValueChange = onChange),
-        trailingContent = { Switch(checked, onCheckedChange = null) })
+        trailingContent = { com.kiyori.ui.components.KiyoriSwitch(checked = checked, onCheckedChange = null) })
 }
 
 @Composable
@@ -465,12 +465,12 @@ internal fun DocumentNovelNarrationDrawer(workspace: DocumentWorkspace, sections
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         DocumentReaderSettingRow(headlineContent = { Text("快节奏播放") }, supportingContent = { Text(if (state.http)
             "跳过音频中的静音和长停顿" else "适用于 HTTP 语音；系统 TTS 使用引擎自身停顿") },
-            trailingContent = { Switch(prefs.narrationSkipSilence, {
+            trailingContent = { com.kiyori.ui.components.KiyoriSwitch(checked = prefs.narrationSkipSilence, onCheckedChange = {
                 workspace.updateEditorPreferences(workspace.editorPreferences.copy(novel = prefs.copy(narrationSkipSilence = it)))
             }, enabled = state.http) })
         DocumentReaderSettingRow(headlineContent = { Text("流式播放") }, supportingContent = { Text(if (state.streamingSupported)
             "边接收边播放；需要稳定网络和可流式解码的音频" else "需要直接返回音频的 HTTP 配置；响应处理链不支持") },
-            trailingContent = { Switch(prefs.narrationStreaming, {
+            trailingContent = { com.kiyori.ui.components.KiyoriSwitch(checked = prefs.narrationStreaming, onCheckedChange = {
                 workspace.updateEditorPreferences(workspace.editorPreferences.copy(novel = prefs.copy(narrationStreaming = it)))
             }, enabled = state.streamingSupported || prefs.narrationStreaming) })
         HorizontalDivider(Modifier.padding(vertical = 8.dp))

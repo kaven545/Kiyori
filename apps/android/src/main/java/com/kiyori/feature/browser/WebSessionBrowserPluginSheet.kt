@@ -824,7 +824,7 @@ private fun BrowserPluginCard(
                 plugin.kind == BrowserPluginKind.USERSCRIPT_MANAGER ||
                     plugin.kind == BrowserPluginKind.COOKIE_READER
             ) {
-                Switch(
+                com.kiyori.ui.components.KiyoriSwitch(
                     checked = plugin.runtimeAllowed,
                     onCheckedChange = onSetRuntimeAllowed,
                     enabled =

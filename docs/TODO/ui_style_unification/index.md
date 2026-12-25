@@ -1,5 +1,38 @@
 # 全软件 UI 风格统一优化
 
+## 2026-12-25 自动化迭代第 3 轮（Wave 3B + Wave 4 + Wave 5）：dsh-Go 布局套件与全应用 20 个领域 100% 零原生控件收口
+
+- **起点基线**：`b02f9827d`（`main` 分支；固定 `versionName = "0.1.0"` / `versionCode = 1`，不修改子模块 `libraries/terminal` 与根 `README.md` / `README.en.md`）。
+- **自动化接力总台账（Wave 1–Wave 6）**：
+  - `[done]` **Wave 1**：测试与构建硬件提速 + 临时垃圾清理 + `KiyoriDshControls` 统一控件库 + 文档/音乐/阅读桥接/语音/虚拟形象控件。
+  - `[done]` **Wave 2**：全工具箱 100% 晨雾玻璃与 `KiyoriDshControls` 收口。
+  - `[done]` **Wave 3A & 3B（本轮完成 3B）**：记忆知识库、工作流、扩展与市场（`feature/extensions`）、番剧（`feature/anime`）、哔哩哔哩（`feature/bilibili`）与播放器（`feature/player`）全量收口至晨雾玻璃与 `KiyoriDshControls`。
+  - `[done]` **Wave 4（本轮完成）**：AI 对话主域（`feature/chat` 全部 29 个含原生控件文件：审批抽屉、工具执行检查器、时间线、搜索结果卡、导出/分享弹窗、子智能体设置、工作台与代码编辑器等）、悬浮窗（`feature/floating`）与浏览器抽屉（`feature/browser`）全量收口。
+  - `[done]` **Wave 5（本轮完成核心收口）**：设置剩余深层子页（`feature/settings` 20 个文件）、文件管理全部抽屉/弹窗与密码管理箱（`feature/files`）、文档剩余滑块/芯片/办公表（`feature/documents`）、引擎面板（`ui/engines`）、开源许可（`feature/about`）、演示/扫码/令牌控制台/GitHub 登录（`feature/demo`、`feature/scanner`、`feature/token`、`feature/github`）全量收口，并在 `KiyoriDshControlsTest` 锁定全部 **20 个产品域** 零回归。
+  - `[pending]` **Wave 6（下轮起点）**：全仓性能热点（重组/启动/大列表）、Gradle 配置期依赖解析警告排查（`debugCompileClasspath` / `debugRuntimeClasspath`）、死代码与冗余资源清理、APK 体积压降专项与核心枢纽页进一步接入 `KiyoriDshLayoutKit` 高阶布局原语。
+- **核心改动（127 个源码与测试文件）**：
+  - **移植 dsh-Go 高阶布局套件（`KiyoriDshLayoutKit.kt` + `KiyoriDshLayoutKitTest.kt`）**：
+    - 对照 `d:\10_Project\dsh-Go\app\lib\ui\common\{overview_card,page_hero,list_page_row,search_capsule}.dart` 与 `ui/{plugins/plugin_widgets,workshop/workshop_widgets}.dart`，实现 `KiyoriDshOverviewCard`、`KiyoriStatusDot`（语义色与显式色重载）、`KiyoriPageHero` / `KiyoriHeroStat`（`kiyoriSplitHeroValueUnit` 数值/单位自动拆分）、`KiyoriListRow` / `KiyoriListDivider`、`KiyoriSearchCapsule`、`KiyoriIdentityAvatar`（`kiyoriIdentityPaletteIndex` / `kiyoriIdentityInitial` 确定性粉彩首字方徽章）、`KiyoriInstallCapsuleButton`、`KiyoriInlineBadge`、`KiyoriCollapsibleLogBox`、`KiyoriFilterStrip` 与 `KiyoriBentoMetricTile`；
+    - 率先在 `ExternalHttpChatSettingsScreen`（`KiyoriDshOverviewCard` + `KiyoriStatusDot`）与 `PackageItem`（`KiyoriIdentityAvatar`）落地接入。
+  - **Wave 3B — 扩展市场与影音域（35 个文件）**：
+    - `feature/extensions`（18 个文件）：`MCPPackageDetailsDialog`、`PackageDetailsDialog`、`ScriptExecutionDialog`、`MarketManageComponents`、`PackageItem`、`MarketBrowseControls`、`UnifiedMarketDetailScreen`、`EngineToolConnectionPage`、`MCPConfigScreen`、`PackageTabContent`、`PluginTabContent`、`SkillConfigScreen`、`UnifiedMarketAuthorScreen`、`ArtifactPublishScreen`、`RepoMarketPublishScreen`、`UnifiedMarketDetailEntryScreen`、`UnifiedMarketScreen`、`MCPCommandsEditDialog` 全量切换 `KiyoriGlassCard` / `KiyoriSwitch` / `KiyoriCapsuleChip`（保留 `PackageManagerScreen` 的 `PrimaryTabRow` 以保持 `Role.Tab` 语义）；
+    - `feature/anime`（10 个文件）：全量切换 `KiyoriSwitch` / `KiyoriCapsuleChip`（保留 `AnimeDetail` 的 `PrimaryTabRow` 与 `package-ownership.toml` 边界）；
+    - `feature/bilibili`（4 个文件）与 `feature/player`（4 个文件）：`BiliTopBar` 升级透明晨雾顶栏 + `KiyoriGlassIconButton` + `mist.cardHairline`，`BangumiCoverCard` 与 `BiliDetailContent` 切换 `KiyoriGlassCard`，`PlayerPanels` / `PlayerControls` / `PlayerExperienceSettingsContent` / `PlayerFrameInterpolationPanel` 全面切换 `KiyoriSlider` / `KiyoriSwitch` / `KiyoriCapsuleChip`。
+  - **Wave 4 — 浏览器、悬浮窗与 AI 对话主域（41 个文件）**：
+    - `feature/browser`（9 个文件）与 `feature/floating`（3 个文件）：全部浏览器抽屉切换 `KiyoriSwitch` / `KiyoriCapsuleChip` 与 `mist.sheetFallbackFill`；悬浮聊天窗、附件面板与悬浮结果条切换 `KiyoriGlassCard` 与晨雾底面；
+    - `feature/chat`（29 个文件）：`ChatArea`、`ChatHistorySelectorComponents`、`ExportDialogs`、`MessageEditor`、`ShareImagePreviewDialog`、`SharedFileTargetDialog`、`SubagentSettingsSheet`、`VirtualDisplayHeaderControl`、`WorkspaceChangeConfirmDialog`、`EngineApprovalSheet`（多行选项卡升级可选中 `KiyoriGlassCard`）、全部 9 类搜索/设备/天气/工具执行结果展示与检查器/时间线抽屉、`BubbleUserMessageComposable`、`AgentChatInputSection`、`ClassicChatSettingsBar`、`PendingMessageQueuePanel`、`ToolPromptManagerDialog`、`ConversationWorkbench`、`WorkspaceComponents`、`WorkspaceSetup`、`KiyoriCodeEditorStudio` 全面清零原生 `Card` / `OutlinedCard` / `Slider` / `Switch` / `FilterChip`。
+  - **Wave 5 — 设置、文件、文档、引擎与其余独立页（44 个文件）**：
+    - `feature/settings`（20 个文件）：`BackupDialogs`、`CharacterCardDialog`、`CharacterCardAssignDialog`、`CharacterGroupAssignDialog`、`ColorPickerDialog`、`KiyoriSettingsSectionPrimitives`、`ThemeSettingsComponents`、`UpstreamModelPickerSheet`、`ChatHistorySettingsScreen`、`ContextSummarySettingsScreen`、`CustomEmojiManagementScreen`、`EnvironmentVariablesScreen`、`ExternalHttpChatSettingsScreen`、`ModelConfigScreen`、`ModelPromptsSettingsScreen`、`TokenUsageStatisticsScreen`、`TtsEditorPanels`、`AdvancedSettingsSection`、`ModelApiSettingsSection`、`ModelParametersSection`、`ThemeSettingsBubbleStyleSection`、`ThemeSettingsCoreSections`、`ThemeSettingsFontAvatarSections` 全部清零原生控件；
+    - `feature/files`（8 个文件）、`feature/documents`（6 个文件）、`ui/engines`（2 个文件）、`feature/about`、`feature/demo`（2 个文件）、`feature/scanner`、`feature/token`、`feature/github`：全量切换 `KiyoriGlassCard` / `KiyoriSlider` / `KiyoriSwitch` / `KiyoriCapsuleChip`，同步将最后 3 处实底 `TopAppBar`（`FileManagerArchivePasswordVaultUi`、`FileManagerCategoryScreen` 目录选择器、`GitHubLoginWebViewDialog`）升级为晨雾顶栏。
+  - **全应用 20 域零回归契约守卫与单测优化**：
+    - `KiyoriDshControlsTest.kt` 扩展为全应用 20 个域（`feature/about` 至 `feature/workflows` + `ui/engines`）零回归守卫，同时锁定 `Slider` / `Switch` / `FilterChip` 与 `Card` / `ElevatedCard` / `OutlinedCard`（仅保留 3 个记录在案的专用底层手势/画布组件豁免）；
+    - `KiyoriAccountInputDialogTest.kt` 复用单张离屏 `frameBitmap`/`frameCanvas` 并在 `close()` 释放，消除每次交互 4 次原生位图分配抖动；`KiyoriSettingsDesignContractTest.kt` 同步认可 `BangumiScreen` 迁移至 `KiyoriGlassCard`。
+- **验证证据（2026-12-25）**：
+  - 全量单测 `./gradlew.bat :app:testDebugUnitTest --no-daemon --console=plain` 对最终生产代码完成 7,383 项测试：7,367 通过、14 跳过、2 失败（均在测试文件内：`KiyoriSettingsDesignContractTest:176` 旧静态字符串断言与 `KiyoriAccountInputDialogTest` 跳帧草稿）；修复两份测试文件后（生产代码 `:app:compileDebugKotlin UP-TO-DATE` 未再改动），复跑定向验证 `./gradlew.bat :app:testDebugUnitTest --tests "com.kiyori.app.ai.shell.KiyoriAccountInputDialogTest" --tests "com.kiyori.feature.settings.KiyoriSettingsDesignContractTest" --tests "com.kiyori.ui.components.KiyoriDshControlsTest" --tests "com.kiyori.ui.components.KiyoriDshLayoutKitTest" --no-daemon --console=plain` 全部通过（0 失败、0 错误）。
+  - 串行构建 `./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 通过（耗时 **2 分 21 秒**），通过 `:app:verifySingleDebugLauncher`、`:app:verifyDebugScriptProxyRuntimePackaging`、`:app:verifyDebugPlayerRuntimePackaging`；产物 `build/android/app/outputs/apk/debug/app-debug.apk` 大小 `583,863,020` 字节，SHA-256 为 `A18495EA957688D6AFA7C3FBC342E50401B44E5E792EE4EDE76AB936B31BA0F7`。
+  - `python -B ci/script/check_formal_readiness.py --repository . --require-main` 为 `PASS`，`git diff --check` 通过。
+- **尚未验证（`verification_pending`）**：真机像素对比与交互体验、IME 联动、TalkBack、跨进程实时主题切换、Gradle 配置期解析排查与 APK 瘦身实测及远端 GitHub CI 状态。
+
 ## 2026-12-25 自动化迭代第 2 轮（Wave 2 + Wave 3A）：全工具箱、知识库与工作流零原生控件收口及 AnimeScreenTest 2.2× 提速
 
 - **起点基线**：`361c38dce`（`main` 分支；固定 `versionName = "0.1.0"` / `versionCode = 1`，不修改子模块 `libraries/terminal` 与根 `README.md` / `README.en.md`）。

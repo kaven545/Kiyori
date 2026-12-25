@@ -487,9 +487,20 @@ internal fun CategoryDestinationPicker(root: String, move: Boolean, onDismiss: (
         dismissOnBackPress = false, decorFitsSystemWindows = false)) {
         KiyoriDialogOwnsScrim()
         BackHandler(onBack = ::up)
-        Surface(Modifier.fillMaxSize()) {
-            Scaffold(contentWindowInsets = WindowInsets.safeDrawing, topBar = {
-                TopAppBar(title = {
+        val mist = com.kiyori.design.theme.kiyoriMistBackdropColors()
+        Surface(Modifier.fillMaxSize(), color = androidx.compose.ui.graphics.Color.Transparent) {
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = mist.backdropTop,
+                contentWindowInsets = WindowInsets.safeDrawing,
+                topBar = {
+                Column {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = mist.chromeFill,
+                        scrolledContainerColor = mist.chromeFill,
+                    ),
+                    title = {
                     Text(
                         title,
                         Modifier.semantics { heading() },
@@ -501,6 +512,8 @@ internal fun CategoryDestinationPicker(root: String, move: Boolean, onDismiss: (
                 }, navigationIcon = {
                     IconButton(onClick = ::up) { Icon(Icons.AutoMirrored.Filled.ArrowBack, if (path == root) "取消选择目标" else "返回上一级", Modifier.size(KiyoriSearchGeometry.icon.dp), tint = MaterialTheme.colorScheme.onSurface) }
                 })
+                HorizontalDivider(thickness = com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
+                }
             }, bottomBar = { KiyoriBottomBarRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 TextButton(onClick = onDismiss, shape = KiyoriUiShapes.control) { Text("取消") }
                 Button(enabled = !loading && error == null, onClick = { onChoose(path) }, shape = KiyoriUiShapes.control) { Text(confirmLabel) }

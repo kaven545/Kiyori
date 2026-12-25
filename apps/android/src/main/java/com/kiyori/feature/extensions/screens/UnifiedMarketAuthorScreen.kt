@@ -170,12 +170,9 @@ private fun MarketAuthorHeaderCard(
     displayName: String,
     avatarUrl: String
 ) {
-    Card(
+    com.kiyori.ui.components.KiyoriGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
-        ),
-        shape = KiyoriUiShapes.card
+        cornerRadius = 18.dp,
     ) {
         Row(
             modifier = Modifier
@@ -327,10 +324,9 @@ private fun MarketAuthorEntryRelationChip(relation: String) {
 
 @Composable
 private fun MarketAuthorLoadingCard() {
-    Card(
+    com.kiyori.ui.components.KiyoriGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)),
-        shape = KiyoriUiShapes.card
+        cornerRadius = 16.dp,
     ) {
         Row(
             modifier = Modifier

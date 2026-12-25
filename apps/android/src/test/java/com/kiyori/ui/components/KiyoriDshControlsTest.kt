@@ -19,17 +19,38 @@ class KiyoriDshControlsTest {
     }
 
     @Test
-    fun `refactored toolbox knowledge and workflow domains do not regress to raw material sliders switches or filter chips`() {
+    fun `refactored domains do not regress to raw material sliders switches filter chips or cards`() {
         val sourceRoot = resolveAndroidMainSourceRoot()
         val guardedRoots = listOf(
-            "feature/toolbox",
+            "feature/about",
+            "feature/anime",
+            "feature/assistant",
+            "feature/bilibili",
+            "feature/browser",
+            "feature/chat",
+            "feature/demo",
+            "feature/documents",
+            "feature/extensions",
+            "feature/files",
+            "feature/floating",
             "feature/knowledge",
+            "feature/player",
+            "feature/reading",
+            "feature/scanner",
+            "feature/settings",
+            "feature/token",
+            "feature/toolbox",
             "feature/workflows",
+            "ui/engines",
         )
-        val rawControlPattern = Regex("""(?<![\w.])(Slider|Switch|FilterChip)\(""")
+        val rawControlPattern = Regex("""(?<![\w.])(Slider|Switch|FilterChip|ElevatedCard|OutlinedCard|Card)\(""")
         val allowedExceptions = setOf(
             // 音乐播放专用极细拖拽进度条（含自定义 Canvas 轨道与 keepThemeColor）
             "feature/toolbox/music/MusicPlayerSettingsDrawer.kt",
+            // 文档阅读专用 Initial-pass 完整触摸独占进度条
+            "feature/documents/DocumentReaderSlider.kt",
+            // 工作流画布自定义拖拽与长按手势节点卡
+            "feature/workflows/components/DraggableNodeCard.kt",
         )
 
         val violations = mutableListOf<String>()
@@ -52,7 +73,7 @@ class KiyoriDshControlsTest {
                 }
         }
         assertEquals(
-            "已统一 dsh-Go 控件的模块禁止回退至原生 Material3 Slider/Switch/FilterChip，请改用 KiyoriSlider / KiyoriSwitch / KiyoriCapsuleChip",
+            "已统一 dsh-Go 控件的模块禁止回退至原生 Material3 Slider/Switch/FilterChip/Card/ElevatedCard/OutlinedCard，请改用 KiyoriSlider / KiyoriSwitch / KiyoriCapsuleChip / KiyoriGlassCard",
             emptyList<String>(),
             violations,
         )

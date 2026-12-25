@@ -175,13 +175,12 @@ fun CommandResultDialog(
 /** Error card that displays when a feature requires permissions that aren't granted */
 @Composable
 fun FeatureErrorCard(message: String) {
-    Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = KiyoriUiShapes.card,
-            colors =
-                    CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer
-                    )
+    com.kiyori.ui.components.KiyoriGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        tier = com.kiyori.design.theme.KiyoriSurfaceTier.CARD,
+        cornerRadius = 16.dp,
+        containerColor = MaterialTheme.colorScheme.errorContainer,
+        borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.4f),
     ) {
         Text(
                 text = message,
@@ -196,13 +195,10 @@ fun FeatureErrorCard(message: String) {
 @Composable
 fun SampleCommandsCard(commands: List<Pair<String, String>>, onCommandSelected: (String) -> Unit) {
     val surfaces = kiyoriSurfaceColors()
-    Card(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-            shape = KiyoriUiShapes.card,
-            colors =
-                    CardDefaults.cardColors(
-                            containerColor = surfaces.card
-                    )
+    com.kiyori.ui.components.KiyoriGlassCard(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        tier = com.kiyori.design.theme.KiyoriSurfaceTier.CARD,
+        cornerRadius = 16.dp,
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(

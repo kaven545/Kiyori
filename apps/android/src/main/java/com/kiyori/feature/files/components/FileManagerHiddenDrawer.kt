@@ -120,6 +120,6 @@ private fun HiddenSwitch(title: String, description: String, checked: Boolean, o
             Text(title, style = MaterialTheme.typography.titleSmall)
             Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked, onCheckedChange = null)
+        com.kiyori.ui.components.KiyoriSwitch(checked = checked, onCheckedChange = null)
     }
 }

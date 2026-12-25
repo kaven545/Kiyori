@@ -90,7 +90,7 @@ internal fun BiliCommentsScreen(part: BiliPart, title: String, api: BiliLibraryA
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(state.total?.let { "评论 $it" } ?: "评论区", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                     BiliCommentOrder.entries.forEach { sort ->
-                        FilterChip(selected = order == sort, onClick = { if (order != sort) order = sort }, label = { Text(sort.label) })
+                        com.kiyori.ui.components.KiyoriCapsuleChip(label = sort.label, selected = order == sort, onClick = { if (order != sort) order = sort }, compact = true)
                     }
                 }
             }

@@ -347,16 +347,14 @@ fun ModelConfigScreen(
             val corruptedState = selectedConfigLoadState as? ModelConfigManager.ModelConfigLoadState.Corrupted
             if (corruptedState != null) {
                 item(key = "corrupted_config_banner_${corruptedState.configId}") {
-                    Card(
+                    com.kiyori.ui.components.KiyoriGlassCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 8.dp),
-                        shape = KiyoriUiShapes.groupCard,
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer
-                        ),
-                        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
-                        elevation = CardDefaults.cardElevation(defaultElevation = KiyoriSurfaceTokens.flatElevation)
+                        tier = com.kiyori.design.theme.KiyoriSurfaceTier.CARD,
+                        cornerRadius = 16.dp,
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.45f),
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),

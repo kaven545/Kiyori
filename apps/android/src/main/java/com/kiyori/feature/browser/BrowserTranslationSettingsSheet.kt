@@ -67,11 +67,12 @@ internal fun BrowserTranslationSettingsSheet(
             Text("翻译服务", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 BrowserTranslationProvider.entries.forEach { provider ->
-                    FilterChip(
+                    com.kiyori.ui.components.KiyoriCapsuleChip(
+                        label = provider.label,
                         selected = draft.provider == provider,
                         enabled = editable,
                         onClick = {
-                            if (draft.provider == provider) return@FilterChip
+                            if (draft.provider == provider) return@KiyoriCapsuleChip
                             saving = true
                             scope.launch {
                                 try { draft = store.load(provider); showKey = false; error = null }
@@ -80,8 +81,7 @@ internal fun BrowserTranslationSettingsSheet(
                                 finally { saving = false }
                             }
                         },
-                        label = { Text(provider.label) },
-                        shape = KiyoriUiShapes.control,
+                        compact = true,
                     )
                 }
             }

@@ -1157,11 +1157,10 @@ private fun SettingsSwitchRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Switch(
+        com.kiyori.ui.components.KiyoriSwitch(
             checked = checked,
             onCheckedChange = null,
             enabled = enabled,
-            colors = kiyoriSettingsSwitchColors(),
         )
     }
 }

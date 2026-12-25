@@ -64,8 +64,8 @@ internal fun FileManagerArchiveActionOptions(manager: FileManagerViewModel, stat
         }
         if (state.kind == FileManagerActionKind.EXTRACT) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(state.archiveIntoDirectory, { manager.updateArchiveAction(intoDirectory = true) }, enabled = enabled, label = { Text("解压到当前目录") })
-                FilterChip(!state.archiveIntoDirectory, { manager.updateArchiveAction(intoDirectory = false) }, enabled = enabled, label = { Text("新建文件夹") })
+                com.kiyori.ui.components.KiyoriCapsuleChip(label = "解压到当前目录", selected = state.archiveIntoDirectory, enabled = enabled, onClick = { manager.updateArchiveAction(intoDirectory = true) })
+                com.kiyori.ui.components.KiyoriCapsuleChip(label = "新建文件夹", selected = !state.archiveIntoDirectory, enabled = enabled, onClick = { manager.updateArchiveAction(intoDirectory = false) })
             }
             if (!state.archiveFromPreview) {
                 ArchiveCheck(state.archiveDeleteSource, "解压后删除源压缩包", enabled) { manager.updateArchiveAction(deleteSource = it) }

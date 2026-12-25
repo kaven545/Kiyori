@@ -980,11 +980,9 @@ private fun MarketActionChooserDialog(
 
 @Composable
 private fun MarketAccountLoadingCard() {
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
-        ),
-        shape = KiyoriUiShapes.card
+    com.kiyori.ui.components.KiyoriGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 16.dp,
     ) {
         Row(
             modifier = Modifier
@@ -1013,11 +1011,9 @@ private fun MarketAccountCard(
     onLogin: () -> Unit,
     onLogout: () -> Unit
 ) {
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
-        ),
-        shape = KiyoriUiShapes.card
+    com.kiyori.ui.components.KiyoriGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 18.dp,
     ) {
         if (isLoggedIn && currentUser != null) {
             Row(

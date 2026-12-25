@@ -172,11 +172,10 @@ private fun ToolResultDetailDialog(
             onDismissRequest = onDismiss,
             properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = true)
     ) {
-        Card(
-                modifier = cardModifier,
-                shape = KiyoriUiShapes.card,
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        com.kiyori.ui.components.KiyoriGlassCard(
+            modifier = cardModifier,
+            tier = com.kiyori.design.theme.KiyoriSurfaceTier.SHEET,
+            cornerRadius = 20.dp,
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 // 标题栏

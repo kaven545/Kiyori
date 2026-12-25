@@ -363,12 +363,11 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
                         serviceConsoleOptions(customConfig, urlConfigManager.presets)
                     }
                     options.forEach { provider ->
-                        FilterChip(
+                        com.kiyori.ui.components.KiyoriCapsuleChip(
+                            label = provider.name,
                             selected = urlConfig?.let(::serviceConsoleIdentity) == serviceConsoleIdentity(provider),
                             enabled = !saving,
                             onClick = { selectProvider(provider) },
-                            shape = KiyoriUiShapes.control,
-                            label = { Text(provider.name, style = MaterialTheme.typography.labelMedium, maxLines = 1) },
                         )
                     }
                 }

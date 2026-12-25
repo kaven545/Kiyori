@@ -519,15 +519,22 @@ internal fun PlayerPanelToggle(title: String, description: String, checked: Bool
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (description.isNotBlank()) Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked, onCheckedChange = null, modifier = Modifier.scale(0.8f))
+        com.kiyori.ui.components.KiyoriSwitch(checked, onCheckedChange = null, modifier = Modifier.scale(0.86f))
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun <T> PlayerChoiceRow(options: List<Pair<String, T>>, value: T, onSelect: (T) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        options.forEach { (label, option) -> FilterChip(selected = value == option, onClick = { onSelect(option) }, shape = KiyoriUiShapes.pill, label = { Text(label) }) }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        options.forEach { (label, option) ->
+            com.kiyori.ui.components.KiyoriCapsuleChip(
+                label = label,
+                selected = value == option,
+                onClick = { onSelect(option) },
+                compact = true,
+            )
+        }
     }
 }
 
@@ -539,7 +546,7 @@ internal fun PlayerValueSlider(title: String, value: Int, range: IntRange, unit:
             Text(title, Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.bodyMedium)
             Text("${draft.roundToInt()}$unit", color = MaterialTheme.colorScheme.primary, style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelLarge))
         }
-        Slider(
+        com.kiyori.ui.components.KiyoriSlider(
             value = draft,
             onValueChange = { draft = it },
             valueRange = range.first.toFloat()..range.last.toFloat(),

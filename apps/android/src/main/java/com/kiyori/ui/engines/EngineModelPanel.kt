@@ -577,7 +577,8 @@ private fun AntigravityUnifiedModelPanel(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    FilterChip(
+                    com.kiyori.ui.components.KiyoriCapsuleChip(
+                        label = "由模型决定",
                         selected = activeEffort == null,
                         enabled = execution.editable && !overview.catalogLoading,
                         onClick = {
@@ -585,12 +586,11 @@ private fun AntigravityUnifiedModelPanel(
                                 execution.applyChoice(current.copy(effortId = null)) {}
                             }
                         },
-                        label = { Text("由模型决定") },
-                        modifier = Modifier.heightIn(min = 42.dp),
                     )
                     activeEfforts.forEach { level ->
                         val isSelected = activeEffort == level.value
-                        FilterChip(
+                        com.kiyori.ui.components.KiyoriCapsuleChip(
+                            label = level.displayName,
                             selected = isSelected,
                             enabled = execution.editable && !overview.catalogLoading,
                             onClick = {
@@ -598,8 +598,6 @@ private fun AntigravityUnifiedModelPanel(
                                     execution.applyChoice(current.copy(effortId = level.value)) {}
                                 }
                             },
-                            label = { Text(level.displayName) },
-                            modifier = Modifier.heightIn(min = 42.dp),
                         )
                     }
                 }
@@ -801,18 +799,14 @@ private fun CodexUnifiedModelPanel(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         availableAccounts.forEach { account ->
-                            FilterChip(
+                            com.kiyori.ui.components.KiyoriCapsuleChip(
+                                label = listOfNotNull(
+                                    account.title,
+                                    account.workspaceName,
+                                    "默认".takeIf { account.partitionId == managedOverview.directory.defaultId },
+                                ).joinToString(" · "),
                                 selected = account.partitionId == accountId,
                                 onClick = { browsingId = account.partitionId },
-                                label = {
-                                    Text(
-                                        listOfNotNull(
-                                            account.title,
-                                            account.workspaceName,
-                                            "默认".takeIf { account.partitionId == managedOverview.directory.defaultId },
-                                        ).joinToString(" · "),
-                                    )
-                                },
                             )
                         }
                     }
@@ -1109,12 +1103,11 @@ private fun CodexUnifiedModelPanel(
             ) {
                 (listOf<String?>(null) + activeModel.supportedEfforts).forEach { level ->
                     val isSelected = activeEffort == level
-                    FilterChip(
+                    com.kiyori.ui.components.KiyoriCapsuleChip(
+                        label = level ?: stringResource(R.string.ex_auto),
                         selected = isSelected,
                         enabled = execution.editable && !loading,
                         onClick = { if (!isSelected) execution.applyChoice(nextBase.copy(effortId = level)) {} },
-                        label = { Text(level ?: stringResource(R.string.ex_auto)) },
-                        modifier = Modifier.heightIn(min = 42.dp),
                     )
                 }
             }
@@ -1131,7 +1124,8 @@ private fun CodexUnifiedModelPanel(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                FilterChip(
+                com.kiyori.ui.components.KiyoriCapsuleChip(
+                    label = "标准",
                     selected = activeSpeed != "fast",
                     enabled = execution.editable && !loading,
                     onClick = {
@@ -1139,10 +1133,9 @@ private fun CodexUnifiedModelPanel(
                             execution.applyChoice(nextBase.copy(serviceTier = "standard")) {}
                         }
                     },
-                    label = { Text("标准") },
-                    modifier = Modifier.heightIn(min = 42.dp),
                 )
-                FilterChip(
+                com.kiyori.ui.components.KiyoriCapsuleChip(
+                    label = "快速",
                     selected = activeSpeed == "fast",
                     enabled = execution.editable && !loading,
                     onClick = {
@@ -1150,8 +1143,6 @@ private fun CodexUnifiedModelPanel(
                             pendingFastConfirm = nextBase.copy(serviceTier = "fast")
                         }
                     },
-                    label = { Text("快速") },
-                    modifier = Modifier.heightIn(min = 42.dp),
                 )
             }
         }
@@ -1354,14 +1345,13 @@ private fun InlineCarrySummarySubpage(
                 1 to stringResource(R.string.ex_recent),
                 2 to stringResource(R.string.ex_excerpt),
             ).forEach { (idx, label) ->
-                FilterChip(
+                com.kiyori.ui.components.KiyoriCapsuleChip(
+                    label = label,
                     selected = branchMode == idx,
                     onClick = {
                         branchMode = idx
                         branchDraftText = branchDraft(execution.messages, idx)
                     },
-                    label = { Text(label) },
-                    modifier = Modifier.heightIn(min = 40.dp),
                 )
             }
         }

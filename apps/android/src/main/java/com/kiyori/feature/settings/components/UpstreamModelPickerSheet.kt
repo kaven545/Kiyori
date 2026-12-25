@@ -233,10 +233,10 @@ internal fun UpstreamModelPickerSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                FilterChip(
+                com.kiyori.ui.components.KiyoriCapsuleChip(
+                    label = "${stringResource(R.string.assistant_ws_chosen)} · ${selectedModels.size}",
                     selected = selectedOnly,
                     onClick = { selectedOnly = !selectedOnly },
-                    label = { Text("${stringResource(R.string.assistant_ws_chosen)} · ${selectedModels.size}") },
                 )
                 Text(
                     text = stringResource(R.string.assistant_ws_matches, filteredModels.size, models.size),

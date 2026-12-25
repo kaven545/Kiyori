@@ -346,24 +346,22 @@ internal fun ToolExecutionInspectorDrawer(
                     .padding(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                FilterChip(
+                val inputBase = stringResource(R.string.tool_inspector_tab_input)
+                com.kiyori.ui.components.KiyoriCapsuleChip(
+                    label = if (parsedParams.isNotEmpty()) "$inputBase (${parsedParams.size})" else inputBase,
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    label = {
-                        val base = stringResource(R.string.tool_inspector_tab_input)
-                        Text(if (parsedParams.isNotEmpty()) "$base (${parsedParams.size})" else base)
-                    },
                 )
-                FilterChip(
+                com.kiyori.ui.components.KiyoriCapsuleChip(
+                    label = stringResource(R.string.tool_inspector_tab_output),
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    label = { Text(stringResource(R.string.tool_inspector_tab_output)) },
                 )
                 if (rawXmlText.isNotBlank()) {
-                    FilterChip(
+                    com.kiyori.ui.components.KiyoriCapsuleChip(
+                        label = stringResource(R.string.tool_inspector_tab_raw),
                         selected = selectedTab == 2,
                         onClick = { selectedTab = 2 },
-                        label = { Text(stringResource(R.string.tool_inspector_tab_raw)) },
                     )
                 }
             }

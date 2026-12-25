@@ -266,7 +266,8 @@ internal fun TtsAdvancedSettings(
             )
             cleanerPresets.forEach { (label, regex) ->
                 val active = profile.cleanerRegexs.contains(regex)
-                FilterChip(
+                com.kiyori.ui.components.KiyoriCapsuleChip(
+                    label = label,
                     selected = active,
                     enabled = enabled,
                     onClick = {
@@ -278,7 +279,6 @@ internal fun TtsAdvancedSettings(
                         cleanerRegexDraft = updated.joinToString("\n")
                         edit { it.copy(cleanerRegexs = updated) }
                     },
-                    label = { Text(label) },
                 )
             }
         }

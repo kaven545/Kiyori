@@ -221,31 +221,11 @@ internal fun <T> KiyoriSettingsChoiceChipsRow(
         ) {
             options.forEach { (value, label) ->
                 val isSelected = value == selected
-                FilterChip(
+                com.kiyori.ui.components.KiyoriCapsuleChip(
+                    label = label,
                     selected = isSelected,
-                    onClick = { if (enabled) onSelect(value) },
                     enabled = enabled,
-                    label = {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    shape = KiyoriUiShapes.control,
-                    colors =
-                        FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = colors.accent.copy(alpha = 0.14f),
-                            selectedLabelColor = colors.accent,
-                        ),
-                    border =
-                        FilterChipDefaults.filterChipBorder(
-                            enabled = enabled,
-                            selected = isSelected,
-                            borderColor = colors.divider,
-                            selectedBorderColor = colors.accent,
-                        ),
+                    onClick = { if (enabled) onSelect(value) },
                 )
             }
         }

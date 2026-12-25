@@ -320,11 +320,10 @@ internal fun DeviceActionToolResultDisplay(
 ) {
     val appLocale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
     val isZh = appLocale.language.startsWith("zh", ignoreCase = true)
-    Card(
+    com.kiyori.ui.components.KiyoriGlassCard(
         modifier = modifier.fillMaxWidth().padding(vertical = 3.dp),
-        shape = KiyoriUiShapes.card,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        tier = com.kiyori.design.theme.KiyoriSurfaceTier.CARD,
+        cornerRadius = 16.dp,
     ) {
         when (data) {
             is DeviceActionCardData.Flashlight -> {

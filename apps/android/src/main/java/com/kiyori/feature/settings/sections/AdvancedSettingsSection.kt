@@ -473,7 +473,7 @@ fun AdvancedSettingsSection(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Switch(
+                com.kiyori.ui.components.KiyoriSwitch(
                     checked = useApiKeyPool,
                     enabled = canEdit,
                     onCheckedChange = {

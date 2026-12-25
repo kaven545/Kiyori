@@ -94,7 +94,7 @@ import org.json.JSONObject
                                 field("响应变量 JSON",config,"variables",multiline = true,json = true)
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text("使用播放页地址模板",Modifier.weight(1f))
-                                    Switch(parsed?.optJSONObject(config)?.optJSONObject("episodePage") != null,{ enabled ->
+                                    com.kiyori.ui.components.KiyoriSwitch(parsed?.optJSONObject(config)?.optJSONObject("episodePage") != null,{ enabled ->
                                         val root = JSONObject(raw)
                                         val chapter = root.optJSONObject(config) ?: JSONObject().also { root.put(config,it) }
                                         if(enabled) chapter.put("episodePage",JSONObject().put("url","@episodeUrl").put("query",JSONObject())) else chapter.remove("episodePage")
@@ -115,10 +115,10 @@ import org.json.JSONObject
                     if(section == "解析与验证") {
                     for(key in listOf("usePost","useLegacyParser","adBlocker")) Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(when(key) { "usePost" -> "传统搜索使用 POST"; "adBlocker" -> "HLS 广告过滤"; else -> "简易 iframe 解析" },Modifier.weight(1f))
-                        Switch(parsed?.optBoolean(key) == true,{ write(listOf(key),it) })
+                        com.kiyori.ui.components.KiyoriSwitch(parsed?.optBoolean(key) == true,{ write(listOf(key),it) })
                     }
                     Text("反爬虫配置",style = MaterialTheme.typography.titleSmall)
-                    Row(verticalAlignment = Alignment.CenterVertically) { Text("启用验证",Modifier.weight(1f)); Switch(parsed?.optJSONObject("antiCrawlerConfig")?.optBoolean("enabled") == true,{ write(listOf("antiCrawlerConfig","enabled"),it) }) }
+                    Row(verticalAlignment = Alignment.CenterVertically) { Text("启用验证",Modifier.weight(1f)); com.kiyori.ui.components.KiyoriSwitch(parsed?.optJSONObject("antiCrawlerConfig")?.optBoolean("enabled") == true,{ write(listOf("antiCrawlerConfig","enabled"),it) }) }
                     for(key in listOf("captchaType","captchaDetectType")) {
                         AnimeChoiceMenu(value(listOf("antiCrawlerConfig",key)).ifBlank { "1" },listOf("1","2","3"),{ write(listOf("antiCrawlerConfig",key),it.toInt()) })
                         Text(if(key == "captchaType") "验证：1 图片 / 2 按钮 / 3 脚本" else "检测：1 XPath / 2 文本 / 3 正则",style = MaterialTheme.typography.bodySmall)

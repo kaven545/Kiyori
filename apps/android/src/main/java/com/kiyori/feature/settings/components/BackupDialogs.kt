@@ -29,8 +29,6 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,10 +54,12 @@ import com.ai.assistance.operit.data.converter.ExportFormat
 import com.ai.assistance.operit.data.model.ChatHistory
 import com.ai.assistance.operit.data.model.ImportStrategy
 import com.ai.assistance.operit.data.model.MemorySpace
+import com.kiyori.design.theme.KiyoriSurfaceTier
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriGlassCard
 
 @Composable
 fun DeleteConfirmationDialog(
@@ -148,22 +148,19 @@ fun StrategyOption(
     onClick: () -> Unit
 ) {
     val mist = kiyoriMistBackdropColors()
-    Card(
+    KiyoriGlassCard(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
-        shape = KiyoriUiShapes.control,
-        colors = CardDefaults.cardColors(
-            containerColor = if (selected)
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
-            else
-                mist.cardFill
-        ),
-        border = if (selected)
-            BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
-        else
-            BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline)
+        tier = KiyoriSurfaceTier.CARD,
+        cornerRadius = 12.dp,
+        containerColor = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
+        } else {
+            mist.cardFill
+        },
+        borderColor = if (selected) MaterialTheme.colorScheme.primary else mist.cardHairline,
     ) {
         Row(
             modifier = Modifier
@@ -213,23 +210,20 @@ fun ProfileSelectionDialog(
             ) {
                 items(profiles, key = { it.id }) { profile ->
                     val isSelected = selectedProfileId == profile.id
-                    Card(
+                    KiyoriGlassCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 52.dp)
                             .padding(vertical = 4.dp)
                             .selectable(selected = isSelected, role = Role.RadioButton, onClick = { onProfileSelected(profile.id) }),
-                        shape = KiyoriUiShapes.control,
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (isSelected)
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
-                            else
-                                mist.cardFill
-                        ),
-                        border = if (isSelected)
-                            BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
-                        else
-                            BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline)
+                        tier = KiyoriSurfaceTier.CARD,
+                        cornerRadius = 12.dp,
+                        containerColor = if (isSelected) {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
+                        } else {
+                            mist.cardFill
+                        },
+                        borderColor = if (isSelected) MaterialTheme.colorScheme.primary else mist.cardHairline,
                     ) {
                         Row(
                             modifier = Modifier
@@ -362,23 +356,20 @@ private fun ChatHistoryExportOption(
     } else {
         history.title
     }
-    Card(
+    val mist = kiyoriMistBackdropColors()
+    KiyoriGlassCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
             .toggleable(value = selected, role = Role.Checkbox, onValueChange = onSelectionChange),
-        colors = CardDefaults.cardColors(
-            containerColor = if (selected) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-            } else {
-                MaterialTheme.colorScheme.surface
-            },
-        ),
-        border = if (selected) {
-            BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+        tier = KiyoriSurfaceTier.CARD,
+        cornerRadius = 12.dp,
+        containerColor = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.36f)
         } else {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            mist.cardFill
         },
+        borderColor = if (selected) MaterialTheme.colorScheme.primary else mist.cardHairline,
     ) {
         Row(
             modifier = Modifier
@@ -587,21 +578,20 @@ fun ImportFormatOption(
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    Card(
+    val mist = kiyoriMistBackdropColors()
+    KiyoriGlassCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
-        colors = CardDefaults.cardColors(
-            containerColor = if (selected)
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-            else
-                MaterialTheme.colorScheme.surface
-        ),
-        border = if (selected)
-            BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-        else
-            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        tier = KiyoriSurfaceTier.CARD,
+        cornerRadius = 12.dp,
+        containerColor = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.36f)
+        } else {
+            mist.cardFill
+        },
+        borderColor = if (selected) MaterialTheme.colorScheme.primary else mist.cardHairline,
     ) {
         Row(
             modifier = Modifier
@@ -638,21 +628,20 @@ fun FormatOption(
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    Card(
+    val mist = kiyoriMistBackdropColors()
+    KiyoriGlassCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
-        colors = CardDefaults.cardColors(
-            containerColor = if (selected)
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-            else
-                MaterialTheme.colorScheme.surface
-        ),
-        border = if (selected)
-            BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-        else
-            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        tier = KiyoriSurfaceTier.CARD,
+        cornerRadius = 12.dp,
+        containerColor = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.36f)
+        } else {
+            mist.cardFill
+        },
+        borderColor = if (selected) MaterialTheme.colorScheme.primary else mist.cardHairline,
     ) {
         Row(
             modifier = Modifier
@@ -741,11 +730,12 @@ fun ModelConfigExportWarningDialog(
                     )
                 }
 
-                Card(
-                    colors =
-                        CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f),
-                        ),
+                KiyoriGlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    tier = KiyoriSurfaceTier.CARD,
+                    cornerRadius = 12.dp,
+                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f),
+                    borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.35f),
                 ) {
                     Column(
                         modifier = Modifier.padding(12.dp),
@@ -781,11 +771,11 @@ fun ModelConfigExportWarningDialog(
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Bold,
                 )
-                Card(
-                    colors =
-                        CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        ),
+                KiyoriGlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    tier = KiyoriSurfaceTier.CARD,
+                    cornerRadius = 12.dp,
+                    containerColor = kiyoriMistBackdropColors().sunkenFill,
                 ) {
                     Text(
                         text = exportPath,

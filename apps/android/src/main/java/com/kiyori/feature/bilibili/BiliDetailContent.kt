@@ -186,15 +186,21 @@ internal fun BiliDetailContent(detail: BiliDetail, api: BiliLibraryApi, active: 
             LazyRow(state = rememberLazyListState(initialFirstVisibleItemIndex = detail.seasons.indexOfFirst { it.id == detail.seasonId }.coerceAtLeast(0)),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(detail.seasons, key = { it.id }) { season ->
-                    FilterChip(selected = season.id == detail.seasonId, enabled = !busy, onClick = { if (season.id != detail.seasonId) onSeason(season.id) },
-                        label = { Text(season.title, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis) }, modifier = Modifier.widthIn(max = 180.dp))
+                    com.kiyori.ui.components.KiyoriCapsuleChip(
+                        label = season.title,
+                        selected = season.id == detail.seasonId,
+                        enabled = !busy,
+                        onClick = { if (season.id != detail.seasonId) onSeason(season.id) },
+                        compact = true,
+                        modifier = Modifier.widthIn(max = 180.dp),
+                    )
                 }
             }
         }
         if (part == null) item { Text("该内容没有可用分集", color = MaterialTheme.colorScheme.error) }
         else {
             item {
-                OutlinedCard(onClick = { onComments(part) }, enabled = !busy && part.aid > 0, modifier = Modifier.fillMaxWidth()) {
+                com.kiyori.ui.components.KiyoriGlassCard(onClick = { onComments(part) }, enabled = !busy && part.aid > 0, modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
                     Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Outlined.ChatBubbleOutline, null, Modifier.size(20.dp), tint = kiyoriIconColor(Icons.Outlined.ChatBubbleOutline))
                         Column(Modifier.weight(1f)) {
@@ -207,7 +213,7 @@ internal fun BiliDetailContent(detail: BiliDetail, api: BiliLibraryApi, active: 
                 }
             }
             item {
-                OutlinedCard(onClick = { selectedParts = setOf(part.key); selectPart = true }, enabled = !busy && detail.parts.size > 1, modifier = Modifier.fillMaxWidth()) {
+                com.kiyori.ui.components.KiyoriGlassCard(onClick = { selectedParts = setOf(part.key); selectPart = true }, enabled = !busy && detail.parts.size > 1, modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
                     Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Outlined.VideoLibrary, null, Modifier.size(20.dp), tint = kiyoriIconColor(Icons.Outlined.VideoLibrary))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

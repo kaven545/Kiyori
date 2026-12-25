@@ -372,11 +372,12 @@ internal fun AnimeProxyOverviewDialog(
                         ).forEach { (mode, label) ->
                             val selected = snapshot.mode == mode ||
                                 (mode == KiyoriNetworkConnectionMode.GLOBAL && snapshot.mode == KiyoriNetworkConnectionMode.PROXY)
-                            FilterChip(
+                            com.kiyori.ui.components.KiyoriCapsuleChip(
+                                label = label,
                                 selected = selected,
                                 onClick = { if (!selected) switchMode(mode) },
                                 enabled = !busy,
-                                label = { Text(label) },
+                                compact = true,
                             )
                         }
                     }

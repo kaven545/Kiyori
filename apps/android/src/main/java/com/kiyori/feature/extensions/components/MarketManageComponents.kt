@@ -508,12 +508,12 @@ private fun MarketManageLoginRequiredCard(
     description: String,
     onLogin: () -> Unit
 ) {
-    Card(
+    com.kiyori.ui.components.KiyoriGlassCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 16.dp),
-        shape = KiyoriUiShapes.card,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+        cornerRadius = 16.dp,
+        containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -551,12 +551,12 @@ private fun MarketManageLoginRequiredCard(
 
 @Composable
 private fun MarketManageErrorCard(message: String) {
-    Card(
+    com.kiyori.ui.components.KiyoriGlassCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 16.dp),
-        shape = KiyoriUiShapes.card,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+        cornerRadius = 16.dp,
+        containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),
     ) {
         Row(
             modifier = Modifier.padding(16.dp),

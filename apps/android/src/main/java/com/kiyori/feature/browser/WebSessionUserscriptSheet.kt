@@ -901,7 +901,7 @@ private fun UserscriptInstalledRow(
                 }
             }
             if (!selectionMode) {
-                Switch(
+                com.kiyori.ui.components.KiyoriSwitch(
                     checked = script.enabled,
                     onCheckedChange = onSetEnabled,
                     enabled = script.blockedReasons.isEmpty(),

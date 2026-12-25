@@ -324,18 +324,18 @@ internal fun EnvironmentVariablesScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        FilterChip(
+                        com.kiyori.ui.components.KiyoriCapsuleChip(
+                            label = "全部 (${groups.size})",
                             selected = selectedCategoryKey == null,
                             onClick = { selectedCategoryKey = null },
-                            label = { Text("全部 (${groups.size})") },
                         )
                         categories.forEach { category ->
-                            FilterChip(
+                            com.kiyori.ui.components.KiyoriCapsuleChip(
+                                label = "${category.label} (${category.packageCount})",
                                 selected = selectedCategoryKey == category.key,
                                 onClick = {
                                     selectedCategoryKey = if (selectedCategoryKey == category.key) null else category.key
                                 },
-                                label = { Text("${category.label} (${category.packageCount})") },
                             )
                         }
                     }

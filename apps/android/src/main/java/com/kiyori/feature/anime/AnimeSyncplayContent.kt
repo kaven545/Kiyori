@@ -34,7 +34,7 @@ import com.kiyori.ui.components.KiyoriOutlinedTextField
             KiyoriOutlinedTextField(port,{ port = it },Modifier.fillMaxWidth(),label = { Text("端口") },singleLine = true)
             KiyoriOutlinedTextField(room,{ room = it },Modifier.fillMaxWidth(),label = { Text("房间") },singleLine = true)
             KiyoriOutlinedTextField(name,{ name = it },Modifier.fillMaxWidth(),label = { Text("用户名") },singleLine = true)
-            Row(verticalAlignment = Alignment.CenterVertically) { Text("STARTTLS",Modifier.weight(1f)); Switch(tls,{ tls = it }) }
+            Row(verticalAlignment = Alignment.CenterVertically) { Text("STARTTLS",Modifier.weight(1f)); com.kiyori.ui.components.KiyoriSwitch(tls,{ tls = it }) }
             Button({ error = null; service.connect(host.trim(),port.toIntOrNull() ?: 0,room.trim(),name.trim(),tls) },Modifier.fillMaxWidth(),enabled = room.isNotBlank() && name.isNotBlank()) { Text("加入房间") }
         }
         if(state.connected) {

@@ -51,8 +51,8 @@ fun FileManagerNewEntryDialog(
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 location?.let { FileManagerLocationCard("目录", it) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = folder, onClick = { folder = true }, label = { Text("文件夹") }, enabled = !isCreating && !unknown)
-                    FilterChip(selected = !folder, onClick = { folder = false }, label = { Text("空白文件") }, enabled = !isCreating && !unknown)
+                    com.kiyori.ui.components.KiyoriCapsuleChip(label = "文件夹", selected = folder, enabled = !isCreating && !unknown, onClick = { folder = true })
+                    com.kiyori.ui.components.KiyoriCapsuleChip(label = "空白文件", selected = !folder, enabled = !isCreating && !unknown, onClick = { folder = false })
                 }
                 val err = error ?: if (entryName.isNotEmpty()) validation else null
                 KiyoriOutlinedTextField(

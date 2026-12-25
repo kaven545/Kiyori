@@ -649,27 +649,10 @@ fun TokenUsageStatisticsScreen(
                     ) {
                         UsageTimeRange.entries.forEach { range ->
                             val isSelected = selectedRange == range
-                            FilterChip(
+                            com.kiyori.ui.components.KiyoriCapsuleChip(
+                                label = stringResource(range.label),
                                 selected = isSelected,
                                 onClick = { selectedRange = range },
-                                shape = KiyoriUiShapes.control,
-                                label = {
-                                    Text(
-                                        text = stringResource(range.label),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                    )
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = settingsColors.accent.copy(alpha = 0.14f),
-                                    selectedLabelColor = settingsColors.accent,
-                                ),
-                                border = FilterChipDefaults.filterChipBorder(
-                                    enabled = true,
-                                    selected = isSelected,
-                                    borderColor = settingsColors.divider,
-                                    selectedBorderColor = settingsColors.accent,
-                                ),
                             )
                         }
                     }
@@ -737,26 +720,10 @@ fun TokenUsageStatisticsScreen(
                                 ) {
                                     ModelSortKey.entries.forEach { key ->
                                         val isSelected = modelSortKey == key
-                                        FilterChip(
+                                        com.kiyori.ui.components.KiyoriCapsuleChip(
+                                            label = stringResource(key.label),
                                             selected = isSelected,
                                             onClick = { modelSortKey = key },
-                                            shape = KiyoriUiShapes.control,
-                                            label = {
-                                                Text(
-                                                    text = stringResource(key.label),
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                )
-                                            },
-                                            colors = FilterChipDefaults.filterChipColors(
-                                                selectedContainerColor = settingsColors.accent.copy(alpha = 0.14f),
-                                                selectedLabelColor = settingsColors.accent,
-                                            ),
-                                            border = FilterChipDefaults.filterChipBorder(
-                                                enabled = true,
-                                                selected = isSelected,
-                                                borderColor = settingsColors.divider,
-                                                selectedBorderColor = settingsColors.accent,
-                                            ),
                                         )
                                     }
                                 }
@@ -923,18 +890,16 @@ fun TokenUsageStatisticsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        FilterChip(
+                        com.kiyori.ui.components.KiyoriCapsuleChip(
+                            label = stringResource(id = R.string.settings_billing_mode_token),
                             selected = billingMode == BillingMode.TOKEN,
                             onClick = { billingMode = BillingMode.TOKEN },
-                            shape = KiyoriUiShapes.control,
-                            label = { Text(stringResource(id = R.string.settings_billing_mode_token)) },
                             modifier = Modifier.weight(1f),
                         )
-                        FilterChip(
+                        com.kiyori.ui.components.KiyoriCapsuleChip(
+                            label = stringResource(id = R.string.settings_billing_mode_count),
                             selected = billingMode == BillingMode.COUNT,
                             onClick = { billingMode = BillingMode.COUNT },
-                            shape = KiyoriUiShapes.control,
-                            label = { Text(stringResource(id = R.string.settings_billing_mode_count)) },
                             modifier = Modifier.weight(1f),
                         )
                     }

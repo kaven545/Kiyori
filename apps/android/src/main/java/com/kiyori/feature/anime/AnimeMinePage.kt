@@ -201,8 +201,13 @@ import kotlinx.coroutines.*
             if(state.profile != null && onSync != null) OutlinedButton(onSync,Modifier.fillMaxWidth(),enabled = !busy) { Text("管理账号与本地资料同步") }
             Text("登录信息只在本机加密保存，登录不会上传或覆盖本地资料。",style = MaterialTheme.typography.bodySmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for(choice in listOf(AnimeBangumiLoginMode.TOKEN,AnimeBangumiLoginMode.COOKIE)) FilterChip(mode == choice,
-                    { mode = choice; raw = ""; reveal = false; error = null },enabled = !busy,label = { Text(choice.label) })
+                for(choice in listOf(AnimeBangumiLoginMode.TOKEN,AnimeBangumiLoginMode.COOKIE)) com.kiyori.ui.components.KiyoriCapsuleChip(
+                    label = choice.label,
+                    selected = mode == choice,
+                    onClick = { mode = choice; raw = ""; reveal = false; error = null },
+                    enabled = !busy,
+                    compact = true,
+                )
             }
             KiyoriOutlinedTextField(raw,{ if(it.length <= if(mode == AnimeBangumiLoginMode.COOKIE) 16384 else 4096) raw = it },Modifier.fillMaxWidth(),label = { Text("粘贴 ${mode.label}") },enabled = !busy,singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password,autoCorrectEnabled = false),

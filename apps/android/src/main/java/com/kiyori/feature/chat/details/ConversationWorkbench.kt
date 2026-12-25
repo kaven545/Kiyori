@@ -1082,7 +1082,7 @@ private fun PlanModeCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Switch(
+            com.kiyori.ui.components.KiyoriSwitch(
                 checked = enabled,
                 onCheckedChange = onToggle,
                 enabled = !busy,
@@ -1178,7 +1178,7 @@ private fun WorkbenchSubagentCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Switch(
+                com.kiyori.ui.components.KiyoriSwitch(
                     checked = enabled,
                     onCheckedChange = onToggle,
                     enabled = !busy,
@@ -1879,21 +1879,17 @@ private fun GoalEditorSheet(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         GoalStatus.entries.forEach { option ->
-                            FilterChip(
+                            com.kiyori.ui.components.KiyoriCapsuleChip(
+                                label = stringResource(
+                                    when (option) {
+                                        GoalStatus.ACTIVE -> R.string.goal_status_active
+                                        GoalStatus.COMPLETED -> R.string.goal_status_completed
+                                        GoalStatus.PAUSED -> R.string.goal_status_paused
+                                    }
+                                ),
                                 selected = status == option,
-                                onClick = { status = option },
                                 enabled = !busy,
-                                label = {
-                                    Text(
-                                        stringResource(
-                                            when (option) {
-                                                GoalStatus.ACTIVE -> R.string.goal_status_active
-                                                GoalStatus.COMPLETED -> R.string.goal_status_completed
-                                                GoalStatus.PAUSED -> R.string.goal_status_paused
-                                            }
-                                        )
-                                    )
-                                },
+                                onClick = { status = option },
                             )
                         }
                     }
@@ -1979,11 +1975,11 @@ private fun TaskItemEditorSheet(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     ChatTaskStatus.entries.forEach { option ->
-                        FilterChip(
+                        com.kiyori.ui.components.KiyoriCapsuleChip(
+                            label = stringResource(option.labelRes()),
                             selected = status == option,
-                            onClick = { status = option },
                             enabled = !busy,
-                            label = { Text(stringResource(option.labelRes())) },
+                            onClick = { status = option },
                         )
                     }
                 }

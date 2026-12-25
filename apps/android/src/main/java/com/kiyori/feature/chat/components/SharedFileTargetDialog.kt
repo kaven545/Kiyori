@@ -94,9 +94,11 @@ fun SharedFileTargetDialog(
                         style = MaterialTheme.typography.bodyMedium
                     )
 
-                    OutlinedCard(
+                    com.kiyori.ui.components.KiyoriGlassCard(
                         onClick = onCreateNewChat,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        tier = com.kiyori.design.theme.KiyoriSurfaceTier.CARD,
+                        cornerRadius = 14.dp,
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
@@ -134,9 +136,11 @@ fun SharedFileTargetDialog(
                                 chat.updatedAt.format(dateTimeFormatter)
                             }
 
-                            OutlinedCard(
+                            com.kiyori.ui.components.KiyoriGlassCard(
                                 onClick = { onSelectChat(chat.id) },
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth(),
+                                tier = com.kiyori.design.theme.KiyoriSurfaceTier.CARD,
+                                cornerRadius = 14.dp,
                             ) {
                                 Column(
                                     modifier = Modifier.padding(16.dp),

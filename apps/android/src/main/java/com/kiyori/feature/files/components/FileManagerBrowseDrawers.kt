@@ -110,7 +110,7 @@ internal fun FileManagerFilterFormDrawer(title: String, location: String, initia
         KiyoriOutlinedTextField(draft.name, { draft = draft.copy(name = it) }, Modifier.fillMaxWidth(),
             label = { Text("名称包含") }, singleLine = true,)
         if (!filesOnly) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FileManagerItemType.entries.forEach { type -> FilterChip(draft.type == type, { draft = draft.copy(type = type) }, label = { Text(type.label) }) }
+            FileManagerItemType.entries.forEach { type -> com.kiyori.ui.components.KiyoriCapsuleChip(label = type.label, selected = draft.type == type, onClick = { draft = draft.copy(type = type) }) }
         }
         FileManagerFormSection("格式")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -118,9 +118,13 @@ internal fun FileManagerFilterFormDrawer(title: String, location: String, initia
             val formats = if (filesOnly) categoryFormats
                 else listOf("jpg", "png", "mp4", "mp3", "pdf", "zip", "apk")
             formats.forEach { format ->
-                FilterChip(format in chosen, {
-                    draft = draft.copy(formats = (if (format in chosen) chosen - format else chosen + format).joinToString(", "))
-                }, label = { Text(format.uppercase(java.util.Locale.ROOT)) })
+                com.kiyori.ui.components.KiyoriCapsuleChip(
+                    label = format.uppercase(java.util.Locale.ROOT),
+                    selected = format in chosen,
+                    onClick = {
+                        draft = draft.copy(formats = (if (format in chosen) chosen - format else chosen + format).joinToString(", "))
+                    },
+                )
             }
         }
         KiyoriOutlinedTextField(draft.formats, { draft = draft.copy(formats = it) }, Modifier.fillMaxWidth(),
@@ -137,7 +141,7 @@ internal fun FileManagerFilterFormDrawer(title: String, location: String, initia
         }
         FileManagerFormSection("大小")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FileManagerSizeUnit.entries.forEach { unit -> FilterChip(draft.unit == unit, { draft = draft.copy(unit = unit) }, label = { Text(unit.name) }) }
+            FileManagerSizeUnit.entries.forEach { unit -> com.kiyori.ui.components.KiyoriCapsuleChip(label = unit.name, selected = draft.unit == unit, onClick = { draft = draft.copy(unit = unit) }) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             KiyoriOutlinedTextField(draft.minimum, { draft = draft.copy(minimum = it) }, Modifier.weight(1f), label = { Text("最小") }, singleLine = true,
@@ -148,7 +152,7 @@ internal fun FileManagerFilterFormDrawer(title: String, location: String, initia
         FileManagerFormSection("修改时间")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(0 to "不限", 1 to "24小时内", 7 to "7天内", 30 to "30天内", -1 to "自定义").forEach { (days, label) ->
-                FilterChip(draft.days == days, { draft = draft.copy(days = days) }, label = { Text(label) })
+                com.kiyori.ui.components.KiyoriCapsuleChip(label = label, selected = draft.days == days, onClick = { draft = draft.copy(days = days) })
             }
         }
         if (draft.days < 0) {
@@ -184,7 +188,7 @@ internal fun FileManagerSortOptions(mode: FileManagerSortMode, descending: Boole
 ) {
     FileManagerFormSection("排序依据")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FileManagerSortMode.entries.forEach { item -> FilterChip(mode == item, { onMode(item) }, label = { Text(sortLabel(item)) }) }
+        FileManagerSortMode.entries.forEach { item -> com.kiyori.ui.components.KiyoriCapsuleChip(label = sortLabel(item), selected = mode == item, onClick = { onMode(item) }) }
     }
     FileManagerFormSection("排列方向")
     KiyoriSegmentedPill(
@@ -223,7 +227,7 @@ fun FileManagerSortDrawer(pane: FileManagerPane, state: FileManagerPaneState, on
                 Text(if (folderOnly) "单独记住此目录排序" else "设为全局默认排序",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Switch(folderOnly, null)
+            com.kiyori.ui.components.KiyoriSwitch(checked = folderOnly, onCheckedChange = null)
         }
     }
 }

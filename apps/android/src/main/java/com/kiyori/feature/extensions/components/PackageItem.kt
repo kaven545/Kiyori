@@ -34,17 +34,14 @@ fun PackageItem(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
                 ) {
-            // 图标
-            KiyoriSemanticIconBadge(
-                imageVector = Icons.Default.Extension,
-                tone = KiyoriSemanticTone.PURPLE,
-                contentDescription = null,
-                containerSize = 36.dp,
-                iconSize = 20.dp,
-                shape = CircleShape,
+            // 确定性身份首字方徽章（移植自 dsh-Go PluginAvatar）
+            com.kiyori.ui.components.KiyoriIdentityAvatar(
+                identity = name,
+                title = name,
+                size = 40.dp,
             )
             
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(12.dp))
 
             // 文本内容 - 添加右侧边距防止撞到开关
                         Column(
@@ -69,15 +66,10 @@ fun PackageItem(
                         }
 
             // 开关
-                        Switch(
+                        com.kiyori.ui.components.KiyoriSwitch(
                                 checked = isImported,
                                 onCheckedChange = onToggleImport,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = colors.icon,
-                    checkedTrackColor = colors.container,
-                    uncheckedThumbColor = MaterialTheme.colorScheme.outline,
-                    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant
-                                        )
+                                accentColor = colors.icon,
                         )
                 }
         }

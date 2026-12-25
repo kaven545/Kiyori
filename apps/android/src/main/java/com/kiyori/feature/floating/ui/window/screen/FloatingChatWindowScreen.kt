@@ -173,10 +173,10 @@ private fun FloatingChatWindowContent(
     viewModel: FloatingChatWindowModeViewModel
 ) {
     val density = LocalDensity.current
-    val cornerRadius = 12.dp
-    val borderThickness = 3.dp
+    val cornerRadius = 20.dp
+    val borderThickness = 2.dp
     val edgeHighlightColor = MaterialTheme.colorScheme.primary
-    val backgroundColor = MaterialTheme.colorScheme.background
+    val backgroundColor = com.kiyori.design.theme.kiyoriMistBackdropColors().sheetFallbackFill
 
     var showRecentChatSelector by remember { mutableStateOf(false) }
 
@@ -278,13 +278,13 @@ private fun RecentChatSelectorOverlay(
                 detectTapGestures { onDismiss() }
             }
     ) {
-        Card(
+        com.kiyori.ui.components.KiyoriGlassCard(
             modifier = Modifier
                 .padding(horizontal = 16.dp, vertical = 12.dp)
                 .fillMaxWidth()
                 .align(Alignment.TopCenter),
-            shape = KiyoriUiShapes.card,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            tier = com.kiyori.design.theme.KiyoriSurfaceTier.SHEET,
+            cornerRadius = 20.dp,
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(

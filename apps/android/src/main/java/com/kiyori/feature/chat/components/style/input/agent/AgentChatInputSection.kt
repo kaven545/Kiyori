@@ -2566,11 +2566,10 @@ private fun DrawerSwitchRow(
                 )
             }
         }
-        Switch(
+        com.kiyori.ui.components.KiyoriSwitch(
             checked = checked,
             onCheckedChange = null,
             enabled = enabled,
-            modifier = Modifier.scale(0.86f),
         )
     }
 }

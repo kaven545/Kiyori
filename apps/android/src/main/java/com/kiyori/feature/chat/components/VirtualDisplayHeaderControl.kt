@@ -1741,7 +1741,7 @@ private fun SettingsAndHistoryTabContent(
                                 color = colors.onSurfaceVariant,
                             )
                         }
-                        Switch(
+                        com.kiyori.ui.components.KiyoriSwitch(
                             checked = pluginEnabled,
                             onCheckedChange = onTogglePluginEnabled,
                         )
@@ -2140,7 +2140,7 @@ private fun PreferenceSwitchRow(
                 color = colors.onSurfaceVariant,
             )
         }
-        Switch(
+        com.kiyori.ui.components.KiyoriSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange,
         )

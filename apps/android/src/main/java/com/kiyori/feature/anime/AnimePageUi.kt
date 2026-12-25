@@ -44,6 +44,6 @@ import com.kiyori.ui.components.KiyoriSearchField
     Row(Modifier.fillMaxWidth().toggleable(checked,role = Role.Switch,onValueChange = onChange).padding(vertical = 4.dp),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.weight(1f)) { Text(title,style = MaterialTheme.typography.bodyMedium)
             if(description.isNotBlank()) Text(description,style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        Switch(checked,null)
+        com.kiyori.ui.components.KiyoriSwitch(checked,null)
     }
 }

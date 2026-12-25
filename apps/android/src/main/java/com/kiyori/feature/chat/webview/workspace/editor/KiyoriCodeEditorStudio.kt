@@ -850,7 +850,7 @@ fun KiyoriCodeEditorStudio(
                             Text("字体大小", style = MaterialTheme.typography.bodyMedium)
                             Text("${prefs.fontSizeSp} sp", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                         }
-                        Slider(
+                        com.kiyori.ui.components.KiyoriSlider(
                             value = prefs.fontSizeSp.toFloat(),
                             onValueChange = { updatePrefs { p -> p.copy(fontSizeSp = it.roundToInt()) } },
                             valueRange = 10f..24f,
@@ -969,6 +969,6 @@ private fun EditorSettingSwitchRow(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(title, style = MaterialTheme.typography.bodyMedium)
-        Switch(checked = checked, onCheckedChange = { onToggle() })
+        com.kiyori.ui.components.KiyoriSwitch(checked = checked, onCheckedChange = { onToggle() })
     }
 }

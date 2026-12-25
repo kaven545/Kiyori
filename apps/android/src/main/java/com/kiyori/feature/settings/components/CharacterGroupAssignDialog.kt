@@ -133,23 +133,20 @@ private fun CharacterGroupAssignOption(
         .getAiAvatarForCharacterGroupFlow(group.id)
         .collectAsState(initial = null)
 
-    Card(
+    val mist = com.kiyori.design.theme.kiyoriMistBackdropColors()
+    com.kiyori.ui.components.KiyoriGlassCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
             .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect),
-        colors = CardDefaults.cardColors(
-            containerColor = if (selected) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-            } else {
-                MaterialTheme.colorScheme.surface
-            }
-        ),
-        border = if (selected) {
-            BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+        tier = com.kiyori.design.theme.KiyoriSurfaceTier.CARD,
+        cornerRadius = 12.dp,
+        containerColor = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.36f)
         } else {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        }
+            mist.cardFill
+        },
+        borderColor = if (selected) MaterialTheme.colorScheme.primary else mist.cardHairline,
     ) {
         Row(
             modifier = Modifier

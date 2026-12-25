@@ -1450,25 +1450,25 @@ private fun ChatHistoryBatchSelectorCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                FilterChip(
+                com.kiyori.ui.components.KiyoriCapsuleChip(
+                    label = stringResource(R.string.ki_history_filter_all, chatHistories.size),
                     selected = filterMode == ChatHistoryFilterMode.ALL,
                     onClick = { filterMode = ChatHistoryFilterMode.ALL },
-                    label = { Text(stringResource(R.string.ki_history_filter_all, chatHistories.size)) },
                 )
-                FilterChip(
+                com.kiyori.ui.components.KiyoriCapsuleChip(
+                    label = stringResource(R.string.ki_history_filter_unbound, unboundCount),
                     selected = filterMode == ChatHistoryFilterMode.UNBOUND_CHARACTER,
                     onClick = { filterMode = ChatHistoryFilterMode.UNBOUND_CHARACTER },
-                    label = { Text(stringResource(R.string.ki_history_filter_unbound, unboundCount)) },
                 )
-                FilterChip(
+                com.kiyori.ui.components.KiyoriCapsuleChip(
+                    label = stringResource(R.string.ki_history_filter_missing, missingCount),
                     selected = filterMode == ChatHistoryFilterMode.MISSING_CHARACTER,
                     onClick = { filterMode = ChatHistoryFilterMode.MISSING_CHARACTER },
-                    label = { Text(stringResource(R.string.ki_history_filter_missing, missingCount)) },
                 )
-                FilterChip(
+                com.kiyori.ui.components.KiyoriCapsuleChip(
+                    label = stringResource(R.string.ki_history_filter_workspace, workspaceCount),
                     selected = filterMode == ChatHistoryFilterMode.HAS_WORKSPACE,
                     onClick = { filterMode = ChatHistoryFilterMode.HAS_WORKSPACE },
-                    label = { Text(stringResource(R.string.ki_history_filter_workspace, workspaceCount)) },
                 )
             }
 
@@ -1570,14 +1570,11 @@ private fun ChatHistoryBatchSelectorCard(
             }
 
             if (memoryRebuildProgress.status != ChatMemoryRebuildManager.Status.IDLE) {
-                Card(
+                com.kiyori.ui.components.KiyoriGlassCard(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = KiyoriUiShapes.groupCard,
-                    border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, kiyoriMistBackdropColors().cardHairline),
-                    elevation = CardDefaults.cardElevation(defaultElevation = KiyoriSurfaceTokens.flatElevation),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
-                    ),
+                    tier = com.kiyori.design.theme.KiyoriSurfaceTier.CARD,
+                    cornerRadius = 16.dp,
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),

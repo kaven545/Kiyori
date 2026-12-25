@@ -311,16 +311,10 @@ fun PluginTabContent(
                                         }
                                     }
                                 }
-                                Switch(
+                                com.kiyori.ui.components.KiyoriSwitch(
                                     checked = isEnabled,
                                     onCheckedChange = { checked -> onTogglePlugin(details, checked) },
-                                    colors =
-                                        SwitchDefaults.colors(
-                                            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                                            checkedTrackColor = pluginColors.icon,
-                                            uncheckedThumbColor = MaterialTheme.colorScheme.outline,
-                                            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest
-                                        )
+                                    accentColor = pluginColors.icon,
                                 )
                             }
                         }

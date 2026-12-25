@@ -499,11 +499,11 @@ internal fun DocumentToolsDrawer(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf("适宽" to 1.0, "125%" to 1.25, "150%" to 1.5, "200%" to 2.0).forEach { (label, ratio) ->
                                 val active = kotlin.math.abs(navigationSnapshot.zoomPercent - (ratio * 100).roundToInt()) <= 4
-                                FilterChip(
+                                com.kiyori.ui.components.KiyoriCapsuleChip(
+                                    label = label,
                                     selected = active,
-                                    onClick = { navigationSnapshot.setZoomRatio(ratio) },
-                                    label = { Text(label, maxLines = 1) },
                                     enabled = navigationSnapshot.facts.ready,
+                                    onClick = { navigationSnapshot.setZoomRatio(ratio) },
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -526,7 +526,7 @@ internal fun DocumentToolsDrawer(
                                     color = accent,
                                 )
                             }
-                            Slider(
+                            com.kiyori.ui.components.KiyoriSlider(
                                 value = sliderPage,
                                 onValueChange = { sliderPage = it },
                                 onValueChangeFinished = { navigationSnapshot.jumpToPage(sliderPage.roundToInt()) },
@@ -550,10 +550,10 @@ internal fun DocumentToolsDrawer(
                                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                FilterChip(
+                                com.kiyori.ui.components.KiyoriCapsuleChip(
+                                    label = "浏览页面",
                                     selected = officeSelection == null,
                                     onClick = { onOfficeSelection(null); onDismiss() },
-                                    label = { Text("浏览页面") },
                                 )
                                 DocumentOfficeSelectionEdge.entries.forEach { edge ->
                                     val label = when (edge) {
@@ -561,10 +561,10 @@ internal fun DocumentToolsDrawer(
                                         DocumentOfficeSelectionEdge.START -> "选区起点"
                                         DocumentOfficeSelectionEdge.END -> "选区终点"
                                     }
-                                    FilterChip(
+                                    com.kiyori.ui.components.KiyoriCapsuleChip(
+                                        label = label,
                                         selected = officeSelection == edge,
                                         onClick = { onOfficeSelection(edge); onDismiss() },
-                                        label = { Text(label) },
                                     )
                                 }
                             }
@@ -1002,10 +1002,24 @@ private fun DocumentPaperThemeRow(selected: DocumentPaperTheme, onSelect: (Docum
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 DocumentPaperTheme.entries.forEach { theme ->
                     val colors = documentPaperColors(documentPaperThemeFor(theme, systemDark))
-                    FilterChip(selected == theme, { onSelect(theme) }, label = { Text(theme.label) },
-                        colors = FilterChipDefaults.filterChipColors(containerColor = Color(colors.background),
-                            labelColor = Color(colors.text), selectedContainerColor = Color(colors.background),
-                            selectedLabelColor = Color(colors.text)))
+                    val isSelected = selected == theme
+                    Surface(
+                        onClick = { onSelect(theme) },
+                        shape = KiyoriUiShapes.pill,
+                        color = Color(colors.background),
+                        border = androidx.compose.foundation.BorderStroke(
+                            width = if (isSelected) 1.5.dp else com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth,
+                            color = if (isSelected) MaterialTheme.colorScheme.primary else Color(colors.text).copy(alpha = 0.22f),
+                        ),
+                    ) {
+                        Text(
+                            text = theme.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = Color(colors.text),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
+                    }
                 }
             }
         })
@@ -1143,7 +1157,7 @@ private fun DocumentDrawerAction(label: String, icon: ImageVector, blocked: Stri
 private fun DocumentDrawerToggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     ListItem(
         headlineContent = { Text(label, style = MaterialTheme.typography.bodyMedium) },
-        trailingContent = { Switch(checked, onChange) },
+        trailingContent = { com.kiyori.ui.components.KiyoriSwitch(checked = checked, onCheckedChange = onChange) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.clickableRow { onChange(!checked) },
     )

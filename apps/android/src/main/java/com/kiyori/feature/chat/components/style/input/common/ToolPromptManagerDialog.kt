@@ -279,14 +279,13 @@ fun ToolPromptManagerDialog(
                                             )
                                         }
                                     }
-                                    Switch(
+                                    com.kiyori.ui.components.KiyoriSwitch(
                                         checked = isVisible,
                                         onCheckedChange = { checked ->
                                             val updated = localToolPromptVisibility + (tool.name to checked)
                                             localToolPromptVisibility = updated
                                             onSaveToolPromptVisibilityMap(updated)
                                         },
-                                        modifier = Modifier.scale(0.86f),
                                     )
                                 }
                             }

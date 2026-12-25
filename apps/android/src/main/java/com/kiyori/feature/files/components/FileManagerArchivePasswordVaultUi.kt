@@ -52,6 +52,7 @@ import com.kiyori.data.preferences.*
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
@@ -177,22 +178,22 @@ internal fun ArchivePasswordVaultDialog(
             selectedIds = emptySet()
         }
 
-        val pageBackground = kiyoriSurfaceColors().groupedPage
+        val mist = com.kiyori.design.theme.kiyoriMistBackdropColors()
         val securityColors = KiyoriSemanticTone.GREEN.resolveColors()
         val accentColors = KiyoriSemanticTone.ORANGE.resolveColors()
         val primaryColors = KiyoriSemanticTone.BLUE.resolveColors()
 
         Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = pageBackground,
+            modifier = Modifier.fillMaxSize().kiyoriMistBackdrop(mist),
+            containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = { SnackbarHost(feedback.hostState) },
             topBar = {
                 Column {
                     TopAppBar(
                         colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            scrolledContainerColor = MaterialTheme.colorScheme.surface,
+                            containerColor = Color.Transparent,
+                            scrolledContainerColor = mist.chromeFill,
                         ),
                         navigationIcon = {
                             IconButton(
@@ -397,10 +398,10 @@ internal fun ArchivePasswordVaultDialog(
                                                 VaultFilter.GLOBAL -> globalCount
                                                 VaultFilter.SCOPED -> scopedCount
                                             }
-                                            FilterChip(
+                                            com.kiyori.ui.components.KiyoriCapsuleChip(
+                                                label = "${tab.label} $count",
                                                 selected = filter == tab,
                                                 onClick = { filter = tab },
-                                                label = { Text("${tab.label} $count") },
                                             )
                                         }
                                     }
@@ -1250,17 +1251,17 @@ private fun ArchivePasswordEditorDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
+                        com.kiyori.ui.components.KiyoriCapsuleChip(
+                            label = "所有压缩包",
                             selected = !scopedMode,
+                            enabled = !submitted,
                             onClick = { scopedMode = false },
-                            enabled = !submitted,
-                            label = { Text("所有压缩包") },
                         )
-                        FilterChip(
+                        com.kiyori.ui.components.KiyoriCapsuleChip(
+                            label = "指定文件名",
                             selected = scopedMode,
-                            onClick = { scopedMode = true },
                             enabled = !submitted,
-                            label = { Text("指定文件名") },
+                            onClick = { scopedMode = true },
                         )
                     }
                     if (scopedMode) {

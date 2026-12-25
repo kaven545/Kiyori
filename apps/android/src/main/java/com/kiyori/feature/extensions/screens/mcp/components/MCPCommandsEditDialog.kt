@@ -98,16 +98,9 @@ fun MCPCommandsEditDialog(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 // 提示信息
-                Card(
-                        shape = KiyoriUiShapes.small,
-                        colors =
-                                CardDefaults.cardColors(
-                                        containerColor =
-                                                MaterialTheme.colorScheme.surfaceVariant.copy(
-                                                        alpha = 0.7f
-                                                )
-                                ),
-                        modifier = Modifier.fillMaxWidth()
+                com.kiyori.ui.components.KiyoriGlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 12.dp,
                 ) {
                     Row(
                             modifier = Modifier.padding(12.dp),

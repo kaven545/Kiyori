@@ -86,13 +86,11 @@ internal fun DocumentViewerNavigationRow(kind: DocumentKind, navigation: Documen
                     overflow = TextOverflow.Ellipsis,
                 )
                 val headers = items.getValue(DocumentNavigationAction.HEADERS)
-                FilterChip(
+                com.kiyori.ui.components.KiyoriCapsuleChip(
+                    label = "行列标题",
                     selected = snapshot.showHeaders && headers.enabled,
                     onClick = { headers.blockedReason?.let(onBlocked) ?: snapshot.toggleHeaders() },
-                    label = { Text("行列标题", maxLines = 1) },
-                    leadingIcon = if (snapshot.showHeaders && headers.enabled) {
-                        { Icon(Icons.Outlined.GridOn, null, Modifier.size(16.dp)) }
-                    } else null,
+                    icon = if (snapshot.showHeaders && headers.enabled) Icons.Outlined.GridOn else null,
                 )
                 val fit = items.getValue(DocumentNavigationAction.FIT)
                 IconButton(

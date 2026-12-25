@@ -853,10 +853,10 @@ fun WorkspaceSetup(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             availableCategories.forEach { cat ->
-                                FilterChip(
+                                com.kiyori.ui.components.KiyoriCapsuleChip(
+                                    label = cat.label,
                                     selected = selectedTemplateCategory == cat,
                                     onClick = { selectedTemplateCategory = cat },
-                                    label = { Text(cat.label) },
                                 )
                             }
                         }

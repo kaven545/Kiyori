@@ -64,11 +64,10 @@ fun ContentDetailDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = true)
     ) {
-        Card(
+        com.kiyori.ui.components.KiyoriGlassCard(
             modifier = cardModifier,
-            shape = KiyoriUiShapes.dialog,
-            elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
-            colors = CardDefaults.cardColors(containerColor = surfaceColors.popup)
+            tier = com.kiyori.design.theme.KiyoriSurfaceTier.SHEET,
+            cornerRadius = 24.dp,
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 // 标题栏

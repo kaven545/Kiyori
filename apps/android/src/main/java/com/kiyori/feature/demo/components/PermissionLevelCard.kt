@@ -123,13 +123,10 @@ fun PermissionLevelCard(
         }
     }
 
-    Card(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-            shape = KiyoriUiShapes.card,
-            colors =
-                    CardDefaults.cardColors(
-                            containerColor = surfaces.card,
-                    )
+    com.kiyori.ui.components.KiyoriGlassCard(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+        tier = com.kiyori.design.theme.KiyoriSurfaceTier.CARD,
+        cornerRadius = 16.dp,
     ) {
         Column(
                 modifier = Modifier.padding(12.dp),

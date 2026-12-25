@@ -320,11 +320,10 @@ fun ColorPickerDialog(
                 }
 
                 // Manual input section
-                Card(
+                com.kiyori.ui.components.KiyoriGlassCard(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-                    )
+                    tier = com.kiyori.design.theme.KiyoriSurfaceTier.CARD,
+                    cornerRadius = 14.dp,
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
                         Text(
@@ -339,11 +338,11 @@ fun ColorPickerDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             listOf("HEX", "RGB", "HSV").forEach { mode ->
-                                FilterChip(
-                                    onClick = { inputMode = mode },
-                                    label = { Text(mode) },
+                                com.kiyori.ui.components.KiyoriCapsuleChip(
+                                    label = mode,
                                     selected = inputMode == mode,
-                                    modifier = Modifier.weight(1f)
+                                    onClick = { inputMode = mode },
+                                    modifier = Modifier.weight(1f),
                                 )
                             }
                         }

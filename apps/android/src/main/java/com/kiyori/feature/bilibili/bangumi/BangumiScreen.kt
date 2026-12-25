@@ -256,11 +256,12 @@ internal fun BangumiStatus(error: String?, loading: Boolean, retry: () -> Unit) 
 
 @Composable
 internal fun BangumiCoverCard(card: BangumiCard, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val mistColors = com.kiyori.design.theme.kiyoriMistBackdropColors()
-    Card(onClick = onClick, enabled = card.id > 0, modifier = modifier, shape = KiyoriUiShapes.card,
-        colors = CardDefaults.cardColors(containerColor = mistColors.cardFill, disabledContainerColor = mistColors.cardFill),
-        border = BorderStroke(com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth, mistColors.cardHairline),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
+    com.kiyori.ui.components.KiyoriGlassCard(
+        onClick = onClick,
+        enabled = card.id > 0,
+        modifier = modifier,
+        cornerRadius = 16.dp,
+    ) {
         BangumiPoster(card)
         Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(card.title, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)

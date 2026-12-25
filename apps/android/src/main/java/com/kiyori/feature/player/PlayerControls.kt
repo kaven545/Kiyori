@@ -578,18 +578,10 @@ private fun PlayerPopupMenu(
                                     }
                             }
                             item.toggleState?.let { checked ->
-                                Switch(
+                                com.kiyori.ui.components.KiyoriSwitch(
                                     checked = checked,
                                     onCheckedChange = null,
-                                    modifier = Modifier.size(width = 42.dp, height = 24.dp),
-                                    colors =
-                                        SwitchDefaults.colors(
-                                            checkedThumbColor = Color.White,
-                                            checkedTrackColor = PlayerAccent,
-                                            uncheckedThumbColor = Color.White,
-                                            uncheckedTrackColor = Color.White.copy(alpha = 0.18f),
-                                            uncheckedBorderColor = Color.White.copy(alpha = 0.20f),
-                                        ),
+                                    accentColor = PlayerAccent,
                                 )
                             }
                             if (item.selected && item.toggleState == null) {

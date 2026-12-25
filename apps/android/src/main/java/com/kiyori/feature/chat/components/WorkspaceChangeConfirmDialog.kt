@@ -54,10 +54,10 @@ fun WorkspaceChangeConfirmDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = true)
     ) {
-        Card(
+        com.kiyori.ui.components.KiyoriGlassCard(
             modifier = cardModifier,
-            shape = KiyoriUiShapes.card,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            tier = com.kiyori.design.theme.KiyoriSurfaceTier.SHEET,
+            cornerRadius = 20.dp,
         ) {
             Column(
                 modifier = Modifier

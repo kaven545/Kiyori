@@ -51,39 +51,27 @@ fun MarketBrowseControls(
         verticalAlignment = Alignment.CenterVertically
     ) {
         sortOptions.forEach { option ->
-            FilterChip(
+            com.kiyori.ui.components.KiyoriCapsuleChip(
+                label = stringResource(option.labelRes),
                 selected = sortOption == option,
                 onClick = { onSortOptionChanged(option) },
-                modifier = Modifier.heightIn(min = 32.dp),
-                label = { Text(stringResource(option.labelRes), style = MaterialTheme.typography.labelSmall) }
+                compact = true,
             )
         }
-        FilterChip(
+        com.kiyori.ui.components.KiyoriCapsuleChip(
+            label = stringResource(R.string.market_filter_featured_only),
             selected = featuredOnly,
             onClick = { onFeaturedOnlyChanged(!featuredOnly) },
-            modifier = Modifier.heightIn(min = 32.dp),
-            leadingIcon = {
-                Icon(
-                    imageVector = if (featuredOnly) Icons.Default.Check else Icons.Outlined.AutoAwesome,
-                    contentDescription = null,
-                    modifier = Modifier.size(14.dp)
-                )
-            },
-            label = { Text(stringResource(R.string.market_filter_featured_only), style = MaterialTheme.typography.labelSmall) }
+            icon = if (featuredOnly) Icons.Default.Check else Icons.Outlined.AutoAwesome,
+            compact = true,
         )
         if (showCompatibleFilter) {
-            FilterChip(
+            com.kiyori.ui.components.KiyoriCapsuleChip(
+                label = stringResource(R.string.market_filter_compatible_only),
                 selected = compatibleOnly,
                 onClick = { onCompatibleOnlyChanged(!compatibleOnly) },
-                modifier = Modifier.heightIn(min = 32.dp),
-                leadingIcon = {
-                    Icon(
-                        imageVector = if (compatibleOnly) Icons.Default.Check else Icons.Outlined.Verified,
-                        contentDescription = null,
-                        modifier = Modifier.size(14.dp)
-                    )
-                },
-                label = { Text(stringResource(R.string.market_filter_compatible_only), style = MaterialTheme.typography.labelSmall) }
+                icon = if (compatibleOnly) Icons.Default.Check else Icons.Outlined.Verified,
+                compact = true,
             )
         }
     }

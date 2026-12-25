@@ -199,37 +199,16 @@ internal fun TraceTimelineDrawer(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                FilterChip(
+                com.kiyori.ui.components.KiyoriCapsuleChip(
+                    label = stringResource(R.string.execution_timeline_all, totalCount),
                     selected = !failedOnly,
                     onClick = { reader.failedOnly = false },
-                    label = {
-                        Text(
-                            text = stringResource(R.string.execution_timeline_all, totalCount),
-                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                            maxLines = 1,
-                        )
-                    },
                 )
-                FilterChip(
+                com.kiyori.ui.components.KiyoriCapsuleChip(
+                    label = stringResource(R.string.trace_page_failed_only, failureCount),
                     selected = failedOnly,
-                    onClick = { reader.failedOnly = !failedOnly },
                     enabled = failureCount > 0 || failedOnly,
-                    colors = if (failureCount > 0) {
-                        FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = colors.errorContainer,
-                            selectedLabelColor = colors.onErrorContainer,
-                            selectedLeadingIconColor = colors.onErrorContainer,
-                        )
-                    } else {
-                        FilterChipDefaults.filterChipColors()
-                    },
-                    label = {
-                        Text(
-                            text = stringResource(R.string.trace_page_failed_only, failureCount),
-                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                            maxLines = 1,
-                        )
-                    },
+                    onClick = { reader.failedOnly = !failedOnly },
                 )
                 Spacer(Modifier.weight(1f))
                 IconButton(
