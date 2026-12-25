@@ -689,6 +689,9 @@ android {
             excludes += "META-INF/maven/**"
             excludes += "META-INF/proguard/**"
             excludes += "META-INF/com.android.tools/**"
+            excludes += "META-INF/androidx/**"
+            excludes += "org/apache/poi/schemas/**/src/*.xsd"
+            excludes += "org/apache/xmlbeans/metadata/src/**"
         }
     }
 val verifyPlayerNativeInputs =

@@ -270,6 +270,7 @@ fun ChatArea(
     bubbleAiContentPaddingRight: Float = 12f,
     showChatFloatingDotsAnimation: Boolean = true,
     onShowToast: ((String) -> Unit)? = null,
+    chatHistoryPrefixEpoch: Long? = null,
 ) {
     val context = LocalContext.current
     val localizedResources = LocalResources.current
@@ -558,12 +559,23 @@ fun ChatArea(
             lastMessage.sender == "ai"
     val visualSessions = remember(currentChatId) { com.kiyori.feature.chat.components.visual.VisualAnswerSessions() }
     val rowsCache = remember(currentChatId) { ChatRowsCache() }
+    val effectiveChatHistoryPrefixEpoch =
+        chatHistoryPrefixEpoch ?: (chatHistory as? ChatHistoryPrefixEpochProvider)?.prefixEpoch
     val rowsProjection =
-        remember(rowsCache, chatHistory, shouldHideLastAiMessage) {
+        if (effectiveChatHistoryPrefixEpoch != null) {
+            // Avoid Compose `remember` O(N) List.equals when the owner provides a verified prefix epoch.
             rowsCache.resolve(
                 chatHistory = chatHistory,
                 shouldHideLastAiMessage = shouldHideLastAiMessage,
+                prefixEpoch = effectiveChatHistoryPrefixEpoch,
             )
+        } else {
+            remember(rowsCache, chatHistory, shouldHideLastAiMessage) {
+                rowsCache.resolve(
+                    chatHistory = chatHistory,
+                    shouldHideLastAiMessage = shouldHideLastAiMessage,
+                )
+            }
         }
     val scrollValueProvider: () -> Int = remember(scrollState) { { scrollState.value } }
 

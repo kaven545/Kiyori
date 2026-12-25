@@ -196,6 +196,209 @@ class ChatRowsCacheTest {
     }
 
     @Test
+    fun `explicit prefixEpoch enables strict O(1) prefix verification on streaming tail updates`() {
+        val cache = ChatRowsCache()
+        val activeStream = stream<String> {}
+        val prefix = List(200) { idx ->
+            ChatMessage(
+                sender = if (idx % 2 == 0) "user" else "ai",
+                content = "history-$idx",
+                timestamp = 1_000L + idx,
+            )
+        }
+        val initialTail = ChatMessage(
+            sender = "ai",
+            content = "chunk-0",
+            timestamp = 9_999L,
+            contentStream = activeStream,
+        )
+        val initial = cache.resolve(
+            chatHistory = prefix + initialTail,
+            shouldHideLastAiMessage = false,
+            prefixEpoch = 42L,
+        )
+        assertFalse(initial.isTailPatch)
+        assertFalse(initial.usedConstantTimePrefixCheck)
+        assertEquals(201, initial.rows.size)
+
+        // Streaming tail update with same prefixEpoch performs at most 3 boundary checks (O(1)).
+        val updated = cache.resolve(
+            chatHistory = prefix + initialTail.copy(content = "chunk-1", contentStream = activeStream),
+            shouldHideLastAiMessage = false,
+            prefixEpoch = 42L,
+        )
+        assertTrue(updated.isTailPatch)
+        assertTrue(updated.usedConstantTimePrefixCheck)
+        assertEquals(3, updated.prefixChecksPerformed)
+        assertEquals(200, updated.unchangedPrefixCount)
+        assertSame(initial.rows[0], updated.rows[0])
+        assertSame(initial.rows[100], updated.rows[100])
+        assertSame(initial.rows[199], updated.rows[199])
+        assertEquals("chunk-1", updated.rows[200].message.content)
+
+        // Identical follow-up with same prefixEpoch reuses exact rows list in O(1).
+        val unchanged = cache.resolve(
+            chatHistory = prefix + initialTail.copy(content = "chunk-1", contentStream = activeStream),
+            shouldHideLastAiMessage = false,
+            prefixEpoch = 42L,
+        )
+        assertFalse(unchanged.isTailPatch)
+        assertTrue(unchanged.usedConstantTimePrefixCheck)
+        assertEquals(3, unchanged.prefixChecksPerformed)
+        assertSame(updated.rows, unchanged.rows)
+        assertEquals(201, unchanged.unchangedPrefixCount)
+    }
+
+    @Test
+    fun `tracker handles tail streaming, mid-history edit, favorite toggle, variant switch, duplicate timestamps, append, and delete`() {
+        val cache = ChatRowsCache()
+        val tracker = ChatHistoryPrefixTracker()
+        val activeStream = stream<String> {}
+        val dupTs = 5_000L
+
+        val base = tracker.replaceAll(
+            listOf(
+                ChatMessage(sender = "user", content = "u0", timestamp = dupTs),
+                ChatMessage(sender = "ai", content = "a1", timestamp = dupTs, variantCount = 2, selectedVariantIndex = 0),
+                ChatMessage(sender = "user", content = "u2", timestamp = 6_000L),
+                ChatMessage(sender = "ai", content = "stream-0", timestamp = dupTs, contentStream = activeStream),
+            ),
+        )
+        val initial = cache.resolve(base, shouldHideLastAiMessage = false)
+        assertEquals(MessageRenderKey(dupTs, 2), initial.rows[3].stableKey)
+
+        // 1. Tail streaming update via tracker -> O(1) prefix check, keeps prefixEpoch, keeps duplicate occurrence key.
+        val epochBeforeStream = tracker.prefixEpoch
+        val stream1 = tracker.updateTail(
+            base.last().copy(content = "stream-1", contentStream = activeStream),
+        )
+        assertEquals(epochBeforeStream, tracker.prefixEpoch)
+        val afterStream1 = cache.resolve(stream1, shouldHideLastAiMessage = false)
+        assertTrue(afterStream1.isTailPatch)
+        assertTrue(afterStream1.usedConstantTimePrefixCheck)
+        assertTrue(afterStream1.prefixChecksPerformed <= 3)
+        assertEquals(MessageRenderKey(dupTs, 2), afterStream1.rows[3].stableKey)
+        assertSame(initial.rows[0], afterStream1.rows[0])
+        assertSame(initial.rows[1], afterStream1.rows[1])
+        assertSame(initial.rows[2], afterStream1.rows[2])
+        // Earlier snapshot remains completely immutable.
+        assertEquals("stream-0", base[3].content)
+        assertEquals("stream-1", stream1[3].content)
+
+        // 2. Favorite toggle on the tail message -> O(1) tail patch, detects immutable field change.
+        val favTail = tracker.updateAt(3, stream1[3].copy(isFavorite = true, contentStream = null))
+        assertEquals(epochBeforeStream, tracker.prefixEpoch)
+        val afterFavTail = cache.resolve(favTail, shouldHideLastAiMessage = false)
+        assertTrue(afterFavTail.isTailPatch)
+        assertTrue(afterFavTail.usedConstantTimePrefixCheck)
+        assertTrue(afterFavTail.rows[3].message.isFavorite)
+        assertFalse(afterFavTail.rows[3].isStreamingTail)
+
+        // 3. Favorite toggle on a historical message (index 1) -> bumps prefixEpoch, rebuilds suffix safely.
+        val favHistory = tracker.updateAt(1, favTail[1].copy(isFavorite = true))
+        assertTrue(tracker.prefixEpoch > epochBeforeStream)
+        val afterFavHistory = cache.resolve(favHistory, shouldHideLastAiMessage = false)
+        assertFalse(afterFavHistory.isTailPatch)
+        assertFalse(afterFavHistory.usedConstantTimePrefixCheck)
+        assertEquals(1, afterFavHistory.unchangedPrefixCount)
+        assertSame(afterFavTail.rows[0], afterFavHistory.rows[0])
+        assertTrue(afterFavHistory.rows[1].message.isFavorite)
+
+        // 4. Variant switch on historical message (index 1) -> bumps prefixEpoch and updates row 1.
+        val variantSwitched = tracker.updateAt(1, favHistory[1].copy(selectedVariantIndex = 1, content = "a1-v2"))
+        val afterVariant = cache.resolve(variantSwitched, shouldHideLastAiMessage = false)
+        assertFalse(afterVariant.isTailPatch)
+        assertEquals(1, afterVariant.unchangedPrefixCount)
+        assertEquals(1, afterVariant.rows[1].message.selectedVariantIndex)
+        assertEquals("a1-v2", afterVariant.rows[1].message.content)
+
+        // 5. Token stat metadata update on tail message (cachedInputTokens / providerOutputTokens) is detected.
+        val statsUpdated = tracker.updateTail(
+            variantSwitched.last().copy(cachedInputTokens = 128, providerOutputTokens = 512L),
+        )
+        val afterStats = cache.resolve(statsUpdated, shouldHideLastAiMessage = false)
+        assertTrue(afterStats.isTailPatch)
+        assertTrue(afterStats.usedConstantTimePrefixCheck)
+        assertEquals(128, afterStats.rows[3].message.cachedInputTokens)
+        assertEquals(512L, afterStats.rows[3].message.providerOutputTokens)
+
+        // 6. Append new message -> bumps prefixEpoch, updates previous tail flags.
+        val appended = tracker.append(ChatMessage(sender = "user", content = "u4", timestamp = 7_000L))
+        val afterAppend = cache.resolve(appended, shouldHideLastAiMessage = false)
+        assertFalse(afterAppend.isTailPatch)
+        assertEquals(5, afterAppend.rows.size)
+        assertFalse(afterAppend.rows[3].isLastAiMessage)
+        assertEquals("u4", afterAppend.rows[4].message.content)
+
+        // 7. Delete historical message (index 0) -> bumps prefixEpoch, shifts duplicate timestamp occurrences.
+        val deleted = tracker.removeAt(0)
+        val afterDelete = cache.resolve(deleted, shouldHideLastAiMessage = false)
+        assertFalse(afterDelete.isTailPatch)
+        assertEquals(4, afterDelete.rows.size)
+        assertEquals(MessageRenderKey(dupTs, 0), afterDelete.rows[0].stableKey)
+        assertEquals(MessageRenderKey(dupTs, 1), afterDelete.rows[2].stableKey)
+    }
+
+    @Test
+    fun `defensive boundary check catches buggy caller reusing stale prefixEpoch after prefix mutation`() {
+        val cache = ChatRowsCache()
+        val m0 = ChatMessage(sender = "user", content = "first", timestamp = 1L)
+        val m1 = ChatMessage(sender = "ai", content = "middle", timestamp = 2L)
+        val m2 = ChatMessage(sender = "user", content = "pre-tail", timestamp = 3L)
+        val m3 = ChatMessage(sender = "ai", content = "tail", timestamp = 4L)
+
+        cache.resolve(listOf(m0, m1, m2, m3), shouldHideLastAiMessage = false, prefixEpoch = 7L)
+
+        // Buggy caller edits middle prefix row without bumping prefixEpoch = 7L.
+        val corrupted = cache.resolve(
+            chatHistory = listOf(m0, m1.copy(content = "middle-edited"), m2, m3.copy(content = "tail-2")),
+            shouldHideLastAiMessage = false,
+            prefixEpoch = 7L,
+        )
+        assertFalse(corrupted.isTailPatch)
+        assertFalse(corrupted.usedConstantTimePrefixCheck)
+        assertEquals("middle-edited", corrupted.rows[1].message.content)
+        assertEquals("tail-2", corrupted.rows[3].message.content)
+
+        // Subsequent call with the same violated epoch 7L must NOT trust it (must run full scan).
+        val next = cache.resolve(
+            chatHistory = listOf(m0, m1.copy(content = "middle-edited"), m2, m3.copy(content = "tail-3")),
+            shouldHideLastAiMessage = false,
+            prefixEpoch = 7L,
+        )
+        assertTrue(next.isTailPatch)
+        assertFalse(next.usedConstantTimePrefixCheck)
+        assertEquals(3, next.prefixChecksPerformed)
+        assertEquals("tail-3", next.rows[3].message.content)
+    }
+
+    @Test
+    fun `omitting prefixEpoch after tracked call safely invalidates cached epoch`() {
+        val cache = ChatRowsCache()
+        val base = List(10) { idx ->
+            ChatMessage(sender = if (idx % 2 == 0) "user" else "ai", content = "m$idx", timestamp = idx.toLong())
+        }
+        cache.resolve(base, shouldHideLastAiMessage = false, prefixEpoch = 1L)
+
+        // Untracked call modifies index 3 (non-boundary) with prefixEpoch = null.
+        val edited = base.toMutableList().apply {
+            this[3] = this[3].copy(content = "m3-edited")
+        }
+        val afterUntracked = cache.resolve(edited, shouldHideLastAiMessage = false, prefixEpoch = null)
+        assertFalse(afterUntracked.isTailPatch)
+        assertEquals("m3-edited", afterUntracked.rows[3].message.content)
+
+        // Re-passing old prefixEpoch = 1L must NOT trust stale epoch 1L; must verify full prefix.
+        val editedAgain = edited.toMutableList().apply {
+            this[4] = this[4].copy(content = "m4-edited")
+        }
+        val afterReusedOldEpoch = cache.resolve(editedAgain, shouldHideLastAiMessage = false, prefixEpoch = 1L)
+        assertFalse(afterReusedOldEpoch.isTailPatch)
+        assertFalse(afterReusedOldEpoch.usedConstantTimePrefixCheck)
+        assertEquals("m4-edited", afterReusedOldEpoch.rows[4].message.content)
+    }
+
+    @Test
     fun `bottom tolerance check matches 24dp sticky bottom boundary`() {
         val tolerancePx = 72 // 24dp at 3x density
         assertTrue(ChatAutoFollowPolicy.isWithinBottomTolerance(scrollValue = 1000, maxValue = 1000, tolerancePx = tolerancePx))
