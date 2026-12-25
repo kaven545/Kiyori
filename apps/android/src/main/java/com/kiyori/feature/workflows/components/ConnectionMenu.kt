@@ -166,11 +166,10 @@ private fun ExistingConnectionItem(
     onEditCondition: () -> Unit,
     onDelete: () -> Unit
 ) {
-    Card(
+    com.kiyori.ui.components.KiyoriGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f)
-        )
+        cornerRadius = 14.dp,
+        containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f),
     ) {
         Row(
             modifier = Modifier
@@ -369,11 +368,9 @@ private fun AvailableTargetItem(
     targetNode: WorkflowNode,
     onConnect: () -> Unit
 ) {
-    Card(
+    com.kiyori.ui.components.KiyoriGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
-        )
+        cornerRadius = 14.dp,
     ) {
         Row(
             modifier = Modifier

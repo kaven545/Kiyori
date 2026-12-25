@@ -295,11 +295,9 @@ private fun ProposalReviewCard(
         )
     }
 
-    Card(
+    com.kiyori.ui.components.KiyoriGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = KiyoriUiShapes.card,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+        cornerRadius = 18.dp,
     ) {
         Column(
             modifier = Modifier
@@ -472,11 +470,12 @@ private fun ProposalReviewCard(
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         MemoryLibraryPolicy.categories.forEach { cat ->
-                            FilterChip(
+                            com.kiyori.ui.components.KiyoriCapsuleChip(
+                                label = memoryCategoryLabel(cat),
                                 selected = draftCategory == cat,
                                 onClick = { draftCategory = cat },
                                 enabled = !isSaving,
-                                label = { Text(memoryCategoryLabel(cat), style = MaterialTheme.typography.labelSmall) },
+                                compact = true,
                             )
                         }
                     }
@@ -521,7 +520,7 @@ private fun ProposalReviewCard(
                             }
                         }
                     }
-                    Switch(
+                    com.kiyori.ui.components.KiyoriSwitch(
                         checked = keepHistory,
                         onCheckedChange = { keepHistory = it },
                         enabled = !isSaving,
@@ -661,15 +660,10 @@ private fun ActivityTimelineCard(
 
     val clickableUuid = event.targetUuid?.takeIf { it.isNotBlank() && event.type != MemoryActivityType.DELETED }
 
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(
-                if (clickableUuid != null) Modifier.clickable { onOpenMemory(clickableUuid) }
-                else Modifier
-            ),
-        shape = KiyoriUiShapes.control,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    com.kiyori.ui.components.KiyoriGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 14.dp,
+        onClick = if (clickableUuid != null) ({ onOpenMemory(clickableUuid) }) else null,
     ) {
         Row(
             modifier = Modifier

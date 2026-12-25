@@ -744,15 +744,12 @@ fun GridWorkflowCanvas(
         
         // 缩放指示器
         if (scale != 1f || panOffset != Offset.Zero) {
-            Card(
+            com.kiyori.ui.components.KiyoriGlassCard(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = colorScheme.surface.copy(alpha = 0.94f)
-                ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
-                shape = KiyoriUiShapes.small
+                tier = com.kiyori.design.theme.KiyoriSurfaceTier.CHROME,
+                cornerRadius = 10.dp,
             ) {
                 Text(
                     text = "${(scale * 100).toInt()}%",

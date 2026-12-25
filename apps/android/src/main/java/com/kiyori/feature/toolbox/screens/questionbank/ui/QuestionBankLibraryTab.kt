@@ -80,7 +80,8 @@ import androidx.compose.ui.unit.dp
 import java.time.DayOfWeek
 import java.time.LocalDate
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.toolbox.screens.questionbank.CollectionOutline
 import com.kiyori.feature.toolbox.screens.questionbank.LibraryBrowseStyle
 import com.kiyori.feature.toolbox.screens.questionbank.LibraryEntry
@@ -127,10 +128,9 @@ internal fun QuestionBankLibraryTab(
         return
     }
 
-    val pageBg = kiyoriSurfaceColors().groupedPage
     var showGoalsDialog by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().background(pageBg)) {
+    Column(Modifier.fillMaxSize().kiyoriMistBackdrop(kiyoriMistBackdropColors())) {
         QbTopBar(
             title = if (state.currentFolderPath.isNotBlank() && state.browseStyle == LibraryBrowseStyle.DIRECTORY) {
                 state.currentFolderPath.substringAfterLast('/')
@@ -378,8 +378,9 @@ private fun TodaySummaryAndQuickEntriesCard(
     val qProgress = (answered.toFloat() / qTarget.toFloat()).coerceIn(0f, 1f)
     val dProgress = (duration.toFloat() / dTarget.toFloat()).coerceIn(0f, 1f)
     val isDark = com.kiyori.design.theme.resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
-    val cardBg = kiyoriSurfaceColors().card
-    val cardBorder = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    val mist = kiyoriMistBackdropColors()
+    val cardBg = mist.cardFill
+    val cardBorder = mist.cardHairline
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         // 卡片一：今日统计 + 五核心指标 + 双进度条 + 近 7 日
@@ -800,7 +801,7 @@ private fun BreadcrumbBar(
 @Composable
 private fun LibraryEntryRow(entry: LibraryEntry, onClick: () -> Unit) {
     val isDark = com.kiyori.design.theme.resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
-    val cardBg = kiyoriSurfaceColors().card
+    val cardBg = kiyoriMistBackdropColors().cardFill
     val progressFrac = if (entry.questionCount > 0) {
         (entry.answeredCount.toFloat() / entry.questionCount.toFloat()).coerceIn(0f, 1f)
     } else 0f
@@ -869,7 +870,7 @@ private fun CategoryNavigatorSection(
     workspace: QuestionBankWorkspace,
 ) {
     val isDark = com.kiyori.design.theme.resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
-    val cardBg = kiyoriSurfaceColors().card
+    val cardBg = kiyoriMistBackdropColors().cardFill
     val accentColor = MaterialTheme.colorScheme.primary
     var examsExpanded by rememberSaveable { mutableStateOf(true) }
     var kindsExpanded by rememberSaveable { mutableStateOf(true) }
@@ -1119,10 +1120,11 @@ private fun CategoryLeafOptionCard(
     onClick: () -> Unit,
 ) {
     val shape = KiyoriUiShapes.control
+    val mist = kiyoriMistBackdropColors()
     Surface(
         shape = shape,
-        color = kiyoriSurfaceColors().card,
-        border = BorderStroke(0.65.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)),
+        color = mist.cardFill,
+        border = BorderStroke(0.65.dp, mist.cardHairline),
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(
@@ -1275,9 +1277,8 @@ internal fun CollectionOutlineView(
     var showResetConfirm by remember { mutableStateOf(false) }
     var showAddQuestionDialog by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
-    val pageBg = kiyoriSurfaceColors().groupedPage
 
-    Column(Modifier.fillMaxSize().background(pageBg)) {
+    Column(Modifier.fillMaxSize().kiyoriMistBackdrop(kiyoriMistBackdropColors())) {
         QbTopBar(
             title = when (outline.savedKind) {
                 "wrong" -> "错题题集"
@@ -1298,7 +1299,7 @@ internal fun CollectionOutlineView(
         )
 
         val isDark = com.kiyori.design.theme.resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
-        val cardBg = kiyoriSurfaceColors().card
+        val cardBg = kiyoriMistBackdropColors().cardFill
         val trackBg = MaterialTheme.colorScheme.surfaceContainerHigh
         val displayTitle = when (outline.savedKind) {
             "wrong" -> "${outline.collection.title}（错题）"
@@ -1771,9 +1772,8 @@ internal fun StudyItemsSubPage(
     val title = if (isWrong) "错题本" else "收藏夹"
     var showClearConfirm by remember { mutableStateOf(false) }
     var showMasteryDialog by remember { mutableStateOf(false) }
-    val pageBg = kiyoriSurfaceColors().groupedPage
 
-    Column(Modifier.fillMaxSize().background(pageBg)) {
+    Column(Modifier.fillMaxSize().kiyoriMistBackdrop(kiyoriMistBackdropColors())) {
         QbTopBar(
             title = title,
             subtitle = "共 ${items.size} 道题目" + if (isWrong && state.comfortSettings.wrongAutoRemoveStreak > 0) {
@@ -1960,7 +1960,7 @@ internal fun NotesSubPage(
     workspace: QuestionBankWorkspace,
     onBack: () -> Unit,
 ) {
-    Column(Modifier.fillMaxSize().background(kiyoriSurfaceColors().groupedPage)) {
+    Column(Modifier.fillMaxSize().kiyoriMistBackdrop(kiyoriMistBackdropColors())) {
         QbTopBar(title = "我的笔记", subtitle = "共 ${state.notes.size} 条私有笔记", onBack = onBack)
         if (state.notes.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -2015,7 +2015,7 @@ internal fun PracticeHistorySubPage(
     var restoreAllConfirm by remember { mutableStateOf(false) }
     val unarchivedCount = remember(state.sessionHistory) { state.sessionHistory.count { it.archivedAt == null } }
 
-    Column(Modifier.fillMaxSize().background(kiyoriSurfaceColors().groupedPage)) {
+    Column(Modifier.fillMaxSize().kiyoriMistBackdrop(kiyoriMistBackdropColors())) {
         QbTopBar(
             title = "练习记录",
             subtitle = "恢复上次进度、复盘或归档管理",
@@ -2213,7 +2213,7 @@ internal fun MockExamSubPage(
         state.catalogStats.byQuestionType.keys.toList()
     }
 
-    Column(Modifier.fillMaxSize().background(kiyoriSurfaceColors().groupedPage)) {
+    Column(Modifier.fillMaxSize().kiyoriMistBackdrop(kiyoriMistBackdropColors())) {
         QbTopBar(title = "智能组卷 / 模拟考场", subtitle = "跨学科自定义题量与题型配额，一键开考", onBack = onBack)
 
         LazyColumn(

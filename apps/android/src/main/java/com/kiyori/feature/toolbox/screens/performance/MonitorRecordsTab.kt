@@ -78,6 +78,7 @@ import com.kiyori.runtime.performance.monitor.MonitorRecord
 import com.kiyori.runtime.performance.monitor.MonitorRecordDetail
 import com.kiyori.runtime.performance.monitor.MonitorState
 import com.kiyori.runtime.performance.monitor.PerformanceMonitor
+import com.kiyori.ui.components.KiyoriCapsuleChip
 import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.KiyoriStatusBadge
@@ -793,11 +794,11 @@ private fun RecordDetailAnalyzerView(
                     ) {
                         availableKeys.forEach { key ->
                             val spec = PerformanceMetricCatalog.spec(key)
-                            FilterChip(
+                            KiyoriCapsuleChip(
+                                label = spec.shortLabel,
                                 selected = chartMetric == key,
                                 onClick = { chartMetric = key },
-                                label = { Text(spec.shortLabel) },
-                                shape = KiyoriUiShapes.control,
+                                compact = true,
                             )
                         }
                     }

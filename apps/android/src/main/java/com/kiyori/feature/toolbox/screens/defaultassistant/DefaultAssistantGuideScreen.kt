@@ -34,9 +34,13 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.KiyoriSurfaceTier
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
+import com.kiyori.ui.components.KiyoriGlassCard
 import com.kiyori.ui.components.kiyoriIconColor
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 
@@ -46,10 +50,14 @@ import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
  */
 @Composable
 fun DefaultAssistantGuideScreen(navController: NavController) {
-    Box(
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        DefaultAssistantGuideContent()
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .kiyoriMistBackdrop(kiyoriMistBackdropColors()),
+        ) {
+            DefaultAssistantGuideContent()
+        }
     }
 }
 
@@ -258,15 +266,13 @@ private fun HeaderSection() {
 
 @Composable
 private fun IntroductionCard() {
-    Card(
+    KiyoriGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        ),
-        shape = KiyoriUiShapes.card
+        tier = KiyoriSurfaceTier.CARD,
+        cornerRadius = 18.dp,
+        contentPadding = PaddingValues(16.dp),
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Icon(
@@ -303,19 +309,16 @@ private fun GuideStepCard(
         animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
         label = "assistantGuideChevron",
     )
-    Card(
+    KiyoriGlassCard(
         modifier = Modifier
             .fillMaxWidth()
-            .kiyoriPressScale(interactionSource)
             .semantics { stateDescription = if (isExpanded) "已展开" else "已折叠" },
-        shape = KiyoriUiShapes.card,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        interactionSource = interactionSource,
-        onClick = onToggleExpanded
+        tier = KiyoriSurfaceTier.CARD,
+        cornerRadius = 18.dp,
+        onClick = onToggleExpanded,
+        contentPadding = PaddingValues(16.dp),
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
@@ -409,15 +412,13 @@ private fun GuideStepCard(
 
 @Composable
 private fun TroubleshootingCard() {
-    Card(
+    KiyoriGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        ),
-        shape = KiyoriUiShapes.card
+        tier = KiyoriSurfaceTier.CARD,
+        cornerRadius = 18.dp,
+        contentPadding = PaddingValues(16.dp),
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(

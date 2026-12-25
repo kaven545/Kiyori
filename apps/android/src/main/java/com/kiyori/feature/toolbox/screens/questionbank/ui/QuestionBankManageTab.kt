@@ -91,6 +91,8 @@ import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.feature.toolbox.screens.questionbank.CollectionSummary
 import com.kiyori.feature.toolbox.screens.questionbank.DailyTrendPoint
@@ -2230,7 +2232,7 @@ internal fun QuestionBankBuilderSubPage(
         }
     }
 
-    Column(Modifier.fillMaxSize().background(kiyoriSurfaceColors().groupedPage)) {
+    Column(Modifier.fillMaxSize().kiyoriMistBackdrop(kiyoriMistBackdropColors())) {
         QbTopBar(title = "题库构建工作台", subtitle = "手动录入 · 文本解析 · AI 智能出题", onBack = onBack)
 
         LazyColumn(

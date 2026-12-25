@@ -101,6 +101,9 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.FFmpegResultData
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.ui.components.KiyoriCapsuleChip
+import com.kiyori.ui.components.KiyoriSlider
+import com.kiyori.ui.components.KiyoriSwitch
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.CommandTemplate
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.FFmpegWorkbenchViewModel
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.MediaOperation
@@ -456,14 +459,15 @@ private fun EditInspector(
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf(0.5f, 0.75f, 1.0f, 1.5f, 2.0f, 3.0f).forEach { spd ->
-                FilterChip(
+                KiyoriCapsuleChip(
+                    label = "${spd}x",
                     selected = !clip.hasSpeedCurve && abs(clip.safeSpeed - spd) < 0.04f,
                     onClick = {
                         workspace.updateVideoClip(clip.id, summary = "调整倍速 ${spd}x") {
                             it.copy(speed = spd, speedCurvePreset = SpeedCurvePreset.NONE, speedCurvePoints = emptyList())
                         }
                     },
-                    label = { Text("${spd}x") },
+                    compact = true,
                 )
             }
         }
@@ -471,10 +475,11 @@ private fun EditInspector(
             Text("曲线变速预设", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 SpeedCurvePreset.entries.filter { it != SpeedCurvePreset.CUSTOM }.forEach { preset ->
-                    FilterChip(
+                    KiyoriCapsuleChip(
+                        label = preset.label,
                         selected = clip.speedCurvePreset == preset,
                         onClick = { workspace.setClipSpeedCurve(clip.id, preset) },
-                        label = { Text(preset.label) },
+                        compact = true,
                     )
                 }
             }
@@ -527,10 +532,11 @@ private fun EditInspector(
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(KeyframeEasing.LINEAR, KeyframeEasing.EASE_IN_OUT, KeyframeEasing.HOLD).forEach { ease ->
-                FilterChip(
+                KiyoriCapsuleChip(
+                    label = ease.label,
                     selected = selectedEasing == ease,
                     onClick = { selectedEasing = ease },
-                    label = { Text(ease.label) },
+                    compact = true,
                 )
             }
         }
@@ -569,11 +575,11 @@ private fun EditInspector(
                 val targetRatio = pair.first!! / pair.second!!
                 currentCropAspect != null && abs(currentCropAspect - targetRatio) < 0.04f
             }
-            FilterChip(
+            KiyoriCapsuleChip(
+                label = title,
                 selected = isSelected,
                 onClick = { workspace.applyCropPreset(clip.id, pair.first, pair.second) },
-                shape = KiyoriUiShapes.control,
-                label = { Text(title) },
+                compact = true,
             )
         }
     }
@@ -819,14 +825,14 @@ private fun AudioInspector(
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Text("人声增强降噪", style = MaterialTheme.typography.labelMedium)
-            Switch(
+            KiyoriSwitch(
                 checked = audio.voiceEnhance,
                 onCheckedChange = { checked -> workspace.updateAudioClip(audio.id, summary = "切换人声增强") { it.copy(voiceEnhance = checked) } },
             )
         }
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Text("响度均衡", style = MaterialTheme.typography.labelMedium)
-            Switch(
+            KiyoriSwitch(
                 checked = audio.loudnessNormalize,
                 onCheckedChange = { checked -> workspace.updateAudioClip(audio.id, summary = "切换响度标准化") { it.copy(loudnessNormalize = checked) } },
             )
@@ -838,7 +844,7 @@ private fun AudioInspector(
                 Text("动态侧链闪避 (Sidechain Ducking)", style = MaterialTheme.typography.labelMedium)
                 Text("A2 人声发声时自动压低当前 A1 配乐音量", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Switch(
+            KiyoriSwitch(
                 checked = audio.duckingEnabled,
                 onCheckedChange = { checked -> workspace.updateAudioClip(audio.id, summary = "切换动态侧链闪避") { it.copy(duckingEnabled = checked) } },
             )
@@ -933,27 +939,31 @@ private fun TextInspector(
         SmallActionChip("加粗", Icons.Outlined.FormatBold, selected = textItem.bold) {
             workspace.updateTextOverlay(textItem.id, summary = "切换文字加粗") { it.copy(bold = !it.bold) }
         }
-        FilterChip(
+        KiyoriCapsuleChip(
+            label = "顶部居中",
             selected = abs(textItem.normalizedY - 0.18f) < 0.05f,
             onClick = { workspace.updateTextOverlay(textItem.id, summary = "文字置于顶部") { it.copy(normalizedX = 0.5f, normalizedY = 0.18f) } },
-            label = { Text("顶部居中") },
+            compact = true,
         )
-        FilterChip(
+        KiyoriCapsuleChip(
+            label = "画面正中",
             selected = abs(textItem.normalizedY - 0.50f) < 0.05f,
             onClick = { workspace.updateTextOverlay(textItem.id, summary = "文字居中") { it.copy(normalizedX = 0.5f, normalizedY = 0.50f) } },
-            label = { Text("画面正中") },
+            compact = true,
         )
-        FilterChip(
+        KiyoriCapsuleChip(
+            label = "字幕安全位",
             selected = abs(textItem.normalizedY - 0.85f) < 0.05f,
             onClick = { workspace.updateTextOverlay(textItem.id, summary = "文字置于字幕安全位") { it.copy(normalizedX = 0.5f, normalizedY = 0.85f) } },
-            label = { Text("字幕安全位") },
+            compact = true,
         )
     }
 
     Text("风格预设", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         TextStylePreset.entries.forEach { preset ->
-            FilterChip(
+            KiyoriCapsuleChip(
+                label = preset.label,
                 selected = textItem.stylePreset == preset,
                 onClick = {
                     workspace.updateTextOverlay(textItem.id, summary = "应用文字样式「${preset.label}」") {
@@ -967,7 +977,7 @@ private fun TextInspector(
                         )
                     }
                 },
-                label = { Text(preset.label) },
+                compact = true,
             )
         }
     }
@@ -1003,10 +1013,11 @@ private fun TextInspector(
     Text("入场动效", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         TextAnimation.entries.forEach { anim ->
-            FilterChip(
+            KiyoriCapsuleChip(
+                label = anim.label,
                 selected = textItem.animation == anim,
                 onClick = { workspace.updateTextOverlay(textItem.id, summary = "设置文字动效「${anim.label}」") { it.copy(animation = anim) } },
-                label = { Text(anim.label) },
+                compact = true,
             )
         }
     }
@@ -1267,13 +1278,14 @@ private fun TransitionInspector(
         ) {
             for (i in 0 until project.videoClips.lastIndex) {
                 val c = project.videoClips[i]
-                FilterChip(
+                KiyoriCapsuleChip(
+                    label = "切点 #${i + 1}${if (c.transitionOut != ClipTransition.NONE) " ✦" else ""}",
                     selected = c.id == targetClip.id,
                     onClick = {
                         workspace.select(SelectionKind.VIDEO_CLIP, c.id)
                         spans.getOrNull(i)?.let { workspace.seekTo((it.endMs - 200L).coerceAtLeast(0L)) }
                     },
-                    label = { Text("切点 #${i + 1}${if (c.transitionOut != ClipTransition.NONE) " ✦" else ""}") },
+                    compact = true,
                 )
             }
         }
@@ -1288,14 +1300,15 @@ private fun TransitionInspector(
 
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         ClipTransition.entries.forEach { trans ->
-            FilterChip(
+            KiyoriCapsuleChip(
+                label = trans.label,
                 selected = targetClip.transitionOut == trans,
                 onClick = {
                     workspace.updateVideoClip(targetClip.id, summary = "设置转场「${trans.label}」") {
                         it.copy(transitionOut = trans)
                     }
                 },
-                label = { Text(trans.label) },
+                compact = true,
             )
         }
     }
@@ -1365,14 +1378,15 @@ private fun PipInspector(
             "右下角" to (0.78f to 0.78f),
         )
         spots.forEach { (label, xy) ->
-            FilterChip(
+            KiyoriCapsuleChip(
+                label = label,
                 selected = abs(overlay.normalizedX - xy.first) < 0.05f && abs(overlay.normalizedY - xy.second) < 0.05f,
                 onClick = {
                     workspace.updateOverlayClip(overlay.id, summary = "画中画定位至$label") {
                         it.copy(normalizedX = xy.first, normalizedY = xy.second)
                     }
                 },
-                label = { Text(label) },
+                compact = true,
             )
         }
     }
@@ -1394,10 +1408,11 @@ private fun PipInspector(
     Text("图层蒙版", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         LayerMaskShape.entries.forEach { shape ->
-            FilterChip(
+            KiyoriCapsuleChip(
+                label = shape.label,
                 selected = overlay.maskShape == shape,
                 onClick = { workspace.updateOverlayClip(overlay.id, summary = "设置画中画蒙版「${shape.label}」") { it.copy(maskShape = shape) } },
-                label = { Text(shape.label) },
+                compact = true,
             )
         }
     }
@@ -1414,7 +1429,7 @@ private fun PipInspector(
         )
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Text("反转蒙版区域", style = MaterialTheme.typography.labelMedium)
-            Switch(
+            KiyoriSwitch(
                 checked = overlay.maskInvert,
                 onCheckedChange = { inv -> workspace.updateOverlayClip(overlay.id, summary = "切换蒙版反选") { it.copy(maskInvert = inv) } },
             )
@@ -1424,10 +1439,11 @@ private fun PipInspector(
     Text("混合模式", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         LayerBlendMode.entries.forEach { mode ->
-            FilterChip(
+            KiyoriCapsuleChip(
+                label = mode.label,
                 selected = overlay.blendMode == mode,
                 onClick = { workspace.updateOverlayClip(overlay.id, summary = "设置混合模式「${mode.label}」") { it.copy(blendMode = mode) } },
-                label = { Text(mode.label) },
+                compact = true,
             )
         }
     }
@@ -1435,7 +1451,7 @@ private fun PipInspector(
     if (overlay.mediaType == MediaAssetType.VIDEO && overlay.hasAudio) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Text("开启画中画原声混音", style = MaterialTheme.typography.labelMedium)
-            Switch(
+            KiyoriSwitch(
                 checked = !overlay.muted,
                 onCheckedChange = { on -> workspace.updateOverlayClip(overlay.id, summary = "切换画中画原声") { it.copy(muted = !on) } },
             )
@@ -1525,7 +1541,7 @@ private fun CanvasInspector(
             Text("背景高斯模糊填充", style = MaterialTheme.typography.labelLarge)
             Text("横竖屏转换时自动用柔化背景填满黑边", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(
+        KiyoriSwitch(
             checked = project.canvasBlurBackground,
             onCheckedChange = { workspace.updateCanvas(blurBackground = it) },
         )
@@ -1559,17 +1575,19 @@ private fun CanvasInspector(
     Text("工程默认规格", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         ExportResolution.entries.forEach { res ->
-            FilterChip(
+            KiyoriCapsuleChip(
+                label = res.label,
                 selected = project.resolution == res,
                 onClick = { workspace.updateCanvas(resolution = res) },
-                label = { Text(res.label) },
+                compact = true,
             )
         }
         listOf(24, 30, 60).forEach { fps ->
-            FilterChip(
+            KiyoriCapsuleChip(
+                label = "${fps}fps",
                 selected = project.fps == fps,
                 onClick = { workspace.updateCanvas(fps = fps) },
-                label = { Text("${fps}fps") },
+                compact = true,
             )
         }
     }
@@ -1667,11 +1685,12 @@ private fun AiCopilotInspector(
             "添加居中电影大片片头标题",
             "1.5倍速紧凑快剪",
         ).forEach { suggestion ->
-            FilterChip(
+            KiyoriCapsuleChip(
+                label = suggestion,
                 selected = false,
                 enabled = !state.smartTask.busy,
                 onClick = { prompt = suggestion },
-                label = { Text(suggestion, maxLines = 1) },
+                compact = true,
             )
         }
     }
@@ -1796,11 +1815,12 @@ private fun FfmpegProInspector(
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         MediaOperation.entries.forEach { item ->
-            FilterChip(
+            KiyoriCapsuleChip(
+                label = item.title,
                 selected = operation == item,
                 enabled = !state.busy,
                 onClick = { operation = item; builderError = null; refreshSuggestedOutput() },
-                label = { Text(item.title) },
+                compact = true,
             )
         }
     }
@@ -2013,7 +2033,7 @@ private fun UndoableLabeledSlider(
             ) {
                 Text("-", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
-            Slider(
+            KiyoriSlider(
                 value = value.coerceIn(range.start, range.endInclusive),
                 onValueChange = { next ->
                     workspace.beginGestureEdit()

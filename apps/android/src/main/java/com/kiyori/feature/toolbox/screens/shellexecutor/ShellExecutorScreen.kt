@@ -534,15 +534,9 @@ fun CommandResultCard(
         label = "shellResultChevron",
     )
     
-    Card(
+    com.kiyori.ui.components.KiyoriGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = KiyoriUiShapes.card,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        ),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = 0.dp
-        )
+        cornerRadius = 16.dp,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             // 命令和时间信息

@@ -148,10 +148,20 @@ internal fun ToolboxGroupEditor(
             }
             ToolboxPreferenceNotice(preferences)
             if (membership != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = !adding, enabled = enabled, onClick = { adding = false },
-                    label = { Text(stringResource(R.string.ktm_sort)) })
-                FilterChip(selected = adding, enabled = enabled, onClick = { adding = true },
-                    label = { Text(stringResource(R.string.ktm_add)) })
+                com.kiyori.ui.components.KiyoriCapsuleChip(
+                    label = stringResource(R.string.ktm_sort),
+                    selected = !adding,
+                    enabled = enabled,
+                    onClick = { adding = false },
+                    compact = true,
+                )
+                com.kiyori.ui.components.KiyoriCapsuleChip(
+                    label = stringResource(R.string.ktm_add),
+                    selected = adding,
+                    enabled = enabled,
+                    onClick = { adding = true },
+                    compact = true,
+                )
             }
             if (adding && membership != null) {
                 val available = remember(tools, membership, query) {

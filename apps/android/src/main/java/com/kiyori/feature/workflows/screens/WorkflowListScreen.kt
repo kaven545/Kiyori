@@ -565,13 +565,10 @@ private fun TemplateTypeItem(
     subtitle: String,
     onClick: () -> Unit
 ) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = CardDefaults.outlinedCardBorder()
+    com.kiyori.ui.components.KiyoriGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 16.dp,
+        onClick = onClick,
     ) {
         Row(
             modifier = Modifier
@@ -619,10 +616,9 @@ private fun SpeedDialAction(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Card(
-            shape = MaterialTheme.shapes.small,
-            colors = CardDefaults.cardColors(containerColor = kiyoriSurfaceColors().popup),
-            elevation = CardDefaults.cardElevation(defaultElevation = KiyoriSurfaceTokens.popupElevation)
+        com.kiyori.ui.components.KiyoriGlassCard(
+            cornerRadius = 12.dp,
+            tier = com.kiyori.design.theme.KiyoriSurfaceTier.CHROME,
         ) {
             Text(
                 text = text,
@@ -722,14 +718,10 @@ fun WorkflowCard(
                             onCheckedChange = { onSelectionChange(it) }
                         )
                     } else {
-                        Switch(
+                        com.kiyori.ui.components.KiyoriSwitch(
                             checked = workflow.enabled,
                             onCheckedChange = onEnabledChange,
-                            colors =
-                                SwitchDefaults.colors(
-                                    checkedThumbColor = workflowColors.icon,
-                                    checkedTrackColor = workflowColors.container,
-                                ),
+                            accentColor = workflowColors.icon,
                         )
                     }
                 }

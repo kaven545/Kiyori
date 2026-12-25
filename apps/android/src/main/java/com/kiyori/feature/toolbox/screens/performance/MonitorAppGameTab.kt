@@ -83,10 +83,12 @@ import com.kiyori.runtime.performance.monitor.PerformanceMonitor
 import com.kiyori.runtime.performance.monitor.PerformanceProbe
 import com.kiyori.runtime.performance.monitor.SceneMetricParser
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriCapsuleChip
 import com.kiyori.ui.components.KiyoriDialogConfirmButton
 import com.kiyori.ui.components.KiyoriDialogDismissButton
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.KiyoriStatusBadge
+import com.kiyori.ui.components.KiyoriSwitch
 import com.kiyori.ui.components.ToolboxSection
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -316,7 +318,7 @@ internal fun MonitorAppGameTab(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Switch(
+                        KiyoriSwitch(
                             checked = state.config.autoDetectForeground,
                             enabled = !state.recording,
                             onCheckedChange = { enabled ->
@@ -341,12 +343,12 @@ internal fun MonitorAppGameTab(
                                 FrameCaptureSource.SURFACE_FLINGER_LATENCY to "SurfaceFlinger 图层",
                                 FrameCaptureSource.GFXINFO_FRAMESTATS to "GfxInfo 帧统计",
                             ).forEach { (source, label) ->
-                                FilterChip(
+                                KiyoriCapsuleChip(
+                                    label = label,
                                     selected = state.config.frameSource == source,
                                     enabled = !state.recording,
                                     onClick = { monitor.configure(state.config.copy(frameSource = source)) },
-                                    label = { Text(label) },
-                                    shape = KiyoriUiShapes.control,
+                                    compact = true,
                                 )
                             }
                         }
@@ -512,11 +514,11 @@ internal fun MonitorAppGameTab(
                 ) {
                     keys.forEach { key ->
                         val spec = PerformanceMetricCatalog.spec(key)
-                        FilterChip(
+                        KiyoriCapsuleChip(
+                            label = spec.shortLabel,
                             selected = selectedChartKey == key,
                             onClick = { selectedChartKey = key },
-                            label = { Text(spec.shortLabel) },
-                            shape = KiyoriUiShapes.control,
+                            compact = true,
                         )
                     }
                 }
@@ -741,17 +743,17 @@ private fun MonitorAppPickerDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    FilterChip(
+                    KiyoriCapsuleChip(
+                        label = "用户应用",
                         selected = !includeSystem,
                         onClick = { includeSystem = false },
-                        label = { Text("用户应用") },
-                        shape = KiyoriUiShapes.control,
+                        compact = true,
                     )
-                    FilterChip(
+                    KiyoriCapsuleChip(
+                        label = "全部（含系统）",
                         selected = includeSystem,
                         onClick = { includeSystem = true },
-                        label = { Text("全部（含系统）") },
-                        shape = KiyoriUiShapes.control,
+                        compact = true,
                     )
                 }
                 when {

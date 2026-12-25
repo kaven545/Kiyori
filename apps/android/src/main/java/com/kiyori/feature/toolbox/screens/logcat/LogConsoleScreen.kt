@@ -309,11 +309,11 @@ internal fun LogConsoleScreen() {
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            Switch(
+                            com.kiyori.ui.components.KiyoriSwitch(
                                 checked = packageLogging,
                                 enabled = !changingCapture,
                                 onCheckedChange = { enabled ->
-                                    if (changingCapture) return@Switch
+                                    if (changingCapture) return@KiyoriSwitch
                                     changingCapture = true
                                     scope.launch {
                                         try {

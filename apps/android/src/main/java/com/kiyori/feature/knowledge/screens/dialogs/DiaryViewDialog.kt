@@ -190,11 +190,12 @@ fun DiaryViewDialog(
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(MemoryDiaryPolicy.appendablePhases.size) { index ->
                             val value = MemoryDiaryPolicy.appendablePhases[index]
-                            FilterChip(
+                            com.kiyori.ui.components.KiyoriCapsuleChip(
+                                label = diaryPhaseLabel(value),
                                 selected = phase == value,
                                 onClick = { phase = value },
                                 enabled = canWrite,
-                                label = { Text(diaryPhaseLabel(value)) },
+                                compact = true,
                             )
                         }
                     }

@@ -1,5 +1,37 @@
 # 全软件 UI 风格统一优化
 
+## 2026-12-25 自动化迭代第 2 轮（Wave 2 + Wave 3A）：全工具箱、知识库与工作流零原生控件收口及 AnimeScreenTest 2.2× 提速
+
+- **起点基线**：`361c38dce`（`main` 分支；固定 `versionName = "0.1.0"` / `versionCode = 1`，不修改子模块 `libraries/terminal` 与根 `README.md` / `README.en.md`）。
+- **自动化接力总台账（Wave 1–Wave 6，供后续自动迭代按波次推进）**：
+  - `[done]` **Wave 1**：测试与构建硬件提速 + 临时垃圾清理 + `KiyoriDshControls` 统一控件库 + 文档（`feature/documents`）+ 音乐（`feature/toolbox/music`）+ 阅读桥接 + 语音工作台 + 虚拟形象参数控件。
+  - `[done]` **Wave 2（本轮完成）**：图片编辑（`imageprocessing`）、剪辑（`ffmpegtoolbox`）、题库（`questionbank`）、天气（`weather`）、性能监控（`performance`）及全部其余工具箱子页（`ToolboxGroupEditor` / `ToolboxLibrary` / `AppPermissions` / `SqlViewer` / `LogConsole` / `ShellExecutor` / `ToolTester` / `DefaultAssistantGuide` / `UIDebugger` / `RuntimePerformance` / `StreamMarkdownDemo`）全量晨雾玻璃与 `KiyoriDshControls` 收口。
+  - `[in_progress]` **Wave 3**：
+    - `[done]` **Wave 3A（本轮提前完成）**：记忆与知识库（`feature/knowledge` 12 处 UI/弹窗/抽屉）与工作流（`feature/workflows` 列表/详情/定时/连线/画布缩放标）全量收口至晨雾玻璃与 `KiyoriDshControls`，并新增 `KiyoriDshControlsTest` 零回归契约守卫锁定 `feature/toolbox`、`feature/knowledge`、`feature/workflows` 禁止回退至原生 `Slider`/`Switch`/`FilterChip`。
+    - `[pending]` **Wave 3B（下轮起点）**：扩展与市场（`feature/extensions` 45 个 UI 文件）、番剧（`feature/anime`）、哔哩哔哩（`feature/bilibili`）与播放器（`feature/player`）深度重构与缺陷排查。
+  - `[pending]` **Wave 4**：AI 对话主域（`feature/chat` 130 处 UI 组件/气泡/工具卡/输入框/历史抽屉/五页签详情）、悬浮窗与语音球（`feature/floating`）及浏览器（`feature/browser`）深度重构。
+  - `[pending]` **Wave 5**：设置剩余深层子页（`feature/settings` 剩余 20 处原生 `Card`/`Slider`）、文件管理细节、全应用文案/名称规范化与暗色/大字号/窄屏视觉回归审计。
+  - `[pending]` **Wave 6**：全仓性能热点（重组/启动/大列表）、死代码与冗余资源清理、APK 体积压降专项与全量契约测试补强。
+- **核心改动（50 个源码与测试文件）**：
+  - **共享顶栏与状态栏透明化**：`KiyoriTopBarActions.kt` 为 `KiyoriStatusBarSurface` 增加可选 `color` 参数，消除 `QbTopBar` 与 `StudioHubView` 顶部状态栏实底色块，实现完整 edge-to-edge 晨雾底景穿透。
+  - **全工具箱 100% 统一 dsh-Go 晨雾玻璃与控件（Wave 2）**：
+    - 图片编辑（`imageprocessing`）：`ImageEditorScreen`（全屏晨雾底景、透明顶栏 + `KiyoriGlassIconButton`、创作主卡/三列快捷瓷贴/草稿卡切换 `KiyoriGlassCard`、空草稿接入 `KiyoriEmptyState`、新建画布弹窗切换 `KiyoriCapsuleChip`）、`EditorExportSheet`、`EditorCanvasStage`、`EditorToolPanels`（`NumericSliderRow` 统一切换 `KiyoriSlider`，全量 29 处 `FilterChip` 与 9 处 `Switch` 切换为 `KiyoriCapsuleChip` / `KiyoriSwitch`，AI 超分模型选择器切换为 `KiyoriGlassCard`）；
+    - 剪辑 / Media Studio（`ffmpegtoolbox`）：`StudioHubView`（透明状态栏 + `KiyoriGlassIconButton` + `KiyoriGlassCard` 快捷瓷贴与草稿卡）、`StudioExportSheet`、`StudioInspectorPanels`（`UndoableLabeledSlider` 统一切换 `KiyoriSlider`，全量 15 处 `FilterChip` 与 6 处 `Switch` 切换为 `KiyoriCapsuleChip` / `KiyoriSwitch`）；
+    - 性能监控（`performance`）：`PerformanceMonitorScreen`（全屏晨雾底景、透明顶栏 + `KiyoriGlassIconButton`、标签栏升级 `KiyoriSegmentedPill`、悬浮窗与权限弹窗全量切换 `KiyoriSwitch` / `KiyoriSlider` / `KiyoriCapsuleChip`）、`MonitorAppGameTab`、`MonitorOverviewTab`、`MonitorRecordsTab`；
+    - 题库（`questionbank`）：`QuestionBankSharedUi`（`QbTopBar` 升级透明晨雾顶栏 + `KiyoriGlassIconButton` + `0.5dp` 发丝线）、`QuestionBankLibraryTab` / `QuestionBankSearchTab` / `QuestionBankManageTab` / `QuestionBankPracticeScreen` / `QuestionBankAiTab`（全部 `groupedPage` / `card` 实底切换至 `kiyoriMistBackdrop` 与 `mist.cardFill`，补齐 `LocalContentColor` 与 `KiyoriSwitch`）；
+    - 天气与全部其余工具箱子页：`WeatherCityManageScreen`、`ToolboxGroupEditor`、`ToolboxLibrary`、`AppPermissionsScreen`、`SqlViewerScreen`、`LogConsoleScreen`、`RuntimePerformanceScreen`、`StreamMarkdownDemo`、`ShellExecutorScreen`、`ToolTesterScreen`、`DefaultAssistantGuideScreen`（接入全屏晨雾底景与 `KiyoriGlassCard`）、`UIDebuggerComponents`、`ActivityMonitorPanel`。
+  - **记忆知识库与工作流全量收口（Wave 3A）**：
+    - `feature/knowledge`（12 个文件）：`MemoryLibraryContent`、`MemoryDetailPane`、`MemoryDiaryList`、`MemoryFilterSheet`、`MemoryFolderBrowser`、`EditMemoryDialog`、`MemoryCurationDialogs`、`MemoryDialogs`、`MemoryLibrarySettingsSheet`、`MemoryReviewSheet`、`MemorySearchSimulationDialog`、`DiaryViewDialog` 全面清零原生 `Card` / `Slider` / `Switch` / `FilterChip`；
+    - `feature/workflows`（5 个文件）：`WorkflowListScreen`、`WorkflowDetailScreen`、`ScheduleConfigDialog`、`ConnectionMenu`、`GridWorkflowCanvas` 统一升级至 `KiyoriGlassCard`（含 `KiyoriSurfaceTier.CHROME` 悬浮提示标签）与 `KiyoriSwitch`。
+  - **慢测试优化与契约守卫**：
+    - `AnimeScreenTest.kt`：`settle()` 保持完整 `12×100ms` 动画时钟与布局推进，收敛软件光栅化绘制至首/中/末帧（3 次替代 12 次）；`awaitText` / `awaitNoText` 轮询改用单帧 `pumpFrame` 并在命中后统一 `settle()`；`screenshot()` 复用离屏 `frameBitmap`/`frameCanvas` 并通过 `-Dkiyori.anime.writeScreenshots=true` 按需落盘 PNG，耗时由 **141.35s 降至 63.92s（提速 2.2×，节省 77.4s 关键路径）**；
+    - `KiyoriDshControlsTest.kt`：新增永久零回归契约单测，守护 `feature/toolbox`、`feature/knowledge`、`feature/workflows` 禁止回退至原生 Material3 `Slider` / `Switch` / `FilterChip`。
+- **验证证据（2026-12-25）**：
+  - `./gradlew.bat :app:testDebugUnitTest --no-daemon --console=plain` 通过：1,156 个测试套件共 7,380 项，**7,366 通过、14 跳过、0 失败、0 错误**；`AnimeScreenTest` 实测 **63.92s**（原 141.35s，提速 **2.2×**）。
+  - `./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 通过（耗时 **2 分 23 秒**），通过 `:app:verifySingleDebugLauncher`、`:app:verifyDebugScriptProxyRuntimePackaging`、`:app:verifyDebugPlayerRuntimePackaging`；产物 `build/android/app/outputs/apk/debug/app-debug.apk` 大小 `583,863,018` 字节，SHA-256 为 `A44B40C17A9D8813C1AC04A52DD80472A67373772CDF0F1D082870752A0082FC`。
+  - `python -B ci/script/check_formal_readiness.py --repository . --require-main` 为 `PASS`，`git diff --check` 通过。
+- **尚未验证（`verification_pending`）**：真机渲染与交互对比、IME 联动、TalkBack、跨进程实时主题切换、APK 资源/依赖瘦身实测及远端 GitHub CI 状态。
+
 ## 2026-12-25 自动化迭代第 1 轮（Wave 1）：构建单测提速、统一 dsh-Go 控件库与文档/音乐/阅读/语音重构
 
 - **起点基线**：`2b67f614c`（`main` 分支；固定 `versionName = "0.1.0"` / `versionCode = 1`，不修改子模块 `libraries/terminal` 与根 `README.md` / `README.en.md`）。

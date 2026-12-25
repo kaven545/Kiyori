@@ -28,11 +28,15 @@ import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.ui.components.KiyoriCapsuleChip
 import com.kiyori.ui.components.KiyoriCompactTextField
+import com.kiyori.ui.components.KiyoriGlassCard
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriSegmentedOption
 import com.kiyori.ui.components.KiyoriSegmentedPill
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
+import com.kiyori.ui.components.KiyoriSlider
+import com.kiyori.ui.components.KiyoriSwitch
 
 private sealed interface DeferredExportAction {
     data object SaveGallery : DeferredExportAction
@@ -240,7 +244,7 @@ internal fun EditorExportSheet(
                             Text("WebP 无损模式", style = MaterialTheme.typography.bodyMedium)
                             Text("保留无损像素与透明通道，文件体积通常较大。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Switch(
+                        KiyoriSwitch(
                             checked = settings.webpLossless,
                             enabled = !busy,
                             onCheckedChange = { v -> onUpdateExport { it.copy(webpLossless = v) } },
@@ -249,7 +253,7 @@ internal fun EditorExportSheet(
                 }
                 if (!isLosslessFormat) {
                     Text("图像品质 · ${settings.quality}%", style = MaterialTheme.typography.labelLarge)
-                    Slider(
+                    KiyoriSlider(
                         value = settings.quality.toFloat(),
                         onValueChange = { onUpdateExport { cur -> cur.copy(quality = it.toInt().coerceIn(10, 100)) } },
                         valueRange = 10f..100f,
@@ -302,11 +306,12 @@ internal fun EditorExportSheet(
                 Text("JPEG 透明区域底色", style = MaterialTheme.typography.labelLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("白色" to AndroidColor.WHITE, "黑色" to AndroidColor.BLACK, "浅灰" to AndroidColor.LTGRAY).forEach { (label, color) ->
-                        FilterChip(
+                        KiyoriCapsuleChip(
+                            label = label,
                             selected = settings.backgroundColorArgb == color,
                             onClick = { onUpdateExport { it.copy(backgroundColorArgb = color) } },
                             enabled = !busy,
-                            label = { Text(label) },
+                            compact = true,
                         )
                     }
                 }
@@ -321,7 +326,7 @@ internal fun EditorExportSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Switch(
+                KiyoriSwitch(
                     checked = settings.keepBasicExif,
                     enabled = !busy && settings.format == ImageOutputFormat.JPEG,
                     onCheckedChange = { v -> onUpdateExport { it.copy(keepBasicExif = v) } },
@@ -329,8 +334,13 @@ internal fun EditorExportSheet(
             }
 
             state.lastExport?.let { outcome ->
-                Surface(shape = KiyoriUiShapes.card, color = MaterialTheme.colorScheme.secondaryContainer) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                KiyoriGlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 14.dp,
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+                    contentPadding = PaddingValues(12.dp),
+                ) {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("上次导出（修订 #${outcome.exportedRevision}）· ${outcome.targetLabel}", style = MaterialTheme.typography.labelLarge)
                         Text("${outcome.size.width} × ${outcome.size.height} · ${outcome.format.title} · ${imageBytes(outcome.bytes)}", style = MaterialTheme.typography.bodySmall)
                         outcome.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }

@@ -1278,7 +1278,7 @@ private fun PracticeComfortDialog(
                         Text("允许左右滑动切题", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                         Text("关闭后仅通过底栏或题号抽屉切题，防止误触", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Switch(
+                    com.kiyori.ui.components.KiyoriSwitch(
                         checked = settings.swipeEnabled,
                         onCheckedChange = { checked -> onUpdate { it.copy(swipeEnabled = checked) } },
                     )
@@ -1486,7 +1486,7 @@ private fun PracticeReviewScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().background(kiyoriSurfaceColors().groupedPage)) {
+    Column(Modifier.fillMaxSize().kiyoriMistBackdrop(kiyoriMistBackdropColors())) {
         QbTopBar(title = "整卷复盘", subtitle = session.title, onBack = onBack)
 
         LazyColumn(

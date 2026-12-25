@@ -229,20 +229,18 @@ fun ToolTestGridItem(toolTest: ToolTest, testResult: ToolTestResult?, onClick: (
     val status = testResult?.status
     val interactionSource = remember { MutableInteractionSource() }
     val container = when (status) {
-        TestStatus.FAILED, TestStatus.INTERRUPTED -> MaterialTheme.colorScheme.errorContainer
-        TestStatus.SUCCESS -> MaterialTheme.colorScheme.primaryContainer
-        TestStatus.RUNNING -> MaterialTheme.colorScheme.tertiaryContainer
-        else -> MaterialTheme.colorScheme.surfaceContainerLow
+        TestStatus.FAILED, TestStatus.INTERRUPTED -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.8f)
+        TestStatus.SUCCESS -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f)
+        TestStatus.RUNNING -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.8f)
+        else -> null
     }
-    Card(
+    com.kiyori.ui.components.KiyoriGlassCard(
         onClick = { onClick(toolTest) },
-        interactionSource = interactionSource,
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 88.dp)
-            .kiyoriPressScale(interactionSource),
-        shape = KiyoriUiShapes.card,
-        colors = CardDefaults.cardColors(containerColor = container),
+            .heightIn(min = 88.dp),
+        cornerRadius = 16.dp,
+        containerColor = container,
     ) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {

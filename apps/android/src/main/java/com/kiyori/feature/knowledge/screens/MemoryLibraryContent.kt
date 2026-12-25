@@ -422,25 +422,13 @@ internal fun MemoryLibraryContent(
                                     MemoryLibraryPolicy.KNOWLEDGE -> R.string.library_knowledge to Icons.AutoMirrored.Outlined.MenuBook
                                     else -> R.string.library_memories to Icons.Outlined.Psychology
                                 }
-                                FilterChip(
+                                com.kiyori.ui.components.KiyoriCapsuleChip(
+                                    label = stringResource(labelRes),
                                     selected = selected,
                                     onClick = { viewModel.setLibraryKind(tabKey) },
                                     enabled = !busy,
-                                    leadingIcon = {
-                                        Icon(icon, null, Modifier.size(16.dp))
-                                    },
-                                    label = {
-                                        Text(
-                                            text = stringResource(labelRes),
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                        )
-                                    },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    ),
+                                    icon = icon,
+                                    compact = true,
                                 )
                             }
                         }
@@ -1184,24 +1172,22 @@ internal fun MemoryLibraryCard(
         else -> MaterialTheme.colorScheme.primary
     }
 
-    Card(
+    com.kiyori.ui.components.KiyoriGlassCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(KiyoriUiShapes.card)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        shape = KiyoriUiShapes.card,
-        border = when {
-            selected || highlighted -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-            cog.pinned -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
-            !cog.aiEnabled -> BorderStroke(0.75.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f))
-            else -> BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f))
+        cornerRadius = 18.dp,
+        borderColor = when {
+            selected || highlighted -> MaterialTheme.colorScheme.primary
+            cog.pinned -> MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+            !cog.aiEnabled -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f)
+            else -> null
         },
-        colors = CardDefaults.cardColors(
-            containerColor = when {
-                selected || highlighted -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-                else -> MaterialTheme.colorScheme.surfaceContainerLow
-            },
-        ),
+        containerColor = when {
+            selected || highlighted -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+            else -> null
+        },
     ) {
         Column(
             Modifier.padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),

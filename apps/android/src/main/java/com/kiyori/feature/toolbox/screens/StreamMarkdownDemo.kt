@@ -223,7 +223,7 @@ private fun ControlPanel(
             }
         }
         Text(stringResource(R.string.stream_markdown_speed, String.format(currentLocale, "%.1f", speedFactor)), style = MaterialTheme.typography.bodyMedium)
-        Slider(
+        com.kiyori.ui.components.KiyoriSlider(
             value = speedFactor,
             onValueChange = onSpeedChange,
             valueRange = 0.5f..80f,

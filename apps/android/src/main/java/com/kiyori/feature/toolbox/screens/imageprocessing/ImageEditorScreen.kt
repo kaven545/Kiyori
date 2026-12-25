@@ -56,13 +56,19 @@ import com.ai.assistance.operit.R
 import com.kiyori.data.imageprocessing.*
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTier
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriCapsuleChip
 import com.kiyori.ui.components.KiyoriCompactTextField
 import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriDraggableBottomDrawer
+import com.kiyori.ui.components.KiyoriEmptyState
+import com.kiyori.ui.components.KiyoriGlassCard
+import com.kiyori.ui.components.KiyoriGlassIconButton
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.LocalIsCurrentScreen
@@ -419,8 +425,12 @@ internal fun ImageEditorScreen(
     val imeVisible = WindowInsets.ime.getBottom(density) > 0
 
     Scaffold(
-        modifier = Modifier.fillMaxSize().imePadding(),
-        containerColor = MaterialTheme.colorScheme.surface,
+        modifier = Modifier
+            .fillMaxSize()
+            .kiyoriMistBackdrop(kiyoriMistBackdropColors())
+            .imePadding(),
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         topBar = {
             EditorTopBar(
                 state = state,
@@ -1307,16 +1317,19 @@ private fun EditorTopBar(
 ) {
     val doc = state.effectiveDocument
     val busy = state.jobs.hasBlockingOperation
+    val mist = kiyoriMistBackdropColors()
     Column(Modifier.fillMaxWidth()) {
         TopAppBar(
             colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.surface,
-                scrolledContainerColor = MaterialTheme.colorScheme.surface,
+                containerColor = Color.Transparent,
+                scrolledContainerColor = Color.Transparent,
             ),
             navigationIcon = {
-                IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.image_editor_action_back))
-                }
+                KiyoriGlassIconButton(
+                    icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                    contentDescription = stringResource(R.string.image_editor_action_back),
+                    onClick = onBack,
+                )
             },
             title = {
                 Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -1391,7 +1404,7 @@ private fun EditorTopBar(
                 }
             },
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        HorizontalDivider(color = mist.cardHairline)
     }
 }
 
@@ -1415,18 +1428,17 @@ private fun EditorStartHub(
 ) {
     val dateFmt = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
     val busy = state.jobs.hasBlockingOperation
-    val surfaces = kiyoriSurfaceColors()
 
     val actionPane: @Composable (Modifier) -> Unit = { mod ->
         Column(modifier = mod, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            // 主创作卡片：实色 surface + 轻描边 + 语义徽标 + 高辨识主操作
-            Surface(
-                shape = KiyoriUiShapes.card,
-                color = surfaces.card,
-                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+            // 主创作卡片：晨雾玻璃卡片 + 语义徽标 + 高辨识主操作
+            KiyoriGlassCard(
+                tier = KiyoriSurfaceTier.CARD,
+                cornerRadius = 20.dp,
                 modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(18.dp),
             ) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1552,7 +1564,7 @@ private fun EditorStartHub(
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(surfaces.groupedPage)) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         val useTwoColumnHub = maxWidth >= 720.dp
         if (useTwoColumnHub) {
             Row(
@@ -1565,7 +1577,7 @@ private fun EditorStartHub(
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    hubDraftsItems(state, dateFmt, surfaces.card, onOpenDraft, onRequestDeleteDraft, onRecoverDraft)
+                    hubDraftsItems(state, dateFmt, onOpenDraft, onRequestDeleteDraft, onRecoverDraft)
                 }
             }
         } else {
@@ -1578,7 +1590,7 @@ private fun EditorStartHub(
                 item {
                     actionPane(Modifier.widthIn(max = 600.dp).fillMaxWidth())
                 }
-                hubDraftsItems(state, dateFmt, surfaces.card, onOpenDraft, onRequestDeleteDraft, onRecoverDraft)
+                hubDraftsItems(state, dateFmt, onOpenDraft, onRequestDeleteDraft, onRecoverDraft)
             }
         }
     }
@@ -1594,16 +1606,15 @@ private fun EditorHubQuickTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    KiyoriGlassCard(
         onClick = onClick,
         enabled = enabled,
-        shape = KiyoriUiShapes.card,
-        color = kiyoriSurfaceColors().card,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        tier = KiyoriSurfaceTier.CARD,
+        cornerRadius = 18.dp,
         modifier = modifier,
+        contentPadding = PaddingValues(14.dp),
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             KiyoriSemanticIconBadge(
@@ -1638,7 +1649,6 @@ private fun EditorHubQuickTile(
 private fun androidx.compose.foundation.lazy.LazyListScope.hubDraftsItems(
     state: ImageEditorUiState,
     dateFmt: SimpleDateFormat,
-    cardColor: Color,
     onOpenDraft: (String) -> Unit,
     onRequestDeleteDraft: (DraftSummary) -> Unit,
     onRecoverDraft: (String) -> Unit,
@@ -1683,38 +1693,30 @@ private fun androidx.compose.foundation.lazy.LazyListScope.hubDraftsItems(
 
     if (state.recentDrafts.isEmpty()) {
         item {
-            Surface(
-                shape = KiyoriUiShapes.card,
-                color = cardColor,
-                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+            KiyoriGlassCard(
+                tier = KiyoriSurfaceTier.CARD,
+                cornerRadius = 20.dp,
                 modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
             ) {
-                KiyoriStateMessage(
+                KiyoriEmptyState(
                     title = stringResource(R.string.image_editor_hub_recent_drafts),
-                    description = stringResource(R.string.image_editor_hub_no_drafts),
-                    badge = {
-                        KiyoriSemanticIconBadge(
-                            imageVector = Icons.Outlined.PhotoLibrary,
-                            tone = KiyoriSemanticTone.BLUE,
-                            contentDescription = null,
-                            containerSize = 44.dp,
-                            iconSize = 22.dp,
-                            shape = CircleShape,
-                        )
-                    },
+                    message = stringResource(R.string.image_editor_hub_no_drafts),
+                    icon = Icons.Outlined.PhotoLibrary,
+                    tone = KiyoriSemanticTone.BLUE,
+                    compact = true,
                 )
             }
         }
     } else {
         items(state.recentDrafts, key = { it.documentId }) { draft ->
-            Surface(
+            KiyoriGlassCard(
                 onClick = { onOpenDraft(draft.documentId) },
-                shape = KiyoriUiShapes.card,
-                color = cardColor,
-                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                tier = KiyoriSurfaceTier.CARD,
+                cornerRadius = 18.dp,
                 modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
+                contentPadding = PaddingValues(12.dp),
             ) {
-                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (draft.thumbnailFile != null) {
                         AsyncImage(draft.thumbnailFile, draft.name, Modifier.size(60.dp).clip(KiyoriUiShapes.control), contentScale = ContentScale.Crop)
                     } else {
@@ -1781,7 +1783,7 @@ private fun NewCanvasDialog(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("白色" to AndroidColor.WHITE, "透明" to AndroidColor.TRANSPARENT, "黑色" to AndroidColor.BLACK).forEach { (label, color) ->
-                        FilterChip(selected = bg == color, onClick = { bg = color }, label = { Text(label) })
+                        KiyoriCapsuleChip(label = label, selected = bg == color, onClick = { bg = color }, compact = true)
                     }
                 }
             }

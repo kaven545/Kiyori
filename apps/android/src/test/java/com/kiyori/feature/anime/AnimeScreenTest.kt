@@ -1069,26 +1069,34 @@ class AnimeScreenTest {
         }
         var exits = 0
         var settingsOpens = 0
-        // 复用同一帧离屏位图并仅在首末帧触发绘制，避免每次 settle 重复分配与软件绘制 12 张全屏 Bitmap。
+        // 复用同一帧离屏位图，并在 settle 推进完整 12×100ms 动画时钟时仅在首/中/末帧执行软件光栅化，
+        // 保持动画与语义状态 100% 一致的同时避免每次 settle 12 次全屏软件绘制的 CPU 瓶颈。
         private val frameBitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
         private val frameCanvas = android.graphics.Canvas(frameBitmap)
-        fun settle() = repeat(12) {
+        private fun pumpFrame(draw: Boolean) {
             Snapshot.sendApplyNotifications()
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
             // 控制动画时间与 PAUSED looper 一致，避免抽屉截图停在进入动画半途。
             frameTimeNanos += 100_000_000L
             clock.sendFrame(frameTimeNanos)
             shadowOf(Looper.getMainLooper()).idle()
-            coroutineErrors.firstOrNull()?.let { throw AssertionError("布局宿主重组失败",it) }
+            coroutineErrors.firstOrNull()?.let { throw AssertionError("布局宿主重组失败", it) }
             view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
             view.layout(0, 0, width, height)
             // DropdownMenu/Dialog 各有原生窗口；主 ComposeView 的树不含这些弹层。
             windowViews().filter { it !== activity.window.decorView }.forEach { popup ->
-                popup.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.AT_MOST),View.MeasureSpec.makeMeasureSpec(height,View.MeasureSpec.AT_MOST))
-                popup.layout(0,0,popup.measuredWidth,popup.measuredHeight)
+                popup.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.AT_MOST))
+                popup.layout(0, 0, popup.measuredWidth, popup.measuredHeight)
             }
-            // Lazy 容器的可见项与文本语义在绘制阶段完成；复用单张离屏位图避免反复分配 GC。
-            view.draw(frameCanvas)
+            if (draw) {
+                // Lazy 容器的可见项与文本语义在绘制阶段完成；复用单张离屏位图避免反复分配 GC。
+                view.draw(frameCanvas)
+            }
+        }
+        fun settle() {
+            for (step in 0 until 12) {
+                pumpFrame(draw = step == 0 || step == 5 || step == 11)
+            }
         }
         fun nodes(): List<SemanticsNode> {
             val result = mutableListOf<SemanticsNode>()
@@ -1138,15 +1146,25 @@ class AnimeScreenTest {
             assertTrue(node.config[SemanticsActions.ScrollBy].action!!.invoke(0f,y)); settle()
         }
         fun awaitText(text: String) {
-            repeat(80) {
-                settle()
-                if(texts().contains(text)) return
-                Thread.sleep(25)
+            repeat(120) {
+                pumpFrame(draw = true)
+                if (texts().contains(text)) {
+                    settle()
+                    return
+                }
+                Thread.sleep(15)
             }
             fail("未等到界面文字：$text；当前文字=${texts()}")
         }
         fun awaitNoText(text: String) {
-            repeat(80) { settle(); if(!texts().contains(text)) return; Thread.sleep(20) }
+            repeat(120) {
+                pumpFrame(draw = true)
+                if (!texts().contains(text)) {
+                    settle()
+                    return
+                }
+                Thread.sleep(15)
+            }
             fail("界面文字尚未退出：$text")
         }
         fun assertNoVerticalTextOverflow() {
@@ -1158,18 +1176,20 @@ class AnimeScreenTest {
             }
         }
         fun screenshot(name: String) {
-            val bitmap = android.graphics.Bitmap.createBitmap(width,height,android.graphics.Bitmap.Config.ARGB_8888)
-            val canvas = android.graphics.Canvas(bitmap)
-            view.draw(canvas)
+            // 始终执行完整主树与弹层窗口绘制以验证无渲染崩溃；仅在开启截图导出开关时执行耗时 PNG 编码落盘。
+            frameCanvas.drawColor(android.graphics.Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR)
+            view.draw(frameCanvas)
             windowViews().filter { it !== activity.window.decorView }.forEach { popup ->
-                val save = canvas.save()
-                canvas.translate((width-popup.width)/2f,(height-popup.height)/2f)
-                popup.draw(canvas); canvas.restoreToCount(save)
+                val save = frameCanvas.save()
+                frameCanvas.translate((width - popup.width) / 2f, (height - popup.height) / 2f)
+                popup.draw(frameCanvas)
+                frameCanvas.restoreToCount(save)
             }
-            val file = java.io.File("../../build/android/app/outputs/anime-ui-qa/$name.png")
-            file.parentFile!!.mkdirs()
-            file.outputStream().use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
-            bitmap.recycle()
+            if (java.lang.Boolean.getBoolean("kiyori.anime.writeScreenshots")) {
+                val file = java.io.File("../../build/android/app/outputs/anime-ui-qa/$name.png")
+                file.parentFile!!.mkdirs()
+                file.outputStream().use { assertTrue(frameBitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
+            }
         }
         override fun close() { view.disposeComposition(); recomposer.cancel(); scope.cancel(); frameBitmap.recycle(); dispose() }
     }

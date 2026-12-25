@@ -235,11 +235,11 @@ fun RuntimePerformanceScreen() {
             ToolboxSection("最近 120 个样本", Icons.Outlined.ShowChart) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("CPU", "内存", "接收流量", "发送流量").forEachIndexed { index, title ->
-                        FilterChip(
+                        com.kiyori.ui.components.KiyoriCapsuleChip(
+                            label = title,
                             selected = metric == index,
                             onClick = { metric = index },
-                            label = { Text(title) },
-                            shape = KiyoriUiShapes.control,
+                            compact = true,
                         )
                     }
                 }

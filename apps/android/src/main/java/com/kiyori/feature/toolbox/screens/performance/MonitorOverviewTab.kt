@@ -59,6 +59,7 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.runtime.performance.monitor.MonitorAccess
 import com.kiyori.runtime.performance.monitor.MonitorSample
 import com.kiyori.runtime.performance.monitor.MonitorState
+import com.kiyori.ui.components.KiyoriCapsuleChip
 import com.kiyori.ui.components.KiyoriStatusBadge
 import com.kiyori.ui.components.ToolboxSection
 
@@ -205,11 +206,11 @@ internal fun MonitorOverviewTab(
                 ) {
                     chartKeys.forEach { key ->
                         val spec = PerformanceMetricCatalog.spec(key)
-                        FilterChip(
+                        KiyoriCapsuleChip(
+                            label = spec.shortLabel,
                             selected = selectedChartKey == key,
                             onClick = { selectedChartKey = key },
-                            label = { Text(spec.shortLabel) },
-                            shape = KiyoriUiShapes.control,
+                            compact = true,
                         )
                     }
                 }

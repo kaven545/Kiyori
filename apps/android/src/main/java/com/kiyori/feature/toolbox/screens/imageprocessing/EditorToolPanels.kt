@@ -51,10 +51,15 @@ import com.kiyori.data.imageprocessing.*
 import com.kiyori.ui.components.KiyoriSegmentedOption
 import com.kiyori.ui.components.KiyoriSegmentedPill
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTier
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.ui.components.KiyoriCapsuleChip
 import com.kiyori.ui.components.KiyoriCompactTextField
+import com.kiyori.ui.components.KiyoriGlassCard
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
+import com.kiyori.ui.components.KiyoriSlider
+import com.kiyori.ui.components.KiyoriSwitch
 import com.kiyori.ui.components.KiyoriTextInputDialog
 import java.util.Locale
 import kotlin.math.abs
@@ -230,18 +235,12 @@ internal fun EditorActiveToolPanel(
                     groupTools.forEach { sub ->
                         val isSel = sub == tool
                         val enabledSub = !busy && (doc != null || sub == EditorToolCategory.BATCH || sub == EditorToolCategory.COLLAGE)
-                        FilterChip(
+                        KiyoriCapsuleChip(
+                            label = sub.title,
                             selected = isSel,
                             enabled = enabledSub,
                             onClick = { onSelectToolInGroup(sub) },
-                            shape = KiyoriUiShapes.control,
-                            label = {
-                                Text(
-                                    text = sub.title,
-                                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
-                                    maxLines = 1,
-                                )
-                            },
+                            compact = true,
                         )
                     }
                 }
@@ -409,7 +408,8 @@ private fun CropGeometryPanel(
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         aspects.forEach { (label, pair) ->
             val (key, ratio) = pair
-            FilterChip(
+            KiyoriCapsuleChip(
+                label = label,
                 selected = doc.canvas.crop.aspectPreset == key,
                 enabled = !busy,
                 onClick = {
@@ -421,7 +421,7 @@ private fun CropGeometryPanel(
                         cur.copy(canvas = cur.canvas.copy(crop = nextCrop))
                     }
                 },
-                label = { Text(label) },
+                compact = true,
             )
         }
         AssistChip(
@@ -487,21 +487,23 @@ private fun CropGeometryPanel(
     )
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("旋转时扩展画布（保留四角并透明填充）", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-        Switch(checked = doc.canvas.expandOnRotate, enabled = !busy, onCheckedChange = { v -> vm.updateToolDraft { it.copy(canvas = it.canvas.copy(expandOnRotate = v)) } })
+        KiyoriSwitch(checked = doc.canvas.expandOnRotate, enabled = !busy, onCheckedChange = { v -> vm.updateToolDraft { it.copy(canvas = it.canvas.copy(expandOnRotate = v)) } })
     }
 
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(
+        KiyoriCapsuleChip(
+            label = "四角透视矫正",
             selected = perspectiveEditMode,
             enabled = !busy,
             onClick = { onPerspectiveEditModeChange(!perspectiveEditMode) },
-            label = { Text("四角透视矫正") },
+            compact = true,
         )
-        FilterChip(
+        KiyoriCapsuleChip(
+            label = "扩展画板（不重采样）",
             selected = showCanvasResize,
             enabled = !busy,
             onClick = { showCanvasResize = !showCanvasResize },
-            label = { Text("扩展画板（不重采样）") },
+            compact = true,
         )
     }
 
@@ -579,13 +581,13 @@ private fun CropGeometryPanel(
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("锚点", style = MaterialTheme.typography.labelSmall)
             ArtboardAnchor.entries.forEach { anchor ->
-                FilterChip(selected = artboardAnchor == anchor, onClick = { artboardAnchor = anchor }, label = { Text(anchor.title) })
+                KiyoriCapsuleChip(label = anchor.title, selected = artboardAnchor == anchor, onClick = { artboardAnchor = anchor }, compact = true)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("扩充背景", style = MaterialTheme.typography.labelSmall)
             listOf("透明" to AndroidColor.TRANSPARENT, "白色" to AndroidColor.WHITE, "黑色" to AndroidColor.BLACK).forEach { (label, color) ->
-                FilterChip(selected = artboardBg == color, onClick = { artboardBg = color }, label = { Text(label) })
+                KiyoriCapsuleChip(label = label, selected = artboardBg == color, onClick = { artboardBg = color }, compact = true)
             }
         }
     }
@@ -642,32 +644,31 @@ private fun AdjustmentsPanel(doc: ImageEditorDocument, vm: ImageEditorViewModel,
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         adjustParams.forEach { def ->
             val nonZero = abs(def.getter(doc.adjustments)) > 0.005f
-            FilterChip(
+            KiyoriCapsuleChip(
+                label = if (nonZero) "${def.title} •" else def.title,
                 selected = def.key == activeDef.key,
                 onClick = { selectedKey = def.key },
-                shape = KiyoriUiShapes.control,
-                label = { Text(if (nonZero) "${def.title} •" else def.title) },
+                compact = true,
             )
         }
     }
 
-    Surface(
-        shape = KiyoriUiShapes.card,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    KiyoriGlassCard(
         modifier = Modifier.fillMaxWidth(),
+        tier = KiyoriSurfaceTier.CARD,
+        cornerRadius = 16.dp,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
     ) {
-        Box(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-            NumericSliderRow(
-                label = activeDef.title,
-                value = currentVal,
-                range = activeDef.range,
-                suffix = if (activeDef.key == "exposure") " EV" else "",
-                defaultValue = 0f,
-                enabled = !busy,
-                scaleDisplay = if (activeDef.key == "exposure") 1f else 100f,
-                onValueChange = { v -> vm.updateToolDraft { cur -> cur.copy(adjustments = activeDef.setter(cur.adjustments, v)) } },
-            )
-        }
+        NumericSliderRow(
+            label = activeDef.title,
+            value = currentVal,
+            range = activeDef.range,
+            suffix = if (activeDef.key == "exposure") " EV" else "",
+            defaultValue = 0f,
+            enabled = !busy,
+            scaleDisplay = if (activeDef.key == "exposure") 1f else 100f,
+            onValueChange = { v -> vm.updateToolDraft { cur -> cur.copy(adjustments = activeDef.setter(cur.adjustments, v)) } },
+        )
     }
 }
 
@@ -728,7 +729,7 @@ private fun CurveAndHslPanel(doc: ImageEditorDocument, histogram: ImageHistogram
 
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             listOf("RGB", "R", "G", "B").forEach { ch ->
-                FilterChip(selected = channel == ch, onClick = { channel = ch }, label = { Text(ch) })
+                KiyoriCapsuleChip(label = ch, selected = channel == ch, onClick = { channel = ch }, compact = true)
             }
             Spacer(Modifier.weight(1f))
             TextButton(enabled = !busy && !doc.curve.isNeutral(), onClick = {
@@ -769,7 +770,7 @@ private fun CurveAndHslPanel(doc: ImageEditorDocument, histogram: ImageHistogram
         val bandNames = listOf("红", "橙", "黄", "绿", "蓝", "紫")
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             bandNames.forEachIndexed { idx, name ->
-                FilterChip(selected = hslBandIndex == idx, onClick = { hslBandIndex = idx }, label = { Text(name) })
+                KiyoriCapsuleChip(label = name, selected = hslBandIndex == idx, onClick = { hslBandIndex = idx }, compact = true)
             }
             TextButton(enabled = !busy && !doc.hsl.isNeutral(), onClick = { vm.updateToolDraft { it.copy(hsl = HslAdjustmentSpec()) } }) { Text("复位") }
         }
@@ -869,7 +870,7 @@ private fun DrawToolPanel(
 ) {
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         BrushKind.entries.forEach { kind ->
-            FilterChip(selected = config.brushKind == kind, enabled = !busy, onClick = { onChange(config.copy(brushKind = kind)) }, label = { Text(kind.title) })
+            KiyoriCapsuleChip(label = kind.title, selected = config.brushKind == kind, enabled = !busy, onClick = { onChange(config.copy(brushKind = kind)) }, compact = true)
         }
     }
     if (config.brushKind != BrushKind.ERASER) {
@@ -891,7 +892,7 @@ private fun DrawToolPanel(
         if (config.brushKind == BrushKind.RECT || config.brushKind == BrushKind.OVAL) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("实心填充", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                Switch(checked = config.filled, enabled = !busy, onCheckedChange = { onChange(config.copy(filled = it)) })
+                KiyoriSwitch(checked = config.filled, enabled = !busy, onCheckedChange = { onChange(config.copy(filled = it)) })
             }
         }
     }
@@ -1004,13 +1005,13 @@ private fun TextToolPanel(
 
     if (selected != null) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(selected = selected.bold, enabled = !busy && !locked, onClick = { vm.updateLayer(selected.id, "粗体") { (it as EditorLayer.TextLayer).copy(bold = !it.bold) } }, label = { Text("粗体") })
-            FilterChip(selected = selected.italic, enabled = !busy && !locked, onClick = { vm.updateLayer(selected.id, "斜体") { (it as EditorLayer.TextLayer).copy(italic = !it.italic) } }, label = { Text("斜体") })
+            KiyoriCapsuleChip(label = "粗体", selected = selected.bold, enabled = !busy && !locked, onClick = { vm.updateLayer(selected.id, "粗体") { (it as EditorLayer.TextLayer).copy(bold = !it.bold) } }, compact = true)
+            KiyoriCapsuleChip(label = "斜体", selected = selected.italic, enabled = !busy && !locked, onClick = { vm.updateLayer(selected.id, "斜体") { (it as EditorLayer.TextLayer).copy(italic = !it.italic) } }, compact = true)
             TextAlignKind.entries.forEach { align ->
-                FilterChip(selected = selected.alignment == align, enabled = !busy && !locked, onClick = { vm.updateLayer(selected.id, "对齐") { (it as EditorLayer.TextLayer).copy(alignment = align) } }, label = { Text(align.title) })
+                KiyoriCapsuleChip(label = align.title, selected = selected.alignment == align, enabled = !busy && !locked, onClick = { vm.updateLayer(selected.id, "对齐") { (it as EditorLayer.TextLayer).copy(alignment = align) } }, compact = true)
             }
             listOf("sans-serif" to "无衬线", "serif" to "衬线", "monospace" to "等宽").forEach { (family, title) ->
-                FilterChip(selected = selected.fontFamilyName == family, enabled = !busy && !locked, onClick = { vm.updateLayer(selected.id, "字体") { (it as EditorLayer.TextLayer).copy(fontFamilyName = family) } }, label = { Text(title) })
+                KiyoriCapsuleChip(label = title, selected = selected.fontFamilyName == family, enabled = !busy && !locked, onClick = { vm.updateLayer(selected.id, "字体") { (it as EditorLayer.TextLayer).copy(fontFamilyName = family) } }, compact = true)
             }
         }
         NumericSliderRow("字号", selected.fontSizeDocUnits, 14f..240f, " px", 54f, !busy && !locked) { v ->
@@ -1029,14 +1030,26 @@ private fun TextToolPanel(
             onToggleEyedropper = if (!locked) onToggleEyedropper else null,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = AndroidColor.alpha(selected.strokeColorArgb) > 0, enabled = !busy && !locked, onClick = {
-                val next = if (AndroidColor.alpha(selected.strokeColorArgb) > 0) AndroidColor.TRANSPARENT else AndroidColor.BLACK
-                vm.updateLayer(selected.id, "文字描边") { (it as EditorLayer.TextLayer).copy(strokeColorArgb = next, strokeWidthDocUnits = if (next == 0) 0f else 4f) }
-            }, label = { Text("描边") })
-            FilterChip(selected = AndroidColor.alpha(selected.backgroundColorArgb) > 0, enabled = !busy && !locked, onClick = {
-                val next = if (AndroidColor.alpha(selected.backgroundColorArgb) > 0) AndroidColor.TRANSPARENT else AndroidColor.argb(160, 0, 0, 0)
-                vm.updateLayer(selected.id, "文字背景") { (it as EditorLayer.TextLayer).copy(backgroundColorArgb = next) }
-            }, label = { Text("底色气泡") })
+            KiyoriCapsuleChip(
+                label = "描边",
+                selected = AndroidColor.alpha(selected.strokeColorArgb) > 0,
+                enabled = !busy && !locked,
+                onClick = {
+                    val next = if (AndroidColor.alpha(selected.strokeColorArgb) > 0) AndroidColor.TRANSPARENT else AndroidColor.BLACK
+                    vm.updateLayer(selected.id, "文字描边") { (it as EditorLayer.TextLayer).copy(strokeColorArgb = next, strokeWidthDocUnits = if (next == 0) 0f else 4f) }
+                },
+                compact = true,
+            )
+            KiyoriCapsuleChip(
+                label = "底色气泡",
+                selected = AndroidColor.alpha(selected.backgroundColorArgb) > 0,
+                enabled = !busy && !locked,
+                onClick = {
+                    val next = if (AndroidColor.alpha(selected.backgroundColorArgb) > 0) AndroidColor.TRANSPARENT else AndroidColor.argb(160, 0, 0, 0)
+                    vm.updateLayer(selected.id, "文字背景") { (it as EditorLayer.TextLayer).copy(backgroundColorArgb = next) }
+                },
+                compact = true,
+            )
         }
         LayerTransformAccessibleControls(selected, vm, busy)
     }
@@ -1065,9 +1078,9 @@ private fun PrivacyMosaicPanel(
     )
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf(PrivacyMaskShapeKind.BRUSH to "笔刷", PrivacyMaskShapeKind.RECT to "矩形", PrivacyMaskShapeKind.OVAL to "椭圆").forEach { (k, label) ->
-            FilterChip(selected = config.shapeKind == k, enabled = !busy, onClick = { onChange(config.copy(shapeKind = k)) }, label = { Text(label) })
+            KiyoriCapsuleChip(label = label, selected = config.shapeKind == k, enabled = !busy, onClick = { onChange(config.copy(shapeKind = k)) }, compact = true)
         }
-        FilterChip(selected = config.erase, enabled = !busy, onClick = { onChange(config.copy(erase = !config.erase)) }, label = { Text("橡皮擦除") })
+        KiyoriCapsuleChip(label = "橡皮擦除", selected = config.erase, enabled = !busy, onClick = { onChange(config.copy(erase = !config.erase)) }, compact = true)
     }
     when (config.mode) {
         PrivacyEffectMode.MOSAIC -> NumericSliderRow("新笔马赛克块", config.blockSizeDocUnits, 6f..96f, " px", 22f, !busy) { onChange(config.copy(blockSizeDocUnits = it)) }
@@ -1103,11 +1116,12 @@ private fun DepthBlurPanel(doc: ImageEditorDocument, vm: ImageEditorViewModel, b
     val blur = doc.depthBlur
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf(DepthBlurMode.NONE to "关闭", DepthBlurMode.GLOBAL to "全图", DepthBlurMode.RADIAL to "径向景深", DepthBlurMode.LINEAR to "线性景深").forEach { (mode, title) ->
-            FilterChip(
+            KiyoriCapsuleChip(
+                label = title,
                 selected = blur.mode == mode,
                 enabled = !busy,
                 onClick = { vm.updateToolDraft { cur -> cur.copy(depthBlur = cur.depthBlur.copy(mode = mode)) } },
-                label = { Text(title) },
+                compact = true,
             )
         }
     }
@@ -1129,7 +1143,7 @@ private fun DepthBlurPanel(doc: ImageEditorDocument, vm: ImageEditorViewModel, b
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("反转模糊区域", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                Switch(checked = blur.inverted, enabled = !busy, onCheckedChange = { inv -> vm.updateToolDraft { cur -> cur.copy(depthBlur = cur.depthBlur.copy(inverted = inv)) } })
+                KiyoriSwitch(checked = blur.inverted, enabled = !busy, onCheckedChange = { inv -> vm.updateToolDraft { cur -> cur.copy(depthBlur = cur.depthBlur.copy(inverted = inv)) } })
             }
         }
     }
@@ -1235,11 +1249,12 @@ private fun LayersPanel(
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("混合", style = MaterialTheme.typography.labelSmall)
                 BlendModeKind.entries.forEach { bm ->
-                    FilterChip(
+                    KiyoriCapsuleChip(
+                        label = bm.title,
                         selected = selected.blendMode == bm,
                         enabled = editable,
                         onClick = { vm.updateLayer(selected.id, "混合模式") { it.withBlendMode(bm) } },
-                        label = { Text(bm.title) },
+                        compact = true,
                     )
                 }
             }
@@ -1247,18 +1262,20 @@ private fun LayersPanel(
         if (selected is EditorLayer.LocalAdjustmentLayer) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 listOf(LocalMaskKind.RADIAL, LocalMaskKind.LINEAR).forEach { kind ->
-                    FilterChip(
+                    KiyoriCapsuleChip(
+                        label = kind.title,
                         selected = selected.maskKind == kind,
                         enabled = editable,
                         onClick = { vm.updateLayer(selected.id, "局部遮罩类型", liveDraft = true) { (it as EditorLayer.LocalAdjustmentLayer).copy(maskKind = kind) } },
-                        label = { Text(kind.title) },
+                        compact = true,
                     )
                 }
-                FilterChip(
+                KiyoriCapsuleChip(
+                    label = "反选区域",
                     selected = selected.inverted,
                     enabled = editable,
                     onClick = { vm.updateLayer(selected.id, "反选局部遮罩", liveDraft = true) { (it as EditorLayer.LocalAdjustmentLayer).copy(inverted = !it.inverted) } },
-                    label = { Text("反选区域") },
+                    compact = true,
                 )
             }
             NumericSliderRow("区域中心 X", selected.centerX, 0f..1f, "%", 0.5f, editable, 100f) { v ->
@@ -1316,7 +1333,7 @@ private fun WatermarkPanel(
 
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("启用水印（默认关闭）", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        Switch(checked = wm.enabled, enabled = !busy, onCheckedChange = { v -> vm.updateToolDraft { it.copy(watermark = wm.copy(enabled = v)) } })
+        KiyoriSwitch(checked = wm.enabled, enabled = !busy, onCheckedChange = { v -> vm.updateToolDraft { it.copy(watermark = wm.copy(enabled = v)) } })
     }
     if (wm.enabled) {
         KiyoriSegmentedPill(
@@ -1339,7 +1356,7 @@ private fun WatermarkPanel(
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("附加导出时间戳（任务开始时冻结）", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                Switch(checked = wm.includeTimestamp, enabled = !busy, onCheckedChange = { v -> vm.updateToolDraft { it.copy(watermark = wm.copy(includeTimestamp = v)) } })
+                KiyoriSwitch(checked = wm.includeTimestamp, enabled = !busy, onCheckedChange = { v -> vm.updateToolDraft { it.copy(watermark = wm.copy(includeTimestamp = v)) } })
             }
             ColorSwatchRow(wm.colorArgb, includeTransparent = false, eyedropperActive = false, enabled = !busy, onSelect = { c ->
                 vm.updateToolDraft { it.copy(watermark = wm.copy(colorArgb = c)) }
@@ -1358,12 +1375,12 @@ private fun WatermarkPanel(
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("全图平铺水印", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-            Switch(checked = wm.tiled, enabled = !busy, onCheckedChange = { v -> vm.updateToolDraft { it.copy(watermark = wm.copy(tiled = v)) } })
+            KiyoriSwitch(checked = wm.tiled, enabled = !busy, onCheckedChange = { v -> vm.updateToolDraft { it.copy(watermark = wm.copy(tiled = v)) } })
         }
         if (!wm.tiled) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 WatermarkAnchor.entries.forEach { anchor ->
-                    FilterChip(selected = wm.anchor == anchor, enabled = !busy, onClick = { vm.updateToolDraft { it.copy(watermark = wm.copy(anchor = anchor)) } }, label = { Text(anchor.title) })
+                    KiyoriCapsuleChip(label = anchor.title, selected = wm.anchor == anchor, enabled = !busy, onClick = { vm.updateToolDraft { it.copy(watermark = wm.copy(anchor = anchor)) } }, compact = true)
                 }
             }
         } else {
@@ -1440,18 +1457,19 @@ private fun CollageToolPanel(
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             CollageGridTemplate.entries.forEach { tpl ->
                 val compatible = EditorCoordinateMath.isCollageTemplateCompatible(tpl, collage.cells.size)
-                FilterChip(
+                KiyoriCapsuleChip(
+                    label = if (compatible) tpl.title else "${tpl.title}(${tpl.minImages}-${tpl.maxImages}张)",
                     selected = collage.template == tpl && compatible,
                     enabled = !busy && compatible,
                     onClick = { vm.updateCollageSpec { it.copy(template = tpl) } },
-                    label = { Text(if (compatible) tpl.title else "${tpl.title}(${tpl.minImages}-${tpl.maxImages}张)") },
+                    compact = true,
                 )
             }
         }
     } else {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("等边对齐（统一到最小边，关闭则原尺寸居中）", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-            Switch(checked = collage.uniformEdge, enabled = !busy, onCheckedChange = { v -> vm.updateCollageSpec { it.copy(uniformEdge = v) } })
+            KiyoriSwitch(checked = collage.uniformEdge, enabled = !busy, onCheckedChange = { v -> vm.updateCollageSpec { it.copy(uniformEdge = v) } })
         }
     }
     NumericSliderRow("间距", collage.gapPx.toFloat(), 0f..120f, " px", 8f, !busy) { v -> vm.updateCollageSpec { it.copy(gapPx = v.roundToInt()) } }
@@ -1612,7 +1630,7 @@ private fun ResizeCompressPanel(doc: ImageEditorDocument, vm: ImageEditorViewMod
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("锁定宽高比", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-            Switch(checked = settings.ratioLocked, enabled = !busy, onCheckedChange = { locked -> vm.updateExportSettings { it.copy(ratioLocked = locked) } })
+            KiyoriSwitch(checked = settings.ratioLocked, enabled = !busy, onCheckedChange = { locked -> vm.updateExportSettings { it.copy(ratioLocked = locked) } })
         }
     }
 
@@ -1662,8 +1680,14 @@ private fun AiUpscalePanel(
         Text("正在读取本地超分模型目录…", style = MaterialTheme.typography.bodySmall)
         TextButton(enabled = !busy, onClick = vm::reloadModels) { Text("重新读取") }
     } else {
-        OutlinedCard(onClick = { modelDrawerOpen = true }, enabled = !busy, modifier = Modifier.fillMaxWidth(), shape = KiyoriUiShapes.card) {
-            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        KiyoriGlassCard(
+            onClick = { modelDrawerOpen = true },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = 16.dp,
+            contentPadding = PaddingValues(12.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text(model?.name ?: "选择超分模型", style = MaterialTheme.typography.titleSmall)
                     model?.let {
@@ -1695,25 +1719,25 @@ private fun AiUpscalePanel(
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("作用范围：${if (applyToComposite) "当前完整合成画面" else "仅底图（等比保留标注）"}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                Switch(checked = applyToComposite, enabled = !busy, onCheckedChange = { applyToComposite = it })
+                KiyoriSwitch(checked = applyToComposite, enabled = !busy, onCheckedChange = { applyToComposite = it })
             }
             if (advancedOpen) {
                 val backends = if (model.engine == "mnn") listOf("vulkan", "opencl", "cpu") else listOf("vulkan", "cpu")
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     backends.forEach { b ->
-                        FilterChip(selected = state.srOptions.backend == b, enabled = !busy, onClick = { vm.updateSrOptions { it.copy(backend = b) } }, label = { Text(b.uppercase()) })
+                        KiyoriCapsuleChip(label = b.uppercase(), selected = state.srOptions.backend == b, enabled = !busy, onClick = { vm.updateSrOptions { it.copy(backend = b) } }, compact = true)
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(32, 64, 128, 200).forEach { tile ->
-                        FilterChip(selected = state.srOptions.tile == tile, enabled = !busy, onClick = { vm.updateSrOptions { it.copy(tile = tile) } }, label = { Text("分块 $tile") })
+                        KiyoriCapsuleChip(label = "分块 $tile", selected = state.srOptions.tile == tile, enabled = !busy, onClick = { vm.updateSrOptions { it.copy(tile = tile) } }, compact = true)
                     }
                 }
                 if (model.engine != "mnn") {
                     NumericSliderRow("CPU 线程", state.srOptions.threads.toFloat(), 1f..8f, "", 2f, !busy) { v -> vm.updateSrOptions { it.copy(threads = v.roundToInt().coerceIn(1, 8)) } }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("TTA 多方向增强（耗时与内存更高）", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                        Switch(checked = state.srOptions.tta, enabled = !busy, onCheckedChange = { v -> vm.updateSrOptions { it.copy(tta = v) } })
+                        KiyoriSwitch(checked = state.srOptions.tta, enabled = !busy, onCheckedChange = { v -> vm.updateSrOptions { it.copy(tta = v) } })
                     }
                 }
             }
@@ -1730,7 +1754,7 @@ private fun AiUpscalePanel(
                     }
                 }
                 KiyoriCompactTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("搜索模型、倍率或引擎") }, singleLine = true)
-                FilterChip(selected = installedOnly, onClick = { installedOnly = !installedOnly }, label = { Text("已安装 · ${state.installedModels.size}") })
+                KiyoriCapsuleChip(label = "已安装 · ${state.installedModels.size}", selected = installedOnly, onClick = { installedOnly = !installedOnly }, compact = true)
                 val filtered = catalog.models.filter { (!installedOnly || it.id in state.installedModels) && (it.name + " " + it.scale + "x " + it.description + " " + it.engine).contains(query.trim(), true) }
                 LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
                     itemsIndexed(filtered, key = { _, m -> m.id }) { _, m ->
@@ -1799,13 +1823,13 @@ internal fun BatchProcessingPanel(
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("锁比例（按每张原图各自比例，不把首图尺寸强加整批）", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-            Switch(checked = state.batchRatioLocked, enabled = !busy, onCheckedChange = { v -> vm.updateBatchSettings { it.copy(batchRatioLocked = v) } })
+            KiyoriSwitch(checked = state.batchRatioLocked, enabled = !busy, onCheckedChange = { v -> vm.updateBatchSettings { it.copy(batchRatioLocked = v) } })
         }
     }
 
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         ImageOutputFormat.entries.forEach { fmt ->
-            FilterChip(selected = state.batchFormat == fmt, enabled = !busy, onClick = { vm.updateBatchSettings { it.copy(batchFormat = fmt) } }, label = { Text(fmt.title) })
+            KiyoriCapsuleChip(label = fmt.title, selected = state.batchFormat == fmt, enabled = !busy, onClick = { vm.updateBatchSettings { it.copy(batchFormat = fmt) } }, compact = true)
         }
     }
     if (state.batchFormat != ImageOutputFormat.PNG) {
@@ -1813,8 +1837,8 @@ internal fun BatchProcessingPanel(
     }
     if (state.document != null) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = state.batchApplyAdjustments, enabled = !busy, onClick = { vm.updateBatchSettings { it.copy(batchApplyAdjustments = !it.batchApplyAdjustments) } }, label = { Text("套用当前调色/滤镜") })
-            FilterChip(selected = state.batchApplyWatermark, enabled = !busy, onClick = { vm.updateBatchSettings { it.copy(batchApplyWatermark = !it.batchApplyWatermark) } }, label = { Text("套用当前水印") })
+            KiyoriCapsuleChip(label = "套用当前调色/滤镜", selected = state.batchApplyAdjustments, enabled = !busy, onClick = { vm.updateBatchSettings { it.copy(batchApplyAdjustments = !it.batchApplyAdjustments) } }, compact = true)
+            KiyoriCapsuleChip(label = "套用当前水印", selected = state.batchApplyWatermark, enabled = !busy, onClick = { vm.updateBatchSettings { it.copy(batchApplyWatermark = !it.batchApplyWatermark) } }, compact = true)
         }
     }
     if (validation != null) {
@@ -1961,7 +1985,7 @@ private fun NumericSliderRow(
                 )
             }
         }
-        Slider(
+        KiyoriSlider(
             value = value.coerceIn(range.start, range.endInclusive),
             onValueChange = onValueChange,
             valueRange = range,

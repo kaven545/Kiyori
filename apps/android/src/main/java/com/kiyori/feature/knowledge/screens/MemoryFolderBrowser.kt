@@ -377,12 +377,10 @@ internal fun ColumnScope.MemoryFolderList(
 
 @Composable
 private fun FolderRow(path: String, count: Int, onOpen: () -> Unit) {
-    Card(
+    com.kiyori.ui.components.KiyoriGlassCard(
         onClick = onOpen,
         modifier = Modifier.fillMaxWidth(),
-        shape = KiyoriUiShapes.card,
-        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        cornerRadius = 16.dp,
     ) {
         Row(
             Modifier

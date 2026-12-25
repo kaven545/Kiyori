@@ -137,11 +137,12 @@ internal fun MemoryLinkPickerSheet(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         MemoryCognitivePolicy.standardLinkTypes.forEach { preset ->
-                            FilterChip(
+                            com.kiyori.ui.components.KiyoriCapsuleChip(
+                                label = preset,
                                 selected = linkType == preset,
                                 onClick = { linkType = preset },
                                 enabled = !isSaving,
-                                label = { Text(preset) },
+                                compact = true,
                             )
                         }
                     }
@@ -155,7 +156,7 @@ internal fun MemoryLinkPickerSheet(
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }
-                    Slider(value = weight, onValueChange = { weight = it }, valueRange = 0.1f..1f, enabled = !isSaving)
+                    com.kiyori.ui.components.KiyoriSlider(value = weight, onValueChange = { weight = it }, valueRange = 0.1f..1f, enabled = !isSaving)
                     KiyoriCompactTextField(
                         value = description,
                         onValueChange = { description = it },
@@ -192,13 +193,10 @@ internal fun MemoryLinkPickerSheet(
                 } else {
                     items(filtered, key = { it.id }) { candidate ->
                         val selected = selectedTargetUuid == candidate.uuid
-                        Card(
+                        com.kiyori.ui.components.KiyoriGlassCard(
                             onClick = { selectedTargetUuid = candidate.uuid },
-                            shape = KiyoriUiShapes.control,
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer
-                                else MaterialTheme.colorScheme.surfaceContainerLow,
-                            ),
+                            cornerRadius = 14.dp,
+                            containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f) else null,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Row(

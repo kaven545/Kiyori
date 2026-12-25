@@ -146,20 +146,14 @@ fun UIDebuggerOverlay(
             val currentActivityName = uiState.currentAnalyzedActivityName
             val currentPackageName = uiState.currentAnalyzedPackageName
             
-            Card(
+            com.kiyori.ui.components.KiyoriGlassCard(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .padding(16.dp)
                     .widthIn(max = 280.dp)
                     .zIndex(15f),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.tertiaryContainer
-                ),
-                border = androidx.compose.foundation.BorderStroke(
-                    com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth,
-                    MaterialTheme.colorScheme.outlineVariant,
-                ),
-                elevation = CardDefaults.cardElevation(defaultElevation = com.kiyori.design.theme.KiyoriSurfaceTokens.flatElevation)
+                cornerRadius = 16.dp,
+                containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.92f),
             ) {
                 Column(
                     modifier = Modifier.padding(12.dp)
@@ -238,13 +232,12 @@ fun UIDebuggerOverlay(
         }
 
         // 紧凑的控制面板 - 右下角，4个小按钮
-        Card(
+        com.kiyori.ui.components.KiyoriGlassCard(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(12.dp)
                 .zIndex(5f),
-        shape = KiyoriUiShapes.dialog,
-            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+            cornerRadius = 24.dp,
         ) {
             Row(
                 modifier = Modifier.padding(6.dp),
@@ -358,14 +351,13 @@ fun UIDebuggerOverlay(
 
         // 操作反馈提示
         if (uiState.showActionFeedback) {
-            Card(
+            com.kiyori.ui.components.KiyoriGlassCard(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(horizontal = 16.dp, vertical = 100.dp)
                     .zIndex(25f),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer
-                )
+                cornerRadius = 16.dp,
+                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f),
             ) {
                 Row(
                     modifier = Modifier.padding(16.dp),
@@ -389,14 +381,13 @@ fun UIDebuggerOverlay(
 
         // 错误消息提示
         uiState.errorMessage?.let { error ->
-            Card(
+            com.kiyori.ui.components.KiyoriGlassCard(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(horizontal = 16.dp, vertical = 100.dp)
                     .zIndex(25f),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer
-                )
+                cornerRadius = 16.dp,
+                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.92f),
             ) {
                 Row(
                     modifier = Modifier.padding(16.dp),
@@ -544,12 +535,10 @@ fun ElementInfoPanel(
             
             // ActivityName特殊显示区域
             if (element.activityName != null) {
-                Card(
+                com.kiyori.ui.components.KiyoriGlassCard(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer
-                    ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                    cornerRadius = 14.dp,
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
                 ) {
                     Column(
                         modifier = Modifier.padding(12.dp)

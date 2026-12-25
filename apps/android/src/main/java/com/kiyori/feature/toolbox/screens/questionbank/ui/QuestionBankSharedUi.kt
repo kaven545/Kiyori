@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.toolbox.screens.questionbank.QuestionBankDatabase
 import com.kiyori.feature.toolbox.screens.questionbank.QuestionConflictDetail
 import com.kiyori.feature.toolbox.screens.questionbank.QuestionItem
@@ -88,10 +89,10 @@ import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriDialogConfirmButton
 import com.kiyori.ui.components.KiyoriDialogDismissButton
+import com.kiyori.ui.components.KiyoriGlassIconButton
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriStatusBarSurface
 import com.kiyori.ui.components.KiyoriTopBarActions
-import com.kiyori.ui.components.KiyoriTopBarIconButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.NumberFormat
@@ -261,19 +262,23 @@ internal fun QbTopBar(
     onBack: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
-        KiyoriStatusBarSurface()
+    val mist = kiyoriMistBackdropColors()
+    Column(Modifier.fillMaxWidth()) {
+        KiyoriStatusBarSurface(color = Color.Transparent)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 52.dp)
-                .padding(horizontal = 4.dp, vertical = 4.dp),
+                .heightIn(min = 54.dp)
+                .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (onBack != null) {
-                KiyoriTopBarIconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回")
-                }
+                KiyoriGlassIconButton(
+                    icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                    contentDescription = "返回",
+                    onClick = onBack,
+                )
             } else {
                 Spacer(Modifier.width(12.dp))
             }
@@ -282,6 +287,7 @@ internal fun QbTopBar(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -297,7 +303,7 @@ internal fun QbTopBar(
             }
             KiyoriTopBarActions(content = actions)
         }
-        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+        HorizontalDivider(thickness = 0.5.dp, color = mist.cardHairline)
     }
 }
 

@@ -73,11 +73,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTier
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriPressScale
-import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.CorruptedProjectInfo
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaAssetType
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaPreviewEngine
@@ -85,6 +85,8 @@ import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaStudioState
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ProjectSummary
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.formatTimecodeMs
 import com.kiyori.ui.components.KiyoriConfirmDialog
+import com.kiyori.ui.components.KiyoriGlassCard
+import com.kiyori.ui.components.KiyoriGlassIconButton
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.KiyoriStatusBarSurface
@@ -139,7 +141,7 @@ internal fun StudioHubView(
             .navigationBarsPadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        KiyoriStatusBarSurface()
+        KiyoriStatusBarSurface(color = androidx.compose.ui.graphics.Color.Transparent)
         Surface(
             color = androidx.compose.ui.graphics.Color.Transparent,
             modifier = Modifier.fillMaxWidth(),
@@ -149,12 +151,15 @@ internal fun StudioHubView(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(56.dp)
-                        .padding(horizontal = 4.dp),
+                        .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回")
-                    }
+                    KiyoriGlassIconButton(
+                        icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                        contentDescription = "返回",
+                        onClick = onBack,
+                    )
                     Text(
                         text = "剪辑",
                         style = MaterialTheme.typography.titleLarge,
@@ -163,14 +168,13 @@ internal fun StudioHubView(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
                     )
-                    FilledTonalIconButton(
+                    KiyoriGlassIconButton(
+                        icon = Icons.Outlined.Terminal,
+                        contentDescription = "高级 FFmpeg 终端",
                         onClick = { onQuickAction(StudioQuickAction.FFMPEG_PRO) },
-                        modifier = Modifier.padding(end = 6.dp).size(48.dp),
-                    ) {
-                        Icon(Icons.Outlined.Terminal, contentDescription = "高级 FFmpeg 终端", modifier = Modifier.size(20.dp))
-                    }
+                    )
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                HorizontalDivider(color = mist.cardHairline)
             }
         }
 
@@ -488,17 +492,14 @@ private fun QuickToolTile(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    Surface(
+    KiyoriGlassCard(
         onClick = onClick,
-        interactionSource = interactionSource,
-        shape = KiyoriUiShapes.card,
-        color = kiyoriSurfaceColors().card,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-        modifier = modifier.kiyoriPressScale(interactionSource),
+        tier = KiyoriSurfaceTier.CARD,
+        cornerRadius = 18.dp,
+        modifier = modifier,
+        contentPadding = PaddingValues(14.dp),
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             KiyoriSemanticIconBadge(
@@ -561,20 +562,16 @@ private fun DraftProjectCard(
         SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(summary.updatedAtMs))
     }
 
-    val interactionSource = remember { MutableInteractionSource() }
-    Surface(
+    KiyoriGlassCard(
         onClick = { if (batchMode) onToggleBatchSelect() else onOpen() },
-        interactionSource = interactionSource,
-        shape = KiyoriUiShapes.card,
-        color = kiyoriSurfaceColors().card,
-        border = BorderStroke(
-            width = if (isActive || batchSelected) 1.5.dp else 0.5.dp,
-            color = if (isActive || batchSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
-        ),
-        modifier = Modifier.fillMaxWidth().kiyoriPressScale(interactionSource),
+        tier = KiyoriSurfaceTier.CARD,
+        cornerRadius = 18.dp,
+        borderColor = if (isActive || batchSelected) MaterialTheme.colorScheme.primary else null,
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(12.dp),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {

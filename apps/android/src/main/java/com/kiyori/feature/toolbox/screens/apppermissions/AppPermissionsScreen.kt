@@ -526,11 +526,11 @@ fun AppPermissionsScreen(navController: NavController) {
                                         2 to "未授权 ($deniedPerms)",
                                         3 to "危险 ($dangerousPerms)",
                                     ).forEach { (code, label) ->
-                                        FilterChip(
+                                        com.kiyori.ui.components.KiyoriCapsuleChip(
+                                            label = label,
                                             selected = permissionFilter == code,
                                             onClick = { permissionFilter = code },
-                                            label = { Text(label, maxLines = 1) },
-                                            shape = KiyoriUiShapes.pill,
+                                            compact = true,
                                         )
                                     }
                                 }
@@ -828,7 +828,7 @@ fun PermissionItem(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Switch(
+            com.kiyori.ui.components.KiyoriSwitch(
                 checked = permission.granted,
                 onCheckedChange = if (enabled) { { onToggle() } } else null,
             )

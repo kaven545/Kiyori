@@ -181,7 +181,7 @@ fun EditEdgeDialog(
             ) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     MemoryCognitivePolicy.standardLinkTypes.forEach { preset ->
-                        FilterChip(selected = type == preset, onClick = { type = preset }, label = { Text(preset) })
+                        com.kiyori.ui.components.KiyoriCapsuleChip(label = preset, selected = type == preset, onClick = { type = preset }, compact = true)
                     }
                 }
                 KiyoriCompactTextField(
@@ -196,7 +196,7 @@ fun EditEdgeDialog(
                     Text(stringResource(R.string.memory_weight), style = MaterialTheme.typography.labelLarge)
                     Text(String.format(Locale.US, "%.2f", weight), color = MaterialTheme.colorScheme.primary)
                 }
-                Slider(value = weight, onValueChange = { weight = it }, valueRange = 0f..1f)
+                com.kiyori.ui.components.KiyoriSlider(value = weight, onValueChange = { weight = it }, valueRange = 0f..1f)
                 KiyoriCompactTextField(
                     value = description,
                     onValueChange = { description = it },
@@ -237,7 +237,7 @@ fun LinkMemoryDialog(
             ) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     MemoryCognitivePolicy.standardLinkTypes.forEach { preset ->
-                        FilterChip(selected = type == preset, onClick = { type = preset }, label = { Text(preset) })
+                        com.kiyori.ui.components.KiyoriCapsuleChip(label = preset, selected = type == preset, onClick = { type = preset }, compact = true)
                     }
                 }
                 KiyoriCompactTextField(
@@ -252,7 +252,7 @@ fun LinkMemoryDialog(
                     Text(stringResource(R.string.memory_weight), style = MaterialTheme.typography.labelLarge)
                     Text(String.format(Locale.US, "%.2f", weight), color = MaterialTheme.colorScheme.primary)
                 }
-                Slider(value = weight, onValueChange = { weight = it }, valueRange = 0f..1f)
+                com.kiyori.ui.components.KiyoriSlider(value = weight, onValueChange = { weight = it }, valueRange = 0f..1f)
                 KiyoriCompactTextField(
                     value = description,
                     onValueChange = { description = it },

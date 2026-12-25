@@ -402,7 +402,7 @@ fun ScheduleConfigDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(stringResource(R.string.workflow_repeat_label))
-                    Switch(
+                    com.kiyori.ui.components.KiyoriSwitch(
                         checked = repeat,
                         onCheckedChange = { repeat = it }
                     )
@@ -414,7 +414,7 @@ fun ScheduleConfigDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(stringResource(R.string.workflow_schedule_enabled_label))
-                    Switch(
+                    com.kiyori.ui.components.KiyoriSwitch(
                         checked = enabled,
                         onCheckedChange = { enabled = it }
                     )

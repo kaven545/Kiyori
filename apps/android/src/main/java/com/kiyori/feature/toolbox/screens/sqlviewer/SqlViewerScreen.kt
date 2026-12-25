@@ -239,8 +239,8 @@ fun SqlViewerScreen(navController: NavController? = null) {
                                 placeholder = { Text("搜索表名") },
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                FilterChip(selected = !inspectSchemaMode, onClick = { inspectSchemaMode = false }, label = { Text("查看数据") }, shape = KiyoriUiShapes.control)
-                                FilterChip(selected = inspectSchemaMode, onClick = { inspectSchemaMode = true }, label = { Text("查看表结构") }, shape = KiyoriUiShapes.control)
+                                com.kiyori.ui.components.KiyoriCapsuleChip(label = "查看数据", selected = !inspectSchemaMode, onClick = { inspectSchemaMode = false }, compact = true)
+                                com.kiyori.ui.components.KiyoriCapsuleChip(label = "查看表结构", selected = inspectSchemaMode, onClick = { inspectSchemaMode = true }, compact = true)
                             }
                             if (visibleTables.isEmpty()) {
                                 KiyoriStateMessage(
@@ -425,7 +425,7 @@ fun SqlViewerScreen(navController: NavController? = null) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Switch(checked = enablePaging, onCheckedChange = { enablePaging = it })
+                    com.kiyori.ui.components.KiyoriSwitch(checked = enablePaging, onCheckedChange = { enablePaging = it })
                     Text("分页", style = MaterialTheme.typography.bodyMedium)
                     Spacer(modifier = Modifier.weight(1f))
                     Text("每页", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -461,7 +461,7 @@ fun SqlViewerScreen(navController: NavController? = null) {
                         } else null,
                         placeholder = { Text("筛选表 (${visibleTables.size}/${tables.size})") },
                     )
-                    FilterChip(selected = inspectSchemaMode, onClick = { inspectSchemaMode = !inspectSchemaMode }, label = { Text("查结构") }, shape = KiyoriUiShapes.control)
+                    com.kiyori.ui.components.KiyoriCapsuleChip(label = "查结构", selected = inspectSchemaMode, onClick = { inspectSchemaMode = !inspectSchemaMode }, compact = true)
                 }
                 if (visibleTables.isEmpty() && tableFilter.isNotBlank()) {
                     KiyoriStateMessage(

@@ -10,6 +10,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -28,8 +29,9 @@ internal val LocalKiyoriCompactTopBar = compositionLocalOf { false }
 @Composable
 internal fun KiyoriStatusBarSurface(
     insets: WindowInsets = WindowInsets.safeDrawing,
+    color: Color = MaterialTheme.colorScheme.surface,
 ) {
-    Spacer(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
+    Spacer(Modifier.fillMaxWidth().background(color)
         .windowInsetsTopHeight(insets))
 }
 

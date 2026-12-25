@@ -173,10 +173,9 @@ fun MemorySearchSimulationDialog(
                         }
                     } else {
                         item(key = "payload", contentType = "payload") {
-                            Card(
+                            com.kiyori.ui.components.KiyoriGlassCard(
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = KiyoriUiShapes.card,
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                cornerRadius = 16.dp,
                             ) {
                                 SelectionContainer {
                                     Text(
@@ -196,10 +195,9 @@ fun MemorySearchSimulationDialog(
 
 @Composable
 private fun SummaryCard(result: MemorySearchDebugInfo) {
-    Card(
+    com.kiyori.ui.components.KiyoriGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = KiyoriUiShapes.card,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        cornerRadius = 16.dp,
     ) {
         Column(
             modifier = Modifier
@@ -250,10 +248,9 @@ private fun SummaryCard(result: MemorySearchDebugInfo) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TokensCard(result: MemorySearchDebugInfo) {
-    Card(
+    com.kiyori.ui.components.KiyoriGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = KiyoriUiShapes.card,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        cornerRadius = 16.dp,
     ) {
         Column(
             modifier = Modifier
@@ -292,10 +289,9 @@ private fun CandidateScoreCard(
     val cogPos = candidate.cognitiveScore.coerceAtLeast(0.0)
     val denom = maxTotal.coerceAtLeast(0.0001)
 
-    Card(
+    com.kiyori.ui.components.KiyoriGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = KiyoriUiShapes.control,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        cornerRadius = 14.dp,
     ) {
         Column(
             Modifier

@@ -59,7 +59,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.toolbox.screens.questionbank.PracticeMode
 import com.kiyori.feature.toolbox.screens.questionbank.QuestionBankNormalizer
 import com.kiyori.feature.toolbox.screens.questionbank.QuestionBankUiState
@@ -91,7 +92,7 @@ internal fun QuestionBankSearchTab(
         state.catalogStats.byQuestionType.keys.toList()
     }
 
-    Column(Modifier.fillMaxSize().background(kiyoriSurfaceColors().groupedPage)) {
+    Column(Modifier.fillMaxSize().kiyoriMistBackdrop(kiyoriMistBackdropColors())) {
         // 切换至搜题 Tab 不自动聚焦、不弹出输入法；顶栏简洁不叠冗余大标题
         QbTopBar(title = "搜题", onBack = onBack)
 

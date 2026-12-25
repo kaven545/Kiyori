@@ -147,15 +147,13 @@ fun ActivityMonitorPanel(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 // 状态指示器
-                Card(
+                com.kiyori.ui.components.KiyoriGlassCard(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = KiyoriUiShapes.card,
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (isListening)
-                            MaterialTheme.colorScheme.errorContainer
-                        else
-                            MaterialTheme.colorScheme.surfaceVariant
-                    )
+                    cornerRadius = 16.dp,
+                    containerColor = if (isListening)
+                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.88f)
+                    else
+                        null,
                 ) {
                     Row(
                         modifier = Modifier
@@ -246,12 +244,10 @@ fun ActivityMonitorPanel(
 
                 // 当前活动显示
                 if (currentActivityName != null) {
-                    Card(
+                    com.kiyori.ui.components.KiyoriGlassCard(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = KiyoriUiShapes.card,
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer
-                        )
+                        cornerRadius = 16.dp,
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f),
                     ) {
                         Column(
                             modifier = Modifier.padding(8.dp)
@@ -326,12 +322,10 @@ private fun ActivityEventItem(
     event: ActionListener.ActionEvent
 ) {
     val localizedResources = LocalResources.current
-    Card(
+    com.kiyori.ui.components.KiyoriGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = KiyoriUiShapes.card,
-        colors = CardDefaults.cardColors(
-            containerColor = getEventColor(event.actionType)
-        )
+        cornerRadius = 14.dp,
+        containerColor = getEventColor(event.actionType).copy(alpha = 0.88f),
     ) {
         Column(
             modifier = Modifier.padding(8.dp)

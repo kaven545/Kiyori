@@ -50,7 +50,10 @@ import com.kiyori.app.ai.navigation.LocalTopBarActions
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.data.repository.ChatHistoryManager
 import com.kiyori.design.theme.KiyoriSearchGeometry
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.chat.screens.AIChatScreen
+import com.kiyori.ui.components.KiyoriGlassIconButton
 import com.kiyori.ui.components.KiyoriTopBarActions
 import com.kiyori.ui.components.LocalIsCurrentScreen
 
@@ -99,10 +102,11 @@ internal fun QuestionBankAiTab(
         }
     }
 
-    val appBarContainerColor = MaterialTheme.colorScheme.surface
+    val mist = kiyoriMistBackdropColors()
     val appBarContentColor = MaterialTheme.colorScheme.onSurface
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides appBarContentColor) {
+    Column(Modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
         Column {
             TopAppBar(
                 windowInsets = WindowInsets.statusBars,
@@ -130,21 +134,18 @@ internal fun QuestionBankAiTab(
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = { openAiDrawer?.invoke() }) {
-                        Icon(
-                            imageVector = Icons.Default.Menu,
-                            contentDescription = stringResource(id = R.string.menu),
-                            tint = appBarContentColor,
-                            modifier = Modifier.size(KiyoriSearchGeometry.icon.dp),
-                        )
-                    }
+                    KiyoriGlassIconButton(
+                        icon = Icons.Default.Menu,
+                        contentDescription = stringResource(id = R.string.menu),
+                        onClick = { openAiDrawer?.invoke() },
+                    )
                 },
                 actions = {
                     KiyoriTopBarActions { topBarActions() }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = appBarContainerColor,
-                    scrolledContainerColor = appBarContainerColor,
+                    containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                    scrolledContainerColor = androidx.compose.ui.graphics.Color.Transparent,
                     titleContentColor = appBarContentColor,
                     navigationIconContentColor = appBarContentColor,
                     actionIconContentColor = appBarContentColor,
@@ -152,7 +153,7 @@ internal fun QuestionBankAiTab(
             )
             HorizontalDivider(
                 thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant,
+                color = mist.cardHairline,
             )
         }
 
@@ -179,5 +180,6 @@ internal fun QuestionBankAiTab(
                 )
             }
         }
+    }
     }
 }

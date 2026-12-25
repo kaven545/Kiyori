@@ -368,7 +368,7 @@ internal fun WeatherCityManageScreen(
                                             Text("授权")
                                         }
                                     }
-                                    Switch(
+                                    com.kiyori.ui.components.KiyoriSwitch(
                                         checked = workspaceState.config.useAutoLocation,
                                         enabled = workspaceState.config.savedCities.isNotEmpty() || !workspaceState.config.useAutoLocation,
                                         onCheckedChange = { enabled ->

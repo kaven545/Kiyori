@@ -68,6 +68,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -80,7 +81,8 @@ import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.toolbox.screens.RuntimePerformanceScreen
 import com.kiyori.runtime.performance.monitor.MonitorAccess
@@ -93,9 +95,15 @@ import com.kiyori.runtime.performance.monitor.PerformanceRecords
 import com.kiyori.runtime.tools.system.RootAuthorizer
 import com.kiyori.runtime.tools.system.ShizukuAuthorizer
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriCapsuleChip
 import com.kiyori.ui.components.KiyoriDialogConfirmButton
 import com.kiyori.ui.components.KiyoriDialogDismissButton
+import com.kiyori.ui.components.KiyoriGlassIconButton
+import com.kiyori.ui.components.KiyoriSegmentedOption
+import com.kiyori.ui.components.KiyoriSegmentedPill
+import com.kiyori.ui.components.KiyoriSlider
 import com.kiyori.ui.components.KiyoriStatusBadge
+import com.kiyori.ui.components.KiyoriSwitch
 import com.kiyori.ui.components.KiyoriTopBarActions
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 import kotlin.math.roundToInt
@@ -113,7 +121,7 @@ internal fun PerformanceMonitorScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val monitor = remember { PerformanceMonitor.get(context) }
     val state by monitor.state.collectAsStateWithLifecycle()
-    val surfaces = kiyoriSurfaceColors()
+    val mist = kiyoriMistBackdropColors()
     val reducedMotion = rememberKiyoriReducedMotion()
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -132,7 +140,9 @@ internal fun PerformanceMonitorScreen(onBack: () -> Unit) {
     }
 
     Scaffold(
-        containerColor = surfaces.groupedPage,
+        modifier = Modifier.fillMaxSize().kiyoriMistBackdrop(mist),
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         topBar = {
             TopAppBar(
                 title = {
@@ -164,14 +174,14 @@ internal fun PerformanceMonitorScreen(onBack: () -> Unit) {
                     }
                 },
                 navigationIcon = {
-                    KiyoriTopBarIconButton(
+                    KiyoriGlassIconButton(
+                        icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                        contentDescription = "返回",
                         onClick = {
                             if (tab == 2 && recordSelection != null) recordSelection = null
                             else onBack()
                         },
-                    ) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回")
-                    }
+                    )
                 },
                 actions = {
                     KiyoriTopBarActions {
@@ -202,33 +212,27 @@ internal fun PerformanceMonitorScreen(onBack: () -> Unit) {
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surface,
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = Color.Transparent,
                 ),
             )
         },
     ) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
-            // 统一表面材质的标签栏
-            PrimaryTabRow(
-                selectedTabIndex = tab,
-                containerColor = MaterialTheme.colorScheme.surface,
+            // 统一晨雾玻璃分段胶囊标签栏
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
             ) {
-                tabs.forEachIndexed { index, (title, icon) ->
-                    Tab(
-                        selected = tab == index,
-                        onClick = { tab = index },
-                        text = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        },
-                    )
-                }
+                KiyoriSegmentedPill(
+                    options = tabs.mapIndexed { index, (title, _) ->
+                        KiyoriSegmentedOption(value = index, label = title)
+                    },
+                    selectedValue = tab,
+                    onSelect = { tab = it },
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
 
             // 精炼常驻控制条（前三个监控标签页共用，彻底告别每页重复大表单）
@@ -535,7 +539,7 @@ private fun PerformanceHudStudioDialog(
                             )
                         }
                         Spacer(Modifier.width(8.dp))
-                        Switch(
+                        KiyoriSwitch(
                             checked = state.overlay,
                             onCheckedChange = { onToggleOverlay(it) },
                         )
@@ -566,11 +570,11 @@ private fun PerformanceHudStudioDialog(
                             OverlayStyle.COMPACT_CARD to "精简卡片",
                             OverlayStyle.FULL_HUD to "专业仪表盘",
                         ).forEach { (style, label) ->
-                            FilterChip(
+                            KiyoriCapsuleChip(
+                                label = label,
                                 selected = cfg.style == style,
                                 onClick = { monitor.updateOverlayConfig(cfg.copy(style = style)) },
-                                label = { Text(label) },
-                                shape = KiyoriUiShapes.control,
+                                compact = true,
                             )
                         }
                     }
@@ -585,7 +589,7 @@ private fun PerformanceHudStudioDialog(
                             style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
                         )
                     }
-                    Slider(
+                    KiyoriSlider(
                         value = cfg.opacity,
                         onValueChange = { monitor.updateOverlayConfig(cfg.copy(opacity = it.coerceIn(0.45f, 1.0f))) },
                         valueRange = 0.45f..1.0f,
@@ -596,35 +600,35 @@ private fun PerformanceHudStudioDialog(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("显示指标项", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(
+                        KiyoriCapsuleChip(
+                            label = "FPS",
                             selected = cfg.showFps,
                             onClick = { monitor.updateOverlayConfig(cfg.copy(showFps = !cfg.showFps)) },
-                            label = { Text("FPS") },
-                            shape = KiyoriUiShapes.control,
+                            compact = true,
                         )
-                        FilterChip(
+                        KiyoriCapsuleChip(
+                            label = "CPU",
                             selected = cfg.showCpu,
                             onClick = { monitor.updateOverlayConfig(cfg.copy(showCpu = !cfg.showCpu)) },
-                            label = { Text("CPU") },
-                            shape = KiyoriUiShapes.control,
+                            compact = true,
                         )
-                        FilterChip(
+                        KiyoriCapsuleChip(
+                            label = "GPU",
                             selected = cfg.showGpu,
                             onClick = { monitor.updateOverlayConfig(cfg.copy(showGpu = !cfg.showGpu)) },
-                            label = { Text("GPU") },
-                            shape = KiyoriUiShapes.control,
+                            compact = true,
                         )
-                        FilterChip(
+                        KiyoriCapsuleChip(
+                            label = "内存",
                             selected = cfg.showMemory,
                             onClick = { monitor.updateOverlayConfig(cfg.copy(showMemory = !cfg.showMemory)) },
-                            label = { Text("内存") },
-                            shape = KiyoriUiShapes.control,
+                            compact = true,
                         )
-                        FilterChip(
+                        KiyoriCapsuleChip(
+                            label = "温度功耗",
                             selected = cfg.showTempPower,
                             onClick = { monitor.updateOverlayConfig(cfg.copy(showTempPower = !cfg.showTempPower)) },
-                            label = { Text("温度功耗") },
-                            shape = KiyoriUiShapes.control,
+                            compact = true,
                         )
                     }
                 }
@@ -639,7 +643,7 @@ private fun PerformanceHudStudioDialog(
                         Text("拖动后自动吸附屏幕边缘", style = MaterialTheme.typography.bodyMedium)
                         Text("保持游戏操作视野整洁", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Switch(
+                    KiyoriSwitch(
                         checked = cfg.snapToEdge,
                         onCheckedChange = { monitor.updateOverlayConfig(cfg.copy(snapToEdge = it)) },
                     )
@@ -657,7 +661,7 @@ private fun PerformanceHudStudioDialog(
                         }
                         Text("游戏防误触；可随时在通知栏或此处解锁", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Switch(
+                    KiyoriSwitch(
                         checked = cfg.locked,
                         onCheckedChange = { monitor.updateOverlayConfig(cfg.copy(locked = it)) },
                     )
@@ -694,19 +698,19 @@ private fun PerformanceAccessSettingsDialog(
             ) {
                 Text("选择采集模式", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(
+                    KiyoriCapsuleChip(
+                        label = "普通沙箱读取",
                         selected = state.config.access == MonitorAccess.BASIC,
                         enabled = !state.recording,
                         onClick = { monitor.configure(MonitorConfig(intervalMs = state.config.intervalMs)) },
-                        label = { Text("普通沙箱读取") },
-                        shape = KiyoriUiShapes.control,
+                        compact = true,
                     )
-                    FilterChip(
+                    KiyoriCapsuleChip(
+                        label = "Shizuku / Root 特权",
                         selected = state.config.access == MonitorAccess.PRIVILEGED,
                         enabled = !state.recording,
                         onClick = { monitor.configure(state.config.copy(access = MonitorAccess.PRIVILEGED)) },
-                        label = { Text("Shizuku / Root 特权") },
-                        shape = KiyoriUiShapes.control,
+                        compact = true,
                     )
                 }
 

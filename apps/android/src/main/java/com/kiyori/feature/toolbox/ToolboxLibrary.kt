@@ -134,9 +134,11 @@ internal fun ToolboxLibrary(
                     ToolboxEditorSearch(query, enabled = true) { query = it }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(ToolboxFilter.entries, key = { it.name }) { option ->
-                            FilterChip(
-                                selected = filter == option, onClick = { filter = option },
-                                label = { Text(stringResource(option.label)) },
+                            com.kiyori.ui.components.KiyoriCapsuleChip(
+                                label = stringResource(option.label),
+                                selected = filter == option,
+                                onClick = { filter = option },
+                                compact = true,
                             )
                         }
                     }
@@ -290,7 +292,7 @@ internal fun ToolboxLibrary(
                                 }
                             }
                         }
-                        Switch(checked, onCheckedChange = null, enabled = enabled)
+                        com.kiyori.ui.components.KiyoriSwitch(checked, onCheckedChange = null, enabled = enabled)
                     }
                     Box {
                         IconButton(enabled = enabled, onClick = { menu = true }) {

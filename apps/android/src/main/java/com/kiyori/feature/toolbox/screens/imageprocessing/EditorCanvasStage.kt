@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import com.kiyori.data.imageprocessing.*
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.resolveKiyoriIsDarkSurface
+import com.kiyori.ui.components.KiyoriSlider
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
@@ -735,10 +736,11 @@ internal fun EditorCanvasStage(
         }
 
         if (compareSplit && beforeBmp != null) {
-            Slider(
+            KiyoriSlider(
                 value = compareSplitFraction,
                 onValueChange = onCompareSplitFractionChange,
                 valueRange = 0.05f..0.95f,
+                compact = true,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(horizontal = 24.dp, vertical = 32.dp)

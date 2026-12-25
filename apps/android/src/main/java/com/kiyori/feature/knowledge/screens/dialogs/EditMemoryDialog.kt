@@ -225,11 +225,12 @@ fun EditMemoryDialog(
                 Text(stringResource(R.string.library_diary_phase), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     MemoryDiaryPolicy.appendablePhases.forEach { value ->
-                        FilterChip(
+                        com.kiyori.ui.components.KiyoriCapsuleChip(
+                            label = diaryPhaseLabel(value),
                             selected = diaryPhase == value,
                             onClick = { diaryPhase = value },
                             enabled = !isSaving,
-                            label = { Text(diaryPhaseLabel(value)) }
+                            compact = true,
                         )
                     }
                 }
@@ -238,21 +239,21 @@ fun EditMemoryDialog(
                 Text(stringResource(R.string.library_category), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     MemoryLibraryPolicy.categories.forEach { value ->
-                        FilterChip(
+                        com.kiyori.ui.components.KiyoriCapsuleChip(
+                            label = memoryCategoryLabel(value),
                             selected = category == value,
                             onClick = { category = value },
                             enabled = !isSaving,
-                            label = { Text(memoryCategoryLabel(value)) },
+                            compact = true,
                         )
                     }
                 }
             }
 
             // 核心置顶锚点卡片
-            Card(
+            com.kiyori.ui.components.KiyoriGlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = KiyoriUiShapes.control,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                cornerRadius = 16.dp,
             ) {
                 Row(
                     Modifier
@@ -275,7 +276,7 @@ fun EditMemoryDialog(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Switch(checked = pinned, onCheckedChange = { pinned = it }, enabled = !isSaving)
+                    com.kiyori.ui.components.KiyoriSwitch(checked = pinned, onCheckedChange = { pinned = it }, enabled = !isSaving)
                 }
             }
 
@@ -310,29 +311,33 @@ fun EditMemoryDialog(
             if (showAdvanced) {
                 Text(stringResource(R.string.library_temporal_section), style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FilterChip(
+                    com.kiyori.ui.components.KiyoriCapsuleChip(
+                        label = stringResource(R.string.library_temporal_permanent),
                         selected = validFromText.isBlank() && validUntilText.isBlank(),
                         onClick = { applyDurationDays(null) },
                         enabled = !isSaving,
-                        label = { Text(stringResource(R.string.library_temporal_permanent)) },
+                        compact = true,
                     )
-                    FilterChip(
+                    com.kiyori.ui.components.KiyoriCapsuleChip(
+                        label = stringResource(R.string.library_temporal_7d),
                         selected = false,
                         onClick = { applyDurationDays(7) },
                         enabled = !isSaving,
-                        label = { Text(stringResource(R.string.library_temporal_7d)) },
+                        compact = true,
                     )
-                    FilterChip(
+                    com.kiyori.ui.components.KiyoriCapsuleChip(
+                        label = stringResource(R.string.library_temporal_30d),
                         selected = false,
                         onClick = { applyDurationDays(30) },
                         enabled = !isSaving,
-                        label = { Text(stringResource(R.string.library_temporal_30d)) },
+                        compact = true,
                     )
-                    FilterChip(
+                    com.kiyori.ui.components.KiyoriCapsuleChip(
+                        label = stringResource(R.string.library_temporal_90d),
                         selected = false,
                         onClick = { applyDurationDays(90) },
                         enabled = !isSaving,
-                        label = { Text(stringResource(R.string.library_temporal_90d)) },
+                        compact = true,
                     )
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -360,14 +365,14 @@ fun EditMemoryDialog(
                 }
 
                 Text("${stringResource(R.string.memory_credibility)}: ${String.format(currentLocale, "%.2f", credibility)}")
-                Slider(
+                com.kiyori.ui.components.KiyoriSlider(
                     value = credibility,
                     onValueChange = { credibility = it },
                     enabled = !isSaving,
                     valueRange = 0f..1f
                 )
                 Text("${stringResource(R.string.memory_importance)}: ${String.format(currentLocale, "%.2f", importance)}")
-                Slider(
+                com.kiyori.ui.components.KiyoriSlider(
                     value = importance,
                     onValueChange = { importance = it },
                     enabled = !isSaving,

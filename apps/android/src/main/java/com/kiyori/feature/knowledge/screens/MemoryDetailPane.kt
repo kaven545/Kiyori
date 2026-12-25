@@ -326,13 +326,11 @@ internal fun MemoryDetailInspectorContent(
             }
 
             // 「允许 AI 使用」显式控制卡片（与归档正交，随时停用或启用 AI 调用）
-            Card(
+            com.kiyori.ui.components.KiyoriGlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = KiyoriUiShapes.card,
-                colors = CardDefaults.cardColors(
-                    containerColor = if (cog.aiEnabled) MaterialTheme.colorScheme.surfaceContainerLow
-                    else MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.4f),
-                ),
+                cornerRadius = 16.dp,
+                containerColor = if (cog.aiEnabled) null
+                else MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.4f),
             ) {
                 Row(
                     modifier = Modifier
@@ -358,7 +356,7 @@ internal fun MemoryDetailInspectorContent(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Switch(
+                    com.kiyori.ui.components.KiyoriSwitch(
                         checked = cog.aiEnabled,
                         onCheckedChange = { onToggleAiEnabled() },
                         enabled = !isSaving,
@@ -507,12 +505,11 @@ internal fun MemoryDetailInspectorContent(
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     neighbors.forEach { link ->
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(enabled = !isSaving) { onOpenNeighbor(link.peer) },
-                            shape = KiyoriUiShapes.control,
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        com.kiyori.ui.components.KiyoriGlassCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            cornerRadius = 14.dp,
+                            onClick = { onOpenNeighbor(link.peer) },
+                            enabled = !isSaving,
                         ) {
                             Row(
                                 modifier = Modifier
@@ -716,10 +713,10 @@ internal fun MemoryDetailEmptyWorkspacePane(
         }
 
         if (pendingProposalCount > 0) {
-            Card(
+            com.kiyori.ui.components.KiyoriGlassCard(
                 onClick = onOpenReview,
-                shape = KiyoriUiShapes.card,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f)),
+                cornerRadius = 16.dp,
+                containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f),
             ) {
                 Row(
                     modifier = Modifier
@@ -753,10 +750,9 @@ internal fun MemoryDetailEmptyWorkspacePane(
                     color = MaterialTheme.colorScheme.primary,
                 )
                 insights.pinnedMemories.take(4).forEach { pinned ->
-                    Card(
+                    com.kiyori.ui.components.KiyoriGlassCard(
                         onClick = { onOpenMemory(pinned) },
-                        shape = KiyoriUiShapes.control,
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        cornerRadius = 14.dp,
                     ) {
                         Column(
                             modifier = Modifier

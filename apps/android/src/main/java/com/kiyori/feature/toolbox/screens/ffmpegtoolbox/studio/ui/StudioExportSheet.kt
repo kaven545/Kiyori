@@ -58,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTier
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ExportFormat
@@ -68,9 +69,13 @@ import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ExportSettings
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaProject
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaRenderPlan
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.formatTimecodeMs
+import com.kiyori.ui.components.KiyoriCapsuleChip
 import com.kiyori.ui.components.KiyoriCompactTextField
+import com.kiyori.ui.components.KiyoriGlassCard
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
+import com.kiyori.ui.components.KiyoriSlider
+import com.kiyori.ui.components.KiyoriSwitch
 import com.kiyori.ui.components.ToolboxTextOutput
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -175,13 +180,13 @@ internal fun StudioExportDialog(
         ) {
             when (exportState.phase) {
                 ExportPhase.IDLE, ExportPhase.CANCELLED -> {
-                    Surface(
-                        shape = KiyoriUiShapes.card,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                    KiyoriGlassCard(
+                        tier = KiyoriSurfaceTier.CARD,
+                        cornerRadius = 16.dp,
                         modifier = Modifier.fillMaxWidth(),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp),
                     ) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
                                 text = effectiveSpec.summaryLine,
                                 style = MaterialTheme.typography.titleSmall,
@@ -205,11 +210,11 @@ internal fun StudioExportDialog(
                         Text("导出格式", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             ExportFormat.entries.forEach { fmt ->
-                                FilterChip(
+                                KiyoriCapsuleChip(
+                                    label = fmt.label,
                                     selected = settings.format == fmt,
                                     onClick = { onUpdateSettings { it.copy(format = fmt) } },
-                                    shape = KiyoriUiShapes.control,
-                                    label = { Text(fmt.label) },
+                                    compact = true,
                                 )
                             }
                         }
@@ -219,23 +224,23 @@ internal fun StudioExportDialog(
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("快捷画质档位", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                FilterChip(
+                                KiyoriCapsuleChip(
+                                    label = "轻快分享 (720P)",
                                     selected = settings.resolution == ExportResolution.P720 && settings.fps == 30 && settings.videoBitrateMbps <= 4,
                                     onClick = { onUpdateSettings { it.copy(resolution = ExportResolution.P720, fps = 30, videoBitrateMbps = 4) } },
-                                    shape = KiyoriUiShapes.control,
-                                    label = { Text("轻快分享 (720P)") },
+                                    compact = true,
                                 )
-                                FilterChip(
+                                KiyoriCapsuleChip(
+                                    label = "高清推荐 (1080P)",
                                     selected = settings.resolution == ExportResolution.P1080 && settings.fps == 30 && settings.videoBitrateMbps in 6..10,
                                     onClick = { onUpdateSettings { it.copy(resolution = ExportResolution.P1080, fps = 30, videoBitrateMbps = 8) } },
-                                    shape = KiyoriUiShapes.control,
-                                    label = { Text("高清推荐 (1080P)") },
+                                    compact = true,
                                 )
-                                FilterChip(
+                                KiyoriCapsuleChip(
+                                    label = "丝滑高帧 (60fps)",
                                     selected = settings.resolution == ExportResolution.P1080 && settings.fps == 60 && settings.videoBitrateMbps >= 12,
                                     onClick = { onUpdateSettings { it.copy(resolution = ExportResolution.P1080, fps = 60, videoBitrateMbps = 14) } },
-                                    shape = KiyoriUiShapes.control,
-                                    label = { Text("丝滑高帧 (60fps)") },
+                                    compact = true,
                                 )
                             }
                         }
@@ -244,15 +249,15 @@ internal fun StudioExportDialog(
                             Text("清晰度", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 ExportResolution.entries.forEach { res ->
-                                    FilterChip(
+                                    KiyoriCapsuleChip(
+                                        label = res.label,
                                         selected = settings.resolution == res,
                                         onClick = {
                                             onUpdateSettings {
                                                 it.copy(resolution = res, videoBitrateMbps = res.defaultBitrateMbps)
                                             }
                                         },
-                                        shape = KiyoriUiShapes.control,
-                                        label = { Text(res.label) },
+                                        compact = true,
                                     )
                                 }
                             }
@@ -262,34 +267,36 @@ internal fun StudioExportDialog(
                             Text("帧率 (FPS)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf(24, 30, 50, 60).forEach { fps ->
-                                    FilterChip(
+                                    KiyoriCapsuleChip(
+                                        label = "${fps}fps",
                                         selected = settings.fps == fps,
                                         onClick = { onUpdateSettings { it.copy(fps = fps) } },
-                                        shape = KiyoriUiShapes.control,
-                                        label = { Text("${fps}fps") },
+                                        compact = true,
                                     )
                                 }
                             }
                         }
 
-                        Surface(
-                            shape = KiyoriUiShapes.card,
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        KiyoriGlassCard(
+                            tier = KiyoriSurfaceTier.CARD,
+                            cornerRadius = 16.dp,
                             modifier = Modifier.fillMaxWidth(),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                         ) {
-                            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                            Column {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Text("视频码率", style = MaterialTheme.typography.labelLarge)
-                                    Surface(shape = KiyoriUiShapes.small, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+                                    Surface(shape = KiyoriUiShapes.small, color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)) {
                                         Text(
                                             "${settings.videoBitrateMbps} Mbps",
                                             style = MaterialTheme.typography.labelMedium,
                                             fontFamily = FontFamily.Monospace,
+                                            color = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                         )
                                     }
                                 }
-                                Slider(
+                                KiyoriSlider(
                                     value = settings.videoBitrateMbps.toFloat(),
                                     onValueChange = { v -> onUpdateSettings { it.copy(videoBitrateMbps = v.roundToInt()) } },
                                     valueRange = 2f..24f,
@@ -303,24 +310,25 @@ internal fun StudioExportDialog(
                             Text("音频码率", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf(128, 192, 256, 320).forEach { kbps ->
-                                    FilterChip(
+                                    KiyoriCapsuleChip(
+                                        label = "${kbps}k",
                                         selected = settings.audioBitrateKbps == kbps,
                                         onClick = { onUpdateSettings { it.copy(audioBitrateKbps = kbps) } },
-                                        shape = KiyoriUiShapes.control,
-                                        label = { Text("${kbps}k") },
+                                        compact = true,
                                     )
                                 }
                             }
                         }
                     }
 
-                    Surface(
-                        shape = KiyoriUiShapes.card,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    KiyoriGlassCard(
+                        tier = KiyoriSurfaceTier.CARD,
+                        cornerRadius = 16.dp,
                         modifier = Modifier.fillMaxWidth(),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
@@ -332,7 +340,7 @@ internal fun StudioExportDialog(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            Switch(
+                            KiyoriSwitch(
                                 checked = settings.exportToPublicDownloads,
                                 onCheckedChange = { checked -> onUpdateSettings { it.copy(exportToPublicDownloads = checked) } },
                             )

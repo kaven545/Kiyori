@@ -20,9 +20,11 @@ import com.ai.assistance.operit.data.model.MemorySearchSort
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.knowledge.viewmodel.MemoryUiState
 import com.kiyori.feature.knowledge.viewmodel.MemoryViewModel
+import com.kiyori.ui.components.KiyoriCapsuleChip
 import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriSearchField
+import com.kiyori.ui.components.KiyoriSwitch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -52,25 +54,29 @@ internal fun MemoryFilterSheet(state: MemoryUiState, viewModel: MemoryViewModel,
                     val effectiveSort = if (state.sortByTitle) MemorySearchSort.TITLE else state.sortMode
                     Text(stringResource(R.string.library_sort), style = MaterialTheme.typography.titleSmall)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
+                        KiyoriCapsuleChip(
+                            label = stringResource(if (state.appliedSearchQuery.isBlank()) R.string.library_sort_recent else R.string.library_sort_relevance),
                             selected = effectiveSort == MemorySearchSort.RELEVANCE || effectiveSort == MemorySearchSort.RECENT,
                             onClick = { viewModel.setSortMode(MemorySearchSort.RELEVANCE) },
-                            label = { Text(stringResource(if (state.appliedSearchQuery.isBlank()) R.string.library_sort_recent else R.string.library_sort_relevance)) }
+                            compact = true,
                         )
-                        FilterChip(
+                        KiyoriCapsuleChip(
+                            label = stringResource(R.string.library_sort_activation),
                             selected = effectiveSort == MemorySearchSort.ACTIVATION,
                             onClick = { viewModel.setSortMode(MemorySearchSort.ACTIVATION) },
-                            label = { Text(stringResource(R.string.library_sort_activation)) }
+                            compact = true,
                         )
-                        FilterChip(
+                        KiyoriCapsuleChip(
+                            label = stringResource(R.string.library_sort_importance),
                             selected = effectiveSort == MemorySearchSort.IMPORTANCE,
                             onClick = { viewModel.setSortMode(MemorySearchSort.IMPORTANCE) },
-                            label = { Text(stringResource(R.string.library_sort_importance)) }
+                            compact = true,
                         )
-                        FilterChip(
+                        KiyoriCapsuleChip(
+                            label = stringResource(R.string.library_sort_title),
                             selected = effectiveSort == MemorySearchSort.TITLE,
                             onClick = { viewModel.setSortMode(MemorySearchSort.TITLE) },
-                            label = { Text(stringResource(R.string.library_sort_title)) }
+                            compact = true,
                         )
                     }
                 }
@@ -79,20 +85,18 @@ internal fun MemoryFilterSheet(state: MemoryUiState, viewModel: MemoryViewModel,
                 if (!diary) item {
                     Text(stringResource(R.string.library_category), style = MaterialTheme.typography.titleSmall)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = state.categoryFilter == null, onClick = { viewModel.setCategoryFilter(null) }, label = { Text(stringResource(R.string.library_all_categories)) })
+                        KiyoriCapsuleChip(label = stringResource(R.string.library_all_categories), selected = state.categoryFilter == null, onClick = { viewModel.setCategoryFilter(null) }, compact = true)
                         MemoryLibraryPolicy.categories.forEach { category ->
-                            FilterChip(selected = state.categoryFilter == category, onClick = { viewModel.setCategoryFilter(category) }, label = { Text(memoryCategoryLabel(category)) })
+                            KiyoriCapsuleChip(label = memoryCategoryLabel(category), selected = state.categoryFilter == category, onClick = { viewModel.setCategoryFilter(category) }, compact = true)
                         }
                     }
                 }
                 if (diary) item {
                     Text(stringResource(R.string.library_diary_status), style = MaterialTheme.typography.titleSmall)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = state.diaryStatusFilter == null, onClick = { viewModel.setDiaryStatusFilter(null) },
-                            label = { Text(stringResource(R.string.library_diary_status_all)) })
+                        KiyoriCapsuleChip(label = stringResource(R.string.library_diary_status_all), selected = state.diaryStatusFilter == null, onClick = { viewModel.setDiaryStatusFilter(null) }, compact = true)
                         listOf(MemoryDiaryPolicy.STATUS_ACTIVE, MemoryDiaryPolicy.STATUS_CLOSED).forEach { status ->
-                            FilterChip(selected = state.diaryStatusFilter == status, onClick = { viewModel.setDiaryStatusFilter(status) },
-                                label = { Text(diaryStatusLabel(status)) })
+                            KiyoriCapsuleChip(label = diaryStatusLabel(status), selected = state.diaryStatusFilter == status, onClick = { viewModel.setDiaryStatusFilter(status) }, compact = true)
                         }
                     }
                 }
@@ -109,7 +113,7 @@ internal fun MemoryFilterSheet(state: MemoryUiState, viewModel: MemoryViewModel,
                             Text(stringResource(R.string.library_pinned_only), style = MaterialTheme.typography.titleSmall)
                             Text(stringResource(R.string.library_pin_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Switch(checked = state.pinnedOnlyFilter, onCheckedChange = null)
+                        KiyoriSwitch(checked = state.pinnedOnlyFilter, onCheckedChange = null)
                     }
                     HorizontalDivider()
                     Row(
@@ -123,7 +127,7 @@ internal fun MemoryFilterSheet(state: MemoryUiState, viewModel: MemoryViewModel,
                             Text(stringResource(R.string.library_ai_disabled_only), style = MaterialTheme.typography.titleSmall)
                             Text(stringResource(R.string.library_ai_use_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Switch(checked = state.aiDisabledOnlyFilter, onCheckedChange = null)
+                        KiyoriSwitch(checked = state.aiDisabledOnlyFilter, onCheckedChange = null)
                     }
                     HorizontalDivider()
                     Row(Modifier.fillMaxWidth().selectable(selected = state.showArchived, role = Role.Switch, onClick = { viewModel.setArchivedFilter(!state.showArchived) }).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -131,7 +135,7 @@ internal fun MemoryFilterSheet(state: MemoryUiState, viewModel: MemoryViewModel,
                             Text(stringResource(R.string.library_archive_only), style = MaterialTheme.typography.titleSmall)
                             Text(stringResource(R.string.library_archive_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Switch(checked = state.showArchived, onCheckedChange = null)
+                        KiyoriSwitch(checked = state.showArchived, onCheckedChange = null)
                     }
                     HorizontalDivider()
                 }

@@ -167,19 +167,16 @@ internal fun MemoryDiaryCard(
     onLongClick: () -> Unit = {},
 ) {
     val summary = diary.text
-    Card(
+    com.kiyori.ui.components.KiyoriGlassCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(KiyoriUiShapes.card)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        shape = KiyoriUiShapes.card,
-        border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-        else if (pinned) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+        cornerRadius = 18.dp,
+        borderColor = if (selected) MaterialTheme.colorScheme.primary
+        else if (pinned) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
         else null,
-        colors = CardDefaults.cardColors(
-            containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-            else MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
+        containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) else null,
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -586,13 +586,9 @@ private fun SpeedDialAction(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Card(
-            shape = KiyoriUiShapes.control,
-            colors =
-                CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                ),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        com.kiyori.ui.components.KiyoriGlassCard(
+            cornerRadius = 12.dp,
+            tier = com.kiyori.design.theme.KiyoriSurfaceTier.CHROME,
         ) {
             Text(
                 text = text,
@@ -1794,7 +1790,7 @@ fun NodeDialog(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Switch(
+                                    com.kiyori.ui.components.KiyoriSwitch(
                                         checked = extractUseFixed,
                                         onCheckedChange = { extractUseFixed = it }
                                     )
@@ -1840,7 +1836,7 @@ fun NodeDialog(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Switch(
+                                    com.kiyori.ui.components.KiyoriSwitch(
                                         checked = extractUseFixed,
                                         onCheckedChange = { extractUseFixed = it }
                                     )
@@ -2322,7 +2318,7 @@ fun EditWorkflowDialog(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(stringResource(R.string.workflow_enabled_label))
-                    Switch(
+                    com.kiyori.ui.components.KiyoriSwitch(
                         checked = enabled,
                         onCheckedChange = { enabled = it }
                     )

@@ -381,7 +381,7 @@ fun MemoryLibrarySettingsSheet(
                                             style = MaterialTheme.typography.bodyMedium,
                                             modifier = Modifier.weight(1f),
                                         )
-                                        Switch(
+                                        com.kiyori.ui.components.KiyoriSwitch(
                                             checked = prioritizePinned,
                                             onCheckedChange = { prioritizePinned = it },
                                         )
@@ -409,7 +409,7 @@ fun MemoryLibrarySettingsSheet(
                             SettingsSection(title = stringResource(R.string.memory_auto_save_settings_title)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(stringResource(R.string.library_auto_save), modifier = Modifier.weight(1f))
-                                    Switch(checked = automaticEnabled, enabled = !automaticSaving && !isSaving, onCheckedChange = { enabled ->
+                                    com.kiyori.ui.components.KiyoriSwitch(checked = automaticEnabled, enabled = !automaticSaving && !isSaving, onCheckedChange = { enabled ->
                                         if (!automaticSaving) {
                                             automaticSaving = true
                                             automaticError = null
@@ -527,7 +527,7 @@ fun MemoryLibrarySettingsSheet(
                                             color = if (editedCloudConfig.isReady()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
-                                    Switch(
+                                    com.kiyori.ui.components.KiyoriSwitch(
                                         checked = cloudEnabled,
                                         enabled = !isRebuilding && !isSaving,
                                         onCheckedChange = { cloudEnabled = it; showApiKey = false }
@@ -725,17 +725,13 @@ private fun SettingsSection(
     title: String,
     content: @Composable () -> Unit
 ) {
-    Card(
+    com.kiyori.ui.components.KiyoriGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f)
-        ),
-        shape = KiyoriUiShapes.control
+        cornerRadius = 16.dp,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(10.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
@@ -806,7 +802,7 @@ private fun SliderSettingItem(
         if (hint != null) {
             Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Slider(
+        com.kiyori.ui.components.KiyoriSlider(
             value = value,
             onValueChange = onValueChange,
             valueRange = valueRange,
