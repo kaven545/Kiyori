@@ -1115,6 +1115,135 @@ internal fun StandardBrowserSessionTools.injectBrowserElementInteractionHelper(
                 return selectElement(document.elementFromPoint(clientX, clientY), clientX, clientY);
             }
 
+            let adMarkingFlingFrame = 0;
+
+            function cancelScrollFling() {
+                if (adMarkingFlingFrame) {
+                    cancelAnimationFrame(adMarkingFlingFrame);
+                    adMarkingFlingFrame = 0;
+                }
+                return true;
+            }
+
+            function findScrollableContainer(clientX, clientY, deltaCssY) {
+                const startEl = document.elementFromPoint(clientX, clientY);
+                let current = startEl;
+                while (current && current !== document.body && current !== document.documentElement) {
+                    if (current.nodeType === 1) {
+                        const style = window.getComputedStyle(current);
+                        const overflowY = style ? style.overflowY : "";
+                        const scrollableStyle =
+                            overflowY === "auto" ||
+                            overflowY === "scroll" ||
+                            overflowY === "overlay";
+                        if (scrollableStyle && current.scrollHeight > current.clientHeight + 1) {
+                            const canScrollDown =
+                                deltaCssY > 0 &&
+                                current.scrollTop + current.clientHeight < current.scrollHeight - 1;
+                            const canScrollUp = deltaCssY < 0 && current.scrollTop > 0;
+                            if (canScrollDown || canScrollUp) {
+                                return current;
+                            }
+                        }
+                    }
+                    current = current.parentElement;
+                }
+                return null;
+            }
+
+            function applyVerticalScrollCss(clientX, clientY, deltaCssY) {
+                if (!Number.isFinite(deltaCssY) || deltaCssY === 0) {
+                    return false;
+                }
+                const container = findScrollableContainer(clientX, clientY, deltaCssY);
+                if (container) {
+                    const before = container.scrollTop;
+                    container.scrollTop = before + deltaCssY;
+                    updateHighlight();
+                    return Math.abs(container.scrollTop - before) > 0.01;
+                }
+                const scroller =
+                    document.scrollingElement || document.documentElement || document.body;
+                const beforeRoot = scroller ? scroller.scrollTop : window.scrollY;
+                window.scrollBy(0, deltaCssY);
+                if (scroller && Math.abs(scroller.scrollTop - beforeRoot) <= 0.01) {
+                    scroller.scrollTop = beforeRoot + deltaCssY;
+                }
+                const afterRoot = scroller ? scroller.scrollTop : window.scrollY;
+                updateHighlight();
+                return Math.abs(afterRoot - beforeRoot) > 0.01;
+            }
+
+            function scrollAtViewPoint(x, y, deltaYPx) {
+                if (!state.marking) {
+                    return false;
+                }
+                const viewX = Number(x);
+                const viewY = Number(y);
+                const deltaPx = Number(deltaYPx);
+                const pixelRatio = Number(window.devicePixelRatio);
+                if (
+                    !Number.isFinite(viewX) ||
+                    !Number.isFinite(viewY) ||
+                    !Number.isFinite(deltaPx) ||
+                    !Number.isFinite(pixelRatio) ||
+                    pixelRatio <= 0
+                ) {
+                    return false;
+                }
+                return applyVerticalScrollCss(
+                    viewX / pixelRatio,
+                    viewY / pixelRatio,
+                    deltaPx / pixelRatio
+                );
+            }
+
+            function flingAtViewPoint(x, y, velocityYPxPerSecond) {
+                cancelScrollFling();
+                if (!state.marking) {
+                    return false;
+                }
+                const viewX = Number(x);
+                const viewY = Number(y);
+                const velPx = Number(velocityYPxPerSecond);
+                const pixelRatio = Number(window.devicePixelRatio);
+                if (
+                    !Number.isFinite(viewX) ||
+                    !Number.isFinite(viewY) ||
+                    !Number.isFinite(velPx) ||
+                    !Number.isFinite(pixelRatio) ||
+                    pixelRatio <= 0
+                ) {
+                    return false;
+                }
+                const clientX = viewX / pixelRatio;
+                const clientY = viewY / pixelRatio;
+                // velocityYPxPerSecond > 0 表示手指向下甩，内容应向上滚动（scrollTop 减小）。
+                let velocityCssPerMs = (-velPx / pixelRatio) / 1000;
+                let lastTs = performance.now();
+                const frictionPerMs = 0.0032;
+
+                function step(now) {
+                    if (!state.marking) {
+                        adMarkingFlingFrame = 0;
+                        return;
+                    }
+                    const dt = Math.min(34, Math.max(1, now - lastTs));
+                    lastTs = now;
+                    const deltaCss = velocityCssPerMs * dt;
+                    velocityCssPerMs *= Math.exp(-frictionPerMs * dt);
+                    const moved = applyVerticalScrollCss(clientX, clientY, deltaCss);
+                    if (!moved || Math.abs(velocityCssPerMs) < 0.03) {
+                        adMarkingFlingFrame = 0;
+                        return;
+                    }
+                    adMarkingFlingFrame = requestAnimationFrame(step);
+                }
+
+                adMarkingFlingFrame = requestAnimationFrame(step);
+                return true;
+            }
+
             [
                 "pointerdown",
                 "pointerup",
@@ -1167,6 +1296,9 @@ internal fun StandardBrowserSessionTools.injectBrowserElementInteractionHelper(
                 startMarking: startMarking,
                 moveSelection: moveSelection,
                 selectAtViewPoint: selectAtViewPoint,
+                scrollAtViewPoint: scrollAtViewPoint,
+                flingAtViewPoint: flingAtViewPoint,
+                cancelScrollFling: cancelScrollFling,
                 setPreview: setPreview,
                 previewSelector: function(selector) {
                     return previewRule(selector, false);

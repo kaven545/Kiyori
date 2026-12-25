@@ -325,6 +325,8 @@ internal fun StandardBrowserSessionTools.configureWebView(
             touchSlopPx = adMarkingViewConfiguration.scaledTouchSlop.toFloat(),
         )
     var adMarkingVelocityTracker: VelocityTracker? = null
+    var adMarkingAnchorXPx = 0f
+    var adMarkingAnchorYPx = 0f
     session.webView.apply {
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         isFocusable = true
@@ -344,19 +346,37 @@ internal fun StandardBrowserSessionTools.configureWebView(
                         if (!view.hasFocus()) {
                             view.requestFocus()
                         }
+                        adMarkingAnchorXPx = event.x
+                        adMarkingAnchorYPx = event.y
                         adMarkingTouchTracker.onDown(event.x, event.y)
                         adMarkingVelocityTracker?.recycle()
                         adMarkingVelocityTracker = VelocityTracker.obtain()
                         adMarkingVelocityTracker?.addMovement(event)
+                        session.webView.evaluateJavascript(
+                            "if (window.__kiyoriElementActions && window.__kiyoriElementActions.cancelScrollFling) { window.__kiyoriElementActions.cancelScrollFling(); }",
+                            null,
+                        )
                     }
 
                     MotionEvent.ACTION_MOVE -> {
                         adMarkingVelocityTracker?.addMovement(event)
                         when (val action = adMarkingTouchTracker.onMove(event.x, event.y)) {
                             is BrowserAdMarkingTouchAction.ScrollBy -> {
-                                val deltaYPx = action.deltaYPx.roundToInt()
-                                if (deltaYPx != 0) {
-                                    view.scrollBy(0, deltaYPx)
+                                // 优先驱动真实 DOM 滚动容器与 Blink 视口，兼容内部 overflow 滚动页并确保直达页面最底端。
+                                val deltaYPx = action.deltaYPx
+                                if (deltaYPx != 0f) {
+                                    session.webView.evaluateJavascript(
+                                        """
+                                        (function() {
+                                            if (window.__kiyoriElementActions && window.__kiyoriElementActions.scrollAtViewPoint) {
+                                                return window.__kiyoriElementActions.scrollAtViewPoint($adMarkingAnchorXPx, $adMarkingAnchorYPx, $deltaYPx);
+                                            }
+                                            window.scrollBy(0, $deltaYPx / (window.devicePixelRatio || 1));
+                                            return true;
+                                        })();
+                                        """.trimIndent(),
+                                        null,
+                                    )
                                 }
                             }
                             BrowserAdMarkingTouchAction.None,
@@ -395,9 +415,16 @@ internal fun StandardBrowserSessionTools.configureWebView(
                                         abs(velocityYPxPerSecond) >=
                                             adMarkingViewConfiguration.scaledMinimumFlingVelocity
                                     ) {
-                                        session.webView.flingScroll(
-                                            0,
-                                            (-velocityYPxPerSecond).roundToInt(),
+                                        session.webView.evaluateJavascript(
+                                            """
+                                            (function() {
+                                                if (window.__kiyoriElementActions && window.__kiyoriElementActions.flingAtViewPoint) {
+                                                    return window.__kiyoriElementActions.flingAtViewPoint($adMarkingAnchorXPx, $adMarkingAnchorYPx, $velocityYPxPerSecond);
+                                                }
+                                                return false;
+                                            })();
+                                            """.trimIndent(),
+                                            null,
                                         )
                                     }
                                 }
@@ -416,6 +443,10 @@ internal fun StandardBrowserSessionTools.configureWebView(
                         adMarkingTouchTracker.cancel()
                         adMarkingVelocityTracker?.recycle()
                         adMarkingVelocityTracker = null
+                        session.webView.evaluateJavascript(
+                            "if (window.__kiyoriElementActions && window.__kiyoriElementActions.cancelScrollFling) { window.__kiyoriElementActions.cancelScrollFling(); }",
+                            null,
+                        )
                         view.parent?.requestDisallowInterceptTouchEvent(false)
                     }
                 }
@@ -3702,6 +3733,8 @@ private fun StandardBrowserSessionTools.applyBrowserAdBlockElementRulesOnMain(
 }
 
 internal fun StandardBrowserSessionTools.applyBrowserAdBlockRulesToAllSessionsOnMain() {
+    // 当前无活动 WebSession 时无需阻塞等待主线程，避免冷启动或后台态无意义主线程同步超时。
+    if (StandardBrowserSessionTools.sessions.isEmpty()) return
     runOnMainSync<Unit> {
         StandardBrowserSessionTools.sessions.values.forEach { session ->
             injectBrowserAdBlockElementRules(session)

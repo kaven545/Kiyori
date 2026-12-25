@@ -65,11 +65,13 @@ import com.kiyori.data.preferences.UserProfileDocumentRepository
 import com.kiyori.data.repository.ChatHistoryManager
 import com.kiyori.data.skill.SkillRepository
 import com.kiyori.design.theme.KIYORI_SECONDARY_BAR_CONTENT_HEIGHT_DP
+import com.kiyori.design.theme.KiyoriIconRole
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
+import com.kiyori.design.theme.resolveKiyoriIconColors
 import com.kiyori.platform.storage.KiyoriArtifactStoragePolicy
 import com.kiyori.platform.util.ChatMarkupRegex
 import com.kiyori.platform.util.ChatUtils
@@ -737,7 +739,7 @@ internal fun ChatStatisticsButton(
                     modifier = Modifier.fillMaxSize(),
                     color = tone,
                     strokeWidth = 2.5.dp,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    trackColor = tone.copy(alpha = 0.22f),
                 )
             }
             // On million-token windows one integer step hides about 10,000 tokens.
@@ -1613,11 +1615,14 @@ private fun ExternalStatRow(label: String, value: String) {
 }
 
 @Composable
-private fun contextUsageColor(ratio: Double?): Color = when {
-    ratio == null -> MaterialTheme.colorScheme.onSurfaceVariant
-    ratio > 0.90 -> KiyoriSemanticTone.RED.resolveColors().icon
-    ratio > 0.75 -> KiyoriSemanticTone.ORANGE.resolveColors().icon
-    else -> KiyoriSemanticTone.BLUE.resolveColors().icon
+private fun contextUsageColor(ratio: Double?): Color {
+    val scheme = MaterialTheme.colorScheme
+    return when {
+        ratio == null -> resolveKiyoriIconColors(KiyoriIconRole.BROWSER, scheme).icon
+        ratio > 0.90 -> resolveKiyoriIconColors(KiyoriIconRole.DANGER, scheme).icon
+        ratio > 0.75 -> resolveKiyoriIconColors(KiyoriIconRole.VIDEO, scheme).icon
+        else -> resolveKiyoriIconColors(KiyoriIconRole.BROWSER, scheme).icon
+    }
 }
 
 internal data class ChatStatsUsageView(

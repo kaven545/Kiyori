@@ -217,6 +217,7 @@ internal object ReaderDesignOwner {
     }
 
     internal fun shouldAcceptRevision(currentRevision: Long?, incomingRevision: Long): Boolean {
+        if (incomingRevision < 0L) return false
         if (currentRevision == null) return true
         if (incomingRevision == 0L && currentRevision == 0L) return true
         return incomingRevision >= currentRevision
@@ -233,7 +234,7 @@ internal object ReaderDesignOwner {
         if (!shouldAcceptRevision(currentRevision, incomingRevision)) {
             return
         }
-        appearance = ReaderHostAppearance(
+        val nextAppearance = ReaderHostAppearance(
             revision = incomingRevision,
             useSystemTheme = intent.getBooleanExtra("kiyori.appearance.system", false),
             darkTheme = intent.getBooleanExtra("kiyori.appearance.dark", false),
@@ -258,6 +259,10 @@ internal object ReaderDesignOwner {
             themePackFingerprint = intent.getStringExtra("kiyori.appearance.themePackFingerprint"),
             customFontFingerprint = intent.getStringExtra("kiyori.appearance.customFontFingerprint"),
         )
+        // 相同 revision 内容未变化时跳过重复写入，内容有变化（如主题包或字体指纹替换）则即时生效。
+        if (nextAppearance != appearance) {
+            appearance = nextAppearance
+        }
     }
 
     internal fun resetForTest() {

@@ -79,6 +79,7 @@ import io.legado.app.ui.animation.DampedDragAnimation
 import io.legado.app.ui.animation.InteractiveHighlight
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalAppUiConfiguration
+import io.legado.app.ui.theme.rememberReaderMistTokens
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -149,7 +150,10 @@ fun FloatingBottomBar(
     } else {
         LegadoTheme.colorScheme.primary
     }
-    val containerColor = if (hasCustomColors && customColors.secondary != 0) {
+    val mistTokens = rememberReaderMistTokens()
+    val containerColor = if (mistTokens != null) {
+        mistTokens.chromeFill
+    } else if (hasCustomColors && customColors.secondary != 0) {
         Color(customColors.secondary).copy(
             alpha = if (isBlurEnabled) themeSettings.bottomBarBlurAlpha / 100f else 1f
         )

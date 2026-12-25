@@ -46,6 +46,7 @@ import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.LightMode
@@ -91,12 +92,15 @@ import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.design.theme.KiyoriIconRole
 import com.kiyori.design.theme.KiyoriSettingsHomeIconPalette
+import com.kiyori.design.theme.KiyoriSettingsSectionIconPalette
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriPressableScale
 import com.kiyori.design.theme.resolveSettingsHomeIconColors
+import com.kiyori.design.theme.resolveSettingsSectionIconColors
+import com.kiyori.design.theme.toSectionIconPalette
 import com.kiyori.platform.network.KiyoriMihomoRuntimePhase
 import com.kiyori.platform.network.KiyoriNetworkProxyManager
 import com.kiyori.platform.network.KiyoriNetworkProxyStoreState
@@ -111,12 +115,14 @@ internal data class KiyoriSettingsHomeEntry(
     val iconPalette: KiyoriSettingsHomeIconPalette,
     val action: KiyoriSettingsHomeAction = KiyoriSettingsHomeAction.NONE,
     @StringRes val titleRes: Int? = null,
+    val semanticPalette: KiyoriSettingsSectionIconPalette? = null,
 )
 
 internal enum class KiyoriSettingsHomeAction {
     NONE,
     OPEN_ACCOUNT_CONNECTIONS,
     OPEN_AI_ASSISTANT,
+    OPEN_VOICE_CENTER,
     OPEN_BROWSER_SETTINGS,
     OPEN_DOWNLOAD_SETTINGS,
     OPEN_PLAYER_SETTINGS,
@@ -175,196 +181,228 @@ internal fun resolveKiyoriSettingsEffectiveDarkTheme(
         }
     }
 
-internal val kiyoriSettingsHomeGroups =
-    listOf(
-        listOf(
-            KiyoriSettingsHomeEntry(
-                "我的账号",
-                Icons.Outlined.AccountCircle,
-                KiyoriSettingsHomeIconPalette.ACCOUNT_CONNECTION,
-                KiyoriSettingsHomeAction.OPEN_ACCOUNT_CONNECTIONS,
-            ),
-            KiyoriSettingsHomeEntry(
-                "智能体",
-                KiyoriActionIcons.aiAssistant,
-                KiyoriSettingsHomeIconPalette.AI_ASSISTANT,
-                KiyoriSettingsHomeAction.OPEN_AI_ASSISTANT,
-                titleRes = R.string.agent_settings_title,
-            ),
-            KiyoriSettingsHomeEntry(
-                "工具箱",
-                Icons.Outlined.Apps,
-                KiyoriSettingsHomeIconPalette.MINI_APP,
-                KiyoriSettingsHomeAction.OPEN_MINI_APP_SETTINGS,
-            ),
-        ),
-        listOf(
-            KiyoriSettingsHomeEntry(
-                KIYORI_BROWSER_SETTINGS_PAGE_TITLE,
-                Icons.Outlined.Language,
-                KiyoriSettingsHomeIconPalette.BROWSER,
-                KiyoriSettingsHomeAction.OPEN_BROWSER_SETTINGS,
-            ),
-            KiyoriSettingsHomeEntry(
-                KIYORI_DOWNLOAD_SETTINGS_PAGE_TITLE,
-                Icons.Outlined.Download,
-                KiyoriSettingsHomeIconPalette.DOWNLOADS,
-                KiyoriSettingsHomeAction.OPEN_DOWNLOAD_SETTINGS,
-            ),
-            KiyoriSettingsHomeEntry(
-                "文件管理器",
-                Icons.Outlined.Folder,
-                KiyoriSettingsHomeIconPalette.FILE_MANAGER,
-                KiyoriSettingsHomeAction.OPEN_FILE_MANAGER_SETTINGS,
-            ),
-        ),
-        listOf(
-            KiyoriSettingsHomeEntry(
-                KIYORI_PLAYER_SETTINGS_PAGE_TITLE,
-                Icons.Outlined.PlayCircle,
-                KiyoriSettingsHomeIconPalette.VIDEO_PLAYER,
-                KiyoriSettingsHomeAction.OPEN_PLAYER_SETTINGS,
-            ),
-            KiyoriSettingsHomeEntry(
-                "音乐播放器",
-                Icons.Outlined.Audiotrack,
-                KiyoriSettingsHomeIconPalette.MUSIC_PLAYER,
-                KiyoriSettingsHomeAction.OPEN_MUSIC_SETTINGS,
-            ),
-            KiyoriSettingsHomeEntry(
-                "广告拦截器",
-                Icons.Outlined.Shield,
-                KiyoriSettingsHomeIconPalette.AD_BLOCKER,
-                KiyoriSettingsHomeAction.OPEN_AD_BLOCK_SETTINGS,
-            ),
-        ),
-        listOf(
-            KiyoriSettingsHomeEntry(
-                "界面定制",
-                Icons.Outlined.Palette,
-                KiyoriSettingsHomeIconPalette.APPEARANCE,
-                KiyoriSettingsHomeAction.OPEN_APPEARANCE_SETTINGS,
-            ),
-            KiyoriSettingsHomeEntry(
-                "数据备份",
-                Icons.Outlined.Backup,
-                KiyoriSettingsHomeIconPalette.DATA_BACKUP,
-                KiyoriSettingsHomeAction.OPEN_DATA_SETTINGS,
-            ),
-            KiyoriSettingsHomeEntry(
-                "更多功能",
-                Icons.Outlined.Widgets,
-                KiyoriSettingsHomeIconPalette.MORE_FEATURES,
-                KiyoriSettingsHomeAction.OPEN_MORE_FEATURES,
-            ),
-        ),
-    )
-
 internal data class KiyoriSettingsHomeSectionSpec(
     val id: String,
     val title: String,
     val entries: List<KiyoriSettingsHomeEntry>,
 )
 
-private val settingsHomeEntriesByAction: Map<KiyoriSettingsHomeAction, KiyoriSettingsHomeEntry> =
-    kiyoriSettingsHomeGroups.flatten().associateBy(KiyoriSettingsHomeEntry::action)
-
-private fun homeEntry(action: KiyoriSettingsHomeAction): KiyoriSettingsHomeEntry =
-    requireNotNull(settingsHomeEntriesByAction[action]) { "Missing settings home entry for $action" }
-
 /**
- * 重组后的设置首页视觉信息架构（5 个语义分区，保留 `kiyoriSettingsHomeGroups` 历史契约）：
- * 1. 账号与智能体（我的账号、智能体管理）
- * 2. 工具与内容（工具箱、浏览器、文件管理、下载管理、音乐、视频播放、阅读；广告拦截归入浏览器设置）
- * 3. 外观与数据（界面定制、存储与路径、备份与恢复）
- * 4. 系统与诊断（权限管理、网络代理、日志控制台 — 一键直达，不再经过中间页）
- * 5. 帮助与关于（使用引导、关于 Kiyori）
+ * 设置首页唯一事实源信息架构（5 组共 19 项，无外置分组小标题，首页展示、详情页顶栏标题与全局搜索目录统一消费）：
+ * 1. 账号、智能体、工具箱
+ * 2. 浏览器、下载器、文件管理、广告拦截
+ * 3. 阅读、音乐、视频、语音
+ * 4. 界面、权限、存储路径、数据管理
+ * 5. 日志、网络代理、使用引导、关于Kiyori
  */
 internal val kiyoriSettingsHomeSections: List<KiyoriSettingsHomeSectionSpec> =
     listOf(
         KiyoriSettingsHomeSectionSpec(
-            id = "account_and_agent",
-            title = "账号与智能体",
+            id = "core",
+            title = "",
             entries = listOf(
-                homeEntry(KiyoriSettingsHomeAction.OPEN_ACCOUNT_CONNECTIONS),
-                homeEntry(KiyoriSettingsHomeAction.OPEN_AI_ASSISTANT).copy(
-                    title = "智能体管理",
-                    titleRes = null,
+                KiyoriSettingsHomeEntry(
+                    title = "账号",
+                    titleRes = R.string.kiyori_account_settings_title,
+                    icon = Icons.Outlined.AccountCircle,
+                    iconPalette = KiyoriSettingsHomeIconPalette.ACCOUNT_CONNECTION,
+                    action = KiyoriSettingsHomeAction.OPEN_ACCOUNT_CONNECTIONS,
+                    semanticPalette = KiyoriSettingsSectionIconPalette.ACCOUNT_CONNECTION,
+                ),
+                KiyoriSettingsHomeEntry(
+                    title = "智能体",
+                    titleRes = R.string.agent_settings_title,
+                    icon = KiyoriActionIcons.aiAssistant,
+                    iconPalette = KiyoriSettingsHomeIconPalette.AI_ASSISTANT,
+                    action = KiyoriSettingsHomeAction.OPEN_AI_ASSISTANT,
+                    semanticPalette = KiyoriSettingsSectionIconPalette.AI_ASSISTANT,
+                ),
+                KiyoriSettingsHomeEntry(
+                    title = "工具箱",
+                    icon = Icons.Outlined.Apps,
+                    iconPalette = KiyoriSettingsHomeIconPalette.MINI_APP,
+                    action = KiyoriSettingsHomeAction.OPEN_MINI_APP_SETTINGS,
+                    semanticPalette = KiyoriSettingsSectionIconPalette.MINI_APP,
                 ),
             ),
         ),
         KiyoriSettingsHomeSectionSpec(
-            id = "tools_and_content",
-            title = "工具与内容",
+            id = "web_and_files",
+            title = "",
             entries = listOf(
-                homeEntry(KiyoriSettingsHomeAction.OPEN_MINI_APP_SETTINGS),
-                homeEntry(KiyoriSettingsHomeAction.OPEN_BROWSER_SETTINGS).copy(title = "浏览器"),
-                homeEntry(KiyoriSettingsHomeAction.OPEN_FILE_MANAGER_SETTINGS).copy(title = "文件管理"),
-                homeEntry(KiyoriSettingsHomeAction.OPEN_DOWNLOAD_SETTINGS).copy(title = "下载管理"),
-                homeEntry(KiyoriSettingsHomeAction.OPEN_MUSIC_SETTINGS).copy(title = "音乐"),
-                homeEntry(KiyoriSettingsHomeAction.OPEN_PLAYER_SETTINGS).copy(title = "视频播放"),
+                KiyoriSettingsHomeEntry(
+                    title = KIYORI_BROWSER_SETTINGS_PAGE_TITLE,
+                    icon = Icons.Outlined.Language,
+                    iconPalette = KiyoriSettingsHomeIconPalette.BROWSER,
+                    action = KiyoriSettingsHomeAction.OPEN_BROWSER_SETTINGS,
+                    semanticPalette = KiyoriSettingsSectionIconPalette.BROWSER,
+                ),
+                KiyoriSettingsHomeEntry(
+                    title = KIYORI_DOWNLOAD_SETTINGS_PAGE_TITLE,
+                    icon = Icons.Outlined.Download,
+                    iconPalette = KiyoriSettingsHomeIconPalette.DOWNLOADS,
+                    action = KiyoriSettingsHomeAction.OPEN_DOWNLOAD_SETTINGS,
+                    semanticPalette = KiyoriSettingsSectionIconPalette.DOWNLOADS,
+                ),
+                KiyoriSettingsHomeEntry(
+                    title = KIYORI_FILE_MANAGER_SETTINGS_PAGE_TITLE,
+                    icon = Icons.Outlined.Folder,
+                    iconPalette = KiyoriSettingsHomeIconPalette.FILE_MANAGER,
+                    action = KiyoriSettingsHomeAction.OPEN_FILE_MANAGER_SETTINGS,
+                    semanticPalette = KiyoriSettingsSectionIconPalette.FILE_MANAGER,
+                ),
+                KiyoriSettingsHomeEntry(
+                    title = KIYORI_AD_BLOCK_SETTINGS_PAGE_TITLE,
+                    icon = Icons.Outlined.Shield,
+                    iconPalette = KiyoriSettingsHomeIconPalette.AD_BLOCKER,
+                    action = KiyoriSettingsHomeAction.OPEN_AD_BLOCK_SETTINGS,
+                    semanticPalette = KiyoriSettingsSectionIconPalette.AD_BLOCKER,
+                ),
+            ),
+        ),
+        KiyoriSettingsHomeSectionSpec(
+            id = "media_and_voice",
+            title = "",
+            entries = listOf(
                 KiyoriSettingsHomeEntry(
                     title = "阅读",
                     icon = Icons.AutoMirrored.Outlined.MenuBook,
                     iconPalette = KiyoriSettingsHomeIconPalette.AD_BLOCKER,
                     action = KiyoriSettingsHomeAction.OPEN_READING_SETTINGS,
+                    semanticPalette = KiyoriSettingsSectionIconPalette.READING,
+                ),
+                KiyoriSettingsHomeEntry(
+                    title = "音乐",
+                    icon = Icons.Outlined.Audiotrack,
+                    iconPalette = KiyoriSettingsHomeIconPalette.MUSIC_PLAYER,
+                    action = KiyoriSettingsHomeAction.OPEN_MUSIC_SETTINGS,
+                    semanticPalette = KiyoriSettingsSectionIconPalette.MUSIC_PLAYER,
+                ),
+                KiyoriSettingsHomeEntry(
+                    title = KIYORI_PLAYER_SETTINGS_PAGE_TITLE,
+                    icon = Icons.Outlined.PlayCircle,
+                    iconPalette = KiyoriSettingsHomeIconPalette.VIDEO_PLAYER,
+                    action = KiyoriSettingsHomeAction.OPEN_PLAYER_SETTINGS,
+                    semanticPalette = KiyoriSettingsSectionIconPalette.VIDEO_PLAYER,
+                ),
+                KiyoriSettingsHomeEntry(
+                    title = KIYORI_VOICE_CENTER_PAGE_TITLE,
+                    icon = Icons.Outlined.GraphicEq,
+                    iconPalette = KiyoriSettingsHomeIconPalette.APPEARANCE,
+                    action = KiyoriSettingsHomeAction.OPEN_VOICE_CENTER,
+                    semanticPalette = KiyoriSettingsSectionIconPalette.VOICE,
                 ),
             ),
         ),
         KiyoriSettingsHomeSectionSpec(
-            id = "appearance_and_data",
-            title = "外观与数据",
+            id = "system_and_data",
+            title = "",
             entries = listOf(
-                homeEntry(KiyoriSettingsHomeAction.OPEN_APPEARANCE_SETTINGS),
                 KiyoriSettingsHomeEntry(
-                    title = "存储与路径",
-                    icon = Icons.Outlined.Storage,
-                    iconPalette = KiyoriSettingsHomeIconPalette.DOWNLOADS,
-                    action = KiyoriSettingsHomeAction.OPEN_STORAGE_PATHS,
+                    title = "界面",
+                    titleRes = R.string.kiyori_appearance_settings_title,
+                    icon = Icons.Outlined.Palette,
+                    iconPalette = KiyoriSettingsHomeIconPalette.APPEARANCE,
+                    action = KiyoriSettingsHomeAction.OPEN_APPEARANCE_SETTINGS,
+                    semanticPalette = KiyoriSettingsSectionIconPalette.APPEARANCE,
                 ),
-                homeEntry(KiyoriSettingsHomeAction.OPEN_DATA_SETTINGS).copy(title = "备份与恢复"),
-            ),
-        ),
-        KiyoriSettingsHomeSectionSpec(
-            id = "system_and_diagnostics",
-            title = "系统与诊断",
-            entries = listOf(
                 KiyoriSettingsHomeEntry(
-                    title = "权限管理",
+                    title = "权限",
                     icon = Icons.Outlined.Security,
                     iconPalette = KiyoriSettingsHomeIconPalette.FILE_MANAGER,
                     action = KiyoriSettingsHomeAction.OPEN_PERMISSIONS,
+                    semanticPalette = KiyoriSettingsSectionIconPalette.PERMISSIONS,
+                ),
+                KiyoriSettingsHomeEntry(
+                    title = "存储路径",
+                    icon = Icons.Outlined.Storage,
+                    iconPalette = KiyoriSettingsHomeIconPalette.DOWNLOADS,
+                    action = KiyoriSettingsHomeAction.OPEN_STORAGE_PATHS,
+                    semanticPalette = KiyoriSettingsSectionIconPalette.STORAGE_PATHS,
+                ),
+                KiyoriSettingsHomeEntry(
+                    title = "数据管理",
+                    titleRes = R.string.kiyori_data_settings_title,
+                    icon = Icons.Outlined.Backup,
+                    iconPalette = KiyoriSettingsHomeIconPalette.DATA_BACKUP,
+                    action = KiyoriSettingsHomeAction.OPEN_DATA_SETTINGS,
+                    semanticPalette = KiyoriSettingsSectionIconPalette.DATA_BACKUP,
+                ),
+            ),
+        ),
+        KiyoriSettingsHomeSectionSpec(
+            id = "diagnostics_and_about",
+            title = "",
+            entries = listOf(
+                KiyoriSettingsHomeEntry(
+                    title = "日志",
+                    icon = Icons.Outlined.BugReport,
+                    iconPalette = KiyoriSettingsHomeIconPalette.MORE_FEATURES,
+                    action = KiyoriSettingsHomeAction.OPEN_LOG_CONSOLE,
+                    semanticPalette = KiyoriSettingsSectionIconPalette.LOG_CENTER,
                 ),
                 KiyoriSettingsHomeEntry(
                     title = "网络代理",
                     icon = Icons.Outlined.VpnKey,
                     iconPalette = KiyoriSettingsHomeIconPalette.MORE_FEATURES,
                     action = KiyoriSettingsHomeAction.OPEN_NETWORK_PROXY,
+                    semanticPalette = KiyoriSettingsSectionIconPalette.NETWORK_PROXY,
                 ),
-                KiyoriSettingsHomeEntry(
-                    title = "日志控制台",
-                    icon = Icons.Outlined.BugReport,
-                    iconPalette = KiyoriSettingsHomeIconPalette.VIDEO_PLAYER,
-                    action = KiyoriSettingsHomeAction.OPEN_LOG_CONSOLE,
-                ),
-            ),
-        ),
-        KiyoriSettingsHomeSectionSpec(
-            id = "help_and_about",
-            title = "帮助与关于",
-            entries = listOf(
                 KiyoriSettingsHomeEntry(
                     title = "使用引导",
                     icon = Icons.Outlined.AutoAwesome,
                     iconPalette = KiyoriSettingsHomeIconPalette.AI_ASSISTANT,
                     action = KiyoriSettingsHomeAction.OPEN_ONBOARDING_REVIEW,
+                    semanticPalette = KiyoriSettingsSectionIconPalette.ONBOARDING,
                 ),
                 KiyoriSettingsHomeEntry(
-                    title = "关于 Kiyori",
+                    title = "关于Kiyori",
                     icon = Icons.Outlined.Info,
                     iconPalette = KiyoriSettingsHomeIconPalette.ACCOUNT_CONNECTION,
                     action = KiyoriSettingsHomeAction.OPEN_ABOUT_KIYORI,
+                    semanticPalette = KiyoriSettingsSectionIconPalette.ABOUT,
                 ),
+            ),
+        ),
+    )
+
+private val sectionEntriesByAction: Map<KiyoriSettingsHomeAction, KiyoriSettingsHomeEntry> =
+    kiyoriSettingsHomeSections.flatMap(KiyoriSettingsHomeSectionSpec::entries)
+        .associateBy(KiyoriSettingsHomeEntry::action)
+
+private fun sectionEntry(action: KiyoriSettingsHomeAction): KiyoriSettingsHomeEntry =
+    requireNotNull(sectionEntriesByAction[action]) { "Missing settings home section entry for $action" }
+
+/**
+ * 历史 4x3 设置分组的兼容投影：直接从唯一事实源 [kiyoriSettingsHomeSections] 投影，
+ * 不再独立维护第二套目录。设置首页与全局搜索目录统一消费 [kiyoriSettingsHomeSections]。
+ */
+internal val kiyoriSettingsHomeGroups: List<List<KiyoriSettingsHomeEntry>> =
+    listOf(
+        listOf(
+            sectionEntry(KiyoriSettingsHomeAction.OPEN_ACCOUNT_CONNECTIONS),
+            sectionEntry(KiyoriSettingsHomeAction.OPEN_AI_ASSISTANT),
+            sectionEntry(KiyoriSettingsHomeAction.OPEN_MINI_APP_SETTINGS),
+        ),
+        listOf(
+            sectionEntry(KiyoriSettingsHomeAction.OPEN_BROWSER_SETTINGS),
+            sectionEntry(KiyoriSettingsHomeAction.OPEN_DOWNLOAD_SETTINGS),
+            sectionEntry(KiyoriSettingsHomeAction.OPEN_FILE_MANAGER_SETTINGS),
+        ),
+        listOf(
+            sectionEntry(KiyoriSettingsHomeAction.OPEN_PLAYER_SETTINGS),
+            sectionEntry(KiyoriSettingsHomeAction.OPEN_MUSIC_SETTINGS),
+            sectionEntry(KiyoriSettingsHomeAction.OPEN_AD_BLOCK_SETTINGS),
+        ),
+        listOf(
+            sectionEntry(KiyoriSettingsHomeAction.OPEN_APPEARANCE_SETTINGS),
+            sectionEntry(KiyoriSettingsHomeAction.OPEN_DATA_SETTINGS),
+            KiyoriSettingsHomeEntry(
+                title = "更多功能",
+                icon = Icons.Outlined.Widgets,
+                iconPalette = KiyoriSettingsHomeIconPalette.MORE_FEATURES,
+                action = KiyoriSettingsHomeAction.OPEN_MORE_FEATURES,
+                semanticPalette = KiyoriSettingsSectionIconPalette.MORE_FEATURES,
             ),
         ),
     )
@@ -424,12 +462,14 @@ internal fun KiyoriSettingsHomePage(
     onOpenAppearanceSettings: () -> Unit,
     onOpenDataSettings: () -> Unit,
     onOpenMoreFeatures: () -> Unit,
+    onOpenVoiceCenter: () -> Unit = {},
     onOpenReadingSettings: () -> Unit = {},
     onOpenStoragePaths: () -> Unit = {},
     onOpenPermissions: () -> Unit = {},
     onOpenNetworkProxy: () -> Unit = {},
     onOpenLogConsole: () -> Unit = {},
     onOpenOnboardingReview: () -> Unit = {},
+    onOpenAbout: (() -> Unit)? = null,
     onOpenOpenSourceLicenses: () -> Unit = {},
     onOpenUserAgreement: () -> Unit = {},
     onOpenPrivacyPolicy: () -> Unit = {},
@@ -567,6 +607,7 @@ internal fun KiyoriSettingsHomePage(
                     aboutSummary = "v$versionName",
                     onOpenAccountConnections = onOpenAccountConnections,
                     onOpenAiAssistant = onOpenAiAssistant,
+                    onOpenVoiceCenter = onOpenVoiceCenter,
                     onOpenMiniAppSettings = onOpenMiniAppSettings,
                     onOpenAdBlockSettings = onOpenAdBlockSettings,
                     onOpenBrowserSettings = onOpenBrowserSettings,
@@ -582,7 +623,13 @@ internal fun KiyoriSettingsHomePage(
                     onOpenNetworkProxy = onOpenNetworkProxy,
                     onOpenLogConsole = onOpenLogConsole,
                     onOpenOnboardingReview = onOpenOnboardingReview,
-                    onOpenAbout = { showAboutSheet = true },
+                    onOpenAbout = {
+                        if (onOpenAbout != null) {
+                            onOpenAbout()
+                        } else {
+                            showAboutSheet = true
+                        }
+                    },
                     onOpenMoreFeatures = onOpenMoreFeatures,
                 )
             }
@@ -609,6 +656,44 @@ internal fun KiyoriSettingsHomePage(
     }
 }
 
+/**
+ * 统一「关于 Kiyori」独立路由页（供 [com.kiyori.capability.settings.navigation.KiyoriSettingsRoute.ABOUT] 使用），
+ * 与首页关于抽屉共享同一版本与法律声明区块，确保首页与设置搜索命中完全一致的目标体验。
+ */
+@Composable
+internal fun KiyoriSettingsAboutPage(
+    onBack: () -> Unit,
+    onOpenOpenSourceLicenses: () -> Unit,
+    onOpenUserAgreement: () -> Unit,
+    onOpenPrivacyPolicy: () -> Unit,
+    onOpenOnboardingReview: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val versionName = remember(context) {
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0)?.versionName }
+            .getOrNull()
+            ?.takeIf(String::isNotBlank)
+            ?: "0.1.0"
+    }
+    KiyoriCollapsingSettingsPage(
+        title = "关于Kiyori",
+        onBack = onBack,
+        modifier = modifier,
+    ) {
+        item(key = "about_sections") {
+            KiyoriSettingsAboutSections(
+                versionName = versionName,
+                packageName = context.packageName,
+                onOpenOpenSourceLicenses = onOpenOpenSourceLicenses,
+                onOpenUserAgreement = onOpenUserAgreement,
+                onOpenPrivacyPolicy = onOpenPrivacyPolicy,
+                onOpenOnboardingReview = onOpenOnboardingReview,
+            )
+        }
+    }
+}
+
 @Composable
 private fun KiyoriSettingsAboutSheet(
     versionName: String,
@@ -618,78 +703,108 @@ private fun KiyoriSettingsAboutSheet(
     onOpenUserAgreement: () -> Unit,
     onOpenPrivacyPolicy: () -> Unit,
 ) {
-    val colors = LocalKiyoriSettingsColors.current
     KiyoriModalBottomDrawer(
         onDismissRequest = onDismiss,
         partialVisibleFraction = 0.64f,
     ) { dismissDrawer ->
         KiyoriDrawerScaffold(
-            title = "关于 Kiyori",
+            title = "关于Kiyori",
             onClose = dismissDrawer,
+        ) {
+            KiyoriSettingsAboutSections(
+                versionName = versionName,
+                packageName = packageName,
+                onOpenOpenSourceLicenses = onOpenOpenSourceLicenses,
+                onOpenUserAgreement = onOpenUserAgreement,
+                onOpenPrivacyPolicy = onOpenPrivacyPolicy,
+            )
+        }
+    }
+}
+
+@Composable
+private fun KiyoriSettingsAboutSections(
+    versionName: String,
+    packageName: String,
+    onOpenOpenSourceLicenses: () -> Unit,
+    onOpenUserAgreement: () -> Unit,
+    onOpenPrivacyPolicy: () -> Unit,
+    onOpenOnboardingReview: (() -> Unit)? = null,
+) {
+    val colors = LocalKiyoriSettingsColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        KiyoriSettingsSection(
+            title = "版本信息",
+            footer = "当前处于持续开发阶段，不接入第三方远程自动更新或公告推送。",
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                KiyoriSettingsSection(
-                    title = "版本信息",
-                    footer = "当前处于持续开发阶段，不接入第三方远程自动更新或公告推送。",
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            text = "Kiyori v$versionName（原生 Android 开发版）",
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium,
-                            color = colors.primaryText,
-                        )
-                        Text(
-                            text = "应用包名：$packageName",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.secondaryText,
-                        )
-                    }
-                }
-
-                KiyoriSettingsSection(
-                    title = "开源与法律",
-                ) {
-                    KiyoriSettingsRow(
-                        title = "开源协议",
-                        description = "查看 Gradle、Rust 与原生闭环组件许可证正文及项目来源",
-                        kind = KiyoriSettingsRowKind.NAVIGATION,
-                        icon = Icons.Outlined.Code,
-                        iconTone = KiyoriSemanticTone.ORANGE,
-                        onClick = onOpenOpenSourceLicenses,
-                    )
-                    KiyoriSettingsDivider()
-                    KiyoriSettingsRow(
-                        title = "用户协议",
-                        description = "了解原生模块服务边界、高影响操作准则与责任分配说明",
-                        kind = KiyoriSettingsRowKind.NAVIGATION,
-                        icon = Icons.Outlined.Description,
-                        iconTone = KiyoriSemanticTone.BLUE,
-                        value = "v${AgreementPreferences.CURRENT_AGREEMENT_VERSION}",
-                        onClick = onOpenUserAgreement,
-                    )
-                    KiyoriSettingsDivider()
-                    KiyoriSettingsRow(
-                        title = "隐私政策",
-                        description = "了解本地存储、对外传输场景、加密边界与数据管理方式",
-                        kind = KiyoriSettingsRowKind.NAVIGATION,
-                        icon = Icons.Outlined.PrivacyTip,
-                        iconTone = KiyoriSemanticTone.PURPLE,
-                        value = "v${AgreementPreferences.CURRENT_AGREEMENT_VERSION}",
-                        onClick = onOpenPrivacyPolicy,
-                    )
-                }
+                Text(
+                    text = "Kiyori v$versionName（原生 Android 开发版）",
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.primaryText,
+                )
+                Text(
+                    text = "应用包名：$packageName",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.secondaryText,
+                )
             }
+        }
+
+        KiyoriSettingsSection(
+            title = "开源与法律",
+        ) {
+            if (onOpenOnboardingReview != null) {
+                KiyoriSettingsRow(
+                    title = "重新查看首次引导",
+                    description = "随时回顾核心入口与功能分布，不影响现有配置与数据",
+                    kind = KiyoriSettingsRowKind.NAVIGATION,
+                    icon = Icons.Outlined.AutoAwesome,
+                    iconTone = KiyoriSemanticTone.CYAN,
+                    value = "共 6 页",
+                    onClick = onOpenOnboardingReview,
+                )
+                KiyoriSettingsDivider()
+            }
+            KiyoriSettingsRow(
+                title = "开源协议",
+                description = "查看 Gradle、Rust 与原生闭环组件许可证正文及项目来源",
+                kind = KiyoriSettingsRowKind.NAVIGATION,
+                icon = Icons.Outlined.Code,
+                iconTone = KiyoriSemanticTone.ORANGE,
+                onClick = onOpenOpenSourceLicenses,
+            )
+            KiyoriSettingsDivider()
+            KiyoriSettingsRow(
+                title = "用户协议",
+                description = "了解原生模块服务边界、高影响操作准则与责任分配说明",
+                kind = KiyoriSettingsRowKind.NAVIGATION,
+                icon = Icons.Outlined.Description,
+                iconTone = KiyoriSemanticTone.BLUE,
+                value = "v${AgreementPreferences.CURRENT_AGREEMENT_VERSION}",
+                onClick = onOpenUserAgreement,
+            )
+            KiyoriSettingsDivider()
+            KiyoriSettingsRow(
+                title = "隐私政策",
+                description = "了解本地存储、对外传输场景、加密边界与数据管理方式",
+                kind = KiyoriSettingsRowKind.NAVIGATION,
+                icon = Icons.Outlined.PrivacyTip,
+                iconTone = KiyoriSemanticTone.PURPLE,
+                value = "v${AgreementPreferences.CURRENT_AGREEMENT_VERSION}",
+                onClick = onOpenPrivacyPolicy,
+            )
         }
     }
 }
@@ -826,6 +941,7 @@ private fun KiyoriSettingsHomeGroupCard(
     aboutSummary: String,
     onOpenAccountConnections: () -> Unit,
     onOpenAiAssistant: () -> Unit,
+    onOpenVoiceCenter: () -> Unit,
     onOpenMiniAppSettings: () -> Unit,
     onOpenAdBlockSettings: () -> Unit,
     onOpenBrowserSettings: () -> Unit,
@@ -846,7 +962,7 @@ private fun KiyoriSettingsHomeGroupCard(
 ) {
     val mistColors = kiyoriMistBackdropColors()
     KiyoriSettingsSection(
-        title = sectionTitle,
+        title = sectionTitle.takeIf { it.isNotBlank() },
     ) {
         entries.forEachIndexed { index, entry ->
             val contour = resolveKiyoriGroupedRowContour(index, entries.size)
@@ -862,6 +978,7 @@ private fun KiyoriSettingsHomeGroupCard(
                 rowShape = contour.toShape(),
                 onOpenAccountConnections = onOpenAccountConnections,
                 onOpenAiAssistant = onOpenAiAssistant,
+                onOpenVoiceCenter = onOpenVoiceCenter,
                 onOpenMiniAppSettings = onOpenMiniAppSettings,
                 onOpenAdBlockSettings = onOpenAdBlockSettings,
                 onOpenBrowserSettings = onOpenBrowserSettings,
@@ -901,6 +1018,7 @@ private fun KiyoriSettingsHomeRow(
     rowShape: androidx.compose.ui.graphics.Shape,
     onOpenAccountConnections: () -> Unit,
     onOpenAiAssistant: () -> Unit,
+    onOpenVoiceCenter: () -> Unit,
     onOpenMiniAppSettings: () -> Unit,
     onOpenAdBlockSettings: () -> Unit,
     onOpenBrowserSettings: () -> Unit,
@@ -922,7 +1040,9 @@ private fun KiyoriSettingsHomeRow(
     val colors = LocalKiyoriSettingsColors.current
     val isInteractive = entry.action != KiyoriSettingsHomeAction.NONE
     val interactionSource = remember { MutableInteractionSource() }
-    val distinctIconColors = entry.iconPalette.resolveSettingsHomeIconColors()
+    val distinctIconColors =
+        entry.semanticPalette?.resolveSettingsSectionIconColors()
+            ?: entry.iconPalette.resolveSettingsHomeIconColors()
     Row(
         modifier =
             Modifier
@@ -944,6 +1064,7 @@ private fun KiyoriSettingsHomeRow(
                         KiyoriSettingsHomeAction.OPEN_ACCOUNT_CONNECTIONS ->
                             onOpenAccountConnections()
                         KiyoriSettingsHomeAction.OPEN_AI_ASSISTANT -> onOpenAiAssistant()
+                        KiyoriSettingsHomeAction.OPEN_VOICE_CENTER -> onOpenVoiceCenter()
                         KiyoriSettingsHomeAction.OPEN_BROWSER_SETTINGS -> onOpenBrowserSettings()
                         KiyoriSettingsHomeAction.OPEN_DOWNLOAD_SETTINGS -> onOpenDownloadSettings()
                         KiyoriSettingsHomeAction.OPEN_PLAYER_SETTINGS -> onOpenPlayerSettings()

@@ -1,7 +1,12 @@
 package com.kiyori.feature.browser
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material3.DropdownMenu
@@ -15,10 +20,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.runtime.browser.browser.BrowserPluginCenterFacade
 
 @Composable
@@ -28,20 +39,40 @@ internal fun BrowserPluginAddMenu(
     onImportLocal: () -> Unit,
     onOpenLibrarySource: (String) -> Unit,
 ) {
+    val mist = kiyoriMistBackdropColors()
+    val pluginColors = WebSessionBrowserMenuTone.PLUGINS.resolveColors()
+    val interaction = remember { MutableInteractionSource() }
     var expanded by remember { mutableStateOf(false) }
 
     Box {
-        IconButton(onClick = { expanded = true }) {
-            Icon(
-                imageVector = Icons.Outlined.Add,
-                contentDescription = stringResource(R.string.web_session_plugins_add),
-            )
+        IconButton(
+            onClick = { expanded = true },
+            interactionSource = interaction,
+            modifier = Modifier
+                .size(48.dp)
+                .kiyoriPressScale(interaction),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(mist.pillFill),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Add,
+                    contentDescription = stringResource(R.string.web_session_plugins_add),
+                    tint = pluginColors.icon,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
             shape = WebSessionBrowserPopupShape,
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = mist.sheetFallbackFill,
+            border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.sheetHairline),
             shadowElevation = WebSessionBrowserPopupElevation,
         ) {
             WebSessionBrowserDropdownItem(
@@ -65,12 +96,17 @@ internal fun BrowserPluginAddMenu(
                     onImportLocal()
                 },
             )
-            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 4.dp),
+                thickness = KiyoriSurfaceTokens.outlineWidth,
+                color = mist.rowDivider,
+            )
             Text(
                 text = stringResource(R.string.web_session_plugins_library),
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold,
+                color = pluginColors.content,
             )
             BrowserPluginCenterFacade.librarySources.forEach { source ->
                 WebSessionBrowserDropdownItem(

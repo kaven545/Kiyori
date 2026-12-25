@@ -68,12 +68,11 @@ import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.rememberKiyoriUiTokens
 import com.kiyori.design.theme.resolveColors
-import com.kiyori.feature.browser.chrome.*
-import com.kiyori.feature.browser.chrome.BrowserBottomBarAction
-import com.kiyori.feature.browser.chrome.BrowserBottomBarSlot
-import com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP
 import com.kiyori.feature.files.models.*
 import com.kiyori.feature.files.models.FileManagerPane
+import com.kiyori.ui.components.KIYORI_ACTION_BAR_ICON_SIZE_DP
+import com.kiyori.ui.components.KiyoriActionBarAction
+import com.kiyori.ui.components.KiyoriActionBarSlot
 import com.kiyori.ui.components.KiyoriActionRole
 import com.kiyori.ui.components.KiyoriBottomBarRow
 import com.kiyori.ui.components.KiyoriContentTheme
@@ -82,6 +81,7 @@ import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriToolbarAction
 import com.kiyori.ui.components.KiyoriTopBarActions
 import com.kiyori.ui.components.kiyoriIconColor
+import androidx.compose.ui.res.painterResource
 import kotlinx.coroutines.withContext
 
 internal data class FileBreadcrumbSegment(
@@ -92,24 +92,27 @@ internal data class FileBreadcrumbSegment(
 /**
  * 将本地 Android/Linux 路径、回收站路径或压缩包虚拟路径（含嵌套 `!/`）拆解为可点面包屑胶囊序列，
  * 折叠 `/storage/emulated/0` 与 `/sdcard` 为友好根标签「内部存储」，并保留每一级的精确跳转路径。
+ * 注意：仅在整段路径全为空白时回退至根目录，绝不对有效路径调用 `.trim()`，以完整保留含首尾空格的真实目录名。
  */
 internal fun resolveFileBreadcrumbSegments(path: String): List<FileBreadcrumbSegment> {
-    val trimmed = path.trim()
-    if (trimmed.isEmpty() || trimmed == "/") {
+    if (path.isBlank() || path == "/") {
         return listOf(FileBreadcrumbSegment(label = "/", targetPath = "/"))
     }
-    if (trimmed == "/回收站" || trimmed == "/回收站/") {
+    if (path == "/回收站" || path == "/回收站/") {
         return listOf(FileBreadcrumbSegment(label = "回收站", targetPath = "/回收站"))
     }
 
-    val archiveParts = trimmed.split("!/")
+    val archiveParts = path.split("!/")
     val segments = mutableListOf<FileBreadcrumbSegment>()
     val basePart = archiveParts.first()
 
+    fun normalizeSlashesPreservingSpaces(rawPath: String): String {
+        val collapsed = rawPath.replace(Regex("/+"), "/")
+        return if (collapsed.length > 1) collapsed.trimEnd('/') else collapsed
+    }
+
     fun appendFsSegments(rawPath: String, isArchiveFileLeaf: Boolean) {
-        val normalized = rawPath.replace(Regex("/+"), "/").let {
-            if (it.length > 1) it.trimEnd('/') else it
-        }
+        val normalized = normalizeSlashesPreservingSpaces(rawPath)
         val (rootPrefix, rootLabel, remainder) = when {
             normalized == "/storage/emulated/0" ->
                 Triple("/storage/emulated/0", "内部存储", "")
@@ -148,7 +151,7 @@ internal fun resolveFileBreadcrumbSegments(path: String): List<FileBreadcrumbSeg
         appendFsSegments(basePart, isArchiveFileLeaf = false)
     } else {
         appendFsSegments(basePart, isArchiveFileLeaf = true)
-        var archivePrefix = basePart.replace(Regex("/+"), "/").trimEnd('/') + "!/"
+        var archivePrefix = normalizeSlashesPreservingSpaces(basePart) + "!/"
         for (i in 1 until archiveParts.size) {
             val isLastChunk = i == archiveParts.lastIndex
             val innerParts = archiveParts[i].split('/').filter { it.isNotEmpty() }
@@ -186,7 +189,7 @@ fun FileManagerTopBar(
         var overflowMenuExpanded by remember { mutableStateOf(false) }
         Column(Modifier.fillMaxWidth()) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val title = "文件管理"
+                val title = if (selectedCount > 0) "已选 $selectedCount 项" else "文件管理"
                 val titleStyle = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
                 val titleWidth = with(LocalDensity.current) {
                     rememberTextMeasurer().measure(title, style = titleStyle, maxLines = 1).size.width.toDp()
@@ -410,9 +413,20 @@ fun FileManagerBottomBar(
     onCancelSelection: () -> Unit = {},
     onMoreSelection: () -> Unit = {},
     selectedCount: Int = 0,
+    onCopySelection: (() -> Unit)? = null,
+    onMoveSelection: (() -> Unit)? = null,
+    onDeleteSelection: (() -> Unit)? = null,
 ) {
     KiyoriContentTheme {
         val mist = kiyoriMistBackdropColors()
+        val hasDirectTransferActions =
+            onCopySelection != null && onMoveSelection != null && onDeleteSelection != null
+        val mirrorDescription =
+            if (activePane == FileManagerPane.LEFT) {
+                "将左栏位置同步到右栏"
+            } else {
+                "将右栏位置同步到左栏"
+            }
         Column(Modifier.fillMaxWidth()) {
             if (selectionMode && selectedCount > 0) {
                 FileManagerSelectionStatusStrip(
@@ -423,48 +437,123 @@ fun FileManagerBottomBar(
             HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
             Surface(color = mist.chromeFill, contentColor = MaterialTheme.colorScheme.onSurface) {
                 KiyoriBottomBarRow {
-                if (selectionMode) {
-                    BrowserBottomBarSlot(if (allSelected) "已全选" else "全选", onSelectAll) {
-                        Icon(
-                            Icons.Outlined.SelectAll,
-                            null,
-                            Modifier.size(WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP.dp),
-                            tint = if (allSelected) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                    if (selectionMode && hasDirectTransferActions) {
+                        val hasSelected = selectedCount > 0
+                        KiyoriActionBarAction(
+                            icon = Icons.Rounded.ContentCopy,
+                            contentDescription = if (hasSelected) "复制所选项目" else "复制（请先选择项目）",
+                            enabled = hasSelected,
+                            onClick = onCopySelection,
                         )
-                    }
-                    BrowserBottomBarSlot("反选", onInvertSelection) {
-                        Icon(Icons.Outlined.FlipToBack, null, Modifier.size(WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP.dp))
-                    }
-                    BrowserBottomBarSlot("取消选择", onCancelSelection) {
-                        Icon(Icons.Outlined.Close, null, Modifier.size(WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP.dp))
-                    }
-                    BrowserBottomBarSlot("更多选择", onMoreSelection) {
-                        Icon(Icons.Outlined.Tune, null, Modifier.size(WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP.dp))
-                    }
-                    BrowserBottomBarAction(R.drawable.ic_kiyori_tool_toolbox, "菜单", onOpenMenu)
-                } else {
-                    BrowserBottomBarAction(R.drawable.ic_kiyori_browser_bottom_back, "后退", onBack, canGoBack)
-                    BrowserBottomBarAction(R.drawable.ic_kiyori_browser_bottom_forward, "前进", onForward, canGoForward)
-                    BrowserBottomBarSlot("新建", onNew, canCreate) {
-                        Icon(Icons.Outlined.Add, null, Modifier.size(WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP.dp))
-                    }
-                    BrowserBottomBarSlot(if (activePane == FileManagerPane.LEFT) "将左栏位置同步到右栏" else "将右栏位置同步到左栏", onMirrorPath) {
-                        // 同一 SyncAlt 图标分上下半部着色，保持原有箭头轮廓及位置。
-                        val ink = LocalContentColor.current
-                        val upper = if (activePane == FileManagerPane.LEFT) ink else ink.copy(alpha = 0.38f)
-                        val lower = if (activePane == FileManagerPane.RIGHT) ink else ink.copy(alpha = 0.38f)
-                        Box(Modifier.size(WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP.dp)) {
-                            Icon(Icons.Rounded.SyncAlt, null, Modifier.fillMaxSize().drawWithContent {
-                                clipRect(bottom = size.height / 2f) { this@drawWithContent.drawContent() }
-                            }, tint = upper)
-                            Icon(Icons.Rounded.SyncAlt, null, Modifier.fillMaxSize().drawWithContent {
-                                clipRect(top = size.height / 2f) { this@drawWithContent.drawContent() }
-                            }, tint = lower)
+                        KiyoriActionBarAction(
+                            icon = Icons.Rounded.DriveFileMove,
+                            contentDescription = if (hasSelected) "移动所选项目" else "移动（请先选择项目）",
+                            enabled = hasSelected,
+                            onClick = onMoveSelection,
+                        )
+                        KiyoriActionBarAction(
+                            icon = Icons.Rounded.DeleteOutline,
+                            contentDescription = if (hasSelected) "删除所选项目" else "删除（请先选择项目）",
+                            enabled = hasSelected,
+                            contentColor = KiyoriSemanticTone.RED.resolveColors().icon,
+                            onClick = onDeleteSelection,
+                        )
+                        KiyoriActionBarAction(
+                            icon = Icons.Outlined.MoreVert,
+                            contentDescription = "更多操作",
+                            onClick = onOpenMenu,
+                        )
+                    } else if (selectionMode) {
+                        KiyoriActionBarAction(
+                            icon = Icons.Outlined.SelectAll,
+                            contentDescription = if (allSelected) "已全选" else "全选",
+                            selected = allSelected,
+                            contentColor = if (allSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            onClick = onSelectAll,
+                        )
+                        KiyoriActionBarAction(
+                            icon = Icons.Outlined.FlipToBack,
+                            contentDescription = "反选",
+                            onClick = onInvertSelection,
+                        )
+                        KiyoriActionBarAction(
+                            icon = Icons.Outlined.Close,
+                            contentDescription = "取消选择",
+                            onClick = onCancelSelection,
+                        )
+                        KiyoriActionBarAction(
+                            icon = Icons.Outlined.Tune,
+                            contentDescription = "更多选择",
+                            onClick = onMoreSelection,
+                        )
+                        KiyoriActionBarSlot(
+                            contentDescription = "菜单",
+                            onClick = onOpenMenu,
+                        ) { iconModifier ->
+                            Icon(
+                                painter = painterResource(R.drawable.ic_kiyori_tool_toolbox),
+                                contentDescription = null,
+                                modifier = iconModifier,
+                            )
+                        }
+                    } else {
+                        KiyoriActionBarSlot(
+                            contentDescription = if (canGoBack) "后退" else "后退（无上一页历史）",
+                            enabled = canGoBack,
+                            onClick = onBack,
+                        ) { iconModifier ->
+                            Icon(
+                                painter = painterResource(R.drawable.ic_kiyori_browser_bottom_back),
+                                contentDescription = null,
+                                modifier = iconModifier,
+                            )
+                        }
+                        KiyoriActionBarSlot(
+                            contentDescription = if (canGoForward) "前进" else "前进（无下一页历史）",
+                            enabled = canGoForward,
+                            onClick = onForward,
+                        ) { iconModifier ->
+                            Icon(
+                                painter = painterResource(R.drawable.ic_kiyori_browser_bottom_forward),
+                                contentDescription = null,
+                                modifier = iconModifier,
+                            )
+                        }
+                        KiyoriActionBarAction(
+                            icon = Icons.Outlined.Add,
+                            contentDescription = if (canCreate) "新建" else "新建（当前目录不可写入）",
+                            enabled = canCreate,
+                            onClick = onNew,
+                        )
+                        KiyoriActionBarSlot(
+                            contentDescription = mirrorDescription,
+                            onClick = onMirrorPath,
+                        ) { iconModifier ->
+                            // 同一 SyncAlt 图标分上下半部着色，保持原有箭头轮廓及位置，清晰表达双栏同步方向。
+                            val ink = LocalContentColor.current
+                            val upper = if (activePane == FileManagerPane.LEFT) ink else ink.copy(alpha = 0.38f)
+                            val lower = if (activePane == FileManagerPane.RIGHT) ink else ink.copy(alpha = 0.38f)
+                            Box(iconModifier.size(KIYORI_ACTION_BAR_ICON_SIZE_DP.dp)) {
+                                Icon(Icons.Rounded.SyncAlt, null, Modifier.fillMaxSize().drawWithContent {
+                                    clipRect(bottom = size.height / 2f) { this@drawWithContent.drawContent() }
+                                }, tint = upper)
+                                Icon(Icons.Rounded.SyncAlt, null, Modifier.fillMaxSize().drawWithContent {
+                                    clipRect(top = size.height / 2f) { this@drawWithContent.drawContent() }
+                                }, tint = lower)
+                            }
+                        }
+                        KiyoriActionBarSlot(
+                            contentDescription = "菜单",
+                            onClick = onOpenMenu,
+                        ) { iconModifier ->
+                            Icon(
+                                painter = painterResource(R.drawable.ic_kiyori_tool_toolbox),
+                                contentDescription = null,
+                                modifier = iconModifier,
+                            )
                         }
                     }
-                    BrowserBottomBarAction(R.drawable.ic_kiyori_tool_toolbox, "菜单", onOpenMenu)
                 }
-            }
             }
         }
     }

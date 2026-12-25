@@ -118,7 +118,7 @@ private fun MusicSettingsBody(workspace: MusicWorkspace, onBack: () -> Unit) {
     val rootScroll = rememberLazyListState()
     val lyricScroll = rememberLazyListState()
     BackHandler(onBack = goBack)
-    KiyoriCollapsingSettingsPage(title = if (desktopLyrics) "桌面歌词" else "音乐播放器", onBack = goBack,
+    KiyoriCollapsingSettingsPage(title = if (desktopLyrics) "桌面歌词" else "音乐", onBack = goBack,
         listState = if (desktopLyrics) lyricScroll else rootScroll) {
         if (!workspace.loaded) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         workspace.error?.let { message -> item {

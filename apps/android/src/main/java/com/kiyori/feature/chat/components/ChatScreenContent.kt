@@ -248,6 +248,15 @@ fun ChatScreenContent(
     val isSpeechSessionActive by actualViewModel.isSpeechSessionActive.collectAsState()
     val isSpeechPaused by actualViewModel.isSpeechPaused.collectAsState()
     val isAutoReadEnabled by actualViewModel.isAutoReadEnabled.collectAsState()
+    val currentUserDraft by actualViewModel.userMessage.collectAsState()
+    val currentAttachments by actualViewModel.attachments.collectAsState()
+    val showMentionSuggestions by actualViewModel.showMentionSuggestionPanel.collectAsState()
+    val canShowStarterSuggestions =
+        currentUserDraft.text.isBlank() &&
+            currentAttachments.isEmpty() &&
+            !showMentionSuggestions &&
+            editingMessageIndex.value == null &&
+            !isSpeechSessionActive
     LaunchedEffect(isSpeechSessionActive, isSpeechPaused, isAutoReadEnabled) {
         AppLogger.d(
             "ChatScreenContent",
@@ -413,12 +422,18 @@ fun ChatScreenContent(
             bubbleAiContentPaddingRight = bubbleAiContentPaddingRight,
             showChatFloatingDotsAnimation = showChatFloatingDotsAnimation,
             onShowToast = actualViewModel::showToast,
+            showStarterSuggestions = canShowStarterSuggestions,
             onSelectStarterPrompt = { prompt ->
-                actualViewModel.updateUserMessage(
-                    TextFieldValue(prompt, androidx.compose.ui.text.TextRange(prompt.length)),
-                )
-                PendingAiHomeActionHandler.request(AiHomeQuickAction.FOCUS_INPUT)
-                PendingAiHomeActionHandler.markAiHomeReady()
+                val expectedChatId = currentChatId.takeIf { it.isNotBlank() }
+                val applyResult =
+                    actualViewModel.applyStarterPrompt(
+                        expectedChatId = expectedChatId,
+                        prompt = prompt,
+                    )
+                if (applyResult != com.kiyori.platform.services.core.StarterPromptApplyResult.STALE_CHAT) {
+                    PendingAiHomeActionHandler.request(AiHomeQuickAction.FOCUS_INPUT)
+                    PendingAiHomeActionHandler.markAiHomeReady()
+                }
             },
         )
     }

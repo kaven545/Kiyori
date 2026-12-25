@@ -46,4 +46,29 @@ internal object ReaderHost {
     ).apply {
         putExtra("initial_mode", if (openRelayWorkbench) "relay" else "settings")
     }
+
+    const val LOG_SOURCE_READER = "reader"
+    const val LOG_SOURCE_READER_CRASH = "reader_crash"
+
+    /**
+     * 指向宿主统一日志中心的可选直达 Intent；调用方应先经 [resolveLogCenterIntent] 确认宿主已注册，
+     * 未注册时留在阅读本地日志面板，避免崩溃或形成主设置与阅读设置的循环跳转。
+     */
+    fun logCenterIntent(
+        context: Context,
+        source: String = LOG_SOURCE_READER,
+    ): Intent = Intent().setClassName(
+        context.packageName,
+        "com.kiyori.feature.reading.ReaderHostLogCenterActivity",
+    ).apply {
+        putExtra("log_source", source)
+    }
+
+    fun resolveLogCenterIntent(
+        context: Context,
+        source: String = LOG_SOURCE_READER,
+    ): Intent? {
+        val intent = logCenterIntent(context, source)
+        return intent.takeIf { it.resolveActivity(context.packageManager) != null }
+    }
 }

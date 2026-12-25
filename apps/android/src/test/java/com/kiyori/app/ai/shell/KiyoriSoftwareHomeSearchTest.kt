@@ -12,11 +12,11 @@ import com.kiyori.app.shell.KIYORI_HOME_MEDIUM_HORIZONTAL_PADDING_DP
 import com.kiyori.app.shell.KIYORI_HOME_MEDIUM_MAX_WIDTH_DP
 import com.kiyori.app.shell.KIYORI_HOME_MODE_SEGMENT_HEIGHT_DP
 import com.kiyori.app.shell.KIYORI_HOME_MODE_SEGMENT_WIDTH_DP
+import com.kiyori.app.shell.KIYORI_HOME_PANEL_CORNER_RADIUS_DP
+import com.kiyori.app.shell.KIYORI_HOME_PANEL_FOCUSED_BORDER_ALPHA
+import com.kiyori.app.shell.KIYORI_HOME_PANEL_THEME_BORDER_ALPHA
 import com.kiyori.app.shell.KIYORI_HOME_REGULAR_SEARCH_FRAME_HEIGHT_DP
-import com.kiyori.app.shell.KIYORI_HOME_SEARCH_FRAME_GRADIENT_COLORS
 import com.kiyori.app.shell.KIYORI_HOME_SEARCH_FRAME_STROKE_WIDTH_DP
-import com.kiyori.app.shell.KIYORI_HOME_SELECTED_DARK_COLOR
-import com.kiyori.app.shell.KIYORI_HOME_SELECTED_LIGHT_COLOR
 import com.kiyori.app.shell.KIYORI_HOME_SHORT_SEARCH_FRAME_HEIGHT_DP
 import com.kiyori.app.shell.KIYORI_HOME_TOOL_ICON_SIZE_DP
 import com.kiyori.app.shell.KIYORI_SOFTWARE_HOME_GOLDEN_TOP_FRACTION
@@ -58,18 +58,9 @@ class KiyoriSoftwareHomeSearchTest {
         assertEquals(20, KIYORI_HOME_TOOL_ICON_SIZE_DP)
         assertEquals(24, KIYORI_HOME_ATTACHMENT_ICON_SIZE_DP)
         assertEquals(0.9f, KIYORI_HOME_ATTACHMENT_ICON_ALPHA, 0f)
-        assertEquals(
-            listOf(
-                Color(0xFF54C878),
-                Color(0xFF45B9D4),
-                Color(0xFF8277DA),
-                Color(0xFFF09A6C),
-                Color(0xFF54C878),
-            ),
-            KIYORI_HOME_SEARCH_FRAME_GRADIENT_COLORS,
-        )
-        assertEquals(Color(0xFF2F6FED), KIYORI_HOME_SELECTED_LIGHT_COLOR)
-        assertEquals(Color(0xFF79A7FF), KIYORI_HOME_SELECTED_DARK_COLOR)
+        assertEquals(22, KIYORI_HOME_PANEL_CORNER_RADIUS_DP)
+        assertEquals(0.24f, KIYORI_HOME_PANEL_THEME_BORDER_ALPHA, 0f)
+        assertEquals(0.65f, KIYORI_HOME_PANEL_FOCUSED_BORDER_ALPHA, 0f)
     }
 
     @Test

@@ -9,7 +9,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -41,6 +44,7 @@ import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -56,13 +60,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
@@ -84,6 +87,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.ai.assistance.operit.R
 import com.kiyori.app.ai.AiHomeQuickAction
+import com.kiyori.design.theme.KiyoriIconRole
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSurfaceTokens
@@ -92,6 +96,7 @@ import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.resolveColors
+import com.kiyori.design.theme.resolveKiyoriIconColors
 import com.kiyori.design.theme.resolveKiyoriIsDarkSurface
 import com.kiyori.feature.browser.chrome.WebSessionBrowserWindowCountIcon
 import com.kiyori.feature.toolbox.weather.data.WeatherRepository
@@ -113,6 +118,8 @@ internal fun KiyoriSoftwareHomePage(
 ) {
     var selectedMode by rememberSaveable { mutableStateOf(KiyoriSoftwareHomeMode.SEARCH) }
     val mist = kiyoriMistBackdropColors()
+    val isDarkSurface = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
+    val ambientGlowColor = MaterialTheme.colorScheme.primary.copy(alpha = if (isDarkSurface) 0.11f else 0.07f)
 
     androidx.compose.runtime.CompositionLocalProvider(
         androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface,
@@ -122,6 +129,18 @@ internal fun KiyoriSoftwareHomePage(
             Modifier
                 .fillMaxSize()
                 .kiyoriMistBackdrop(mist)
+                .drawBehind {
+                    // 居中柔光晕托起品牌与搜索卡片，消除空旷冷清感且不引入硬边界。
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(ambientGlowColor, Color.Transparent),
+                            center = Offset(size.width * 0.5f, size.height * 0.42f),
+                            radius = size.minDimension * 0.62f,
+                        ),
+                        radius = size.minDimension * 0.62f,
+                        center = Offset(size.width * 0.5f, size.height * 0.42f),
+                    )
+                }
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .padding(bottom = 58.dp),
@@ -264,16 +283,9 @@ internal const val KIYORI_HOME_SEARCH_FRAME_STROKE_WIDTH_DP = 1
 internal const val KIYORI_HOME_TOOL_ICON_SIZE_DP = 20
 internal const val KIYORI_HOME_ATTACHMENT_ICON_SIZE_DP = 24
 internal const val KIYORI_HOME_ATTACHMENT_ICON_ALPHA = 0.9f
-internal val KIYORI_HOME_SEARCH_FRAME_GRADIENT_COLORS =
-    listOf(
-        Color(0xFF54C878),
-        Color(0xFF45B9D4),
-        Color(0xFF8277DA),
-        Color(0xFFF09A6C),
-        Color(0xFF54C878),
-    )
-internal val KIYORI_HOME_SELECTED_LIGHT_COLOR = Color(0xFF2F6FED)
-internal val KIYORI_HOME_SELECTED_DARK_COLOR = Color(0xFF79A7FF)
+internal const val KIYORI_HOME_PANEL_CORNER_RADIUS_DP = 22
+internal const val KIYORI_HOME_PANEL_THEME_BORDER_ALPHA = 0.24f
+internal const val KIYORI_HOME_PANEL_FOCUSED_BORDER_ALPHA = 0.65f
 
 internal fun resolveKiyoriSoftwareHomeLayout(widthDp: Float): KiyoriSoftwareHomeLayout =
     when {
@@ -359,12 +371,14 @@ private fun KiyoriHomeTopActions(
 @Composable
 private fun KiyoriHomeBrandTitle() {
     Row(
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Text(
             text = "Kiyori",
-            style = MaterialTheme.typography.displaySmall,
+            style = MaterialTheme.typography.displaySmall.copy(
+                letterSpacing = (-0.8).sp,
+            ),
             color = MaterialTheme.colorScheme.onBackground,
             fontWeight = FontWeight.SemiBold,
         )
@@ -373,7 +387,7 @@ private fun KiyoriHomeBrandTitle() {
             contentDescription = null,
             modifier =
                 Modifier
-                    .offset(y = (-4).dp)
+                    .offset(y = (-2).dp)
                     .size(KIYORI_HOME_BRAND_ICON_SIZE_DP.dp),
         )
     }
@@ -391,41 +405,111 @@ private fun KiyoriHomeSearchFrame(
 ) {
     val context = LocalContext.current
     val mist = kiyoriMistBackdropColors()
-    Box(
+    val colorScheme = MaterialTheme.colorScheme
+    val isDark = resolveKiyoriIsDarkSurface(colorScheme)
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val primaryInteractionSource = remember { MutableInteractionSource() }
+    val primaryFocused by primaryInteractionSource.collectIsFocusedAsState()
+    val panelShape = androidx.compose.foundation.shape.RoundedCornerShape(KIYORI_HOME_PANEL_CORNER_RADIUS_DP.dp)
+    val searchIconColors = resolveKiyoriIconColors(KiyoriIconRole.BROWSER, colorScheme)
+    val aiIconColors = resolveKiyoriIconColors(KiyoriIconRole.AI, colorScheme)
+    val activeModeColors = if (mode == KiyoriSoftwareHomeMode.AI) aiIconColors else searchIconColors
+    val borderColor by
+        animateColorAsState(
+            targetValue =
+                when {
+                    primaryFocused -> colorScheme.primary.copy(alpha = KIYORI_HOME_PANEL_FOCUSED_BORDER_ALPHA)
+                    mode == KiyoriSoftwareHomeMode.AI -> aiIconColors.icon.copy(alpha = 0.34f)
+                    else -> if (isDark) mist.cardHairline else colorScheme.primary.copy(alpha = 0.14f)
+                },
+            animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+            label = "homeInputPanelBorder",
+        )
+    // 使用纯度更高的单层不透明雾面卡片 + 零硬件阴影（shadowElevation = 0.dp），
+    // 彻底杜绝半透明 Surface 叠加 Android 阴影时透出脏灰框与内部白矩形割裂的问题。
+    val cardFillColor = if (isDark) mist.cardFallbackFill else Color(0xFFFCFDFF)
+    val outerHaloColor = if (mode == KiyoriSoftwareHomeMode.AI) {
+        aiIconColors.icon.copy(alpha = if (isDark) 0.14f else 0.08f)
+    } else {
+        colorScheme.primary.copy(alpha = if (isDark) 0.10f else 0.055f)
+    }
+
+    Surface(
         modifier =
             modifier
-                .height(frameHeight)
-                .clip(KiyoriUiShapes.groupCard)
-                .background(mist.chromeFill)
-                .kiyoriGradientSearchFrame(),
+                .heightIn(min = frameHeight)
+                .drawBehind {
+                    val spread = 6.dp.toPx()
+                    val radius = (KIYORI_HOME_PANEL_CORNER_RADIUS_DP + 5).dp.toPx()
+                    drawRoundRect(
+                        color = outerHaloColor,
+                        topLeft = Offset(-spread / 2f, spread * 0.35f),
+                        size = Size(size.width + spread, size.height + spread * 0.65f),
+                        cornerRadius = CornerRadius(radius, radius),
+                    )
+                }
+                .kiyoriPressScale(primaryInteractionSource),
+        shape = panelShape,
+        color = cardFillColor,
+        contentColor = colorScheme.onSurface,
+        border =
+            BorderStroke(
+                width = if (primaryFocused) 1.5.dp else KIYORI_HOME_SEARCH_FRAME_STROKE_WIDTH_DP.dp,
+                color = borderColor,
+            ),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
         Column(
             modifier =
                 Modifier
-                    .fillMaxSize()
+                    .fillMaxWidth()
+                    .heightIn(min = frameHeight)
                     .padding(
-                        horizontal = 16.dp,
-                        vertical = if (useShortViewportLayout) 8.dp else 10.dp,
+                        horizontal = 14.dp,
+                        vertical = if (useShortViewportLayout) 8.dp else 12.dp,
                     ),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Box(
+            Row(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .weight(1f)
+                        .defaultMinSize(minHeight = 46.dp)
+                        .clip(KiyoriUiShapes.control)
                         .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
+                            interactionSource = primaryInteractionSource,
+                            indication = androidx.compose.material3.ripple(bounded = true),
                             role = Role.Button,
                             onClick = onPrimaryClick,
                         )
-                        .padding(horizontal = 2.dp),
-                contentAlignment = Alignment.CenterStart,
+                        .padding(horizontal = 4.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(activeModeColors.container.copy(alpha = if (isDark) 0.85f else 0.92f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector =
+                            when (mode) {
+                                KiyoriSoftwareHomeMode.SEARCH -> Icons.Outlined.Search
+                                KiyoriSoftwareHomeMode.AI -> Icons.Outlined.AutoAwesome
+                            },
+                        contentDescription = null,
+                        modifier = Modifier.size(17.dp),
+                        tint = activeModeColors.icon,
+                    )
+                }
                 Crossfade(
                     targetState = mode,
-                    animationSpec = KiyoriMotion.fastEffectsSpec(rememberKiyoriReducedMotion()),
+                    animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+                    modifier = Modifier.weight(1f),
+                    label = "homePromptCrossfade",
                 ) { currentMode ->
                     Text(
                         text =
@@ -435,13 +519,14 @@ private fun KiyoriHomeSearchFrame(
                                     KiyoriSoftwareHomeMode.AI -> R.string.kiyori_shell_ai_hint
                                 },
                             ),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.62f),
+                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.5.sp),
+                        color = colorScheme.onSurfaceVariant.copy(alpha = 0.76f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -454,23 +539,33 @@ private fun KiyoriHomeSearchFrame(
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
+                val addColors = resolveKiyoriIconColors(KiyoriIconRole.BROWSER, colorScheme)
+                val voiceColors = resolveKiyoriIconColors(KiyoriIconRole.LINK, colorScheme)
+                val cameraColors = resolveKiyoriIconColors(KiyoriIconRole.IMAGE, colorScheme)
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     KiyoriHomeToolButton(
                         icon = Icons.Outlined.Add,
                         contentDescription = stringResource(R.string.add_attachment),
                         onClick = { onAiQuickAction(AiHomeQuickAction.OPEN_ATTACHMENTS) },
-                        iconSizeDp = KIYORI_HOME_ATTACHMENT_ICON_SIZE_DP,
-                        tintAlpha = KIYORI_HOME_ATTACHMENT_ICON_ALPHA,
+                        iconSizeDp = 20,
+                        iconTint = addColors.icon,
+                        containerColor = addColors.container.copy(alpha = if (isDark) 0.72f else 0.84f),
                     )
                     KiyoriHomeToolButton(
                         icon = Icons.Outlined.Mic,
                         contentDescription = stringResource(R.string.voice_input),
                         onClick = { onAiQuickAction(AiHomeQuickAction.START_VOICE_SESSION) },
+                        iconSizeDp = 19,
+                        iconTint = voiceColors.icon,
+                        containerColor = voiceColors.container.copy(alpha = if (isDark) 0.72f else 0.84f),
                     )
                     KiyoriHomeToolButton(
                         icon = Icons.Outlined.PhotoCamera,
                         contentDescription = stringResource(R.string.attachment_camera),
                         onClick = { launchPhotoWorkbench(context) },
+                        iconSizeDp = 19,
+                        iconTint = cameraColors.icon,
+                        containerColor = cameraColors.container.copy(alpha = if (isDark) 0.72f else 0.84f),
                     )
                 }
             }
@@ -485,40 +580,40 @@ private fun KiyoriSearchAiSegment(
     modifier: Modifier = Modifier,
 ) {
     val mist = kiyoriMistBackdropColors()
+    val colorScheme = MaterialTheme.colorScheme
+    val isDark = resolveKiyoriIsDarkSurface(colorScheme)
     Surface(
         modifier =
             modifier
                 .widthIn(min = KIYORI_HOME_MODE_SEGMENT_WIDTH_DP.dp)
-                .height(KIYORI_HOME_MODE_SEGMENT_HEIGHT_DP.dp),
+                .height(38.dp),
         shape = KiyoriUiShapes.pill,
-        color = mist.sunkenFill,
-        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.pillHairline),
+        color = if (isDark) mist.sunkenFill else Color(0xFFF1F4FA),
+        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.pillHairline.copy(alpha = 0.7f)),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
-        // 仅撑满高度而非 fillMaxSize，防止在未限宽 Row 内向父级申请全部横向空间。
+        // 无生硬中间竖线，通过纯白/高对比选中胶囊形成清爽的现代分段滑块视觉。
         Row(
-            modifier = Modifier.fillMaxHeight().selectableGroup(),
+            modifier = Modifier.fillMaxHeight().padding(3.dp).selectableGroup(),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             KiyoriSearchAiSegmentOption(
                 icon = Icons.Outlined.Search,
                 label = stringResource(R.string.kiyori_shell_search_action),
                 selected = selectedMode == KiyoriSoftwareHomeMode.SEARCH,
+                accentColor = resolveKiyoriIconColors(KiyoriIconRole.BROWSER, colorScheme).icon,
                 onClick = { onModeSelected(KiyoriSoftwareHomeMode.SEARCH) },
-                modifier = Modifier.defaultMinSize(minWidth = 59.dp),
-            )
-            Box(
-                modifier =
-                    Modifier
-                        .width(1.dp)
-                        .height(18.dp)
-                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+                modifier = Modifier.defaultMinSize(minWidth = 60.dp),
             )
             KiyoriSearchAiSegmentOption(
                 icon = Icons.Outlined.AutoAwesome,
                 label = stringResource(R.string.kiyori_shell_ai_action),
                 selected = selectedMode == KiyoriSoftwareHomeMode.AI,
+                accentColor = resolveKiyoriIconColors(KiyoriIconRole.AI, colorScheme).icon,
                 onClick = { onModeSelected(KiyoriSoftwareHomeMode.AI) },
-                modifier = Modifier.defaultMinSize(minWidth = 59.dp),
+                modifier = Modifier.defaultMinSize(minWidth = 60.dp),
             )
         }
     }
@@ -529,26 +624,27 @@ private fun KiyoriSearchAiSegmentOption(
     icon: ImageVector,
     label: String,
     selected: Boolean,
+    accentColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val selectedColor =
-        if (resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)) {
-            KIYORI_HOME_SELECTED_DARK_COLOR
-        } else {
-            KIYORI_HOME_SELECTED_LIGHT_COLOR
-        }
+    val colorScheme = MaterialTheme.colorScheme
+    val isDark = resolveKiyoriIsDarkSurface(colorScheme)
+    val reducedMotion = rememberKiyoriReducedMotion()
     val contentColor by
         animateColorAsState(
-            targetValue =
-                if (selected) selectedColor else MaterialTheme.colorScheme.onSurfaceVariant,
-            animationSpec = KiyoriMotion.fastEffectsSpec(rememberKiyoriReducedMotion()),
+            targetValue = if (selected) accentColor else colorScheme.onSurfaceVariant,
+            animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
             label = "homeModeContent",
         )
     val backgroundColor by
         animateColorAsState(
-            targetValue = if (selected) selectedColor.copy(alpha = 0.1f) else Color.Transparent,
-            animationSpec = KiyoriMotion.fastEffectsSpec(rememberKiyoriReducedMotion()),
+            targetValue = when {
+                selected && isDark -> colorScheme.primaryContainer.copy(alpha = 0.90f)
+                selected -> Color.White
+                else -> Color.Transparent
+            },
+            animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
             label = "homeModeBackground",
         )
 
@@ -556,7 +652,6 @@ private fun KiyoriSearchAiSegmentOption(
         modifier =
             modifier
                 .fillMaxHeight()
-                .padding(2.dp)
                 .clip(KiyoriUiShapes.pill)
                 .background(backgroundColor)
                 .selectable(
@@ -567,8 +662,8 @@ private fun KiyoriSearchAiSegmentOption(
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            modifier = Modifier.padding(horizontal = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
@@ -579,7 +674,8 @@ private fun KiyoriSearchAiSegmentOption(
             )
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 color = contentColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -594,23 +690,47 @@ private fun KiyoriHomeToolButton(
     contentDescription: String,
     onClick: () -> Unit,
     iconSizeDp: Int = KIYORI_HOME_TOOL_ICON_SIZE_DP,
-    tintAlpha: Float = 1f,
+    iconTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    containerColor: Color = kiyoriMistBackdropColors().sunkenFill,
 ) {
-    // 保持轻量图标视觉尺寸，同时满足 Android 48dp 最小触控热区标准。
+    val interactionSource = remember { MutableInteractionSource() }
+    // 36dp 柔和语义圆键 + 44dp 触控热区，通透轻盈、无沉闷厚重灰框。
     Box(
         modifier =
             Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .clickable(role = Role.Button, onClick = onClick),
+                .size(44.dp)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    role = Role.Button,
+                    onClick = onClick,
+                ),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            modifier = Modifier.size(iconSizeDp.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = tintAlpha),
-        )
+        Surface(
+            modifier =
+                Modifier
+                    .size(36.dp)
+                    .kiyoriPressScale(interactionSource)
+                    .clip(CircleShape)
+                    .indication(
+                        interactionSource = interactionSource,
+                        indication = androidx.compose.material3.ripple(bounded = true),
+                    ),
+            shape = CircleShape,
+            color = containerColor,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = contentDescription,
+                    modifier = Modifier.size(iconSizeDp.dp),
+                    tint = iconTint,
+                )
+            }
+        }
     }
 }
 
@@ -650,11 +770,12 @@ private fun KiyoriWeatherButton(
             is WeatherHomeSummary.Unavailable -> stringResource(R.string.kiyori_home_weather_retry)
         }
     val mist = kiyoriMistBackdropColors()
+    val isDark = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
     val weatherSource = remember { MutableInteractionSource() }
     Surface(
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp)
-            .height(44.dp)
+            .height(42.dp)
             .kiyoriPressScale(weatherSource)
             .clip(KiyoriUiShapes.pill)
             .combinedClickable(
@@ -665,9 +786,11 @@ private fun KiyoriWeatherButton(
                 onLongClickLabel = "管理天气城市",
             ),
         shape = KiyoriUiShapes.pill,
-        color = mist.chromeFill,
-        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.chromeHairline),
+        color = if (isDark) mist.cardFallbackFill.copy(alpha = 0.92f) else Color(0xF5FFFFFF),
+        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
         contentColor = MaterialTheme.colorScheme.onSurface,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp),
@@ -746,21 +869,24 @@ private fun KiyoriBrowserWindowsButton(
             windowCount,
         )
     val mist = kiyoriMistBackdropColors()
+    val isDark = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
     val windowsSource = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
         interactionSource = windowsSource,
         modifier =
             Modifier
-                .size(44.dp)
+                .size(42.dp)
                 .kiyoriPressScale(windowsSource)
                 .semantics(mergeDescendants = true) {
                     contentDescription = windowDescription
                 },
         shape = CircleShape,
-        color = mist.chromeFill,
-        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.chromeHairline),
+        color = if (isDark) mist.cardFallbackFill.copy(alpha = 0.92f) else Color(0xF5FFFFFF),
+        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
         contentColor = MaterialTheme.colorScheme.onSurface,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
         Box(contentAlignment = Alignment.Center) {
             WebSessionBrowserWindowCountIcon(
@@ -769,27 +895,3 @@ private fun KiyoriBrowserWindowsButton(
         }
     }
 }
-
-private fun Modifier.kiyoriGradientSearchFrame(): Modifier =
-    drawWithCache {
-        val strokeWidth = KIYORI_HOME_SEARCH_FRAME_STROKE_WIDTH_DP.dp.toPx()
-        val frameInset = strokeWidth / 2f
-        val cornerRadius = 20.dp.toPx() - frameInset
-        val frameSize =
-            Size(
-                width = size.width - frameInset * 2f,
-                height = size.height - frameInset * 2f,
-            )
-        val frameTopLeft = Offset(frameInset, frameInset)
-        val borderBrush = Brush.linearGradient(KIYORI_HOME_SEARCH_FRAME_GRADIENT_COLORS)
-
-        onDrawBehind {
-            drawRoundRect(
-                brush = borderBrush,
-                topLeft = frameTopLeft,
-                size = frameSize,
-                cornerRadius = CornerRadius(cornerRadius),
-                style = Stroke(width = strokeWidth),
-            )
-        }
-    }

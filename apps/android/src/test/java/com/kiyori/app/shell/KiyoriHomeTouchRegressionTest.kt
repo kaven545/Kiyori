@@ -413,4 +413,64 @@ class KiyoriHomeTouchRegressionTest {
         tapRootAt(aiButtonCenter)
         assertEquals(2, harness.aiActionClicks)
     }
+
+    @Test
+    fun r01_n08_switchingHomeModeToAiAndTappingPrimaryOpensAiOnceAndReturnRestoresHomeTouch() {
+        val harness = Harness()
+        mountShell(harness)
+        rule.waitForIdle()
+
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val aiModeBounds = rule.onNodeWithText(context.getString(R.string.kiyori_shell_ai_action))
+            .fetchSemanticsNode().boundsInRoot
+        tapRootAt(aiModeBounds.center)
+
+        val aiHintBounds = rule.onNodeWithText(context.getString(R.string.kiyori_shell_ai_hint))
+            .fetchSemanticsNode().boundsInRoot
+        tapRootAt(aiHintBounds.center)
+
+        assertEquals(1, harness.openAiHomeCount)
+        assertEquals(SoftwareHomePage.AI_HOME, harness.shellState.softwareHomePage)
+        assertEquals("unsent-ai-draft-42", harness.aiDraftText)
+
+        // Open Settings from AI, then navigate back to HOME: HOME touch must work on very first tap
+        harness.shellState = harness.shellState.openSettings(KiyoriSettingsOrigin.AI_HOST)
+        rule.waitForIdle()
+        harness.shellState = harness.shellState.selectPrimary(PrimaryDestination.SOFTWARE_HOME)
+        rule.waitForIdle()
+
+        val aiDownsBeforeHomeTap = harness.aiHostRawPointerDowns
+        val addBounds = rule.onNodeWithContentDescription(context.getString(R.string.add_attachment))
+            .fetchSemanticsNode().boundsInRoot
+        tapRootAt(addBounds.center)
+        assertEquals(aiDownsBeforeHomeTap, harness.aiHostRawPointerDowns)
+        assertEquals(listOf(AiHomeQuickAction.OPEN_ATTACHMENTS), harness.quickActions)
+    }
+
+    @Test
+    fun r03_shortDragCancelAndImmediateTapStillHitsSoftwareHomeTarget() {
+        val harness = Harness()
+        mountShell(harness)
+        rule.waitForIdle()
+
+        val rootBounds = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        val dragY = rootBounds.top + rootBounds.height * 0.25f
+        rule.onRoot().performTouchInput {
+            down(Offset(rootBounds.center.x, dragY))
+            advanceEventTime(16L)
+            moveTo(Offset(rootBounds.center.x - 18f, dragY))
+            advanceEventTime(16L)
+            moveTo(Offset(rootBounds.center.x, dragY))
+            advanceEventTime(16L)
+            up()
+        }
+        rule.waitForIdle()
+
+        assertEquals(SoftwareHomePage.HOME, harness.shellState.softwareHomePage)
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val searchHintBounds = rule.onNodeWithText(context.getString(R.string.kiyori_shell_search_hint))
+            .fetchSemanticsNode().boundsInRoot
+        tapRootAt(searchHintBounds.center)
+        assertEquals(KiyoriShellChild.FULL_SCREEN_WEB_SEARCH, harness.shellState.child)
+    }
 }

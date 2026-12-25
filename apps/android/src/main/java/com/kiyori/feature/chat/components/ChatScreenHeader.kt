@@ -10,11 +10,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.ActivePrompt
@@ -27,14 +30,10 @@ import com.kiyori.feature.chat.viewmodel.ChatViewModel
 import com.kiyori.feature.floating.FloatingMode
 import com.kiyori.integration.ai.engines.EngineAssembly
 import com.kiyori.ui.engines.LocalConversationExecution
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.compose.ui.platform.LocalResources
 
 @Composable
 fun useFloatingWindowLauncher(
@@ -146,7 +145,6 @@ fun ChatScreenHeader(
             }
         }
 
-
     val launchFloatingWindow = useFloatingWindowLauncher(actualViewModel, permissionLauncher)
     val execution = LocalConversationExecution.current
     val headerScope = rememberCoroutineScope()
@@ -178,7 +176,6 @@ fun ChatScreenHeader(
     }
     val currentExternalActivity = currentChatId?.let { codexActivities[it] }
     val managedCodexOverview by engineAssembly.managedCodexOwner.overview.collectAsState()
-    val codexPreset by engineAssembly.bindingRepository.codexPreset.collectAsState()
     val loadedBinding by produceState<com.kiyori.data.engines.ResolvedChatBinding?>(
         null,
         currentChatId,
@@ -285,14 +282,6 @@ fun ChatScreenHeader(
                 activeCharacterName = activeCharacterGroup?.name ?: activeCharacterCard?.name ?: "",
                 activeCharacterAvatarUri = activeCharacterAvatarUri,
                 onCharacterClick = onCharacterSwitcherClick,
-                onNewChat = {
-                    when (val prompt = activePrompt) {
-                        is ActivePrompt.CharacterGroup ->
-                            actualViewModel.createNewChat(characterGroupId = prompt.id)
-                        is ActivePrompt.CharacterCard ->
-                            actualViewModel.createNewChat(characterCardName = activeCharacterCard?.name)
-                    }
-                },
         )
 
         VirtualDisplayHeaderCapsule()

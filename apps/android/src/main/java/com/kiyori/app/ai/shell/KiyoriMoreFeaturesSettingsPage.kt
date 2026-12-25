@@ -186,7 +186,10 @@ internal val kiyoriMoreFeaturesDisplaySections: List<KiyoriMoreFeaturesSettingsG
             description = "随时回顾首次引导、排查诊断日志并查阅协议与开源许可",
             entries = listOf(
                 moreFeatureEntry(KiyoriMoreFeaturesSettingsAction.OPEN_ONBOARDING_REVIEW),
-                moreFeatureEntry(KiyoriMoreFeaturesSettingsAction.OPEN_LOG_CONSOLE),
+                moreFeatureEntry(KiyoriMoreFeaturesSettingsAction.OPEN_LOG_CONSOLE).copy(
+                    title = "日志",
+                    description = "统一查看、筛选与导出应用、扩展、阅读、阅读崩溃与图片生成日志",
+                ),
                 moreFeatureEntry(KiyoriMoreFeaturesSettingsAction.OPEN_USER_AGREEMENT),
                 moreFeatureEntry(KiyoriMoreFeaturesSettingsAction.OPEN_PRIVACY_POLICY),
                 moreFeatureEntry(KiyoriMoreFeaturesSettingsAction.OPEN_OPEN_SOURCE),
@@ -281,7 +284,7 @@ internal fun KiyoriMoreFeaturesSettingsPage(
                             KiyoriMoreFeaturesSettingsAction.OPEN_STORAGE_PATHS -> exportFolderLabel
                             KiyoriMoreFeaturesSettingsAction.OPEN_NETWORK_PROXY -> proxyBadge
                             KiyoriMoreFeaturesSettingsAction.OPEN_LOG_CONSOLE ->
-                                if (packageLoggingEnabled) "扩展日志已开" else "4 个来源"
+                                if (packageLoggingEnabled) "扩展日志已开" else "5 个来源"
                             KiyoriMoreFeaturesSettingsAction.OPEN_OPEN_SOURCE -> "$openSourceCount 项"
                             KiyoriMoreFeaturesSettingsAction.OPEN_USER_AGREEMENT,
                             KiyoriMoreFeaturesSettingsAction.OPEN_PRIVACY_POLICY,

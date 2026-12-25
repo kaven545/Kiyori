@@ -126,7 +126,7 @@ import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 
-internal const val KIYORI_PLAYER_SETTINGS_PAGE_TITLE = "视频播放器"
+internal const val KIYORI_PLAYER_SETTINGS_PAGE_TITLE = "视频"
 internal const val KIYORI_PLAYER_DETAIL_FRAME_INTERPOLATION = "GPU 光流插帧设置"
 internal const val KIYORI_PLAYER_DETAIL_SUBTITLE = "字幕样式"
 internal const val KIYORI_PLAYER_DETAIL_AUDIO = "声音处理"

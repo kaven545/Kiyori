@@ -1,45 +1,60 @@
 package com.kiyori.feature.browser
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.runtime.browser.browser.BrowserAdBlockState
 import com.kiyori.runtime.browser.browser.WebSessionBrowserSettings
 import com.kiyori.runtime.browser.browser.WebSessionSiteFeature
+import com.kiyori.runtime.browser.browser.browserProxyResourceDomains
 import com.kiyori.runtime.browser.browser.resolveBrowserAdBlockAllowlistedDomain
 import com.kiyori.runtime.browser.browser.resolveWebSessionNetworkProxyDisabledDomain
 import com.kiyori.runtime.browser.browser.siteSettingsRule
-import com.kiyori.runtime.browser.browser.browserProxyResourceDomains
 import com.kiyori.ui.common.icons.KiyoriActionIcons
 import com.kiyori.ui.components.KiyoriGlassCard
+import com.kiyori.ui.components.KiyoriInlineNotice
+import com.kiyori.ui.components.KiyoriStatusChip
 import com.kiyori.ui.components.KiyoriSwitch
 
 internal enum class WebSessionSiteSettingId {
@@ -226,51 +241,61 @@ internal fun WebSessionBrowserSiteSettingsSheet(
     networkProxyEnabled: Boolean = true,
     resourceUrls: List<String> = emptyList(),
 ) {
-    Surface(
-        modifier = modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background,
-        contentColor = MaterialTheme.colorScheme.onBackground,
+    val mist = kiyoriMistBackdropColors()
+    val activeOverrideCount =
+        if (domain == null) {
+            0
+        } else {
+            val featureCount = browserSettings.siteSettingsRule(domain)?.disabledFeatures?.size ?: 0
+            val adBlockCount = if (domain in adBlockState.allowlistedDomains) 1 else 0
+            featureCount + adBlockCount
+        }
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .kiyoriMistBackdrop(mist, glow = false),
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            WebSessionDrawerHeader(
-                title = stringResource(R.string.web_session_site_config),
-                leadingIcon = KiyoriActionIcons.siteSettings,
-                tone = WebSessionBrowserMenuTone.SITE_CONFIG,
-                navigationIcon = {
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.size(48.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.web_session_back),
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                },
-            )
+        WebSessionDrawerHeader(
+            title = stringResource(R.string.web_session_site_config),
+            leadingIcon = KiyoriActionIcons.siteSettings,
+            tone = WebSessionBrowserMenuTone.SITE_CONFIG,
+            countText = if (activeOverrideCount > 0) "${activeOverrideCount} 项已改" else null,
+            keepActionsWithTitle = true,
+            actions = {
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(44.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = stringResource(R.string.web_session_back),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            },
+        )
 
-            if (domain == null) {
-                WebSessionEmptyState(
-                    icon = Icons.Filled.Language,
-                    title = "当前页面没有可配置的网站域名",
-                    message = "网站配置只适用于 HTTP 或 HTTPS 页面；本地文件、空白页和内部页面不会创建站点规则。",
-                    tone = WebSessionBrowserMenuTone.SITE_CONFIG,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp),
-                )
-            } else {
-                WebSessionSiteSettingsContent(
-                    domain = domain,
-                    browserSettings = browserSettings,
-                    adBlockState = adBlockState,
-                    userScriptsAllowed = userScriptsAllowed,
-                    networkProxyEnabled = networkProxyEnabled,
-                    resourceUrls = resourceUrls,
-                    onSetFeatureDisabled = onSetFeatureDisabled,
-                    onSetAdBlockingDisabled = onSetAdBlockingDisabled,
-                    onClearSiteSettings = onClearSiteSettings,
-                )
-            }
+        if (domain == null) {
+            WebSessionEmptyState(
+                icon = Icons.Filled.Language,
+                title = "当前页面没有可配置的网站域名",
+                message = "网站配置只适用于 HTTP 或 HTTPS 页面；本地文件、空白页和内部页面不会创建站点规则。",
+                tone = WebSessionBrowserMenuTone.SITE_CONFIG,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp),
+            )
+        } else {
+            WebSessionSiteSettingsContent(
+                domain = domain,
+                browserSettings = browserSettings,
+                adBlockState = adBlockState,
+                userScriptsAllowed = userScriptsAllowed,
+                networkProxyEnabled = networkProxyEnabled,
+                resourceUrls = resourceUrls,
+                onSetFeatureDisabled = onSetFeatureDisabled,
+                onSetAdBlockingDisabled = onSetAdBlockingDisabled,
+                onClearSiteSettings = onClearSiteSettings,
+            )
         }
     }
 }
@@ -287,6 +312,7 @@ private fun WebSessionSiteSettingsContent(
     onSetAdBlockingDisabled: (String, Boolean) -> Unit,
     onClearSiteSettings: (String) -> Unit,
 ) {
+    val mist = kiyoriMistBackdropColors()
     val toneColors = WebSessionBrowserMenuTone.SITE_CONFIG.resolveColors()
     val exactAdBlockDisabled = domain in adBlockState.allowlistedDomains
     val matchedAdBlockDomain =
@@ -296,44 +322,112 @@ private fun WebSessionSiteSettingsContent(
         WebSessionSiteFeature.DISABLE_NETWORK_PROXY in siteRule?.disabledFeatures.orEmpty()
     val matchedNetworkProxyDomain =
         resolveWebSessionNetworkProxyDisabledDomain(domain, browserSettings.siteSettingsRules)
+    val userscriptDisabledForSite =
+        WebSessionSiteFeature.USER_SCRIPTS in siteRule?.disabledFeatures.orEmpty()
     val hasExactSiteSettings = siteRule != null || exactAdBlockDisabled
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(
-            start = 14.dp,
-            top = 4.dp,
-            end = 14.dp,
-            bottom = 24.dp,
+        modifier = Modifier.fillMaxSize().navigationBarsPadding(),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            top = 6.dp,
+            end = 16.dp,
+            bottom = 26.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item(key = "site-settings-summary") {
             KiyoriGlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 16.dp,
-                containerColor = toneColors.container.copy(alpha = 0.58f),
-                borderColor = toneColors.icon.copy(alpha = 0.22f),
+                cornerRadius = 18.dp,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
             ) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text(
-                        text = domain,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text =
-                            "这里的开关只会进一步限制当前域名。未设置时遵从全局；" +
-                                "全局关闭的能力不能在这里重新开启。",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        WebSessionBrowserMenuIconBadge(
+                            imageVector = Icons.Filled.Language,
+                            tone = WebSessionBrowserMenuTone.SITE_CONFIG,
+                            contentDescription = null,
+                            containerSize = 40.dp,
+                            iconSize = 20.dp,
+                            shape = CircleShape,
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = domain,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "仅对当前域名收紧限制 · 未设置时遵从全局",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        KiyoriStatusChip(
+                            text =
+                                when {
+                                    !adBlockState.enabled -> "广告拦截全局关闭"
+                                    matchedAdBlockDomain != null -> "广告拦截已禁"
+                                    else -> "广告拦截生效"
+                                },
+                            tone =
+                                when {
+                                    !adBlockState.enabled -> null
+                                    matchedAdBlockDomain != null -> KiyoriSemanticTone.ORANGE
+                                    else -> KiyoriSemanticTone.GREEN
+                                },
+                            showDot = true,
+                        )
+                        KiyoriStatusChip(
+                            text =
+                                when {
+                                    !networkProxyEnabled -> "应用代理未开"
+                                    matchedNetworkProxyDomain != null -> "域名直连"
+                                    else -> "应用代理"
+                                },
+                            tone =
+                                when {
+                                    !networkProxyEnabled -> null
+                                    matchedNetworkProxyDomain != null -> KiyoriSemanticTone.CYAN
+                                    else -> KiyoriSemanticTone.BLUE
+                                },
+                            showDot = true,
+                        )
+                        KiyoriStatusChip(
+                            text =
+                                when {
+                                    !userScriptsAllowed -> "脚本全局关闭"
+                                    userscriptDisabledForSite -> "脚本已禁"
+                                    else -> "脚本允许"
+                                },
+                            tone =
+                                when {
+                                    !userScriptsAllowed -> null
+                                    userscriptDisabledForSite -> KiyoriSemanticTone.ORANGE
+                                    else -> KiyoriSemanticTone.PURPLE
+                                },
+                            showDot = true,
+                        )
+                    }
                 }
             }
         }
@@ -364,27 +458,22 @@ private fun WebSessionSiteSettingsContent(
         )
 
         item(key = "userscript-refresh-note") {
-            val mistColors = kiyoriMistBackdropColors()
-            KiyoriGlassCard(
-                modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 14.dp,
-                containerColor = mistColors.cardFill,
-                borderColor = mistColors.cardHairline,
-            ) {
-                Text(
-                    text =
-                        "用户脚本禁用后会立即阻断新的脚本注入、桥接和联网能力；" +
-                            "刷新当前页后，才能清除已经执行的页面脚本所造成的界面影响。",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(horizontal = 15.dp, vertical = 13.dp),
-                )
-            }
+            KiyoriInlineNotice(
+                title = "脚本禁用刷新说明",
+                message =
+                    "用户脚本禁用后会立即阻断新的脚本注入、桥接和联网能力；" +
+                        "刷新当前页后，才能清除已经执行的页面脚本所造成的界面影响。",
+                icon = Icons.Outlined.Info,
+                tone = KiyoriSemanticTone.BLUE,
+            )
         }
 
         if (hasExactSiteSettings) {
             item(key = "clear-site-settings") {
-                TextButton(
+                KiyoriGlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 16.dp,
+                    borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.28f),
                     onClick = {
                         if (siteRule != null) {
                             onClearSiteSettings(domain)
@@ -393,18 +482,26 @@ private fun WebSessionSiteSettingsContent(
                             onSetAdBlockingDisabled(domain, false)
                         }
                     },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.DeleteSweep,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = "清除当前域名单独配置",
-                        modifier = Modifier.padding(start = 8.dp),
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteSweep,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = "清除当前域名单独配置",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                 }
             }
         }
@@ -421,51 +518,144 @@ private fun LazyListScope.browserSiteProxyDomains(
     val saved = browserSettings.siteSettingsRules
         .filter { WebSessionSiteFeature.DISABLE_NETWORK_PROXY in it.disabledFeatures }.map { it.domain }
     item(key = "proxy-resource-summary") {
-        KiyoriGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 14.dp) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("资源域名直连", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                Text("网页脚本、播放器和图片可能来自其他域名。以下为本页已观察到的未拦截请求，勾选后绕过应用代理。规则对所有标签中相同域名及子域名生效，系统 VPN/代理仍生效。",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (observed.isEmpty()) Text("暂无跨域资源；请先加载页面并执行有问题的操作。",
-                    style = MaterialTheme.typography.bodySmall)
+        val mist = kiyoriMistBackdropColors()
+        val toneColors = WebSessionBrowserMenuTone.SITE_CONFIG.resolveColors()
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "资源域名直连",
+                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                KiyoriStatusChip(
+                    text = "${observed.size} 个跨域域名",
+                    tone = if (observed.isNotEmpty()) KiyoriSemanticTone.CYAN else null,
+                )
             }
-        }
-    }
-    items(observed, key = { "proxy-resource-$it" }) { host ->
-        KiyoriGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 14.dp) {
-            val matched = resolveWebSessionNetworkProxyDisabledDomain(host, browserSettings.siteSettingsRules)
-            val inherited = matched != null && matched != host
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(host, style = MaterialTheme.typography.bodyMedium)
-                    if (inherited) Text("继承 $matched 的直连规则；可在下面移除", style = MaterialTheme.typography.bodySmall)
+            KiyoriGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "网页脚本、播放器和图片可能来自其他域名。以下为本页已观察到的未拦截请求，勾选后绕过应用代理。规则对所有标签中相同域名及子域名生效，系统 VPN/代理仍生效。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 15.dp, vertical = 12.dp),
+                    )
+                    if (observed.isEmpty()) {
+                        HorizontalDivider(
+                            thickness = KiyoriSurfaceTokens.outlineWidth,
+                            color = mist.rowDivider,
+                        )
+                        Text(
+                            text = "暂无跨域资源；请先加载页面并执行有问题的操作。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 15.dp, vertical = 12.dp),
+                        )
+                    } else {
+                        observed.forEach { host ->
+                            HorizontalDivider(
+                                thickness = KiyoriSurfaceTokens.outlineWidth,
+                                color = mist.rowDivider,
+                            )
+                            val matched = resolveWebSessionNetworkProxyDisabledDomain(host, browserSettings.siteSettingsRules)
+                            val inherited = matched != null && matched != host
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp)
+                                    .padding(horizontal = 15.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f).padding(end = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        text = host,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontFamily = FontFamily.Monospace,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (inherited) {
+                                        Text(
+                                            text = "继承 $matched 的直连规则；可在下面移除",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                                KiyoriSwitch(
+                                    checked = matched != null,
+                                    enabled = !inherited,
+                                    accentColor = toneColors.icon,
+                                    onCheckedChange = { disabled ->
+                                        onSetFeatureDisabled(host, WebSessionSiteFeature.DISABLE_NETWORK_PROXY, disabled)
+                                    },
+                                )
+                            }
+                        }
+                    }
                 }
-                KiyoriSwitch(checked = matched != null, enabled = !inherited, onCheckedChange = { disabled ->
-                    onSetFeatureDisabled(host, WebSessionSiteFeature.DISABLE_NETWORK_PROXY, disabled)
-                })
             }
         }
     }
     if (saved.isNotEmpty()) {
         item(key = "proxy-saved-summary") {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                HorizontalDivider()
-                Text("已保存的直连域名", style = MaterialTheme.typography.titleSmall)
-                Text("规则对所有标签生效；移除只恢复该域名的应用代理，不删除其他网站设置。", style = MaterialTheme.typography.bodySmall)
-            }
-        }
-        items(saved, key = { "proxy-saved-$it" }) { host ->
-            KiyoriGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 14.dp) {
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(host, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    TextButton(
-                        onClick = { onSetFeatureDisabled(host, WebSessionSiteFeature.DISABLE_NETWORK_PROXY, false) },
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) {
-                        Text("移除")
+            val mist = kiyoriMistBackdropColors()
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 2.dp)) {
+                    Text(
+                        text = "已保存的直连域名",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "规则对所有标签生效；移除只恢复该域名的应用代理，不删除其他网站设置。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+                KiyoriGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        saved.forEachIndexed { index, host ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp)
+                                    .padding(start = 15.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = host,
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontFamily = FontFamily.Monospace,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                TextButton(
+                                    onClick = { onSetFeatureDisabled(host, WebSessionSiteFeature.DISABLE_NETWORK_PROXY, false) },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) {
+                                    Text("移除", color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                            if (index != saved.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 15.dp),
+                                    thickness = KiyoriSurfaceTokens.outlineWidth,
+                                    color = mist.rowDivider,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -489,23 +679,17 @@ private fun WebSessionSiteSettingsSectionCard(
     onSetAdBlockingDisabled: (String, Boolean) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Column(modifier = Modifier.padding(horizontal = 2.dp)) {
-            Text(
-                text = section.title,
-                color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = section.description,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-        }
+        Text(
+            text = section.title,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+        val mist = kiyoriMistBackdropColors()
         KiyoriGlassCard(
             modifier = Modifier.fillMaxWidth(),
-            cornerRadius = 14.dp,
+            cornerRadius = 16.dp,
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 section.settings.forEachIndexed { index, setting ->
@@ -561,8 +745,9 @@ private fun WebSessionSiteSettingsSectionCard(
                     )
                     if (index != section.settings.lastIndex) {
                         HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                            thickness = 0.6.dp,
+                            modifier = Modifier.padding(horizontal = 15.dp),
+                            color = mist.rowDivider,
+                            thickness = KiyoriSurfaceTokens.outlineWidth,
                         )
                     }
                 }

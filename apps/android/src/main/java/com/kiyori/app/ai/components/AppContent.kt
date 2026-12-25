@@ -89,6 +89,8 @@ import com.kiyori.data.repository.ChatHistoryManager
 import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.LocalKiyoriResolvedAppearance
+import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.ui.common.NavItem
@@ -269,7 +271,11 @@ fun AppContent(
     }
 
     KiyoriSettingsThemeBoundary(enabled = currentScreen.navItem == NavItem.Settings) {
-        val appBarContainerColor = MaterialTheme.colorScheme.surface
+        val isAiChatScreen = currentScreen is Screen.AiChat
+        val rootMist = kiyoriMistBackdropColors()
+        val resolvedAppearance = LocalKiyoriResolvedAppearance.current
+        val appBarContainerColor =
+            if (isAiChatScreen) Color.Transparent else MaterialTheme.colorScheme.surface
         val appBarContentColor = MaterialTheme.colorScheme.onSurface
         CompositionLocalProvider(
             LocalAppBarContentColor provides appBarContentColor,
@@ -284,6 +290,18 @@ fun AppContent(
                 currentScreenKey = currentScreenKey,
                 valuesByScreenKey = topBarTitleContentByScreen,
             )
+        // AI 对话使用单一全局晨雾画布从状态栏无缝流经两行顶栏、消息列表与输入栏，避免不透明 Surface 割裂。
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (isAiChatScreen) {
+                        Modifier.kiyoriMistBackdrop(rootMist, appearance = resolvedAppearance)
+                    } else {
+                        Modifier
+                    },
+                ),
+        ) {
         // 使用Scaffold来正确处理顶部栏和内容的布局
         // contentWindowInsets = WindowInsets(0) 让内容可以延伸到系统栏下方，使背景能够完全填充
         Scaffold(
@@ -420,7 +438,7 @@ fun AppContent(
                         }
                     )
                     .fillMaxSize(),
-                color = MaterialTheme.colorScheme.background
+                color = if (isAiChatScreen) Color.Transparent else MaterialTheme.colorScheme.background
             ) {
                 if (isLoading) {
                     // 加载中状态
@@ -802,6 +820,7 @@ fun AppContent(
                     }
                 }
             }
+        }
         }
         }
     }

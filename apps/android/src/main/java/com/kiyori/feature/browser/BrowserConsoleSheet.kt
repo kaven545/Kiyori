@@ -3,8 +3,10 @@ package com.kiyori.feature.browser
 import android.os.SystemClock
 import android.webkit.WebView
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -14,6 +16,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -39,14 +42,18 @@ import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
+import com.kiyori.design.theme.resolveKiyoriIsDarkSurface
 import com.kiyori.runtime.browser.browser.BrowserConsoleEntry
+import com.kiyori.ui.components.KiyoriCapsuleChip
+import com.kiyori.ui.components.KiyoriGlassCard
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSegmentedOption
 import com.kiyori.ui.components.KiyoriSegmentedPill
-import com.kiyori.ui.components.KiyoriStateMessage
+import com.kiyori.ui.components.KiyoriSheetIconButton
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import java.util.UUID
 import kotlin.coroutines.resume
@@ -192,21 +199,47 @@ internal fun BrowserConsoleContent(tools: BrowserPageTools, webView: WebView, do
     val warnLogCount = logs.count { it.level in listOf("warning", "warn") }
     val infoLogCount = logs.size - errorLogCount - warnLogCount
     val mist = kiyoriMistBackdropColors()
+    val isDark = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
+    val errorColors = KiyoriSemanticTone.RED.resolveColors()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val compact = maxHeight < 420.dp * LocalDensity.current.fontScale
         Column(Modifier.fillMaxSize()) {
-            WebSessionDrawerHeader("控制台", Icons.Outlined.Terminal, WebSessionBrowserMenuTone.TOOLBOX,
+            WebSessionDrawerHeader(
+                title = "控制台",
+                leadingIcon = Icons.Outlined.Terminal,
+                tone = WebSessionBrowserMenuTone.TOOLBOX,
                 keepActionsWithTitle = true,
                 actions = {
-                    WebSessionHeaderOutlinedActionButton("复制", enabled = if (tab == 0) runs.isNotEmpty() else filteredLogs.isNotEmpty(), onClick = ::copyOutput)
+                    WebSessionHeaderOutlinedActionButton(
+                        title = "复制",
+                        enabled = if (tab == 0) runs.isNotEmpty() else filteredLogs.isNotEmpty(),
+                        onClick = ::copyOutput,
+                    )
                     Spacer(Modifier.width(6.dp))
-                    WebSessionHeaderOutlinedActionButton("清空", tone = KiyoriSemanticTone.RED,
+                    WebSessionHeaderOutlinedActionButton(
+                        title = "清空",
+                        tone = KiyoriSemanticTone.RED,
                         enabled = !busy && if (tab == 0) runs.isNotEmpty() else logs.isNotEmpty(),
-                        onClick = { if (tab == 0) runs = emptyList() else hiddenLogIds = consoleEntries.map { it.id }.toSet() })
-                    IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, "关闭控制台") }
-                })
-            if (!compact && tools.url.isNotBlank()) Text(tools.url, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), maxLines = 1,
-                overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        onClick = { if (tab == 0) runs = emptyList() else hiddenLogIds = consoleEntries.map { it.id }.toSet() },
+                    )
+                    KiyoriSheetIconButton(
+                        icon = Icons.Outlined.Close,
+                        contentDescription = "关闭控制台",
+                        modifier = Modifier.size(48.dp),
+                        onClick = onDismiss,
+                    )
+                },
+            )
+            if (!compact && tools.url.isNotBlank()) {
+                Text(
+                    text = tools.url,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = KiyoriTextStyles.mono(MaterialTheme.typography.labelSmall),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             KiyoriSegmentedPill(
                 options = listOf(
                     KiyoriSegmentedOption(0, if (runs.isEmpty()) "执行" else "执行 (${runs.size})"),
@@ -214,51 +247,114 @@ internal fun BrowserConsoleContent(tools: BrowserPageTools, webView: WebView, do
                 ),
                 selectedValue = tab,
                 onSelect = { tab = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (compact) 2.dp else 6.dp),
             )
             if (tab == 0) {
                 LaunchedEffect(runs.lastOrNull()?.id, busy) {
                     if (runs.isNotEmpty()) runListState.scrollToItem(runs.lastIndex)
                 }
-                LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = runListState, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    state = runListState,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     if (runs.isEmpty()) item {
-                        if (compact) Text("输入 JavaScript 后点击运行", style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        else WebSessionEmptyState(Icons.Outlined.Terminal, "JavaScript 控制台", WebSessionBrowserMenuTone.TOOLBOX,
-                            message = "在当前页面执行表达式或脚本，支持 await。")
+                        if (compact) {
+                            Text(
+                                text = "输入 JavaScript 后点击运行",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            WebSessionEmptyState(
+                                icon = Icons.Outlined.Terminal,
+                                title = "JavaScript 控制台",
+                                tone = WebSessionBrowserMenuTone.TOOLBOX,
+                                message = "在当前页面执行表达式或脚本，支持 await。",
+                            )
+                        }
                     }
                     items(runs, key = { it.id }) { record ->
-                        Surface(
-                            color = if (record.error) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f) else mist.cardFill,
-                            contentColor = if (record.error) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
-                            shape = KiyoriUiShapes.control,
-                            border = androidx.compose.foundation.BorderStroke(
-                                KiyoriSurfaceTokens.outlineWidth,
-                                if (record.error) MaterialTheme.colorScheme.error.copy(alpha = 0.30f) else mist.cardHairline,
-                            ),
+                        val typeTone = if (record.error) errorColors else KiyoriSemanticTone.BLUE.resolveColors()
+                        KiyoriGlassCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            cornerRadius = 14.dp,
+                            containerColor = if (record.error) errorColors.container.copy(alpha = 0.28f) else null,
+                            borderColor = if (record.error) errorColors.icon.copy(alpha = 0.32f) else null,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                         ) {
-                            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("#${record.id}", style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelSmall), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(record.type, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium,
-                                        color = if (record.error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
-                                    Text("${record.elapsed}ms", style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelSmall), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        text = "#${record.id}",
+                                        style = KiyoriTextStyles.tabular(KiyoriTextStyles.mono(MaterialTheme.typography.labelSmall)),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        text = record.type,
+                                        style = KiyoriTextStyles.mono(MaterialTheme.typography.labelSmall),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = typeTone.content,
+                                        modifier = Modifier
+                                            .background(typeTone.container, KiyoriUiShapes.extraSmall)
+                                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    )
+                                    Text(
+                                        text = "${record.elapsed}ms",
+                                        style = KiyoriTextStyles.tabular(KiyoriTextStyles.mono(MaterialTheme.typography.labelSmall)),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
                                     Spacer(Modifier.weight(1f))
-                                    IconButton(onClick = { copyText("控制台结果", record.text) }, modifier = Modifier.size(48.dp)) {
+                                    val copyInteraction = remember { MutableInteractionSource() }
+                                    IconButton(
+                                        onClick = { copyText("控制台结果", record.text) },
+                                        interactionSource = copyInteraction,
+                                        modifier = Modifier.size(48.dp).kiyoriPressScale(copyInteraction),
+                                    ) {
                                         Icon(Icons.Outlined.ContentCopy, "复制结果", Modifier.size(16.dp))
                                     }
-                                    TextButton(onClick = { source = record.source; mode = record.mode; oversizedInput = false }, enabled = !busy,
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp), modifier = Modifier.heightIn(min = 48.dp)) {
+                                    TextButton(
+                                        onClick = { source = record.source; mode = record.mode; oversizedInput = false },
+                                        enabled = !busy,
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                    ) {
                                         Text("复用", style = MaterialTheme.typography.labelMedium)
                                     }
                                 }
                                 SelectionContainer {
-                                    Text("> ${record.source}", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        text = "> ${record.source}",
+                                        style = KiyoriTextStyles.mono(MaterialTheme.typography.bodySmall),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 4,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
-                                HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.rowDivider)
-                                SelectionContainer {
-                                    Text(record.text, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = KiyoriUiShapes.small,
+                                    color = mist.sunkenFill,
+                                    border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
+                                    tonalElevation = 0.dp,
+                                    shadowElevation = 0.dp,
+                                ) {
+                                    SelectionContainer {
+                                        Text(
+                                            text = record.text,
+                                            style = KiyoriTextStyles.mono(MaterialTheme.typography.bodySmall),
+                                            color = if (record.error) errorColors.content else MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -271,18 +367,51 @@ internal fun BrowserConsoleContent(tools: BrowserPageTools, webView: WebView, do
                 ) {
                     LinearProgressIndicator(
                         modifier = Modifier.fillMaxWidth(),
-                        color = com.kiyori.design.theme.KiyoriSemanticTone.BLUE.resolveColors().icon,
+                        color = KiyoriSemanticTone.BLUE.resolveColors().icon,
                     )
                 }
-                HorizontalDivider()
-                Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                HorizontalDivider(
+                    thickness = KiyoriSurfaceTokens.outlineWidth,
+                    color = mist.chromeHairline,
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(mist.chromeFill.copy(alpha = if (isDark) 0.35f else 0.48f))
+                        .padding(horizontal = 14.dp, vertical = if (compact) 4.dp else 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 6.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                         BrowserConsoleMode.entries.forEach { item ->
-                            com.kiyori.ui.components.KiyoriCapsuleChip(label = item.label, selected = mode == item, onClick = { mode = item }, enabled = !busy, compact = true)
+                            KiyoriCapsuleChip(
+                                label = item.label,
+                                selected = mode == item,
+                                onClick = { mode = item },
+                                enabled = !busy,
+                                compact = true,
+                            )
                         }
                         Box {
-                            AssistChip(onClick = { showExamples = true }, enabled = !busy, label = { Text("快捷片段") }, shape = KiyoriUiShapes.control)
-                            DropdownMenu(showExamples, onDismissRequest = { showExamples = false }) {
+                            KiyoriCapsuleChip(
+                                label = "快捷片段",
+                                selected = showExamples,
+                                icon = Icons.Outlined.Code,
+                                enabled = !busy,
+                                compact = true,
+                                onClick = { showExamples = true },
+                            )
+                            DropdownMenu(
+                                expanded = showExamples,
+                                onDismissRequest = { showExamples = false },
+                                shape = WebSessionBrowserPopupShape,
+                                containerColor = mist.sheetFallbackFill,
+                                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.sheetHairline),
+                                shadowElevation = WebSessionBrowserPopupElevation,
+                            ) {
                                 listOf(
                                     Triple("页面信息", BrowserConsoleMode.EXPRESSION, "({title: document.title, url: location.href, readyState: document.readyState, charset: document.characterSet})"),
                                     Triple("Cookie", BrowserConsoleMode.EXPRESSION, "document.cookie"),
@@ -292,18 +421,45 @@ internal fun BrowserConsoleContent(tools: BrowserPageTools, webView: WebView, do
                                     Triple("性能指标", BrowserConsoleMode.EXPRESSION, "performance.getEntriesByType('navigation')[0]?.toJSON?.() ?? performance.timing"),
                                     Triple("多行脚本", BrowserConsoleMode.SCRIPT, "const links = document.querySelectorAll('a');\nconsole.log('链接数量', links.length);\nreturn Array.from(links).slice(0, 5).map(a => a.href);"),
                                 ).forEach { (label, snippetMode, code) ->
-                                    DropdownMenuItem(text = { Text(label) }, onClick = { source = code; oversizedInput = false; mode = snippetMode; showExamples = false })
+                                    DropdownMenuItem(
+                                        text = { Text(label, style = MaterialTheme.typography.bodyMedium) },
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                        onClick = { source = code; oversizedInput = false; mode = snippetMode; showExamples = false },
+                                    )
                                 }
                             }
                         }
                         Box {
-                            AssistChip(onClick = { showHistory = true }, enabled = history.isNotEmpty() && !busy,
-                                leadingIcon = { Icon(Icons.Outlined.History, null, Modifier.size(16.dp)) },
-                                label = { Text("历史") }, shape = KiyoriUiShapes.control)
-                            DropdownMenu(showHistory, onDismissRequest = { showHistory = false }) {
+                            KiyoriCapsuleChip(
+                                label = "历史",
+                                selected = showHistory,
+                                icon = Icons.Outlined.History,
+                                enabled = history.isNotEmpty() && !busy,
+                                compact = true,
+                                onClick = { showHistory = true },
+                            )
+                            DropdownMenu(
+                                expanded = showHistory,
+                                onDismissRequest = { showHistory = false },
+                                shape = WebSessionBrowserPopupShape,
+                                containerColor = mist.sheetFallbackFill,
+                                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.sheetHairline),
+                                shadowElevation = WebSessionBrowserPopupElevation,
+                            ) {
                                 history.forEach { (savedMode, code) ->
-                                    DropdownMenuItem(text = { Text("${savedMode.label} · $code", maxLines = 2, overflow = TextOverflow.Ellipsis, fontFamily = FontFamily.Monospace) },
-                                        onClick = { source = code; oversizedInput = false; mode = savedMode; showHistory = false })
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = "${savedMode.label} · $code",
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                                fontFamily = FontFamily.Monospace,
+                                                style = MaterialTheme.typography.bodySmall,
+                                            )
+                                        },
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                        onClick = { source = code; oversizedInput = false; mode = savedMode; showHistory = false },
+                                    )
                                 }
                             }
                         }
@@ -311,37 +467,94 @@ internal fun BrowserConsoleContent(tools: BrowserPageTools, webView: WebView, do
                     KiyoriOutlinedTextField(
                         value = source,
                         onValueChange = { oversizedInput = it.length > BROWSER_CONSOLE_SOURCE_LIMIT; if (!oversizedInput) source = it },
-                        modifier = Modifier.fillMaxWidth().heightIn(max = if (compact) 84.dp else 118.dp).onPreviewKeyEvent { event ->
+                        modifier = Modifier.fillMaxWidth().heightIn(max = if (compact) 64.dp else 118.dp).onPreviewKeyEvent { event ->
                             if (event.type == KeyEventType.KeyDown && event.key == Key.Enter && (event.isCtrlPressed || event.isMetaPressed)) { run(); true } else false
                         },
-                        enabled = !busy, minLines = 1, maxLines = if (compact) 2 else 4,
+                        enabled = !busy,
+                        minLines = 1,
+                        maxLines = if (compact) 2 else 4,
                         placeholder = { Text(if (mode == BrowserConsoleMode.EXPRESSION) "输入表达式，如 document.title" else "输入脚本，用 return 返回结果") },
                         isError = oversizedInput,
                         supportingText = if (oversizedInput) { { Text("超出 32000 字符上限") } } else null,
-                        textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        textStyle = KiyoriTextStyles.mono(MaterialTheme.typography.bodySmall),
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
                     )
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(if (source.isEmpty()) "支持 await · Ctrl+Enter 运行" else "${source.length} 字符",
-                            Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (source.isNotEmpty() && !busy) TextButton(onClick = { source = ""; oversizedInput = false }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("清空输入") }
-                        if (busy) OutlinedButton(onClick = { job?.cancel() }, shape = KiyoriUiShapes.control) { Text("停止等待") }
-                        else Button(onClick = ::run, enabled = !oversizedInput && source.isNotBlank() && currentPage(), shape = KiyoriUiShapes.control) {
-                            Icon(Icons.Outlined.PlayArrow, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("运行")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = if (source.isEmpty()) "支持 await · Ctrl+Enter 运行" else "${source.length} 字符",
+                            modifier = Modifier.weight(1f),
+                            style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelSmall),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (source.isNotEmpty() && !busy) {
+                            TextButton(
+                                onClick = { source = ""; oversizedInput = false },
+                                contentPadding = PaddingValues(horizontal = 8.dp),
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) { Text("清空输入") }
+                        }
+                        if (busy) {
+                            val cancelInteraction = remember { MutableInteractionSource() }
+                            OutlinedButton(
+                                onClick = { job?.cancel() },
+                                interactionSource = cancelInteraction,
+                                shape = KiyoriUiShapes.control,
+                                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.pillHairline),
+                                colors = ButtonDefaults.outlinedButtonColors(containerColor = mist.pillFill),
+                                modifier = Modifier.heightIn(min = 48.dp).kiyoriPressScale(cancelInteraction),
+                            ) { Text("停止等待") }
+                        } else {
+                            val runEnabled = !oversizedInput && source.isNotBlank() && currentPage()
+                            val runInteraction = remember { MutableInteractionSource() }
+                            Button(
+                                onClick = ::run,
+                                enabled = runEnabled,
+                                interactionSource = runInteraction,
+                                shape = KiyoriUiShapes.control,
+                                elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
+                                modifier = Modifier.heightIn(min = 48.dp).kiyoriPressScale(runInteraction, enabled = runEnabled),
+                            ) {
+                                Icon(Icons.Outlined.PlayArrow, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("运行")
+                            }
                         }
                     }
                 }
             } else {
-                WebSessionSearchField(query, { query = it }, { query = "" }, "筛选日志或来源", WebSessionBrowserMenuTone.TOOLBOX,
-                    Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                WebSessionSearchField(
+                    query,
+                    { query = it },
+                    { query = "" },
+                    "筛选日志或来源",
+                    WebSessionBrowserMenuTone.TOOLBOX,
+                    Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     listOf(
                         "全部" to "全部 (${logs.size})",
                         "错误" to "错误 ($errorLogCount)",
                         "警告" to "警告 ($warnLogCount)",
                         "消息" to "消息 ($infoLogCount)",
-                    ).forEach { (key, label) -> WebSessionFilterChip(label, level == key, WebSessionBrowserMenuTone.TOOLBOX, { level = key }) }
-                    com.kiyori.ui.components.KiyoriCapsuleChip(
+                    ).forEach { (key, label) ->
+                        KiyoriCapsuleChip(
+                            label = label,
+                            selected = level == key,
+                            onClick = { level = key },
+                            compact = true,
+                        )
+                    }
+                    KiyoriCapsuleChip(
                         label = "跟随",
                         selected = followLogs,
                         onClick = { followLogs = !followLogs },
@@ -349,43 +562,105 @@ internal fun BrowserConsoleContent(tools: BrowserPageTools, webView: WebView, do
                         compact = true,
                     )
                 }
+                HorizontalDivider(
+                    thickness = KiyoriSurfaceTokens.outlineWidth,
+                    color = mist.chromeHairline,
+                )
                 LaunchedEffect(filteredLogs.lastOrNull()?.id, followLogs, query, level) {
                     if (followLogs && filteredLogs.isNotEmpty()) logListState.scrollToItem(filteredLogs.lastIndex)
                 }
-                LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = logListState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    state = logListState,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     if (filteredLogs.isEmpty()) item {
                         if (compact) {
-                            Text(if (logs.isEmpty()) "暂无控制台日志" else "无匹配日志",
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(12.dp))
+                            Text(
+                                text = if (logs.isEmpty()) "暂无控制台日志" else "无匹配日志",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(12.dp),
+                            )
                         } else {
-                            KiyoriStateMessage(
-                                title = if (logs.isEmpty()) "暂无控制台日志" else "无匹配日志",
+                            WebSessionEmptyState(
                                 icon = Icons.Outlined.Terminal,
+                                title = if (logs.isEmpty()) "暂无控制台日志" else "无匹配日志",
+                                tone = WebSessionBrowserMenuTone.TOOLBOX,
                             )
                         }
                     }
                     items(filteredLogs, key = { it.id }) { entry ->
+                        val isErrorLog = entry.level == "error"
                         val levelColors = when (entry.level) {
                             "error" -> KiyoriSemanticTone.RED
                             "warning", "warn" -> KiyoriSemanticTone.ORANGE
                             else -> KiyoriSemanticTone.BLUE
                         }.resolveColors()
-                        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = KiyoriUiShapes.small) {
-                            Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(entry.level.uppercase(), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = levelColors.content,
-                                        modifier = Modifier.background(levelColors.container, KiyoriUiShapes.extraSmall).padding(horizontal = 5.dp, vertical = 1.dp))
-                                    Text(java.text.DateFormat.getTimeInstance().format(java.util.Date(entry.timestamp)),
-                                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                                    IconButton(onClick = { copyText("控制台日志", entry.message) }, modifier = Modifier.size(48.dp)) {
-                                        Icon(Icons.Outlined.ContentCopy, "复制日志", Modifier.size(16.dp))
+                        KiyoriGlassCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            cornerRadius = 14.dp,
+                            containerColor = if (isErrorLog) levelColors.container.copy(alpha = 0.24f) else null,
+                            borderColor = if (isErrorLog) levelColors.icon.copy(alpha = 0.32f) else null,
+                        ) {
+                            Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(3.dp)
+                                        .fillMaxSize()
+                                        .background(levelColors.icon),
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f).padding(start = 10.dp, end = 6.dp, top = 7.dp, bottom = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(
+                                            text = entry.level.uppercase(),
+                                            style = KiyoriTextStyles.mono(MaterialTheme.typography.labelSmall),
+                                            fontWeight = FontWeight.Bold,
+                                            color = levelColors.content,
+                                            modifier = Modifier
+                                                .background(levelColors.container, KiyoriUiShapes.extraSmall)
+                                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                                        )
+                                        Text(
+                                            text = java.text.DateFormat.getTimeInstance().format(java.util.Date(entry.timestamp)),
+                                            style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelSmall),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        val copyInteraction = remember { MutableInteractionSource() }
+                                        IconButton(
+                                            onClick = { copyText("控制台日志", entry.message) },
+                                            interactionSource = copyInteraction,
+                                            modifier = Modifier.size(48.dp).kiyoriPressScale(copyInteraction),
+                                        ) {
+                                            Icon(Icons.Outlined.ContentCopy, "复制日志", Modifier.size(16.dp))
+                                        }
+                                    }
+                                    SelectionContainer {
+                                        Text(
+                                            text = entry.message,
+                                            style = KiyoriTextStyles.mono(MaterialTheme.typography.bodySmall),
+                                            modifier = Modifier.padding(end = 6.dp),
+                                        )
+                                    }
+                                    if (!entry.sourceId.isNullOrBlank()) {
+                                        Text(
+                                            text = "${entry.sourceId}:${entry.lineNumber ?: 0}",
+                                            style = KiyoriTextStyles.mono(MaterialTheme.typography.labelSmall),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(end = 6.dp),
+                                        )
                                     }
                                 }
-                                SelectionContainer { Text(entry.message, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
-                                if (!entry.sourceId.isNullOrBlank()) Text("${entry.sourceId}:${entry.lineNumber ?: 0}",
-                                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }

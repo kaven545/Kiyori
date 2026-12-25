@@ -114,10 +114,12 @@ import com.kiyori.data.preferences.ScreenControlFinishBehavior
 import com.kiyori.data.preferences.SmallWindowSizePreset
 import com.kiyori.data.repository.UIHierarchyManager
 import com.kiyori.design.theme.KIYORI_SECONDARY_BAR_CONTENT_HEIGHT_DP
+import com.kiyori.design.theme.KiyoriIconRole
 import com.kiyori.design.theme.KiyoriSubagentIcons
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.rememberKiyoriUiTokens
+import com.kiyori.design.theme.resolveKiyoriIconColors
 import com.kiyori.runtime.extensions.plugins.screencontrol.NativeScreenControlPlugin
 import com.kiyori.runtime.tools.agent.PhoneAutomationTaskLogStore
 import com.kiyori.runtime.tools.agent.PhoneAutomationTaskRecord
@@ -265,6 +267,7 @@ fun VirtualDisplayHeaderCapsule(
             }
         }
         else -> {
+            val screenControlColors = resolveKiyoriIconColors(KiyoriIconRole.DOWNLOAD, colors)
             Surface(
                 onClick = { drawerOpen = true },
                 modifier = modifier
@@ -282,8 +285,8 @@ fun VirtualDisplayHeaderCapsule(
                     Icon(
                         imageVector = KiyoriSubagentIcons.ScreenControl,
                         contentDescription = null,
-                        tint = if (pluginEnabled) colors.primary else colors.onSurfaceVariant.copy(alpha = 0.45f),
-                        modifier = Modifier.size(18.dp),
+                        tint = if (pluginEnabled) screenControlColors.icon else colors.onSurfaceVariant.copy(alpha = 0.45f),
+                        modifier = Modifier.size(19.dp),
                     )
                 }
             }

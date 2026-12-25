@@ -12,15 +12,78 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
+
+/**
+ * Dialog 窗口内统一返回分发注册表：
+ * Dialog 拥有独立窗口，系统 Back 会先触发 Dialog.onDismissRequest 而不是 Activity BackHandler。
+ * 通过该注册表按后进先出顺序依次执行：搜索/多选退出 -> 抽屉内二级页出栈 -> 脏表单确认 -> 关闭最外层抽屉。
+ */
+@Stable
+internal class KiyoriSheetBackRegistry {
+    private val interceptors = mutableListOf<() -> Boolean>()
+
+    fun register(interceptor: () -> Boolean): () -> Unit {
+        interceptors.add(interceptor)
+        return { interceptors.remove(interceptor) }
+    }
+
+    fun dispatchBack(): Boolean {
+        for (index in interceptors.lastIndex downTo 0) {
+            val interceptor = interceptors.getOrNull(index) ?: continue
+            if (interceptor()) {
+                return true
+            }
+        }
+        return false
+    }
+}
+
+internal val LocalKiyoriSheetBackRegistry = compositionLocalOf<KiyoriSheetBackRegistry?> { null }
+
+/**
+ * 底部抽屉内子状态（如搜索、多选、子面板）统一返回拦截器：
+ * - 在 [KiyoriModalBottomDrawer] 的 Dialog 窗口内优先拦截窗口级 Back；
+ * - 在非 Dialog 内联底部抽屉中同步接入标准 [BackHandler]。
+ */
+@Composable
+internal fun KiyoriSheetBackHandler(
+    enabled: Boolean,
+    onBack: () -> Unit,
+) {
+    val registry = LocalKiyoriSheetBackRegistry.current
+    val currentEnabled by rememberUpdatedState(enabled)
+    val currentOnBack by rememberUpdatedState(onBack)
+
+    if (registry != null) {
+        DisposableEffect(registry) {
+            val unregister =
+                registry.register {
+                    if (currentEnabled) {
+                        currentOnBack()
+                        true
+                    } else {
+                        false
+                    }
+                }
+            onDispose { unregister() }
+        }
+    }
+    BackHandler(enabled = enabled && registry == null) {
+        currentOnBack()
+    }
+}
 
 /**
  * 底部抽屉关闭方式约定（对标 dsh-Go SheetDismissal）：
@@ -86,7 +149,7 @@ internal fun <T : Any> KiyoriSheetNavigator(
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val dir = if (rtl) -1 else 1
 
-    BackHandler(enabled = backStack.canPop) {
+    KiyoriSheetBackHandler(enabled = backStack.canPop) {
         backStack.pop()
     }
 

@@ -98,11 +98,14 @@ import com.kiyori.design.theme.AppBackgroundLayer
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.LocalKiyoriResolvedAppearance
 import com.kiyori.design.theme.LocalLiquidGlassBackdrop
 import com.kiyori.design.theme.LocalWaterGlassState
 import com.kiyori.design.theme.getTextColorForBackground
 import com.kiyori.design.theme.isLiquidGlassSupported
 import com.kiyori.design.theme.isWaterGlassSupported
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.rememberKiyoriUiTokens
 import com.kiyori.design.theme.resolveColors
@@ -1177,8 +1180,25 @@ private fun AIChatScreenContent(
         } else {
             null
         }
+    val mist = kiyoriMistBackdropColors()
+    val resolvedAppearance = LocalKiyoriResolvedAppearance.current
+    val backdropReducedMotion = rememberKiyoriReducedMotion()
+    val isVideoWallpaper =
+        hasBackgroundImageFromPrefs &&
+            backgroundMediaType == UserPreferencesManager.MEDIA_TYPE_VIDEO
+    // 非当前页、被全屏浮层遮挡或开启减少动效时卸载视频背景播放器，释放解码与 GPU 功耗。
+    val shouldRenderActiveWallpaper =
+        hasBackgroundImageFromPrefs && (
+            !isVideoWallpaper || (
+                isCurrentScreen &&
+                    !backdropReducedMotion &&
+                    !showWebView &&
+                    !showAiComputer &&
+                    !showConversationDetails
+                )
+            )
     Box(modifier = Modifier.fillMaxSize()) {
-        if (hasBackgroundImageFromPrefs || glassSamplingPlan.needsBackgroundSamplingLayer) {
+        if (shouldRenderActiveWallpaper || glassSamplingPlan.needsBackgroundSamplingLayer) {
             Box(
                 modifier =
                     Modifier
@@ -1204,9 +1224,15 @@ private fun AIChatScreenContent(
                                 Modifier
                             },
                         )
-                        .background(backdropBaseColor),
+                        .then(
+                            if (shouldRenderActiveWallpaper) {
+                                Modifier.background(backdropBaseColor)
+                            } else {
+                                Modifier.kiyoriMistBackdrop(mist, appearance = resolvedAppearance)
+                            },
+                        ),
             ) {
-                if (hasBackgroundImageFromPrefs) {
+                if (shouldRenderActiveWallpaper) {
                     AppBackgroundLayer(
                         darkTheme = isDarkTheme,
                         useBackgroundImage = useBackgroundImage,
@@ -1739,7 +1765,9 @@ private fun AIChatScreenContent(
                     ) {},
                 contentAlignment = Alignment.Center
             ) {
-                ElevatedCard {
+                com.kiyori.ui.components.KiyoriGlassCard(
+                    tier = com.kiyori.design.theme.KiyoriSurfaceTier.SHEET,
+                ) {
                     Column(
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,

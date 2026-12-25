@@ -21,10 +21,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
+import androidx.compose.ui.unit.sp
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.LocalHazeState
@@ -99,20 +102,26 @@ fun GlassMediumFlexibleTopAppBar(
     )
     val subtitleText = subtitle?.takeIf { it.isNotBlank() }
     // 固定表示不随内容滚动折叠，不能把系统大字体也锁进60dp；副标题同样计入所需行高。
-    val titleStyle = LegadoTheme.typography.titleLarge
+    val titleStyle = if (mistTokens != null) {
+        LegadoTheme.typography.titleLarge.copy(fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+    } else {
+        LegadoTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold)
+    }
     val subtitleStyle = LegadoTheme.typography.labelSmall
     val pinnedBarHeight = with(LocalDensity.current) {
         val titleHeight = (if (titleStyle.lineHeight.isSpecified) titleStyle.lineHeight else titleStyle.fontSize).toDp()
         val subtitleHeight = if (subtitleText == null) 0.dp else
             (if (subtitleStyle.lineHeight.isSpecified) subtitleStyle.lineHeight else subtitleStyle.fontSize).toDp()
-        (titleHeight + subtitleHeight + 24.dp).coerceAtLeast(60.dp)
+        val minHeight = if (mistTokens != null) ReaderMistDimensions.topBarMinHeight else 60.dp
+        val verticalPadding = if (mistTokens != null) 20.dp else 24.dp
+        (titleHeight + subtitleHeight + verticalPadding).coerceAtLeast(minHeight)
     }
 
     Column(
         modifier = finalModifier
     ) {
         when {
-            isMiuix -> {
+            isMiuix && mistTokens == null -> {
                 // Match M3's visible system bars and cutout insets, including parent consumption.
                 MiuixTopAppBar(
                     modifier = Modifier.windowInsetsPadding(TopAppBarDefaults.windowInsets),
@@ -133,12 +142,13 @@ fun GlassMediumFlexibleTopAppBar(
             }
 
             else -> {
-                if (themeSettings.useFlexibleTopAppBar) {
+                if (mistTokens == null && themeSettings.useFlexibleTopAppBar) {
                     MediumFlexibleTopAppBar(
                         modifier = Modifier,
                         title = {
                             AdaptiveAnimatedText(
                                 text = title,
+                                modifier = Modifier.semantics { heading() },
                                 useCharMode = useCharMode,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
@@ -166,8 +176,9 @@ fun GlassMediumFlexibleTopAppBar(
                             Column {
                                 AdaptiveAnimatedText(
                                     text = title,
+                                    modifier = Modifier.semantics { heading() },
                                     useCharMode = useCharMode,
-                                    style = LegadoTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    style = titleStyle,
                                     color = contentColor,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -185,7 +196,7 @@ fun GlassMediumFlexibleTopAppBar(
                         },
                         navigationIcon = navigationIcon,
                         actions = {
-                            Box(modifier = Modifier.padding(end = 12.dp)) {
+                            Box(modifier = Modifier.padding(end = if (mistTokens != null) 4.dp else 12.dp)) {
                                 TopBarActionsRow { actions() }
                             }
                         },
@@ -199,7 +210,7 @@ fun GlassMediumFlexibleTopAppBar(
         bottomContent?.invoke(this)
         if (mistTokens != null) {
             val hairlineColor = lerp(
-                mistTokens.chromeHairline.copy(alpha = mistTokens.chromeHairline.alpha * 0.55f),
+                Color.Transparent,
                 mistTokens.chromeHairline,
                 scrollFraction,
             )
@@ -225,6 +236,10 @@ object GlassTopAppBarDefaults {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     fun defaultScrollBehavior(): GlassTopAppBarScrollBehavior {
+        if (rememberReaderMistTokens() != null) {
+            val m3Behavior = TopAppBarDefaults.pinnedScrollBehavior()
+            return remember(m3Behavior) { M3GlassScrollBehavior(m3Behavior) }
+        }
         val configuration = LocalAppUiConfiguration.current
         val composeEngine = configuration.appShell.composeEngine
 

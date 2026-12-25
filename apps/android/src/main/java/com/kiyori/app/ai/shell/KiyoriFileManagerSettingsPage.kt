@@ -61,7 +61,7 @@ import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-internal const val KIYORI_FILE_MANAGER_SETTINGS_PAGE_TITLE = "文件管理器"
+internal const val KIYORI_FILE_MANAGER_SETTINGS_PAGE_TITLE = "文件管理"
 
 /** 状态使用稳定枚举，调整显示文案不会改变操作分派或丢失恢复中的面板。 */
 internal enum class FileSettingsPanel(val title: String) {

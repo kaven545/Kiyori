@@ -140,7 +140,9 @@ class KiyoriSettingsDesignContractTest {
         assertTrue(nav.contains("PrimaryDestination.MINI_APP_HOME"))
         assertTrue(nav.contains("PrimaryDestination.FILE_MANAGEMENT_HOME"))
         assertTrue(nav.contains("PrimaryDestination.SETTINGS_HOME"))
-        assertTrue(nav.contains("useMistChrome"))
+        assertTrue(nav.contains("mistColors.chromeFill"))
+        assertTrue(nav.contains("mistColors.chromeHairline"))
+        assertFalse(nav.contains("useMistChrome"))
 
         listOf(
             "app/ai/shell/KiyoriMinusOnePage.kt",
@@ -169,8 +171,10 @@ class KiyoriSettingsDesignContractTest {
         assertTrue(bottomDrawer.contains("mistColors.sheetRim"))
 
         val biliBar = source("feature/bilibili/BiliHubScreen.kt")
-        assertTrue(biliBar.contains("mistColors.chromeFill"))
-        assertTrue(biliBar.contains("mistColors.chromeHairline"))
+        assertTrue(biliBar.contains("KiyoriMediaBottomBar("))
+        val mediaChrome = source("ui/components/KiyoriMediaHubChrome.kt")
+        assertTrue(mediaChrome.contains("mistColors.chromeFill"))
+        assertTrue(mediaChrome.contains("mistColors.chromeHairline"))
 
         val bangumi = source("feature/bilibili/bangumi/BangumiScreen.kt")
         assertTrue(bangumi.contains("KiyoriGlassCard(") || bangumi.contains("mistColors.cardHairline"))

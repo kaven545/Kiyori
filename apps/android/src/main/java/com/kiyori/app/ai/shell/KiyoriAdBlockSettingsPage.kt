@@ -79,7 +79,7 @@ import java.util.Date
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-internal const val KIYORI_AD_BLOCK_SETTINGS_PAGE_TITLE = "广告拦截器"
+internal const val KIYORI_AD_BLOCK_SETTINGS_PAGE_TITLE = "广告拦截"
 
 private enum class KiyoriAdBlockSettingsSection(
     val title: String,

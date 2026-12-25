@@ -18,14 +18,19 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -69,6 +74,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected as semanticsSelected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -91,7 +99,6 @@ import com.kiyori.ui.components.KiyoriDialogConfirmButton
 import com.kiyori.ui.components.KiyoriDialogDismissButton
 import com.kiyori.ui.components.KiyoriGlassIconButton
 import com.kiyori.ui.components.KiyoriOutlinedTextField
-import com.kiyori.ui.components.KiyoriStatusBarSurface
 import com.kiyori.ui.components.KiyoriTopBarActions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -264,11 +271,11 @@ internal fun QbTopBar(
 ) {
     val mist = kiyoriMistBackdropColors()
     Column(Modifier.fillMaxWidth()) {
-        KiyoriStatusBarSurface(color = Color.Transparent)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 54.dp)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                .heightIn(min = 56.dp)
                 .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -285,6 +292,7 @@ internal fun QbTopBar(
             Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
                 Text(
                     text = title,
+                    modifier = Modifier.semantics { heading() },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -504,8 +512,9 @@ internal fun QbFilterChipBox(
         Row(
             modifier = Modifier
                 .clip(chipShape)
-                .clickable(onClick = onClick)
-                .heightIn(min = 44.dp)
+                .clickable(enabled = enabled, onClick = onClick)
+                .semantics { this.semanticsSelected = selected && enabled }
+                .heightIn(min = 48.dp)
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp),

@@ -419,40 +419,205 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
     fun addEntry(id: String, title: String, path: String, description: String, target: KiyoriSettingsSearchTarget, keywords: String = "") {
         add(KiyoriSettingsSearchEntry(id, title, path, description, target, keywords))
     }
-    kiyoriSettingsHomeGroups.flatten().forEach { entry ->
-        val target = when (entry.action) {
-            KiyoriSettingsHomeAction.NONE -> null
-            KiyoriSettingsHomeAction.OPEN_ACCOUNT_CONNECTIONS -> detail(KiyoriSettingsDetail.ACCOUNT_CONNECTIONS_SETTINGS)
-            KiyoriSettingsHomeAction.OPEN_AI_ASSISTANT -> detail(KiyoriSettingsDetail.SETTINGS)
-            KiyoriSettingsHomeAction.OPEN_APPEARANCE_SETTINGS -> detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS)
-            KiyoriSettingsHomeAction.OPEN_DATA_SETTINGS -> detail(KiyoriSettingsDetail.DATA_MANAGEMENT_SETTINGS)
-            KiyoriSettingsHomeAction.OPEN_BROWSER_SETTINGS -> page(KiyoriSettingsRoute.BROWSER)
-            KiyoriSettingsHomeAction.OPEN_DOWNLOAD_SETTINGS -> page(KiyoriSettingsRoute.DOWNLOAD)
-            KiyoriSettingsHomeAction.OPEN_PLAYER_SETTINGS -> page(KiyoriSettingsRoute.PLAYER)
-            KiyoriSettingsHomeAction.OPEN_MUSIC_SETTINGS -> page(KiyoriSettingsRoute.MUSIC)
-            KiyoriSettingsHomeAction.OPEN_READING_SETTINGS -> KiyoriSettingsSearchTarget.Tool(ToolSettingsDestination.READER)
-            KiyoriSettingsHomeAction.OPEN_FILE_MANAGER_SETTINGS -> page(KiyoriSettingsRoute.FILE_MANAGER)
-            KiyoriSettingsHomeAction.OPEN_MINI_APP_SETTINGS -> page(KiyoriSettingsRoute.MINI_APPS)
-            KiyoriSettingsHomeAction.OPEN_AD_BLOCK_SETTINGS -> page(KiyoriSettingsRoute.AD_BLOCK_OVERVIEW)
-            KiyoriSettingsHomeAction.OPEN_STORAGE_PATHS -> page(KiyoriSettingsRoute.STORAGE_PATHS)
-            KiyoriSettingsHomeAction.OPEN_PERMISSIONS -> page(KiyoriSettingsRoute.PERMISSIONS)
-            KiyoriSettingsHomeAction.OPEN_NETWORK_PROXY -> page(KiyoriSettingsRoute.NETWORK_PROXY)
-            KiyoriSettingsHomeAction.OPEN_LOG_CONSOLE -> page(KiyoriSettingsRoute.LOG_CONSOLE)
-            KiyoriSettingsHomeAction.OPEN_ONBOARDING_REVIEW -> page(KiyoriSettingsRoute.ONBOARDING_REVIEW)
-            KiyoriSettingsHomeAction.OPEN_ABOUT_KIYORI -> page(KiyoriSettingsRoute.MORE_FEATURES)
-            KiyoriSettingsHomeAction.OPEN_MORE_FEATURES -> page(KiyoriSettingsRoute.MORE_FEATURES)
+    // 严格由唯一事实源 kiyoriSettingsHomeSections 驱动首页与系统设置索引，不再遍历第二套重复目录。
+    kiyoriSettingsHomeSections.forEach { section ->
+        val sectionPath = if (section.title.isNotBlank()) "$settingsRoot › ${section.title}" else settingsRoot
+        section.entries.forEach { entry ->
+            val title = entry.titleRes?.let(resolveString) ?: entry.title
+            when (entry.action) {
+                KiyoriSettingsHomeAction.NONE -> Unit
+                KiyoriSettingsHomeAction.OPEN_ACCOUNT_CONNECTIONS -> addEntry(
+                    "home.${entry.action}",
+                    title,
+                    sectionPath,
+                    "管理 Kiyori 账号、模型服务商与第三方平台连接",
+                    detail(KiyoriSettingsDetail.ACCOUNT_CONNECTIONS_SETTINGS),
+                    "账号 我的账号 登录 授权 account",
+                )
+                KiyoriSettingsHomeAction.OPEN_AI_ASSISTANT -> addEntry(
+                    "home.${entry.action}",
+                    title,
+                    sectionPath,
+                    "管理智能体引擎、模型配置、角色提示词与交互能力",
+                    detail(KiyoriSettingsDetail.SETTINGS),
+                    "AI 助手 智能体 智能体设置 agent assistant",
+                )
+                KiyoriSettingsHomeAction.OPEN_VOICE_CENTER -> addEntry(
+                    "home.${entry.action}",
+                    title,
+                    sectionPath,
+                    "统一管理语音识别、语音合成、语音唤醒、朗读与听书及语音工作台",
+                    page(KiyoriSettingsRoute.VOICE_CENTER),
+                    "语音 语音设置 语音服务 识别 合成 唤醒 朗读 听书 听写 语音转文字 文字转语音 STT ASR TTS voice speech",
+                )
+                KiyoriSettingsHomeAction.OPEN_READING_SETTINGS -> addEntry(
+                    "home.${entry.action}",
+                    title,
+                    sectionPath,
+                    "打开内置阅读器书架、排版、书源与听书设置",
+                    KiyoriSettingsSearchTarget.Tool(ToolSettingsDestination.READER),
+                    "阅读 阅读设置 书架 书源 听书 reader reading",
+                )
+                KiyoriSettingsHomeAction.OPEN_BROWSER_SETTINGS -> addEntry(
+                    "home.${entry.action}",
+                    title,
+                    sectionPath,
+                    "管理浏览器主页、脚本扩展、广告拦截与网站数据",
+                    page(KiyoriSettingsRoute.BROWSER),
+                    "网页浏览器 浏览器 上网 广告拦截 browser",
+                )
+                KiyoriSettingsHomeAction.OPEN_FILE_MANAGER_SETTINGS -> addEntry(
+                    "home.${entry.action}",
+                    title,
+                    sectionPath,
+                    "管理文件浏览、默认打开方式与存储目录",
+                    page(KiyoriSettingsRoute.FILE_MANAGER),
+                    "文件管理器 文件管理 存储 files",
+                )
+                KiyoriSettingsHomeAction.OPEN_DOWNLOAD_SETTINGS -> addEntry(
+                    "home.${entry.action}",
+                    title,
+                    sectionPath,
+                    "管理下载目录、并发与网络策略",
+                    page(KiyoriSettingsRoute.DOWNLOAD),
+                    "下载管理 文件下载器 下载 download",
+                )
+                KiyoriSettingsHomeAction.OPEN_MUSIC_SETTINGS -> addEntry(
+                    "home.${entry.action}",
+                    title,
+                    sectionPath,
+                    "管理音乐播放、音质、歌词与封面匹配",
+                    page(KiyoriSettingsRoute.MUSIC),
+                    "音乐播放器 音乐 音频 歌单 歌词 music",
+                )
+                KiyoriSettingsHomeAction.OPEN_PLAYER_SETTINGS -> addEntry(
+                    "home.${entry.action}",
+                    title,
+                    sectionPath,
+                    "管理视频解码、渲染引擎、字幕、弹幕与播放体验",
+                    page(KiyoriSettingsRoute.PLAYER),
+                    "视频播放器 视频播放 播放器 播放诊断 player video",
+                )
+                KiyoriSettingsHomeAction.OPEN_MINI_APP_SETTINGS -> addEntry(
+                    "home.${entry.action}",
+                    title,
+                    sectionPath,
+                    "管理工具箱布局、分组、收藏与快捷入口",
+                    page(KiyoriSettingsRoute.MINI_APPS),
+                    "工具箱 小工具 快捷入口 toolbox",
+                )
+                KiyoriSettingsHomeAction.OPEN_APPEARANCE_SETTINGS -> addEntry(
+                    "home.${entry.action}",
+                    title,
+                    sectionPath,
+                    "自定义全局主题模式、强调色、材质、主题包与语言",
+                    detail(KiyoriSettingsDetail.APPEARANCE_SETTINGS),
+                    "外观 主题 界面定制 主题包 appearance",
+                )
+                KiyoriSettingsHomeAction.OPEN_STORAGE_PATHS -> addEntry(
+                    "system.storage_cleanup",
+                    title,
+                    sectionPath,
+                    "查看存储路径、工作区、下载目录与产物占用并管理清理",
+                    page(KiyoriSettingsRoute.STORAGE_PATHS),
+                    "存储与清理 存储 清理 缓存 磁盘 空间 目录 产物 更多功能 storage cleanup cache paths",
+                )
+                KiyoriSettingsHomeAction.OPEN_DATA_SETTINGS -> addEntry(
+                    "home.${entry.action}",
+                    title,
+                    sectionPath,
+                    "备份与恢复对话、偏好与配置数据",
+                    detail(KiyoriSettingsDetail.DATA_MANAGEMENT_SETTINGS),
+                    "数据备份 备份与恢复 聊天记录 backup",
+                )
+                KiyoriSettingsHomeAction.OPEN_PERMISSIONS -> addEntry(
+                    "more.${KiyoriMoreFeaturesSettingsAction.OPEN_PERMISSIONS}",
+                    title,
+                    sectionPath,
+                    "查看并授权应用权限、系统访问及无障碍 / Shizuku / Root 等高级设备能力",
+                    page(KiyoriSettingsRoute.PERMISSIONS),
+                    "权限 权限管理 系统权限 无障碍 Shizuku 通知 存储 更多功能 permissions",
+                )
+                KiyoriSettingsHomeAction.OPEN_NETWORK_PROXY -> addEntry(
+                    "more.${KiyoriMoreFeaturesSettingsAction.OPEN_NETWORK_PROXY}",
+                    title,
+                    sectionPath,
+                    "管理应用内 Mihomo 订阅、节点测速、策略组与模块分流规则",
+                    page(KiyoriSettingsRoute.NETWORK_PROXY),
+                    "代理 Mihomo 节点 订阅 分流 更多功能 proxy vpn",
+                )
+                KiyoriSettingsHomeAction.OPEN_LOG_CONSOLE -> addEntry(
+                    "more.${KiyoriMoreFeaturesSettingsAction.OPEN_LOG_CONSOLE}",
+                    title,
+                    sectionPath,
+                    "统一查看、筛选与导出应用、扩展、阅读、阅读崩溃与图片生成日志，并直达当前会话诊断",
+                    page(KiyoriSettingsRoute.LOG_CONSOLE),
+                    "日志 日志控制台 诊断 诊断与日志 崩溃 阅读崩溃 图片生成 图片生成日志 播放诊断 网页调试 排查 导出 更多功能 diagnostics logs console crash",
+                )
+                KiyoriSettingsHomeAction.OPEN_ONBOARDING_REVIEW -> addEntry(
+                    "more.${KiyoriMoreFeaturesSettingsAction.OPEN_ONBOARDING_REVIEW}",
+                    title,
+                    sectionPath,
+                    "随时回顾核心入口与功能分布，保留已有数据与授权",
+                    page(KiyoriSettingsRoute.ONBOARDING_REVIEW),
+                    "重新查看首次引导 引导 首次引导 使用引导 新手 更多功能 onboarding",
+                )
+                KiyoriSettingsHomeAction.OPEN_ABOUT_KIYORI -> addEntry(
+                    "system.about",
+                    title,
+                    sectionPath,
+                    "查看版本信息、开源许可、用户协议与隐私政策",
+                    page(KiyoriSettingsRoute.ABOUT),
+                    "关于 关于 Kiyori 版本 许可 协议 隐私政策 开源 更多功能 about version license legal",
+                )
+                KiyoriSettingsHomeAction.OPEN_AD_BLOCK_SETTINGS -> addEntry(
+                    "home.${entry.action}",
+                    title,
+                    sectionPath,
+                    "管理广告过滤规则与订阅",
+                    page(KiyoriSettingsRoute.AD_BLOCK_OVERVIEW),
+                    "广告拦截 广告拦截器 adblock",
+                )
+                KiyoriSettingsHomeAction.OPEN_MORE_FEATURES -> addEntry(
+                    "home.${entry.action}",
+                    title,
+                    sectionPath,
+                    "打开更多系统设置",
+                    page(KiyoriSettingsRoute.MORE_FEATURES),
+                    "更多功能 more features",
+                )
+            }
         }
-        val extraKeywords = if (entry.action == KiyoriSettingsHomeAction.OPEN_AI_ASSISTANT) {
-            "AI 助手 智能体设置 agent assistant"
-        } else {
-            ""
-        }
-        val title = entry.titleRes?.let(resolveString) ?: entry.title
-        if (target != null) addEntry("home.${entry.action}", title, settingsRoot, "打开${title}设置", target, extraKeywords)
     }
+    // 语音中心子入口索引（不与既有 STT / TTS / 唤醒详情 ID 冲突）
+    val voiceRootPath = "$settingsRoot › $KIYORI_VOICE_CENTER_PAGE_TITLE"
+    addEntry(
+        "voice.read_aloud",
+        "朗读与听书",
+        "$voiceRootPath › 对话与阅读",
+        "配置阅读器音色池、多角色识别与背景音乐",
+        page(KiyoriSettingsRoute.VOICE_CENTER),
+        "朗读 听书 有声书 音色池 多角色 背景音乐 read aloud audiobook",
+    )
+    addEntry(
+        "voice.stt_workbench",
+        "语音转文字",
+        "$voiceRootPath › 语音工具",
+        "从语音中心打开本地与在线语音实时听写与转录工作台",
+        page(KiyoriSettingsRoute.VOICE_CENTER),
+        "语音转文字 听写 转录 STT ASR dictation",
+    )
+    addEntry(
+        "voice.tts_workbench",
+        "文字转语音",
+        "$voiceRootPath › 语音工具",
+        "从语音中心打开文本与文件语音合成导出工作台",
+        page(KiyoriSettingsRoute.VOICE_CENTER),
+        "文字转语音 文本转语音 合成 试听 朗读 TTS",
+    )
     addAll(assistantSettingsCatalog(resolveString))
     kiyoriToolboxSpeechSettings.forEach { entry ->
-        addEntry("toolbox.${entry.detail}", resolveString(entry.titleRes), "$settingsRoot › $toolboxRoot › ${resolveString(R.string.ks_speech)}",
+        addEntry("toolbox.${entry.detail}", resolveString(entry.titleRes), "$settingsRoot › ${resolveString(R.string.ks_speech)}",
             resolveString(entry.descriptionRes), detail(entry.detail), entry.keywords)
     }
     ToolboxPanel.entries.forEach { panel ->
@@ -655,26 +820,6 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
         "帧率 浮标 FPS 全局显示 显示与行为 fps counter",
     )
 
-    // 5 分区设置首页对应的系统与帮助直达索引（避免与下方 more.* 重复产出日志控制台条目）
-    val appearanceDataPath = "$settingsRoot › 外观与数据"
-    val helpAboutPath = "$settingsRoot › 帮助与关于"
-    addEntry(
-        "system.storage_cleanup",
-        "存储与清理",
-        appearanceDataPath,
-        "查看存储路径、工作区、下载目录与产物占用并管理清理",
-        page(KiyoriSettingsRoute.STORAGE_PATHS),
-        "存储 清理 缓存 磁盘 空间 目录 产物 更多功能 storage cleanup cache paths",
-    )
-    addEntry(
-        "system.about",
-        "关于 Kiyori",
-        helpAboutPath,
-        "查看版本信息、首次引导、用户协议、隐私政策与开源许可",
-        page(KiyoriSettingsRoute.MORE_FEATURES),
-        "关于 版本 许可 协议 隐私政策 开源 更多功能 about version license legal",
-    )
-
     kiyoriDataSettingsGroups.forEach { group -> group.entries.forEach { entry ->
         val screen = when (entry.action) {
             KiyoriDataSettingsAction.OPEN_BACKUP -> KiyoriSettingsDetail.CHAT_BACKUP_SETTINGS
@@ -690,9 +835,15 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
             KiyoriBrowserSettingsAction.OPEN_PLUGIN_PERMISSIONS -> KiyoriSettingsRoute.BROWSER_PLUGIN_PERMISSIONS
             KiyoriBrowserSettingsAction.OPEN_WEB_TEXT_SIZE -> KiyoriSettingsRoute.BROWSER_TEXT_SIZE
             KiyoriBrowserSettingsAction.OPEN_PASSWORD_MANAGER -> KiyoriSettingsRoute.BROWSER_PASSWORD_MANAGER
+            KiyoriBrowserSettingsAction.OPEN_AD_BLOCK -> KiyoriSettingsRoute.AD_BLOCK_OVERVIEW
             else -> KiyoriSettingsRoute.BROWSER
         }
-        addEntry("browser.${entry.action}", entry.title, "$settingsRoot › 网页浏览器 › ${group.title}", entry.description, page(route))
+        val extraKeywords = if (entry.action == KiyoriBrowserSettingsAction.OPEN_AD_BLOCK) {
+            "广告拦截 广告拦截器 规则 过滤 屏蔽 白名单 订阅 adblock"
+        } else {
+            "浏览器 网页浏览器"
+        }
+        addEntry("browser.${entry.action}", entry.title, "$settingsRoot › 浏览器 › ${group.title}", entry.description, page(route), extraKeywords)
     } }
     kiyoriDownloadSettingsGroups.forEach { group -> group.entries.forEach { entry ->
         addEntry("download.${entry.action}", entry.title, "$settingsRoot › 下载管理 › ${group.title}", entry.description, page(KiyoriSettingsRoute.DOWNLOAD))
@@ -721,48 +872,23 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
     ).forEach { (id, title, keywords) ->
         addEntry("player.experience.$id", title, "$settingsRoot › 视频播放器 › 播放体验", "打开播放器$title", page(KiyoriSettingsRoute.PLAYER), keywords)
     }
+    // 法律与开源子入口保留在关于之下；权限、存储、代理、日志与引导已由唯一首页分区直接产出，避免重复索引。
     kiyoriMoreFeaturesSettingsGroups.forEach { group -> group.entries.forEach { entry ->
-        val route = when (entry.action) {
-            KiyoriMoreFeaturesSettingsAction.OPEN_PERMISSIONS -> KiyoriSettingsRoute.PERMISSIONS
-            KiyoriMoreFeaturesSettingsAction.OPEN_STORAGE_PATHS -> KiyoriSettingsRoute.STORAGE_PATHS
-            KiyoriMoreFeaturesSettingsAction.OPEN_ONBOARDING_REVIEW -> KiyoriSettingsRoute.ONBOARDING_REVIEW
-            KiyoriMoreFeaturesSettingsAction.OPEN_NETWORK_PROXY -> KiyoriSettingsRoute.NETWORK_PROXY
-            KiyoriMoreFeaturesSettingsAction.OPEN_LOG_CONSOLE -> KiyoriSettingsRoute.LOG_CONSOLE
-            KiyoriMoreFeaturesSettingsAction.OPEN_OPEN_SOURCE -> KiyoriSettingsRoute.OPEN_SOURCE_LICENSES
-            KiyoriMoreFeaturesSettingsAction.OPEN_USER_AGREEMENT -> KiyoriSettingsRoute.USER_AGREEMENT
-            KiyoriMoreFeaturesSettingsAction.OPEN_PRIVACY_POLICY -> KiyoriSettingsRoute.PRIVACY_POLICY
-        }
-        val breadcrumbPath = when (entry.action) {
+        val (route, extraKeywords) = when (entry.action) {
+            KiyoriMoreFeaturesSettingsAction.OPEN_OPEN_SOURCE ->
+                KiyoriSettingsRoute.OPEN_SOURCE_LICENSES to "开源 许可证 协议 更多功能 licenses open source"
+            KiyoriMoreFeaturesSettingsAction.OPEN_USER_AGREEMENT ->
+                KiyoriSettingsRoute.USER_AGREEMENT to "用户协议 服务条款 法律 更多功能 agreement terms"
+            KiyoriMoreFeaturesSettingsAction.OPEN_PRIVACY_POLICY ->
+                KiyoriSettingsRoute.PRIVACY_POLICY to "隐私 隐私政策 数据保护 更多功能 privacy policy"
             KiyoriMoreFeaturesSettingsAction.OPEN_PERMISSIONS,
+            KiyoriMoreFeaturesSettingsAction.OPEN_STORAGE_PATHS,
+            KiyoriMoreFeaturesSettingsAction.OPEN_ONBOARDING_REVIEW,
             KiyoriMoreFeaturesSettingsAction.OPEN_NETWORK_PROXY,
             KiyoriMoreFeaturesSettingsAction.OPEN_LOG_CONSOLE,
-            -> "$settingsRoot › 系统与诊断"
-            KiyoriMoreFeaturesSettingsAction.OPEN_STORAGE_PATHS -> "$settingsRoot › 外观与数据"
-            KiyoriMoreFeaturesSettingsAction.OPEN_ONBOARDING_REVIEW,
-            KiyoriMoreFeaturesSettingsAction.OPEN_OPEN_SOURCE,
-            KiyoriMoreFeaturesSettingsAction.OPEN_USER_AGREEMENT,
-            KiyoriMoreFeaturesSettingsAction.OPEN_PRIVACY_POLICY,
-            -> "$settingsRoot › 帮助与关于"
+            -> return@forEach
         }
-        val extraKeywords = when (entry.action) {
-            KiyoriMoreFeaturesSettingsAction.OPEN_PERMISSIONS ->
-                "系统权限 无障碍 Shizuku 通知 存储 更多功能 permissions"
-            KiyoriMoreFeaturesSettingsAction.OPEN_LOG_CONSOLE ->
-                "诊断 诊断与日志 日志 控制台 崩溃 排查 导出 更多功能 diagnostics logs console crash"
-            KiyoriMoreFeaturesSettingsAction.OPEN_NETWORK_PROXY ->
-                "代理 Mihomo 节点 订阅 分流 更多功能 proxy vpn"
-            KiyoriMoreFeaturesSettingsAction.OPEN_STORAGE_PATHS ->
-                "存储 路径 目录 工作区 产物 更多功能 storage paths"
-            KiyoriMoreFeaturesSettingsAction.OPEN_ONBOARDING_REVIEW ->
-                "引导 首次引导 使用引导 新手 更多功能 onboarding"
-            KiyoriMoreFeaturesSettingsAction.OPEN_OPEN_SOURCE ->
-                "开源 许可证 协议 更多功能 licenses open source"
-            KiyoriMoreFeaturesSettingsAction.OPEN_USER_AGREEMENT ->
-                "用户协议 服务条款 法律 更多功能 agreement terms"
-            KiyoriMoreFeaturesSettingsAction.OPEN_PRIVACY_POLICY ->
-                "隐私 隐私政策 数据保护 更多功能 privacy policy"
-        }
-        addEntry("more.${entry.action}", entry.title, breadcrumbPath, entry.description, page(route), extraKeywords)
+        addEntry("more.${entry.action}", entry.title, "$settingsRoot › 帮助与关于 › 关于 Kiyori", entry.description, page(route), extraKeywords)
     } }
     FileSettingsPanel.entries.forEach { panel ->
         addEntry("files.$panel", panel.title, "$settingsRoot › ${resolveString(R.string.file_manager_title)}", "打开文件管理器设置", page(KiyoriSettingsRoute.FILE_MANAGER))
@@ -936,7 +1062,7 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
         KiyoriSettingsRoute.AD_BLOCK_ELEMENT_RULES to "元素规则",
         KiyoriSettingsRoute.AD_BLOCK_ALLOW_LIST to "白名单",
         KiyoriSettingsRoute.AD_BLOCK_SUBSCRIPTIONS to "订阅管理",
-    ).forEach { (route, title) -> addEntry("adblock.$route", title, "$settingsRoot › 广告拦截器", "管理广告过滤$title", page(route)) }
+    ).forEach { (route, title) -> addEntry("adblock.$route", title, "$settingsRoot › 浏览器 › 广告拦截", "管理广告过滤$title", page(route), "广告拦截 广告拦截器 adblock") }
 }
 
 /** 多词必须全部命中；标题优先于路径、说明和别名，目录顺序作为稳定次序。 */

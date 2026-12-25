@@ -1,12 +1,14 @@
 package io.legado.app.ui.widget.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -17,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
@@ -27,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.legado.app.R
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.ReaderMistDimensions
@@ -53,21 +57,65 @@ private fun ReaderSettingsTopBar(
         LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
     }
     val barFg = LegadoTheme.colorScheme.onSurface
+    val titleStyle = if (mistTokens != null) {
+        LegadoTheme.typography.titleLarge.copy(
+            fontSize = 19.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    } else {
+        LegadoTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold)
+    }
     Row(
         Modifier.fillMaxWidth().background(barBg)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-            .heightIn(min = 52.dp).padding(start = if (onBack == null) 16.dp else 4.dp, end = 8.dp),
+            .heightIn(min = ReaderMistDimensions.topBarMinHeight)
+            .padding(
+                start = if (onBack == null) 16.dp else 8.dp,
+                end = 16.dp,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (onBack != null) IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-            Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.legado_md3_back), tint = barFg)
+        if (onBack != null) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.size(ReaderMistDimensions.touchTargetMin),
+            ) {
+                if (mistTokens != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(ReaderMistDimensions.topBarIconButtonVisualSize)
+                            .clip(CircleShape)
+                            .background(mistTokens.chromeFill)
+                            .border(
+                                ReaderMistDimensions.outlineWidth,
+                                mistTokens.chromeHairline,
+                                CircleShape,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                            contentDescription = stringResource(R.string.legado_md3_back),
+                            tint = barFg,
+                            modifier = Modifier.size(ReaderMistDimensions.topBarIconSize),
+                        )
+                    }
+                } else {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                        contentDescription = stringResource(R.string.legado_md3_back),
+                        tint = barFg,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
         }
         Text(
             title,
             Modifier.weight(1f).padding(vertical = 8.dp).semantics { heading() },
-            style = LegadoTheme.typography.titleLarge,
+            style = titleStyle,
             color = barFg,
-            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

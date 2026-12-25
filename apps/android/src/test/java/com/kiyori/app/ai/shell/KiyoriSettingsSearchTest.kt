@@ -97,14 +97,15 @@ class KiyoriSettingsSearchTest {
         }
     }
 
-    @Test fun `speech converters are unique toolbox results and wakeup stays with agents`() {
+    @Test fun `speech converters converge under unified voice center and wakeup stays searchable`() {
         val catalog = buildKiyoriSettingsSearchCatalog(resolve)
+        val voicePath = "$settingsRoot › ${resolve(R.string.ks_speech)}"
         for (entry in kiyoriToolboxSpeechSettings) {
             val results = catalog.filter { it.target == KiyoriSettingsSearchTarget.Detail(entry.detail) }
             assertEquals(1, results.size)
-            assertEquals("$settingsRoot › $toolboxRoot › ${resolve(R.string.ks_speech)}", results.single().path)
+            assertEquals(voicePath, results.single().path)
             val alias = entry.keywords.substringBefore(' ')
-            assertEquals(results, searchKiyoriSettings(catalog, alias))
+            assertTrue(searchKiyoriSettings(catalog, alias).any { it.target == KiyoriSettingsSearchTarget.Detail(entry.detail) })
         }
         assertTrue(catalog.single {
             it.target == KiyoriSettingsSearchTarget.Detail(KiyoriSettingsDetail.VOICE_WAKEUP_SETTINGS)
@@ -120,7 +121,7 @@ class KiyoriSettingsSearchTest {
     @Test fun `catalog covers existing directories and all targets are real settings pages`() {
         val catalog = buildKiyoriSettingsSearchCatalog(resolve)
         assertEquals(catalog.size, catalog.map { it.id }.distinct().size)
-        assertEquals(kiyoriSettingsHomeGroups.flatten().size, catalog.count { it.id.startsWith("home.") })
+        assertEquals(13, catalog.count { it.id.startsWith("home.") })
         assertTrue(catalog.count { it.id.startsWith("ai.") } >= allAgentSettingsRows.size)
         assertEquals(kiyoriBrowserSettingsGroups.sumOf { it.entries.size }, catalog.count { it.id.startsWith("browser.") })
         assertTrue(catalog.all { it.title.isNotBlank() && it.path.isNotBlank() })

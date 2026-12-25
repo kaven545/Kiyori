@@ -5,17 +5,19 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,6 +26,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
@@ -34,6 +37,8 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -42,6 +47,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,7 +66,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -70,7 +75,11 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBrowserNetworkEntry
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.platform.util.AppLogger
@@ -89,12 +98,11 @@ import com.kiyori.runtime.browser.browser.isThirdPartyBrowserNetworkRequest
 import com.kiyori.runtime.browser.browser.normalizeBrowserResourceIdentityUrl
 import com.kiyori.runtime.browser.browser.resolveManualBrowserDownloadFileName
 import com.kiyori.ui.common.icons.KiyoriActionIcons
+import com.kiyori.ui.components.KiyoriCapsuleChip
+import com.kiyori.ui.components.KiyoriGlassCard
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
-import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
-import java.text.DateFormat
-import java.util.Date
 import java.util.Locale
 
 private const val NETWORK_LOG_TAG = "WebSessionNetworkLog"
@@ -177,96 +185,137 @@ internal fun WebSessionBrowserNetworkLog(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        WebSessionDrawerHeader(
-            title = stringResource(R.string.web_session_network_log),
-            leadingIcon = KiyoriActionIcons.networkLog,
-            tone = WebSessionBrowserMenuTone.NETWORK_LOG,
-            keepActionsWithTitle = true,
-            actions = {
-                WebSessionHeaderOutlinedActionButton(
-                    title = stringResource(R.string.web_session_network_log_clear),
-                    enabled = entries.isNotEmpty(),
-                    tone = KiyoriSemanticTone.RED,
-                    onClick = onClear,
-                )
-            },
-        )
-
-        BrowserNetworkLogSearchField(
-            value = query,
-            onValueChange = { query = it },
-            onClear = { query = "" },
-            modifier = Modifier.padding(horizontal = 12.dp),
-        )
-
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            BrowserNetworkLogFilter.entries.forEach { filter ->
-                BrowserNetworkLogFilterChip(
-                    label = browserNetworkLogFilterLabel(filter),
-                    count = filterCounts[filter] ?: 0,
-                    selected = selectedFilter == filter,
-                    onClick = { selectedFilter = filter },
-                )
-            }
+    val mist = kiyoriMistBackdropColors()
+    val headerCountText =
+        if (entries.isEmpty()) {
+            null
+        } else if (filteredEntries.size == entries.size) {
+            "${entries.size} 条"
+        } else {
+            "${filteredEntries.size}/${entries.size}"
         }
 
-        Text(
-            text = stringResource(R.string.web_session_network_log_third_party_hint),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
-        )
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            WebSessionDrawerHeader(
+                title = stringResource(R.string.web_session_network_log),
+                leadingIcon = KiyoriActionIcons.networkLog,
+                tone = WebSessionBrowserMenuTone.NETWORK_LOG,
+                countText = headerCountText,
+                keepActionsWithTitle = true,
+                actions = {
+                    WebSessionHeaderOutlinedActionButton(
+                        title = stringResource(R.string.web_session_network_log_clear),
+                        enabled = entries.isNotEmpty(),
+                        tone = KiyoriSemanticTone.RED,
+                        onClick = onClear,
+                    )
+                },
+            )
 
-        if (filteredEntries.isEmpty()) {
-            Box(
-                modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow),
-                contentAlignment = Alignment.Center,
+            BrowserNetworkLogSearchField(
+                value = query,
+                onValueChange = { query = it },
+                onClear = { query = "" },
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp),
+            )
+
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 14.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                KiyoriStateMessage(
-                    title =
-                        if (entries.isEmpty()) {
-                            stringResource(R.string.web_session_network_log_empty)
-                        } else {
-                            stringResource(R.string.web_session_network_log_empty_filter)
-                        },
-                )
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    start = 10.dp,
-                    top = 8.dp,
-                    end = 10.dp,
-                    bottom = 18.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(7.dp),
-            ) {
-                itemsIndexed(
-                    items = filteredEntries,
-                    key = { _, entry ->
-                        "${entry.documentToken}_${entry.kind}_${entry.resourceIdentity}_${entry.elementSelector}"
-                    },
-                    contentType = { _, _ -> "network_log_row" },
-                ) { _, entry ->
-                    BrowserNetworkLogRow(
-                        entry = entry,
-                        currentPageUrl = currentPageUrl,
-                        onClick = { actionEntry = entry },
+                BrowserNetworkLogFilter.entries.forEach { filter ->
+                    BrowserNetworkLogFilterChip(
+                        label = browserNetworkLogFilterLabel(filter),
+                        count = filterCounts[filter] ?: 0,
+                        selected = selectedFilter == filter,
+                        onClick = { selectedFilter = filter },
                     )
                 }
             }
+
+            Text(
+                text = stringResource(R.string.web_session_network_log_third_party_hint),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
+            )
+
+            HorizontalDivider(
+                thickness = KiyoriSurfaceTokens.outlineWidth,
+                color = mist.chromeHairline,
+            )
+
+            if (filteredEntries.isEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 20.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    WebSessionEmptyState(
+                        icon = if (entries.isEmpty()) Icons.Outlined.Public else Icons.Outlined.Search,
+                        title =
+                            if (entries.isEmpty()) {
+                                stringResource(R.string.web_session_network_log_empty)
+                            } else {
+                                stringResource(R.string.web_session_network_log_empty_filter)
+                            },
+                        tone = WebSessionBrowserMenuTone.NETWORK_LOG,
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = 14.dp,
+                        top = 10.dp,
+                        end = 14.dp,
+                        bottom = 20.dp,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    itemsIndexed(
+                        items = filteredEntries,
+                        key = { _, entry ->
+                            "${entry.documentToken}_${entry.kind}_${entry.resourceIdentity}_${entry.elementSelector}"
+                        },
+                        contentType = { _, _ -> "network_log_row" },
+                    ) { _, entry ->
+                        val canViewCurrentPageSource =
+                            entry.kind == BrowserNetworkLogEntryKind.REQUEST &&
+                                entry.isMainFrame &&
+                                entry.category == BrowserNetworkRequestCategory.WEB &&
+                                normalizeBrowserResourceIdentityUrl(entry.url) ==
+                                normalizeBrowserResourceIdentityUrl(currentPageUrl)
+                        BrowserNetworkLogRow(
+                            entry = entry,
+                            currentPageUrl = currentPageUrl,
+                            canViewCurrentPageSource = canViewCurrentPageSource,
+                            onClick = { actionEntry = entry },
+                            onCopy = {
+                                copyNetworkLogUrl(context, entry.url)
+                                snackbarFeedback.show(copiedMessage)
+                            },
+                            onBlock = { onBlockUrl(entry.url) },
+                            onDownload = { startDownload(entry) },
+                            onPlay = { entry.mediaCandidateId?.let(onPlayMediaCandidate) },
+                            onViewImage = {
+                                imageViewerSnapshot =
+                                    buildBrowserNetworkImageViewerSnapshot(
+                                        entries = filteredEntries,
+                                        selectedResourceIdentity = entry.resourceIdentity,
+                                    )
+                            },
+                            onViewPageSource = onOpenPageSource,
+                        )
+                    }
+                }
+            }
         }
-    }
         SnackbarHost(
             hostState = snackbarFeedback.hostState,
             modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 10.dp),
@@ -377,132 +426,275 @@ private fun BrowserNetworkLogFilterChip(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    WebSessionFilterChip("$label $count", selected, WebSessionBrowserMenuTone.NETWORK_LOG, onClick)
+    KiyoriCapsuleChip(
+        label = "$label $count",
+        selected = selected,
+        onClick = onClick,
+        compact = true,
+    )
 }
 
 @Composable
 private fun BrowserNetworkLogRow(
     entry: WebSessionBrowserNetworkEntry,
     currentPageUrl: String,
+    canViewCurrentPageSource: Boolean,
     onClick: () -> Unit,
+    onCopy: () -> Unit,
+    onBlock: () -> Unit,
+    onDownload: () -> Unit,
+    onPlay: () -> Unit,
+    onViewImage: () -> Unit,
+    onViewPageSource: () -> Unit,
 ) {
+    val mist = kiyoriMistBackdropColors()
     val isElementEntry = entry.kind == BrowserNetworkLogEntryKind.ELEMENT
+    val networkUrl = entry.url.startsWith("http://", true) || entry.url.startsWith("https://", true)
     val reducedMotion = rememberKiyoriReducedMotion()
     val thirdParty = isThirdPartyBrowserNetworkRequest(currentPageUrl, entry.url)
     val thirdPartyColors = KiyoriSemanticTone.ORANGE.resolveColors()
+    val blockedColors = KiyoriSemanticTone.RED.resolveColors()
     val host = browserNetworkHost(entry.url).ifBlank { entry.url.substringBefore(':') }
-    Surface(
-        modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick),
-        shape = KiyoriUiShapes.small,
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
+    val timeText = remember(entry.lastSeenAt) { formatBrowserNetworkLogShortTime(entry.lastSeenAt) }
+
+    KiyoriGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 14.dp,
+        containerColor = if (entry.blocked) blockedColors.container.copy(alpha = 0.28f) else null,
+        borderColor = if (entry.blocked) blockedColors.icon.copy(alpha = 0.28f) else null,
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .animateContentSize(KiyoriMotion.standardEffectsSpec(reducedMotion)),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            if (entry.category == BrowserNetworkRequestCategory.IMAGE && !isElementEntry) {
-                BrowserNetworkImageThumbnail(entry)
-                Spacer(modifier = Modifier.width(10.dp))
-            }
-            Column(modifier = Modifier.weight(1f).animateContentSize(KiyoriMotion.standardEffectsSpec(reducedMotion))) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                BrowserNetworkTypeBadge(entry)
-                Text(
-                    text = entry.method,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFamily = FontFamily.Monospace,
-                    modifier = Modifier.padding(start = 7.dp),
-                )
-                Text(
-                    text = host,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(start = 7.dp),
-                )
-                if (thirdParty) {
-                    Text(
-                        text = stringResource(R.string.web_session_network_log_third_party),
-                        color = thirdPartyColors.content,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Medium,
-                        modifier =
-                            Modifier
-                                .background(thirdPartyColors.container, KiyoriUiShapes.extraSmall)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (entry.category == BrowserNetworkRequestCategory.IMAGE && !isElementEntry) {
+                    BrowserNetworkImageThumbnail(entry)
+                    Spacer(modifier = Modifier.width(10.dp))
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        BrowserNetworkTypeBadge(entry)
+                        Text(
+                            text = entry.method,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            style = KiyoriTextStyles.mono(MaterialTheme.typography.labelSmall),
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .background(mist.sunkenFill, KiyoriUiShapes.extraSmall)
                                 .padding(horizontal = 5.dp, vertical = 2.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                }
-                if (entry.blocked) {
-                    val blockedColors = KiyoriSemanticTone.RED.resolveColors()
+                        )
+                        Text(
+                            text = host,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (thirdParty) {
+                            Text(
+                                text = stringResource(R.string.web_session_network_log_third_party),
+                                color = thirdPartyColors.content,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier
+                                    .background(thirdPartyColors.container, KiyoriUiShapes.extraSmall)
+                                    .padding(horizontal = 5.dp, vertical = 2.dp),
+                            )
+                        }
+                        if (entry.blocked) {
+                            Text(
+                                text = stringResource(R.string.web_session_network_log_filter_blocked),
+                                color = blockedColors.content,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .background(blockedColors.container, KiyoriUiShapes.extraSmall)
+                                    .padding(horizontal = 5.dp, vertical = 2.dp),
+                            )
+                        }
+                        if (entry.requestCount > 1) {
+                            Text(
+                                text = "×${entry.requestCount}",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = KiyoriTextStyles.tabular(KiyoriTextStyles.mono(MaterialTheme.typography.labelSmall)),
+                            )
+                        }
+                        if (timeText.isNotEmpty()) {
+                            Text(
+                                text = timeText,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelSmall),
+                            )
+                        }
+                    }
                     Text(
-                        text = stringResource(R.string.web_session_network_log_filter_blocked),
-                        color = blockedColors.content,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier =
-                            Modifier
-                                .background(blockedColors.container, KiyoriUiShapes.extraSmall)
-                                .padding(horizontal = 5.dp, vertical = 2.dp),
+                        text = compactBrowserNetworkLogUrl(entry.url),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                }
-                if (entry.requestCount > 1) {
-                    Text(
-                        text = "×${entry.requestCount}",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontFamily = FontFamily.Monospace,
-                    )
+                    if (isElementEntry) {
+                        val selector = checkNotNull(entry.elementSelector) {
+                            "Element network-log entry is missing its interception rule"
+                        }
+                        Text(
+                            text = "网页元素 · 拦截规则",
+                            color = blockedColors.icon,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = selector,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = KiyoriTextStyles.mono(MaterialTheme.typography.labelSmall),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(mist.sunkenFill, KiyoriUiShapes.extraSmall)
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
+                    if (entry.blocked) {
+                        Text(
+                            text =
+                                entry.blockingSourceName
+                                    ?.takeIf(String::isNotBlank)
+                                    ?: stringResource(R.string.web_session_network_log_blocked_by_custom),
+                            color = blockedColors.icon,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
-            Text(
-                text = compactBrowserNetworkLogUrl(entry.url),
-                color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.bodySmall,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 6.dp),
+            HorizontalDivider(
+                thickness = KiyoriSurfaceTokens.outlineWidth,
+                color = mist.rowDivider,
             )
-            if (isElementEntry) {
-                val selector = checkNotNull(entry.elementSelector) {
-                    "Element network-log entry is missing its interception rule"
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BrowserNetworkQuickActionPill(
+                    icon = Icons.Outlined.ContentCopy,
+                    label = stringResource(R.string.web_session_network_log_copy_link),
+                    onClick = onCopy,
+                )
+                if (entry.mediaCandidateId != null && entry.category == BrowserNetworkRequestCategory.VIDEO) {
+                    BrowserNetworkQuickActionPill(
+                        icon = Icons.Filled.PlayArrow,
+                        label = "播放",
+                        tone = KiyoriSemanticTone.BLUE,
+                        onClick = onPlay,
+                    )
                 }
+                if (entry.category == BrowserNetworkRequestCategory.IMAGE && networkUrl) {
+                    BrowserNetworkQuickActionPill(
+                        icon = Icons.Outlined.Image,
+                        label = "查看图片",
+                        tone = KiyoriSemanticTone.PINK,
+                        onClick = onViewImage,
+                    )
+                }
+                if (canViewCurrentPageSource) {
+                    BrowserNetworkQuickActionPill(
+                        icon = Icons.Filled.Code,
+                        label = stringResource(R.string.web_session_network_log_view_page_source),
+                        tone = KiyoriSemanticTone.CYAN,
+                        onClick = onViewPageSource,
+                    )
+                }
+                if (!isElementEntry && networkUrl) {
+                    BrowserNetworkQuickActionPill(
+                        icon = Icons.Outlined.Download,
+                        label = stringResource(R.string.web_session_network_log_download_resource),
+                        tone = KiyoriSemanticTone.GREEN,
+                        onClick = onDownload,
+                    )
+                    if (!entry.blocked) {
+                        BrowserNetworkQuickActionPill(
+                            icon = Icons.Filled.Block,
+                            label = stringResource(R.string.web_session_network_log_block_url),
+                            tone = KiyoriSemanticTone.RED,
+                            onClick = onBlock,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BrowserNetworkQuickActionPill(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    tone: KiyoriSemanticTone? = null,
+) {
+    val mist = kiyoriMistBackdropColors()
+    val toneColors = tone?.resolveColors()
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .clip(KiyoriUiShapes.pill)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            modifier = Modifier.kiyoriPressScale(interaction),
+            shape = KiyoriUiShapes.pill,
+            color = toneColors?.container?.copy(alpha = 0.55f) ?: mist.pillFill,
+            border = BorderStroke(
+                KiyoriSurfaceTokens.outlineWidth,
+                toneColors?.icon?.copy(alpha = 0.28f) ?: mist.pillHairline,
+            ),
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                    tint = toneColors?.icon ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Text(
-                    text = "网页元素 · 拦截规则",
-                    color = KiyoriSemanticTone.RED.resolveColors().icon,
+                    text = label,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-                Text(
-                    text = selector,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontFamily = FontFamily.Monospace,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-            if (entry.blocked) {
-                Text(
-                    text =
-                        entry.blockingSourceName
-                            ?.takeIf(String::isNotBlank)
-                            ?: stringResource(R.string.web_session_network_log_blocked_by_custom),
-                    color = KiyoriSemanticTone.RED.resolveColors().icon,
-                    style = MaterialTheme.typography.labelSmall,
+                    color = toneColors?.content ?: MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 4.dp),
                 )
-            }
             }
         }
     }
@@ -512,6 +704,7 @@ private fun BrowserNetworkLogRow(
 private fun BrowserNetworkImageThumbnail(
     entry: WebSessionBrowserNetworkEntry,
 ) {
+    val mist = kiyoriMistBackdropColors()
     val context = LocalContext.current
     val request =
         remember(entry.resourceIdentity, entry.requestHeaders) {
@@ -529,15 +722,14 @@ private fun BrowserNetworkImageThumbnail(
             Modifier
                 .size(52.dp)
                 .clip(KiyoriUiShapes.small)
-                .background(MaterialTheme.colorScheme.surfaceContainer),
+                .background(mist.sunkenFill),
         contentScale = ContentScale.Crop,
         loading = {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
                     text = "IMG",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontFamily = FontFamily.Monospace,
+                    style = KiyoriTextStyles.mono(MaterialTheme.typography.labelSmall),
                 )
             }
         },
@@ -546,8 +738,7 @@ private fun BrowserNetworkImageThumbnail(
                 Text(
                     text = browserNetworkUrlExtension(entry.url).uppercase(Locale.ROOT).ifBlank { "IMG" },
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontFamily = FontFamily.Monospace,
+                    style = KiyoriTextStyles.mono(MaterialTheme.typography.labelSmall),
                 )
             }
         },
@@ -561,7 +752,7 @@ private fun BrowserNetworkTypeBadge(entry: WebSessionBrowserNetworkEntry) {
             KiyoriSemanticTone.RED.resolveColors()
         } else {
             browserNetworkTone(entry.category).resolveColors()
-    }
+        }
     val extension = browserNetworkUrlExtension(entry.url)
     val label =
         if (entry.kind == BrowserNetworkLogEntryKind.ELEMENT) {
@@ -570,29 +761,28 @@ private fun BrowserNetworkTypeBadge(entry: WebSessionBrowserNetworkEntry) {
             "BLOCK"
         } else {
             extension.takeIf { it.isNotBlank() }?.uppercase(Locale.ROOT)
-            ?: when (entry.category) {
-                BrowserNetworkRequestCategory.VIDEO -> "VIDEO"
-                BrowserNetworkRequestCategory.AUDIO -> "AUDIO"
-                BrowserNetworkRequestCategory.IMAGE -> "IMG"
-                BrowserNetworkRequestCategory.WEB -> "WEB"
-                BrowserNetworkRequestCategory.SCRIPT -> "JS"
-                BrowserNetworkRequestCategory.STYLE -> "CSS"
-                BrowserNetworkRequestCategory.DATA -> "DATA"
-                BrowserNetworkRequestCategory.FONT -> "FONT"
-                BrowserNetworkRequestCategory.OTHER -> "REQ"
-            }
+                ?: when (entry.category) {
+                    BrowserNetworkRequestCategory.VIDEO -> "VIDEO"
+                    BrowserNetworkRequestCategory.AUDIO -> "AUDIO"
+                    BrowserNetworkRequestCategory.IMAGE -> "IMG"
+                    BrowserNetworkRequestCategory.WEB -> "WEB"
+                    BrowserNetworkRequestCategory.SCRIPT -> "JS"
+                    BrowserNetworkRequestCategory.STYLE -> "CSS"
+                    BrowserNetworkRequestCategory.DATA -> "DATA"
+                    BrowserNetworkRequestCategory.FONT -> "FONT"
+                    BrowserNetworkRequestCategory.OTHER -> "REQ"
+                }
         }
     Text(
         text = label,
         color = colors.content,
-        style = MaterialTheme.typography.labelSmall,
+        style = KiyoriTextStyles.mono(MaterialTheme.typography.labelSmall),
         fontWeight = FontWeight.SemiBold,
-        fontFamily = FontFamily.Monospace,
         modifier =
             Modifier
-                .widthIn(min = 34.dp, max = 54.dp)
+                .widthIn(min = 34.dp, max = 56.dp)
                 .background(colors.container, KiyoriUiShapes.extraSmall)
-                .padding(horizontal = 5.dp, vertical = 3.dp),
+                .padding(horizontal = 6.dp, vertical = 2.dp),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
     )
@@ -645,7 +835,7 @@ private fun BrowserNetworkLogActionDialog(
             }
             if (entry.category == BrowserNetworkRequestCategory.IMAGE && networkUrl) {
                 BrowserNetworkLogActionRow(
-                    icon = Icons.Filled.Info,
+                    icon = Icons.Outlined.Image,
                     title = "查看图片",
                     tone = KiyoriSemanticTone.PINK,
                     onClick = onViewImage,
@@ -697,8 +887,9 @@ private fun BrowserNetworkUnavailableActionRow(
     title: String,
     description: String,
 ) {
+    val mist = kiyoriMistBackdropColors()
     Column(
-        modifier = Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 16.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.Center,
     ) {
         Text(
@@ -712,7 +903,7 @@ private fun BrowserNetworkUnavailableActionRow(
             style = MaterialTheme.typography.labelSmall,
         )
     }
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.58f))
+    HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.rowDivider)
 }
 
 @Composable
@@ -723,28 +914,46 @@ private fun BrowserNetworkLogActionRow(
     onClick: () -> Unit,
     drawDivider: Boolean = true,
 ) {
-    Column(modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)) {
+    val mist = kiyoriMistBackdropColors()
+    val interaction = remember { MutableInteractionSource() }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .kiyoriPressScale(interaction)
+            .clickable(
+                interactionSource = interaction,
+                indication = ripple(),
+                role = Role.Button,
+                onClick = onClick,
+            ),
+    ) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 16.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             KiyoriSemanticIconBadge(
                 imageVector = icon,
                 tone = tone,
                 contentDescription = null,
-                containerSize = 30.dp,
-                iconSize = 16.dp,
+                containerSize = 32.dp,
+                iconSize = 17.dp,
                 shape = KiyoriUiShapes.small,
+                toneIsAuthoritative = true,
             )
             Text(
                 text = title,
                 color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
                 modifier = Modifier.padding(start = 12.dp),
             )
         }
         if (drawDivider) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.58f))
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                thickness = KiyoriSurfaceTokens.outlineWidth,
+                color = mist.rowDivider,
+            )
         }
     }
 }
@@ -755,6 +964,7 @@ private fun BrowserNetworkLogDetailsDialog(
     onDismiss: () -> Unit,
     onCopy: () -> Unit,
 ) {
+    val mist = kiyoriMistBackdropColors()
     WebSessionBrowserModalDialog(onDismissRequest = onDismiss) {
         WebSessionBrowserDialogSurface(
             icon = KiyoriActionIcons.networkLog,
@@ -773,6 +983,7 @@ private fun BrowserNetworkLogDetailsDialog(
                 BrowserNetworkLogDetailRow(
                     stringResource(R.string.web_session_network_log_detail_method),
                     entry.method,
+                    monospace = true,
                 )
                 BrowserNetworkLogDetailRow(
                     stringResource(R.string.web_session_network_log_detail_type),
@@ -791,29 +1002,37 @@ private fun BrowserNetworkLogDetailsDialog(
                 BrowserNetworkLogDetailRow(
                     stringResource(R.string.web_session_network_log_detail_first_seen),
                     formatBrowserNetworkLogDateTime(entry.firstSeenAt),
+                    tabular = true,
                 )
                 BrowserNetworkLogDetailRow(
                     stringResource(R.string.web_session_network_log_detail_last_seen),
                     formatBrowserNetworkLogDateTime(entry.lastSeenAt),
+                    tabular = true,
                 )
                 BrowserNetworkLogDetailRow(
                     stringResource(R.string.web_session_network_log_detail_request_count),
                     entry.requestCount.toString(),
+                    tabular = true,
                 )
                 BrowserNetworkLogDetailRow(
                     stringResource(R.string.web_session_network_log_detail_url),
                     entry.url,
+                    monospace = true,
+                    codeWell = true,
                 )
                 if (entry.kind == BrowserNetworkLogEntryKind.ELEMENT) {
                     BrowserNetworkLogDetailRow(
                         "网页元素",
                         "DOM",
+                        monospace = true,
                     )
                     BrowserNetworkLogDetailRow(
                         "拦截规则",
                         checkNotNull(entry.elementSelector) {
                             "Element network-log entry is missing its interception rule"
                         },
+                        monospace = true,
+                        codeWell = true,
                     )
                 }
                 BrowserNetworkLogDetailRow(
@@ -836,17 +1055,27 @@ private fun BrowserNetworkLogDetailsDialog(
                     BrowserNetworkLogDetailRow(
                         stringResource(R.string.web_session_network_log_detail_block_rule),
                         rule,
+                        monospace = true,
+                        codeWell = true,
                     )
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.58f))
+            HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
             Row(modifier = Modifier.fillMaxWidth()) {
+                val dismissInteraction = remember { MutableInteractionSource() }
+                val copyInteraction = remember { MutableInteractionSource() }
                 Box(
                     modifier =
                         Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
-                            .clickable(role = Role.Button, onClick = onDismiss),
+                            .kiyoriPressScale(dismissInteraction)
+                            .clickable(
+                                interactionSource = dismissInteraction,
+                                indication = ripple(),
+                                role = Role.Button,
+                                onClick = onDismiss,
+                            ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -860,14 +1089,20 @@ private fun BrowserNetworkLogDetailsDialog(
                         Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
-                            .clickable(role = Role.Button, onClick = onCopy),
+                            .kiyoriPressScale(copyInteraction)
+                            .clickable(
+                                interactionSource = copyInteraction,
+                                indication = ripple(),
+                                role = Role.Button,
+                                onClick = onCopy,
+                            ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = stringResource(R.string.web_session_network_log_copy_link),
                         color = MaterialTheme.colorScheme.primary,
                         style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
             }
@@ -889,7 +1124,21 @@ private fun browserNetworkTone(category: BrowserNetworkRequestCategory): KiyoriS
     }
 
 @Composable
-private fun BrowserNetworkLogDetailRow(label: String, value: String) {
+private fun BrowserNetworkLogDetailRow(
+    label: String,
+    value: String,
+    monospace: Boolean = false,
+    tabular: Boolean = false,
+    codeWell: Boolean = false,
+) {
+    val mist = kiyoriMistBackdropColors()
+    val baseStyle = MaterialTheme.typography.bodyMedium
+    val resolvedStyle = when {
+        monospace && tabular -> KiyoriTextStyles.tabular(KiyoriTextStyles.mono(MaterialTheme.typography.bodySmall))
+        monospace -> KiyoriTextStyles.mono(MaterialTheme.typography.bodySmall)
+        tabular -> KiyoriTextStyles.tabular(baseStyle)
+        else -> baseStyle
+    }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             text = label,
@@ -897,12 +1146,44 @@ private fun BrowserNetworkLogDetailRow(label: String, value: String) {
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Medium,
         )
-        Text(
-            text = value,
-            color = MaterialTheme.colorScheme.onSurface,
-            style = MaterialTheme.typography.bodyMedium,
-        )
+        if (codeWell) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = KiyoriUiShapes.small,
+                color = mist.sunkenFill,
+                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+            ) {
+                SelectionContainer {
+                    Text(
+                        text = value,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = resolvedStyle,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    )
+                }
+            }
+        } else {
+            SelectionContainer {
+                Text(
+                    text = value,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = resolvedStyle,
+                )
+            }
+        }
     }
+}
+
+private val BROWSER_NETWORK_LOG_SHORT_TIME_FORMATTER: java.time.format.DateTimeFormatter =
+    java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")
+
+private fun formatBrowserNetworkLogShortTime(epochMillis: Long): String {
+    if (epochMillis <= 0L) return ""
+    return java.time.Instant.ofEpochMilli(epochMillis)
+        .atZone(java.time.ZoneId.systemDefault())
+        .format(BROWSER_NETWORK_LOG_SHORT_TIME_FORMATTER)
 }
 
 @Composable

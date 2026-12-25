@@ -41,10 +41,6 @@ import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
-import com.kiyori.feature.bilibili.BiliSearchTopBar
-import com.kiyori.feature.bilibili.BiliTopBar
-import com.kiyori.feature.bilibili.bangumi.BangumiCoverCard
-import com.kiyori.platform.bilibili.BangumiCard
 import com.kiyori.ui.components.*
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import java.time.LocalDate
@@ -448,11 +444,15 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
     Box(Modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
     Scaffold(modifier = Modifier.imePadding(),containerColor = androidx.compose.ui.graphics.Color.Transparent,topBar = {
         if(subjectId != null) Unit
-        else if(page == AnimePage.SEARCH) BiliSearchTopBar(keyword,{ keyword = it; searchEditing = true; error = null; notice = "" },"搜索番剧",requester,back) {
-            submitSearch(keyword)
-        } else BiliTopBar(detail?.name?.takeIf { subjectId != null } ?: page?.title ?: "番剧 · ${tab.label}",back) {
-            if(subjectId != null) detail?.let { AnimeDetailActions(it,::run) { value -> notice = value } }
-            if(page == null && subjectId == null) {
+        else if(page == AnimePage.SEARCH) KiyoriMediaSearchTopBar(
+            value = keyword,
+            onValueChange = { keyword = it; searchEditing = true; error = null; notice = "" },
+            placeholder = "搜索番剧",
+            focusRequester = requester,
+            onBack = back,
+            onSubmit = { submitSearch(keyword) },
+        ) else KiyoriMediaTopBar(title = page?.title ?: "番剧 · ${tab.label}", onBack = back) {
+            if(page == null) {
                 KiyoriTopBarIconButton(onClick = { open(AnimePage.SEARCH) }) { Icon(Icons.Outlined.Search,"搜索番剧",tint = kiyoriIconColor(Icons.Outlined.Search)) }
                 KiyoriTopBarIconButton(onClick = { open(AnimePage.HISTORY) }) { Icon(Icons.Outlined.History,"历史记录",tint = kiyoriIconColor(Icons.Outlined.History)) }
                 KiyoriTopBarIconButton(onClick = { open(AnimePage.DOWNLOADS) }) { Icon(Icons.Outlined.Download,"离线下载",tint = kiyoriIconColor(Icons.Outlined.Download)) }
@@ -538,7 +538,7 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
                         onComments = ::loadComments,commentsLoading = commentsLoading,commentsHasMore = commentsHasMore,commentsError = commentsError,
                         sourceError = error,sourceNotice = notice,sourceStatuses = sourceStatuses,onRetrySource = { searchSources(it) },
                         onCloseWatch = { cancelSources(); if(!operationModal) cancelOperation() },sourceBusy = operationLabel.takeUnless { operationModal }.orEmpty(),
-                        topBar = { BiliTopBar(subject.name,back) { AnimeDetailActions(subject,::run) { notice = it } } },
+                        topBar = { KiyoriMediaTopBar(subject.name, back) { AnimeDetailActions(subject,::run) { notice = it } } },
                         onSourcesBack = { operation?.cancel(); operationGeneration++; operationLabel = ""; roads = null; error = null },
                         onEpisodeWeb = { index -> roads?.getOrNull(roadIndex)?.episodes?.getOrNull(index)?.let { ep ->
                             operation?.cancel(); operationGeneration++; operationLabel = ""; selected?.let { onOpenEpisodeWeb(it,ep.url) }
@@ -730,18 +730,22 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
     }
 }
 
-@Composable internal fun AnimeBottomBar(selected: AnimeTab,onSelect: (AnimeTab) -> Unit) {
-    Surface(color = MaterialTheme.colorScheme.surface) { Column {
-        HorizontalDivider(thickness = 0.5.dp,color = MaterialTheme.colorScheme.outlineVariant)
-        KiyoriBottomBarRow { AnimeTab.entries.forEach { tab ->
-            KiyoriBottomBarItem(tab.label,{ onSelect(tab) },label = tab.label,selected = selected == tab,role = Role.Tab,
-                contentColor = if(selected == tab) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) { modifier -> Icon(tab.icon,null,modifier) }
-        } }
-    } }
+private val animeBottomTabs: List<KiyoriMediaBottomTab<AnimeTab>> = AnimeTab.entries.map { tab ->
+    KiyoriMediaBottomTab(id = tab, label = tab.label, icon = tab.icon)
+}
+
+@Composable internal fun AnimeBottomBar(selected: AnimeTab, onSelect: (AnimeTab) -> Unit) {
+    KiyoriMediaBottomBar(
+        tabs = animeBottomTabs,
+        selectedId = selected,
+        onSelect = onSelect,
+    )
 }
 @Composable internal fun AnimeFilterStrip(values: List<String>,selected: String,onSelect: (String) -> Unit) {
     LazyRow(contentPadding = PaddingValues(horizontal = 12.dp,vertical = 4.dp),horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        items(values,key = { it }) { value -> com.kiyori.feature.bilibili.bangumi.BangumiChoiceChip(selected == value,value) { onSelect(value) } }
+        items(values,key = { it }) { value ->
+            KiyoriMediaChoiceChip(selected = selected == value, label = value, onClick = { onSelect(value) })
+        }
     }
 }
 /** 线路名是站点提供的展示值；重复的 chs 等名称仍代表独立线路，身份沿用历史/播放的原始索引。 */
@@ -751,7 +755,7 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
         items(roads.size, key = { it }) { index ->
             val name = roads[index].name
             val label = if (counts.getValue(name) > 1) "$name · 线路${index + 1}" else name
-            com.kiyori.feature.bilibili.bangumi.BangumiChoiceChip(selectedIndex == index, label) { onSelect(index) }
+            KiyoriMediaChoiceChip(selected = selectedIndex == index, label = label, onClick = { onSelect(index) })
         }
     }
 }
@@ -816,8 +820,13 @@ internal const val ANIME_COVER_COLUMNS = 3
 
 @Composable internal fun AnimeSubjectCard(subject: AnimeSubject,onClick: () -> Unit,modifier: Modifier = Modifier) {
     if(subject.isSourceSubject) {
-        Surface(onClick = onClick,modifier = modifier,shape = KiyoriUiShapes.card,color = MaterialTheme.colorScheme.surface) {
-            Column(Modifier.padding(12.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        KiyoriGlassCard(
+            onClick = onClick,
+            modifier = modifier,
+            cornerRadius = 16.dp,
+            contentPadding = PaddingValues(12.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Outlined.PlayCircleOutline,null,Modifier.size(28.dp),tint = MaterialTheme.colorScheme.primary)
                 Text(subject.name,style = MaterialTheme.typography.bodySmall)
                 Text(subject.sourceRule,style = MaterialTheme.typography.labelSmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -825,14 +834,17 @@ internal const val ANIME_COVER_COLUMNS = 3
         }
         return
     }
-    // 只投影番剧资料，封面几何、裁剪、标题及评分样式由哔哩哔哩原卡片统一持有。
-    // 部分列表直接挂在 Column 下；显式沿用页面正文色，不依赖上层是否恰好存在 Surface。
-    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-    BangumiCoverCard(BangumiCard(subject.id,subject.name,animeDisplayImage(subject.cover),subtitle = subject.date,
+    // 使用中性共享海报卡 KiyoriMediaPosterCard，彻底解除独立番剧对哔哩哔哩组件的耦合。
+    KiyoriMediaPosterCard(
+        title = subject.name,
+        coverUrl = animeDisplayImage(subject.cover),
+        subtitle = subject.date,
         corner = if(subject.episodes > 0) "${subject.episodes} 集" else "",
-        score = if(subject.score.isFinite() && subject.score > 0) String.format(java.util.Locale.ROOT,"%.1f",subject.score) else ""),
-        modifier,onClick)
-    }
+        score = if(subject.score.isFinite() && subject.score > 0) String.format(java.util.Locale.ROOT,"%.1f",subject.score) else "",
+        enabled = subject.id > 0,
+        modifier = modifier,
+        onClick = onClick,
+    )
 }
 
 @Composable internal fun AnimeSubjectList(subjects: List<AnimeSubject>,open: (AnimeSubject) -> Unit,

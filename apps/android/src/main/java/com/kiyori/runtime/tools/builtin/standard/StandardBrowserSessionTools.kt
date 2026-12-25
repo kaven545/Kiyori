@@ -352,7 +352,13 @@ class StandardBrowserSessionTools private constructor(
                 .map { state -> state.ruleRevision }
                 .distinctUntilChanged()
                 .collect {
-                    applyBrowserAdBlockRulesToAllSessionsOnMain()
+                    try {
+                        applyBrowserAdBlockRulesToAllSessionsOnMain()
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        AppLogger.w(TAG, "同步广告拦截规则到活动会话失败，稍后随页面加载生效: ${error.message}")
+                    }
                 }
         }
     }

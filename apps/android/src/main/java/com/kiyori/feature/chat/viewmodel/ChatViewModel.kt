@@ -1725,6 +1725,38 @@ class ChatViewModel(
         updateMentionSuggestionState(normalizedValue)
     }
 
+    /**
+     * 安全应用空会话推荐词：
+     * - 校验当前会话身份（防止切换会话后的迟到回调覆盖新会话草稿）；
+     * - 默认仅在草稿为空且无附件时填充，已有未发送草稿保持原样；
+     * - 仅当调用方显式指定 [com.kiyori.platform.services.core.StarterPromptDraftMode.INSERT_AT_SELECTION] 时才按当前选区/光标插入；
+     * - 绝不自动发送。
+     */
+    fun applyStarterPrompt(
+        expectedChatId: String?,
+        prompt: String,
+        mode: com.kiyori.platform.services.core.StarterPromptDraftMode =
+            com.kiyori.platform.services.core.StarterPromptDraftMode.FILL_IF_BLANK,
+    ): com.kiyori.platform.services.core.StarterPromptApplyResult {
+        if (currentChatId.value != expectedChatId) {
+            return com.kiyori.platform.services.core.StarterPromptApplyResult.STALE_CHAT
+        }
+        val result =
+            messageProcessingDelegate.applyStarterPrompt(
+                expectedChatId = expectedChatId,
+                prompt = prompt,
+                mode = mode,
+                hasBlockingAttachments = attachments.value.isNotEmpty(),
+            )
+        if (
+            result == com.kiyori.platform.services.core.StarterPromptApplyResult.FILLED ||
+                result == com.kiyori.platform.services.core.StarterPromptApplyResult.INSERTED
+        ) {
+            updateMentionSuggestionState(userMessage.value)
+        }
+        return result
+    }
+
     fun insertRoleMention(roleName: String) {
         val trimmedRoleName = roleName.trim()
         if (trimmedRoleName.isEmpty()) return
@@ -2608,9 +2640,19 @@ class ChatViewModel(
                     return@launch
                 }
 
-                messageProcessingDelegate.updateUserMessage(
-                    TextFieldValue(sharedText)
-                )
+                val existingDraft = messageProcessingDelegate.draftTextForChat(chatId)
+                if (existingDraft.isBlank()) {
+                    messageProcessingDelegate.setDraftForChat(
+                        chatId,
+                        TextFieldValue(sharedText, TextRange(sharedText.length)),
+                    )
+                } else {
+                    val combined = "$existingDraft\n$sharedText"
+                    messageProcessingDelegate.setDraftForChat(
+                        chatId,
+                        TextFieldValue(combined, TextRange(combined.length)),
+                    )
+                }
             } catch (e: Exception) {
                 AppLogger.e(TAG, "处理分享文本失败", e)
                 uiStateDelegate.showErrorMessage(
@@ -2655,16 +2697,19 @@ class ChatViewModel(
                 }
                 AppLogger.d(TAG, "All files attached successfully")
                 
-                if (messageProcessingDelegate.userMessage.value.text.isBlank()) {
+                if (messageProcessingDelegate.draftTextForChat(chatId).isBlank()) {
                     AppLogger.d(TAG, "Setting pre-filled message")
                     val text = sharedText?.trim()
                     if (!text.isNullOrBlank()) {
-                        messageProcessingDelegate.updateUserMessage(
-                            TextFieldValue(text)
+                        messageProcessingDelegate.setDraftForChat(
+                            chatId,
+                            TextFieldValue(text, TextRange(text.length)),
                         )
                     } else {
-                        messageProcessingDelegate.updateUserMessage(
-                            TextFieldValue(context.getString(R.string.chat_prefill_check_file))
+                        val prefill = context.getString(R.string.chat_prefill_check_file)
+                        messageProcessingDelegate.setDraftForChat(
+                            chatId,
+                            TextFieldValue(prefill, TextRange(prefill.length)),
                         )
                     }
                 }

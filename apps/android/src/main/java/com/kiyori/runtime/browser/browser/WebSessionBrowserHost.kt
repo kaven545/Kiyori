@@ -1933,6 +1933,15 @@ internal class WebSessionBrowserHost(
             }
             return
         }
+        if (hostState.pluginRouteStack.size <= 1) {
+            updateHostState { current ->
+                current.copy(
+                    sheetRoute = WebSessionBrowserSheetRoute.NONE,
+                    pluginEditorExitPromptDraftId = null,
+                )
+            }
+            return
+        }
         updateHostState { current ->
             current.copy(
                 pluginRouteStack = popBrowserPluginRoute(current.pluginRouteStack),

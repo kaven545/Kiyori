@@ -401,12 +401,11 @@ sync_zone = "C"
 phase = "kazumi-anime"
 allowed_import_roots = [
   "com.kiyori.feature.anime",
+  "com.kiyori.design.theme.KiyoriSurfaceTokens",
   "com.kiyori.design.theme.KiyoriUiShapes",
+  "com.kiyori.design.theme.kiyoriMistBackdrop",
+  "com.kiyori.design.theme.kiyoriMistBackdropColors",
   "com.kiyori.design.theme.kiyoriSurfaceColors",
-  "com.kiyori.feature.bilibili.BiliSearchTopBar",
-  "com.kiyori.feature.bilibili.BiliTopBar",
-  "com.kiyori.feature.bilibili.bangumi.BangumiCoverCard",
-  "com.kiyori.feature.bilibili.bangumi.BangumiChoiceChip",
   "com.kiyori.feature.player.PlayerDanmakuSettingsContent",
   "com.kiyori.feature.settings.screens.ThemeSettingsScreen",
   "com.kiyori.app.ai.components.LocalIsCurrentScreen",
@@ -432,6 +431,7 @@ sync_zone = "C"
 phase = "personal-data"
 allowed_import_roots = [
   "com.ai.assistance.operit.core.tools.defaultTool.websession.browser",
+  "com.kiyori.feature.browser.HistorySheetMode",
   "com.kiyori.feature.browser.WebSessionHistorySheet",
   "com.kiyori.feature.browser.chrome.WebSessionBrowserBottomDrawer",
   "com.kiyori.feature.browser.chrome.resolveWebSessionBrowserChromeLayout",

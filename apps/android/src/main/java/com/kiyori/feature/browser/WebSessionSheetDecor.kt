@@ -1,12 +1,12 @@
 package com.kiyori.feature.browser
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -15,11 +15,8 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,12 +24,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,26 +37,30 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriGlassCardEdge
+import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriPressScale
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
@@ -88,6 +88,7 @@ internal fun WebSessionDrawerHeader(
     titleActions: @Composable RowScope.() -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
 ) {
+    val mist = kiyoriMistBackdropColors()
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val fontScale = LocalDensity.current.fontScale
         // 常规字号保持标题和动作同行；大字窄屏必须优先保留标题及完整操作。
@@ -127,21 +128,35 @@ internal fun WebSessionDrawerHeader(
         }
         val controls: @Composable RowScope.() -> Unit = {
             if (!countText.isNullOrBlank()) {
-                Text(
-                    text = countText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 100.dp).padding(horizontal = 8.dp),
-                )
+                Surface(
+                    shape = KiyoriUiShapes.pill,
+                    color = mist.pillFill,
+                    border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.pillHairline),
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    modifier = Modifier.padding(end = 6.dp).widthIn(max = 112.dp),
+                ) {
+                    Text(
+                        text = countText,
+                        style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelSmall),
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                    )
+                }
             }
             actions()
         }
         val rowModifier = Modifier.fillMaxWidth()
             .heightIn(min = WEB_SESSION_DRAWER_HEADER_HEIGHT_DP.dp)
-            .padding(start = if (navigationIcon == null) WEB_SESSION_DRAWER_HEADER_START_PADDING_DP.dp else 4.dp,
-                end = WEB_SESSION_DRAWER_HEADER_END_PADDING_DP.dp)
+            .padding(
+                start = if (navigationIcon == null) WEB_SESSION_DRAWER_HEADER_START_PADDING_DP.dp else 4.dp,
+                end = WEB_SESSION_DRAWER_HEADER_END_PADDING_DP.dp,
+                top = 2.dp,
+                bottom = 2.dp,
+            )
         Column {
             Row(modifier = rowModifier, verticalAlignment = Alignment.CenterVertically) {
                 titleContent()
@@ -156,9 +171,11 @@ internal fun WebSessionDrawerHeader(
             }
             if (compact) {
                 // 窄屏/大字时让标题独占首行，计数和操作始终成组同一行且可横向到达。
-                Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                    .padding(start = 10.dp, end = 8.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically) { controls() }
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                        .padding(start = 12.dp, end = 8.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) { controls() }
             }
         }
     }
@@ -179,36 +196,43 @@ internal fun WebSessionHeaderOutlinedActionButton(
     onClick: () -> Unit,
 ) {
     val mist = kiyoriMistBackdropColors()
-    val toneColor = tone?.resolveColors()?.icon
+    val toneColors = tone?.resolveColors()
     val interactionSource = remember { MutableInteractionSource() }
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
         interactionSource = interactionSource,
-        shape = KiyoriUiShapes.control,
+        shape = KiyoriUiShapes.pill,
+        elevation = null,
         border =
             BorderStroke(
                 KiyoriSurfaceTokens.outlineWidth,
                 when {
                     !enabled -> mist.pillHairline
-                    toneColor != null -> toneColor.copy(alpha = 0.50f)
+                    toneColors != null -> toneColors.icon.copy(alpha = 0.42f)
                     else -> mist.pillHairline
                 },
             ),
         colors =
             ButtonDefaults.outlinedButtonColors(
-                containerColor = mist.pillFill,
-                contentColor = toneColor ?: MaterialTheme.colorScheme.onSurface,
-                disabledContainerColor = mist.pillFill.copy(alpha = 0.5f),
+                containerColor = if (toneColors != null) toneColors.container.copy(alpha = 0.65f) else mist.pillFill,
+                contentColor = toneColors?.content ?: MaterialTheme.colorScheme.onSurface,
+                disabledContainerColor = mist.pillFill.copy(alpha = 0.48f),
                 disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
             ),
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
         // 只缩窄可见描边，不关闭 Material 的最小交互面积；大字体允许内容自然增高。
         modifier = modifier
             .kiyoriPressScale(interactionSource, enabled = enabled)
             .defaultMinSize(minWidth = 48.dp, minHeight = WEB_SESSION_DRAWER_ACTION_MIN_HEIGHT_DP.dp),
     ) {
-        Text(text = title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -257,12 +281,30 @@ private fun WebSessionSearchFieldContent(
     modifier: Modifier,
 ) {
     KiyoriSearchField(
-        value = value, onValueChange = onValueChange, modifier = modifier.fillMaxWidth(),
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier.fillMaxWidth(),
         placeholder = placeholder,
-        leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(18.dp)) },
-        trailingIcon = { if (value.isNotBlank()) IconButton(onClick = onClear) {
-            Icon(Icons.Outlined.Close, stringResource(R.string.clear), Modifier.size(18.dp))
-        } },
+        leadingIcon = {
+            Icon(
+                imageVector = Icons.Outlined.Search,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        },
+        trailingIcon = {
+            if (value.isNotBlank()) {
+                IconButton(onClick = onClear) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = stringResource(R.string.clear),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        },
     )
 }
 
@@ -279,6 +321,7 @@ internal fun WebSessionFilterChip(
         label = label,
         selected = selected,
         iconColor = colors.content,
+        borderTint = colors.icon,
         containerColor = colors.container,
         onClick = onClick,
         modifier = modifier,
@@ -298,6 +341,7 @@ internal fun WebSessionFilterChip(
         label = label,
         selected = selected,
         iconColor = colors.content,
+        borderTint = colors.icon,
         containerColor = colors.container,
         onClick = onClick,
         modifier = modifier,
@@ -309,12 +353,29 @@ private fun WebSessionFilterChipContent(
     label: String,
     selected: Boolean,
     iconColor: Color,
+    borderTint: Color,
     containerColor: Color,
     onClick: () -> Unit,
     modifier: Modifier,
 ) {
     val mist = kiyoriMistBackdropColors()
+    val reducedMotion = rememberKiyoriReducedMotion()
     val interaction = remember { MutableInteractionSource() }
+    val fill by animateColorAsState(
+        targetValue = if (selected) containerColor else mist.pillFill,
+        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+        label = "webSessionFilterChipFill",
+    )
+    val textColor by animateColorAsState(
+        targetValue = if (selected) iconColor else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+        label = "webSessionFilterChipText",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) borderTint.copy(alpha = 0.45f) else mist.pillHairline,
+        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+        label = "webSessionFilterChipBorder",
+    )
     // 外层保证 48dp 无障碍垂直触控区，内层呈现紧凑晨雾胶囊与按压缩放反馈。
     Box(
         modifier =
@@ -334,23 +395,23 @@ private fun WebSessionFilterChipContent(
             modifier =
                 Modifier
                     .kiyoriPressScale(interaction)
-                    .defaultMinSize(minHeight = 32.dp)
+                    .defaultMinSize(minHeight = 34.dp)
                     .clip(KiyoriUiShapes.pill)
                     .indication(interaction, ripple()),
             shape = KiyoriUiShapes.pill,
-            color = if (selected) containerColor else mist.pillFill,
-            border =
-                BorderStroke(
-                    KiyoriSurfaceTokens.outlineWidth,
-                    if (selected) iconColor.copy(alpha = 0.50f) else mist.pillHairline,
-                ),
+            color = fill,
+            border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, borderColor),
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.bodySmall,
+                style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelMedium),
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (selected) iconColor else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                color = textColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
             )
         }
     }
@@ -370,6 +431,7 @@ internal fun WebSessionSheetScaffold(
             modifier
                 .fillMaxWidth()
                 .background(mist.sheetFallbackFill)
+                .kiyoriMistBackdrop(mist, glow = false)
                 .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -380,23 +442,27 @@ internal fun WebSessionSheetScaffold(
             navigationIcon?.invoke()
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 if (!subtitle.isNullOrBlank()) {
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
         }
-
+        HorizontalDivider(
+            thickness = KiyoriSurfaceTokens.outlineWidth,
+            color = mist.chromeHairline,
+        )
         content()
     }
 }
@@ -437,10 +503,9 @@ private fun WebSessionSectionLabelContent(
 ) {
     Text(
         text = text,
-        style = MaterialTheme.typography.labelMedium,
+        style = KiyoriTextStyles.eyebrow(MaterialTheme.typography.labelMedium),
         color = color,
-        fontWeight = FontWeight.SemiBold,
-        modifier = modifier.padding(horizontal = 2.dp)
+        modifier = modifier.padding(horizontal = 4.dp, vertical = 2.dp),
     )
 }
 
@@ -492,7 +557,7 @@ private fun WebSessionItemCardContent(
     content: @Composable () -> Unit,
 ) {
     val mist = kiyoriMistBackdropColors()
-    val shape = KiyoriUiShapes.control
+    val shape = KiyoriUiShapes.card
     val interactionSource = remember { MutableInteractionSource() }
     Surface(
         modifier =
@@ -511,6 +576,13 @@ private fun WebSessionItemCardContent(
                     } else {
                         Modifier.clip(shape)
                     }
+                )
+                .then(
+                    if (highlighted) {
+                        Modifier
+                    } else {
+                        Modifier.kiyoriGlassCardEdge(cornerRadius = 14.dp, colors = mist)
+                    }
                 ),
         shape = shape,
         color =
@@ -521,17 +593,16 @@ private fun WebSessionItemCardContent(
             },
         contentColor = MaterialTheme.colorScheme.onSurface,
         border =
-            BorderStroke(
-                width = KiyoriSurfaceTokens.outlineWidth,
-                color =
-                    if (highlighted) {
-                        highlightIconColor.copy(alpha = 0.30f)
-                    } else {
-                        mist.cardHairline
-                    }
-            ),
+            if (highlighted) {
+                BorderStroke(
+                    width = KiyoriSurfaceTokens.outlineWidth,
+                    color = highlightIconColor.copy(alpha = 0.40f),
+                )
+            } else {
+                null
+            },
         tonalElevation = 0.dp,
-        shadowElevation = 0.dp
+        shadowElevation = 0.dp,
     ) {
         content()
     }
@@ -554,7 +625,7 @@ internal fun WebSessionEmptyState(
                 imageVector = icon,
                 tone = tone,
                 contentDescription = null,
-                containerSize = 44.dp,
+                containerSize = 48.dp,
                 iconSize = 24.dp,
                 shape = CircleShape,
             )
@@ -579,7 +650,7 @@ internal fun WebSessionEmptyState(
                 imageVector = icon,
                 tone = tone,
                 contentDescription = null,
-                containerSize = 44.dp,
+                containerSize = 48.dp,
                 iconSize = 24.dp,
                 shape = CircleShape,
             )
@@ -596,19 +667,20 @@ private fun WebSessionEmptyStateContent(
 ) {
     val mist = kiyoriMistBackdropColors()
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(KiyoriUiShapes.groupCard)
+            .kiyoriGlassCardEdge(cornerRadius = 20.dp, colors = mist),
         shape = KiyoriUiShapes.groupCard,
         color = mist.cardFill,
-        border =
-            BorderStroke(
-                width = KiyoriSurfaceTokens.outlineWidth,
-                color = mist.cardHairline
-            ),
+        contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 0.dp,
-        shadowElevation = 0.dp
+        shadowElevation = 0.dp,
     ) {
         com.kiyori.ui.components.KiyoriStateMessage(
-            title = title, description = message.orEmpty(), badge = badge,
+            title = title,
+            description = message.orEmpty(),
+            badge = badge,
         )
     }
 }

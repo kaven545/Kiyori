@@ -3,6 +3,7 @@ package com.kiyori.feature.browser
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,21 +14,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.filled.AddBox
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.Fullscreen
@@ -35,21 +34,24 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.SelectAll
-import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,7 +59,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -71,7 +76,11 @@ import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSes
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionQrCodeState
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionWebElementActionState
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.browserAdMarkingSelectablePolicies
+import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_CONTENT_HEIGHT_DP
 import com.kiyori.runtime.browser.browser.BrowserWebElementAction
 import com.kiyori.runtime.browser.browser.BrowserWebElementTargetKind
@@ -83,8 +92,17 @@ import com.kiyori.runtime.browser.browser.externalOpenUrl
 import com.kiyori.runtime.browser.browser.imageUrl
 import com.kiyori.runtime.browser.browser.isHttpBrowserNetworkUrl
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriDialogConfirmButton
+import com.kiyori.ui.components.KiyoriDialogDismissButton
+import com.kiyori.ui.components.KiyoriDrawerScaffold
+import com.kiyori.ui.components.KiyoriGlassCard
+import com.kiyori.ui.components.KiyoriInlineNotice
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.KiyoriPrimaryButton
+import com.kiyori.ui.components.KiyoriSemanticIconBadge
+import com.kiyori.ui.components.KiyoriSheetActionRow
+import com.kiyori.ui.components.KiyoriStatusChip
 
 internal const val WEB_SESSION_AD_MARKING_WORKBENCH_HEIGHT_DP = 300
 internal const val WEB_SESSION_AD_MARKING_FOOTER_BUTTON_HEIGHT_DP = 40
@@ -111,14 +129,10 @@ internal fun WebSessionWebElementActionDialog(
 ) {
     val actionPlan = remember(state) { buildBrowserWebElementActionPlan(state) }
     KiyoriModalBottomDrawer(onDismissRequest = onDismiss) { dismissDrawer ->
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 680.dp)
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 16.dp, end = 16.dp, bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+        KiyoriDrawerScaffold(
+            title = webElementTargetLabel(actionPlan.targetKind),
+            onClose = dismissDrawer,
+            compact = true,
         ) {
             WebElementSummary(state = state, targetKind = actionPlan.targetKind)
             WebElementActionSection(
@@ -216,25 +230,22 @@ private fun WebElementSummary(
     state: WebSessionWebElementActionState,
     targetKind: BrowserWebElementTargetKind,
 ) {
-    val toneColors = WebSessionBrowserMenuTone.AD_MARKING.resolveColors()
     val host = browserNetworkHost(state.pageUrl).ifBlank { state.pageUrl }
     val summary =
         state.text.ifBlank {
             state.linkUrl ?: state.resourceUrl ?: "当前元素没有可见文本"
         }
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    KiyoriGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 16.dp,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
     ) {
-        Box(
-            modifier =
-                Modifier
-                    .size(44.dp)
-                    .background(toneColors.container, KiyoriUiShapes.control),
-            contentAlignment = Alignment.Center,
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(
+            WebSessionBrowserMenuIconBadge(
                 imageVector =
                     if (
                         targetKind == BrowserWebElementTargetKind.IMAGE ||
@@ -244,47 +255,39 @@ private fun WebElementSummary(
                     } else {
                         Icons.Filled.TouchApp
                     },
+                tone = WebSessionBrowserMenuTone.AD_MARKING,
                 contentDescription = null,
-                tint = toneColors.icon,
-                modifier = Modifier.size(22.dp),
+                containerSize = 42.dp,
+                iconSize = 21.dp,
+                shape = KiyoriUiShapes.control,
             )
-        }
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = host,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    KiyoriStatusChip(
+                        text = "<${state.tagName}>",
+                        tone = KiyoriSemanticTone.RED,
+                    )
+                }
                 Text(
-                    text = webElementTargetLabel(targetKind),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = "<${state.tagName}>",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = toneColors.content,
-                    modifier =
-                        Modifier
-                            .background(toneColors.container, KiyoriUiShapes.control)
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    text = summary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text(
-                text = host,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = summary,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }
@@ -297,7 +300,7 @@ private fun WebElementActionSection(
     if (actions.isEmpty()) {
         return
     }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             text = title,
             style = MaterialTheme.typography.labelLarge,
@@ -305,19 +308,14 @@ private fun WebElementActionSection(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 2.dp),
         )
-        Surface(
+        KiyoriGlassCard(
             modifier = Modifier.fillMaxWidth(),
-            shape = KiyoriUiShapes.dialog,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border =
-                BorderStroke(
-                    0.5.dp,
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f),
-                ),
+            cornerRadius = 16.dp,
+            contentPadding = PaddingValues(8.dp),
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 actions.chunked(4).forEach { rowActions ->
                     Row(
@@ -345,41 +343,39 @@ private fun WebElementActionCard(
     action: WebElementActionUi,
     modifier: Modifier = Modifier,
 ) {
-    val colors =
+    val interaction = remember { MutableInteractionSource() }
+    val semanticTone =
         when (action.tone) {
-            WebElementActionTone.PRIMARY ->
-                MaterialTheme.colorScheme.primaryContainer to
-                    MaterialTheme.colorScheme.onPrimaryContainer
-            WebElementActionTone.IMAGE ->
-                MaterialTheme.colorScheme.tertiaryContainer to
-                    MaterialTheme.colorScheme.onTertiaryContainer
-            WebElementActionTone.COPY ->
-                MaterialTheme.colorScheme.secondaryContainer to
-                    MaterialTheme.colorScheme.onSecondaryContainer
-            WebElementActionTone.BLOCK ->
-                MaterialTheme.colorScheme.errorContainer to
-                    MaterialTheme.colorScheme.onErrorContainer
+            WebElementActionTone.PRIMARY -> KiyoriSemanticTone.BLUE
+            WebElementActionTone.IMAGE -> KiyoriSemanticTone.PURPLE
+            WebElementActionTone.COPY -> KiyoriSemanticTone.CYAN
+            WebElementActionTone.BLOCK -> KiyoriSemanticTone.RED
         }
     Column(
         modifier =
             modifier
                 .heightIn(min = 82.dp)
-                .clickable(onClick = action.onClick)
-                .padding(horizontal = 2.dp, vertical = 7.dp),
+                .kiyoriPressScale(interaction)
+                .clip(KiyoriUiShapes.control)
+                .clickable(
+                    interactionSource = interaction,
+                    indication = ripple(),
+                    role = Role.Button,
+                    onClick = action.onClick,
+                )
+                .padding(horizontal = 2.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Box(
-            modifier = Modifier.size(40.dp).background(colors.first, KiyoriUiShapes.control),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = action.icon,
-                contentDescription = null,
-                tint = colors.second,
-                modifier = Modifier.size(19.dp),
-            )
-        }
+        KiyoriSemanticIconBadge(
+            imageVector = action.icon,
+            tone = semanticTone,
+            toneIsAuthoritative = true,
+            contentDescription = null,
+            containerSize = 40.dp,
+            iconSize = 19.dp,
+            shape = KiyoriUiShapes.control,
+        )
         Text(
             text = action.title,
             style = MaterialTheme.typography.labelMedium,
@@ -560,16 +556,34 @@ internal fun WebSessionQrCodeDialog(
     onCopy: () -> Unit,
     onOpen: () -> Unit,
 ) {
-    WebSessionBrowserModalDialog(onDismissRequest = onDismiss) {
-        WebSessionBrowserDialogSurface(
-            icon = Icons.Filled.QrCodeScanner,
-            tone = WebSessionBrowserMenuTone.NETWORK_LOG,
-            title = "识别二维码",
-            modifier = Modifier.fillMaxWidth().widthIn(max = 460.dp),
-        ) {
+    val mist = kiyoriMistBackdropColors()
+    KiyoriAlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                KiyoriSemanticIconBadge(
+                    imageVector = Icons.Filled.QrCodeScanner,
+                    tone = KiyoriSemanticTone.CYAN,
+                    toneIsAuthoritative = true,
+                    contentDescription = null,
+                    containerSize = 34.dp,
+                    iconSize = 18.dp,
+                    shape = KiyoriUiShapes.control,
+                )
+                Text(
+                    text = "识别二维码",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        },
+        text = {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 when (state.status) {
@@ -582,29 +596,21 @@ internal fun WebSessionQrCodeDialog(
                         )
                     }
                     BrowserQrCodeUiStatus.SUCCESS -> {
-                        SelectionContainer {
-                            Text(
-                                text = state.content,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .background(
-                                            MaterialTheme.colorScheme.surfaceContainerLow,
-                                            KiyoriUiShapes.card,
-                                        )
-                                        .padding(14.dp),
-                            )
-                        }
-                        Row(
+                        Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
+                            shape = KiyoriUiShapes.control,
+                            color = mist.sunkenFill,
+                            border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
+                            tonalElevation = 0.dp,
+                            shadowElevation = 0.dp,
                         ) {
-                            TextButton(onClick = onDismiss) { Text("关闭") }
-                            TextButton(onClick = onCopy) { Text("复制内容") }
-                            if (isHttpBrowserNetworkUrl(state.content)) {
-                                TextButton(onClick = onOpen) { Text("打开网页") }
+                            SelectionContainer {
+                                Text(
+                                    text = state.content,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                )
                             }
                         }
                     }
@@ -621,12 +627,28 @@ internal fun WebSessionQrCodeDialog(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                 }
-                if (state.status != BrowserQrCodeUiStatus.SUCCESS) {
-                    TextButton(onClick = onDismiss) { Text("关闭") }
-                }
             }
-        }
-    }
+        },
+        dismissButton = {
+            if (state.status == BrowserQrCodeUiStatus.SUCCESS) {
+                KiyoriDialogDismissButton(text = "关闭", onClick = onDismiss)
+            }
+        },
+        confirmButton = {
+            if (state.status == BrowserQrCodeUiStatus.SUCCESS) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = onCopy, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text("复制内容")
+                    }
+                    if (isHttpBrowserNetworkUrl(state.content)) {
+                        KiyoriDialogConfirmButton(text = "打开网页", onClick = onOpen)
+                    }
+                }
+            } else {
+                KiyoriDialogConfirmButton(text = "关闭", onClick = onDismiss)
+            }
+        },
+    )
 }
 
 private fun webElementTargetLabel(targetKind: BrowserWebElementTargetKind): String =
@@ -655,20 +677,23 @@ internal fun WebSessionAdMarkingWorkbench(
     modifier: Modifier = Modifier,
 ) {
     var infoTab by remember(state.sessionId, state.pageUrl) { mutableStateOf(AdMarkingInfoTab.RULE) }
-    val outlineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)
+    val mist = kiyoriMistBackdropColors()
     Surface(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .height(WEB_SESSION_AD_MARKING_WORKBENCH_HEIGHT_DP.dp),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(0.dp),
-        color = MaterialTheme.colorScheme.surface,
+        color = mist.sheetFallbackFill,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, outlineColor),
+        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.sheetHairline),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .height(WEB_SESSION_AD_MARKING_WORKBENCH_HEIGHT_DP.dp),
+        ) {
             Row(
                 modifier =
                     Modifier
@@ -676,7 +701,7 @@ internal fun WebSessionAdMarkingWorkbench(
                         .fillMaxWidth()
                         .padding(horizontal = 4.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(1.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 AdMarkingTopButton(
                     label = "拦截规则",
@@ -720,7 +745,7 @@ internal fun WebSessionAdMarkingWorkbench(
                     onClick = { onMove(BrowserAdMarkingMove.FIRST_CHILD) },
                     modifier = Modifier.weight(0.78f),
                 )
-                IconButton(onClick = onExit, modifier = Modifier.size(40.dp)) {
+                IconButton(onClick = onExit, modifier = Modifier.size(44.dp)) {
                     Icon(
                         imageVector = Icons.Outlined.Close,
                         contentDescription = "关闭标记广告",
@@ -729,61 +754,76 @@ internal fun WebSessionAdMarkingWorkbench(
                     )
                 }
             }
-            HorizontalDivider(color = outlineColor)
+            HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.rowDivider)
             Column(
                 modifier =
                     Modifier
                         .weight(1f)
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp),
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    text = when (infoTab) {
-                        AdMarkingInfoTab.RULE -> "拦截规则"
-                        AdMarkingInfoTab.NODE ->
-                            "节点 HTML · <${state.tagName.ifBlank { "node" }}>"
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                SelectionContainer {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     Text(
-                        text =
-                            when (infoTab) {
-                                AdMarkingInfoTab.RULE ->
-                                    state.selector.ifBlank { "点击网页中的任意元素开始标记" }
-                                AdMarkingInfoTab.NODE ->
-                                    state.html.ifBlank { "尚未捕获当前节点 HTML" }
-                            },
-                        style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-                if (state.domain.isNotBlank()) {
-                    Text(
-                        text = "${state.domain} · ${state.tagName.ifBlank { "未选择节点" }}",
-                        style = MaterialTheme.typography.bodySmall,
+                        text = when (infoTab) {
+                            AdMarkingInfoTab.RULE -> "拦截规则"
+                            AdMarkingInfoTab.NODE ->
+                                "节点 HTML · <${state.tagName.ifBlank { "node" }}>"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
+                    if (state.domain.isNotBlank()) {
+                        KiyoriStatusChip(
+                            text = "${state.domain} · ${state.tagName.ifBlank { "未选" }}",
+                            tone = KiyoriSemanticTone.RED,
+                        )
+                    }
+                }
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = KiyoriUiShapes.control,
+                    color = mist.sunkenFill,
+                    border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                ) {
+                    SelectionContainer {
+                        Text(
+                            text =
+                                when (infoTab) {
+                                    AdMarkingInfoTab.RULE ->
+                                        state.selector.ifBlank { "点击网页中的任意元素开始标记" }
+                                    AdMarkingInfoTab.NODE ->
+                                        state.html.ifBlank { "尚未捕获当前节点 HTML" }
+                                },
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        )
+                    }
                 }
             }
             if (infoTab == AdMarkingInfoTab.RULE) {
-                HorizontalDivider(color = outlineColor)
+                HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.rowDivider)
                 Row(
                     modifier =
                         Modifier
                             .height(WEB_SESSION_BROWSER_BOTTOM_CONTENT_HEIGHT_DP.dp)
                             .fillMaxWidth()
                             .padding(
-                                horizontal = 4.dp,
+                                horizontal = 6.dp,
                                 vertical = WEB_SESSION_AD_MARKING_FOOTER_VERTICAL_PADDING_DP.dp,
                             ),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     AdMarkingFooterButton(
@@ -839,23 +879,31 @@ private fun AdMarkingTopButton(
     enabled: Boolean = true,
     selected: Boolean = false,
 ) {
+    val mist = kiyoriMistBackdropColors()
     val toneColors = WebSessionBrowserMenuTone.AD_MARKING.resolveColors()
+    val interaction = remember { MutableInteractionSource() }
     Surface(
-        modifier = modifier.heightIn(min = 40.dp).clickable(enabled = enabled, onClick = onClick),
+        modifier = modifier
+            .heightIn(min = 38.dp)
+            .kiyoriPressScale(interaction, enabled = enabled)
+            .clip(KiyoriUiShapes.control)
+            .clickable(
+                interactionSource = interaction,
+                indication = ripple(),
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            ),
         shape = KiyoriUiShapes.control,
-        color =
-            if (selected) {
-                toneColors.container
-            } else {
-                MaterialTheme.colorScheme.surface
-            },
-        contentColor =
-            if (selected) {
-                toneColors.icon
-            } else {
-                MaterialTheme.colorScheme.onSurface
-            },
+        color = if (selected) toneColors.container else Color.Transparent,
+        contentColor = if (selected) toneColors.icon else MaterialTheme.colorScheme.onSurface,
+        border = if (selected) {
+            BorderStroke(KiyoriSurfaceTokens.outlineWidth, toneColors.icon.copy(alpha = 0.35f))
+        } else {
+            BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.pillHairline.copy(alpha = 0.55f))
+        },
         tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(
@@ -864,7 +912,7 @@ private fun AdMarkingTopButton(
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 color =
                     if (enabled) {
-                        androidx.compose.ui.graphics.Color.Unspecified
+                        Color.Unspecified
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
                     },
@@ -883,54 +931,51 @@ private fun AdMarkingFooterButton(
     selected: Boolean = false,
     emphasized: Boolean = false,
 ) {
+    val mist = kiyoriMistBackdropColors()
     val toneColors = WebSessionBrowserMenuTone.AD_MARKING.resolveColors()
+    val interaction = remember { MutableInteractionSource() }
     val active = selected || emphasized
     Surface(
         modifier =
             modifier
                 .height(WEB_SESSION_AD_MARKING_FOOTER_BUTTON_HEIGHT_DP.dp)
-                .clickable(enabled = enabled, onClick = onClick),
+                .kiyoriPressScale(interaction, enabled = enabled)
+                .clip(KiyoriUiShapes.control)
+                .clickable(
+                    interactionSource = interaction,
+                    indication = ripple(),
+                    enabled = enabled,
+                    role = Role.Button,
+                    onClick = onClick,
+                ),
         shape = KiyoriUiShapes.control,
-        color =
-            if (active) {
-                toneColors.container
-            } else {
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f)
-            },
-        contentColor =
-            if (active) {
-                toneColors.icon
-            } else {
-                MaterialTheme.colorScheme.onSurface
-            },
+        color = if (active) toneColors.container else mist.pillFill,
+        contentColor = if (active) toneColors.icon else MaterialTheme.colorScheme.onSurface,
         border =
             BorderStroke(
-                0.6.dp,
+                KiyoriSurfaceTokens.outlineWidth,
                 if (enabled) {
-                    if (active) {
-                        toneColors.icon.copy(alpha = 0.45f)
-                    } else {
-                        MaterialTheme.colorScheme.outlineVariant
-                    }
+                    if (active) toneColors.icon.copy(alpha = 0.42f) else mist.pillHairline
                 } else {
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                    mist.pillHairline.copy(alpha = 0.4f)
                 },
             ),
         tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
         Box(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 2.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 3.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Medium,
+                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 color =
                     if (enabled) {
-                        androidx.compose.ui.graphics.Color.Unspecified
+                        Color.Unspecified
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f)
                     },
@@ -952,55 +997,56 @@ internal fun WebSessionAdMarkingRuleEditor(
     onPreview: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    WebSessionBrowserModalDialog(onDismissRequest = onDismiss) {
-        WebSessionBrowserDialogSurface(
-            icon = Icons.Filled.Code,
-            tone = WebSessionBrowserMenuTone.AD_MARKING,
+    val mist = kiyoriMistBackdropColors()
+    KiyoriModalBottomDrawer(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.imePadding(),
+    ) { dismissDrawer ->
+        KiyoriDrawerScaffold(
             title = "编辑拦截规则",
-            modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp),
+            onClose = dismissDrawer,
+            compact = true,
+            footer = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = onPreview,
+                        shape = KiyoriUiShapes.control,
+                        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.pillHairline),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    ) {
+                        Text("预览", fontWeight = FontWeight.Medium)
+                    }
+                    KiyoriPrimaryButton(
+                        text = "保存",
+                        onClick = onConfirm,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            },
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+            KiyoriInlineNotice(
+                title = "支持 hiker 路径规则与标准 CSS selector",
+                message = "预览或保存只更新当前工作台，仍需点击“保存规则”才会持久化。",
+                icon = Icons.Filled.Code,
+                tone = KiyoriSemanticTone.RED,
+            )
+            KiyoriGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 16.dp,
+                contentPadding = PaddingValues(14.dp),
             ) {
-                Text(
-                    text = "支持 hiker 路径规则和标准 CSS selector。预览或保存只更新当前工作台，仍需点击“保存规则”才会持久化。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 KiyoriOutlinedTextField(
                     value = ruleDraft,
                     onValueChange = onRuleDraftChange,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp, max = 180.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp, max = 200.dp),
                     minLines = 3,
                     maxLines = 8,
                     textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
                     label = { Text("拦截规则") },
                 )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    TextButton(
-                        onClick = onPreview,
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(vertical = 11.dp),
-                    ) {
-                        Text("预览")
-                    }
-                    TextButton(
-                        onClick = onConfirm,
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(vertical = 11.dp),
-                    ) {
-                        Text(
-                            "保存",
-                            color = WebSessionBrowserMenuTone.AD_MARKING.resolveColors().icon,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                }
             }
         }
     }
@@ -1012,75 +1058,75 @@ internal fun WebSessionAdMarkingClearConfirmation(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    WebSessionBrowserModalDialog(onDismissRequest = onDismiss) {
-        WebSessionBrowserDialogSurface(
-            icon = Icons.Filled.Block,
-            tone = WebSessionBrowserMenuTone.AD_MARKING,
-            title = "温馨提示",
-            modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp),
-        ) {
+    val mist = kiyoriMistBackdropColors()
+    KiyoriAlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                KiyoriSemanticIconBadge(
+                    imageVector = Icons.Filled.Block,
+                    tone = KiyoriSemanticTone.RED,
+                    toneIsAuthoritative = true,
+                    contentDescription = null,
+                    containerSize = 34.dp,
+                    iconSize = 18.dp,
+                    shape = KiyoriUiShapes.control,
+                )
+                Text("温馨提示", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            }
+        },
+        text = {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    text =
-                        "确定要清除 ${domain.ifBlank { "当前网站" }} 下的所有自定义广告拦截规则吗？",
-                    style = MaterialTheme.typography.bodyLarge,
+                    text = "确定要清除 ${domain.ifBlank { "当前网站" }} 下的所有自定义广告拦截规则吗？",
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                 )
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .background(
-                                MaterialTheme.colorScheme.surfaceVariant,
-                                KiyoriUiShapes.control,
-                            )
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = KiyoriUiShapes.control,
+                    color = mist.sunkenFill,
+                    border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
                 ) {
-                    Text(
-                        text = "当前网页域名",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = domain.ifBlank { "未识别当前网站域名" },
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-                Text(
-                    "确认后将立即删除该域名下由你添加的元素规则和明确指向该域名的网址规则，原来标记的广告会重新显示。订阅规则和无域名范围的全局规则不受影响。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    TextButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(vertical = 11.dp),
-                    ) {
-                        Text("取消")
-                    }
-                    TextButton(
-                        onClick = onConfirm,
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(vertical = 11.dp),
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
                         Text(
-                            "确定",
-                            color = MaterialTheme.colorScheme.error,
-                            fontWeight = FontWeight.SemiBold,
+                            text = "当前网页域名",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = domain.ifBlank { "未识别当前网站域名" },
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Medium,
                         )
                     }
                 }
+                Text(
+                    text = "确认后将立即删除该域名下由你添加的元素规则和明确指向该域名的网址规则，原来标记的广告会重新显示。订阅规则和无域名范围的全局规则不受影响。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-        }
-    }
+        },
+        dismissButton = {
+            KiyoriDialogDismissButton(text = "取消", onClick = onDismiss)
+        },
+        confirmButton = {
+            KiyoriDialogConfirmButton(text = "确定", destructive = true, onClick = onConfirm)
+        },
+    )
 }
 
 @Composable
@@ -1089,62 +1135,54 @@ internal fun WebSessionAdMarkingNavigationPolicySheet(
     onDismiss: () -> Unit,
     onSelect: (BrowserAdMarkingNavigationPolicy) -> Unit,
 ) {
+    val mist = kiyoriMistBackdropColors()
+    val policies = remember { browserAdMarkingSelectablePolicies() }
     KiyoriModalBottomDrawer(onDismissRequest = onDismiss) { dismissDrawer ->
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+        KiyoriDrawerScaffold(
+            title = "拦截网站跳转",
+            onClose = dismissDrawer,
+            compact = true,
         ) {
-            Text(
-                text = "拦截网站跳转",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            KiyoriInlineNotice(
+                title = "仅作用于跨域跳转",
+                message = "退出“标记广告”后，仅处理当前网页发起的跨域跳转；站内链接仍正常打开。标记模式本身始终禁止任何跳转。",
+                icon = Icons.Outlined.Info,
+                tone = KiyoriSemanticTone.ORANGE,
             )
-            Text(
-                text = "退出“标记广告”后，仅处理当前网页发起的跨域跳转；站内链接仍正常打开。标记模式本身始终禁止任何跳转。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
-            )
-            browserAdMarkingSelectablePolicies().forEach { policy ->
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                onSelect(policy)
-                                dismissDrawer()
-                            }
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = navigationPolicyLabel(policy),
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Text(
-                            text = navigationPolicyDescription(policy),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            KiyoriGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 16.dp,
+            ) {
+                policies.forEachIndexed { index, policy ->
+                    KiyoriSheetActionRow(
+                        title = navigationPolicyLabel(policy),
+                        subtitle = navigationPolicyDescription(policy),
+                        icon =
+                            when (policy) {
+                                BrowserAdMarkingNavigationPolicy.DEFAULT -> Icons.Filled.Public
+                                BrowserAdMarkingNavigationPolicy.ASK -> Icons.AutoMirrored.Outlined.HelpOutline
+                                BrowserAdMarkingNavigationPolicy.BLOCK -> Icons.Filled.Block
+                            },
+                        iconTone =
+                            when (policy) {
+                                BrowserAdMarkingNavigationPolicy.DEFAULT -> KiyoriSemanticTone.BLUE
+                                BrowserAdMarkingNavigationPolicy.ASK -> KiyoriSemanticTone.ORANGE
+                                BrowserAdMarkingNavigationPolicy.BLOCK -> KiyoriSemanticTone.RED
+                            },
+                        selected = policy == selectedPolicy,
+                        onClick = {
+                            onSelect(policy)
+                            dismissDrawer()
+                        },
+                    )
+                    if (index != policies.lastIndex) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 14.dp),
+                            thickness = KiyoriSurfaceTokens.outlineWidth,
+                            color = mist.rowDivider,
                         )
                     }
-                    Text(
-                        text = if (policy == selectedPolicy) "✓" else "",
-                        modifier = Modifier.size(22.dp),
-                        color = WebSessionBrowserMenuTone.AD_MARKING.resolveColors().icon,
-                        style = MaterialTheme.typography.titleLarge,
-                        textAlign = TextAlign.Center,
-                    )
                 }
-            }
-            TextButton(
-                onClick = dismissDrawer,
-                modifier = Modifier.align(Alignment.End).padding(horizontal = 12.dp),
-            ) {
-                Text("取消")
             }
         }
     }
@@ -1156,19 +1194,46 @@ internal fun WebSessionAdMarkingNavigationRequestDialog(
     onDismiss: () -> Unit,
     onAllow: () -> Unit,
 ) {
+    val mist = kiyoriMistBackdropColors()
     KiyoriAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("确认跳转") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("网页请求打开外部网站：")
-                Text(
-                    text = request.url,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                KiyoriSemanticIconBadge(
+                    imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                    tone = KiyoriSemanticTone.ORANGE,
+                    toneIsAuthoritative = true,
+                    contentDescription = null,
+                    containerSize = 34.dp,
+                    iconSize = 18.dp,
+                    shape = KiyoriUiShapes.control,
                 )
+                Text("确认跳转", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("网页请求打开外部网站：", style = MaterialTheme.typography.bodyMedium)
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = KiyoriUiShapes.control,
+                    color = mist.sunkenFill,
+                    border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                ) {
+                    Text(
+                        text = request.url,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    )
+                }
                 if (request.text.isNotBlank()) {
                     Text(
                         text = request.text,
@@ -1181,10 +1246,10 @@ internal fun WebSessionAdMarkingNavigationRequestDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
+            KiyoriDialogDismissButton(text = "取消", onClick = onDismiss)
         },
         confirmButton = {
-            TextButton(onClick = onAllow) { Text("允许跳转") }
+            KiyoriDialogConfirmButton(text = "允许跳转", onClick = onAllow)
         },
     )
 }

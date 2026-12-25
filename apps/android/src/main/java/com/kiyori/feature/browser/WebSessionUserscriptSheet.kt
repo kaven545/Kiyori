@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -12,12 +13,15 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -36,12 +40,14 @@ import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -78,7 +84,9 @@ import com.ai.assistance.operit.core.tools.defaultTool.websession.userscript.Use
 import com.ai.assistance.operit.core.tools.defaultTool.websession.userscript.UserscriptUnsafeWindowMode
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.runtime.browser.browser.BrowserPluginCenterFacade
@@ -89,7 +97,15 @@ import com.kiyori.runtime.browser.userscript.buildUserscriptLogEntryReport
 import com.kiyori.runtime.browser.userscript.buildUserscriptLogReport
 import com.kiyori.runtime.browser.userscript.isUserscriptRuntimePermissionActionEnabled
 import com.kiyori.runtime.browser.userscript.ui.WebSessionUserscriptUiState
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriCapsuleChip
+import com.kiyori.ui.components.KiyoriDialogConfirmButton
+import com.kiyori.ui.components.KiyoriDialogDismissButton
+import com.kiyori.ui.components.KiyoriInlineNotice
 import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.KiyoriPrimaryButton
+import com.kiyori.ui.components.KiyoriStatusChip
+import com.kiyori.ui.components.KiyoriSwitch
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -203,11 +219,12 @@ internal fun WebSessionUserscriptSheet(
         }
     }
 
+    val mist = kiyoriMistBackdropColors()
     Box(
         modifier =
             modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surface),
+                .background(mist.sheetFallbackFill),
     ) {
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -224,7 +241,7 @@ internal fun WebSessionUserscriptSheet(
                         state.installedScripts.size,
                     ),
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
+                    IconButton(onClick = onNavigateBack, modifier = Modifier.size(48.dp)) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.back),
@@ -239,7 +256,7 @@ internal fun WebSessionUserscriptSheet(
                         onOpenLibrarySource = onOpenPluginLibrarySource,
                     )
                     Box {
-                        IconButton(onClick = { settingsMenuExpanded = true }) {
+                        IconButton(onClick = { settingsMenuExpanded = true }, modifier = Modifier.size(48.dp)) {
                             Icon(
                                 imageVector = Icons.Outlined.MoreVert,
                                 contentDescription = stringResource(R.string.more),
@@ -249,7 +266,8 @@ internal fun WebSessionUserscriptSheet(
                             expanded = settingsMenuExpanded,
                             onDismissRequest = { settingsMenuExpanded = false },
                             shape = WebSessionBrowserPopupShape,
-                            containerColor = MaterialTheme.colorScheme.surface,
+                            containerColor = mist.sheetFallbackFill,
+                            border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.sheetHairline),
                             shadowElevation = WebSessionBrowserPopupElevation,
                         ) {
                             WebSessionBrowserDropdownItem(
@@ -295,7 +313,7 @@ internal fun WebSessionUserscriptSheet(
             onClear = { searchQuery = "" },
             placeholder = stringResource(R.string.web_session_userscript_search_hint),
             tone = WebSessionBrowserMenuTone.PLUGINS,
-            modifier = Modifier.padding(horizontal = 12.dp),
+            modifier = Modifier.padding(horizontal = 14.dp),
         )
 
         Row(
@@ -303,11 +321,11 @@ internal fun WebSessionUserscriptSheet(
                 Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                    .padding(horizontal = 14.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             WebSessionUserscriptWorkbenchTab.entries.forEach { tab ->
-                WebSessionFilterChip(
+                KiyoriCapsuleChip(
                     label =
                         when (tab) {
                             WebSessionUserscriptWorkbenchTab.CURRENT_PAGE ->
@@ -320,7 +338,7 @@ internal fun WebSessionUserscriptSheet(
                                 "${stringResource(R.string.web_session_userscript_logs)} ${state.recentLogs.size}"
                         },
                     selected = selectedTab == tab,
-                    tone = WebSessionBrowserMenuTone.PLUGINS,
+                    compact = true,
                     onClick = {
                         selectedTab = tab
                         selectedScriptIds = emptySet()
@@ -328,16 +346,19 @@ internal fun WebSessionUserscriptSheet(
                 )
             }
         }
+        HorizontalDivider(
+            thickness = KiyoriSurfaceTokens.outlineWidth,
+            color = mist.rowDivider,
+        )
 
         Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
                     .verticalScroll(rememberScrollState())
                     .animateContentSize(animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion))
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             AnimatedVisibility(
@@ -597,79 +618,79 @@ internal fun WebSessionUserscriptSheet(
     }
 
     if (deleteSelectionPrompt) {
-        WebSessionBrowserModalDialog(onDismissRequest = { deleteSelectionPrompt = false }) {
-            WebSessionBrowserDialogSurface(
-                icon = Icons.Outlined.Delete,
-                tone = WebSessionBrowserMenuTone.PLUGINS,
-                title = stringResource(R.string.web_session_userscript_delete_selected_title),
-                modifier = Modifier.widthIn(min = 300.dp, max = 380.dp),
-            ) {
-                Column(modifier = Modifier.fillMaxWidth().padding(20.dp)) {
-                    Text(
-                        pluralStringResource(
-                            R.plurals.web_session_userscript_delete_selected_message,
-                            selectedScriptIds.size,
-                            selectedScriptIds.size,
-                        ),
-                    )
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { deleteSelectionPrompt = false }) {
-                            Text(stringResource(R.string.cancel))
-                        }
-                        TextButton(
-                            onClick = {
-                                onDeleteScripts(selectedScriptIds)
-                                selectedScriptIds = emptySet()
-                                deleteSelectionPrompt = false
-                            },
-                        ) {
-                            Text(
-                                text = stringResource(R.string.web_session_userscript_delete),
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                    }
-                }
-            }
-        }
+        KiyoriAlertDialog(
+            onDismissRequest = { deleteSelectionPrompt = false },
+            title = {
+                Text(
+                    stringResource(R.string.web_session_userscript_delete_selected_title),
+                    fontWeight = FontWeight.SemiBold,
+                )
+            },
+            text = {
+                Text(
+                    pluralStringResource(
+                        R.plurals.web_session_userscript_delete_selected_message,
+                        selectedScriptIds.size,
+                        selectedScriptIds.size,
+                    ),
+                )
+            },
+            dismissButton = {
+                KiyoriDialogDismissButton(
+                    text = stringResource(R.string.cancel),
+                    onClick = { deleteSelectionPrompt = false },
+                )
+            },
+            confirmButton = {
+                KiyoriDialogConfirmButton(
+                    text = stringResource(R.string.web_session_userscript_delete),
+                    destructive = true,
+                    onClick = {
+                        onDeleteScripts(selectedScriptIds)
+                        selectedScriptIds = emptySet()
+                        deleteSelectionPrompt = false
+                    },
+                )
+            },
+        )
     }
 
     pendingSingleDeleteId?.let { scriptId ->
         val scriptName =
             state.installedScripts.firstOrNull { script -> script.id == scriptId }?.name.orEmpty()
-        WebSessionBrowserModalDialog(onDismissRequest = { pendingSingleDeleteId = null }) {
-            WebSessionBrowserDialogSurface(
-                icon = Icons.Outlined.Delete,
-                tone = WebSessionBrowserMenuTone.PLUGINS,
-                title = stringResource(R.string.web_session_userscript_delete),
-                modifier = Modifier.widthIn(min = 300.dp, max = 380.dp),
-            ) {
-                Column(modifier = Modifier.fillMaxWidth().padding(20.dp)) {
-                    Text(
-                        listOf(
-                            scriptName,
-                            stringResource(R.string.web_session_userscript_delete_detail_message),
-                        ).filter(String::isNotBlank).joinToString("\n\n"),
-                    )
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { pendingSingleDeleteId = null }) {
-                            Text(stringResource(R.string.cancel))
-                        }
-                        TextButton(
-                            onClick = {
-                                pendingSingleDeleteId = null
-                                onDeleteScript(scriptId)
-                            },
-                        ) {
-                            Text(
-                                text = stringResource(R.string.web_session_userscript_delete),
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                    }
-                }
-            }
-        }
+        KiyoriAlertDialog(
+            onDismissRequest = { pendingSingleDeleteId = null },
+            title = {
+                Text(
+                    stringResource(R.string.web_session_userscript_delete),
+                    fontWeight = FontWeight.SemiBold,
+                )
+            },
+            text = {
+                Text(
+                    listOf(
+                        scriptName,
+                        stringResource(R.string.web_session_userscript_delete_detail_message),
+                    ).filter(String::isNotBlank).joinToString("\n\n"),
+                )
+            },
+            dismissButton = {
+                KiyoriDialogDismissButton(
+                    text = stringResource(R.string.cancel),
+                    onClick = { pendingSingleDeleteId = null },
+                )
+            },
+            confirmButton = {
+                KiyoriDialogConfirmButton(
+                    text = stringResource(R.string.web_session_userscript_delete),
+                    destructive = true,
+                    onClick = {
+                        pendingSingleDeleteId = null
+                        onDeleteScript(scriptId)
+                    },
+                )
+            },
+        )
     }
 }
 
@@ -732,7 +753,7 @@ private fun UserscriptSelectionHeader(
         leadingIcon = Icons.Filled.Check,
         tone = WebSessionBrowserMenuTone.PLUGINS,
         navigationIcon = {
-            IconButton(onClick = onClose) {
+            IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = stringResource(R.string.cancel),
@@ -740,13 +761,13 @@ private fun UserscriptSelectionHeader(
             }
         },
         actions = {
-            TextButton(onClick = onEnable) {
+            TextButton(onClick = onEnable, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.web_session_userscript_enable))
             }
-            TextButton(onClick = onDisable) {
+            TextButton(onClick = onDisable, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.web_session_userscript_disable))
             }
-            IconButton(onClick = onDelete) {
+            IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
                 Icon(
                     imageVector = Icons.Outlined.Delete,
                     contentDescription = stringResource(R.string.web_session_userscript_delete),
@@ -761,40 +782,14 @@ private fun UserscriptSelectionHeader(
 private fun UserscriptPermissionBanner(
     onEnable: () -> Unit,
 ) {
-    WebSessionItemCard(
-        highlighted = true,
-        highlightTone = WebSessionBrowserMenuTone.PLUGINS,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            WebSessionBrowserMenuIconBadge(
-                imageVector = Icons.Filled.Extension,
-                tone = WebSessionBrowserMenuTone.PLUGINS,
-                contentDescription = null,
-                containerSize = 34.dp,
-                iconSize = 18.dp,
-                shape = CircleShape,
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.web_session_plugins_runtime_blocked),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = stringResource(R.string.web_session_userscript_permission_install_notice),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            TextButton(onClick = onEnable) {
-                Text(stringResource(R.string.web_session_userscript_enable))
-            }
-        }
-    }
+    KiyoriInlineNotice(
+        title = stringResource(R.string.web_session_plugins_runtime_blocked),
+        message = stringResource(R.string.web_session_userscript_permission_install_notice),
+        icon = Icons.Filled.Extension,
+        tone = KiyoriSemanticTone.BLUE,
+        actionLabel = stringResource(R.string.web_session_userscript_enable),
+        onAction = onEnable,
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -900,13 +895,15 @@ private fun UserscriptInstalledRow(
                 }
             }
             if (!selectionMode) {
-                com.kiyori.ui.components.KiyoriSwitch(
+                val mist = kiyoriMistBackdropColors()
+                KiyoriSwitch(
                     checked = script.enabled,
                     onCheckedChange = onSetEnabled,
                     enabled = script.blockedReasons.isEmpty(),
+                    accentColor = WebSessionBrowserMenuTone.PLUGINS.resolveColors().icon,
                 )
                 Box {
-                    IconButton(onClick = { menuExpanded = true }) {
+                    IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(48.dp)) {
                         Icon(
                             imageVector = Icons.Outlined.MoreVert,
                             contentDescription = stringResource(R.string.more),
@@ -916,7 +913,8 @@ private fun UserscriptInstalledRow(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false },
                         shape = WebSessionBrowserPopupShape,
-                        containerColor = MaterialTheme.colorScheme.surface,
+                        containerColor = mist.sheetFallbackFill,
+                        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.sheetHairline),
                         shadowElevation = WebSessionBrowserPopupElevation,
                     ) {
                         WebSessionBrowserDropdownItem(
@@ -970,7 +968,9 @@ private fun UserscriptUpdateToolbar(
             FilledTonalButton(
                 onClick = onCheckAll,
                 enabled = !isChecking && !isApplying,
-                modifier = Modifier.weight(1f),
+                shape = KiyoriUiShapes.control,
+                elevation = ButtonDefaults.filledTonalButtonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
             ) {
                 Text(
                     if (isChecking) {
@@ -978,21 +978,21 @@ private fun UserscriptUpdateToolbar(
                     } else {
                         stringResource(R.string.web_session_userscript_check_all_updates)
                     },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            Button(
-                onClick = onApplyAll,
-                enabled = safeCount > 0 && !isChecking && !isApplying,
-                modifier = Modifier.weight(1f),
-            ) {
-                Text(
+            KiyoriPrimaryButton(
+                text =
                     if (isApplying) {
                         stringResource(R.string.web_session_userscript_updating)
                     } else {
                         stringResource(R.string.web_session_userscript_update_all_safe, safeCount)
                     },
-                )
-            }
+                onClick = onApplyAll,
+                enabled = safeCount > 0 && !isChecking && !isApplying,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
@@ -1042,20 +1042,20 @@ private fun UserscriptUpdateCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Text(
+                KiyoriStatusChip(
                     text =
                         if (candidate.safeToAutoApply) {
                             stringResource(R.string.web_session_userscript_update_safe)
                         } else {
                             stringResource(R.string.web_session_userscript_update_confirmation_required)
                         },
-                    style = MaterialTheme.typography.labelSmall,
-                    color =
+                    tone =
                         if (candidate.safeToAutoApply) {
-                            KiyoriSemanticTone.GREEN.resolveColors().icon
+                            KiyoriSemanticTone.GREEN
                         } else {
-                            KiyoriSemanticTone.ORANGE.resolveColors().icon
+                            KiyoriSemanticTone.ORANGE
                         },
+                    showDot = true,
                 )
             }
             val changeSummary =
@@ -1093,18 +1093,16 @@ private fun UserscriptUpdateCard(
                 )
             }
             UserscriptPermissionSnapshot(preview = candidate.preview)
-            Button(
-                onClick = onApply,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
+            KiyoriPrimaryButton(
+                text =
                     if (candidate.safeToAutoApply) {
                         stringResource(R.string.web_session_userscript_update_action)
                     } else {
                         stringResource(R.string.web_session_userscript_review_update)
                     },
-                )
-            }
+                onClick = onApply,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }
@@ -1115,6 +1113,7 @@ private fun UserscriptPendingInstallCard(
     onConfirmInstall: () -> Unit,
     onCancelInstall: () -> Unit,
 ) {
+    val mist = kiyoriMistBackdropColors()
     WebSessionItemCard(
         highlighted = true,
         highlightTone = WebSessionBrowserMenuTone.PLUGINS,
@@ -1140,11 +1139,16 @@ private fun UserscriptPendingInstallCard(
             )
             UserscriptPermissionSnapshot(preview = preview)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
-                    onClick = onConfirmInstall,
-                    modifier = Modifier.weight(1f),
+                OutlinedButton(
+                    onClick = onCancelInstall,
+                    shape = KiyoriUiShapes.control,
+                    border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.pillHairline),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                 ) {
-                    Text(
+                    Text(stringResource(R.string.cancel))
+                }
+                KiyoriPrimaryButton(
+                    text =
                         stringResource(
                             if (preview.isUpdate) {
                                 R.string.web_session_userscript_update_action
@@ -1152,14 +1156,9 @@ private fun UserscriptPendingInstallCard(
                                 R.string.web_session_userscript_confirm_install
                             },
                         ),
-                    )
-                }
-                TextButton(
-                    onClick = onCancelInstall,
+                    onClick = onConfirmInstall,
                     modifier = Modifier.weight(1f),
-                ) {
-                    Text(stringResource(R.string.cancel))
-                }
+                )
             }
         }
     }
@@ -1169,11 +1168,15 @@ private fun UserscriptPendingInstallCard(
 private fun UserscriptPermissionSnapshot(
     preview: UserscriptInstallPreview,
 ) {
+    val mist = kiyoriMistBackdropColors()
     val metadata = preview.metadata
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = KiyoriUiShapes.control,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = mist.sunkenFill,
+        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
@@ -1313,26 +1316,25 @@ private fun UserscriptLogToolbar(
                 FilledTonalButton(
                     onClick = onCopyAll,
                     enabled = logCount > 0 && !exporting,
-                    modifier = Modifier.weight(1f),
+                    shape = KiyoriUiShapes.control,
+                    elevation = ButtonDefaults.filledTonalButtonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.ContentCopy,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Text(stringResource(R.string.web_session_userscript_logs_copy_all))
-                }
-                Button(
-                    onClick = onExportAll,
-                    enabled = logCount > 0 && !exporting,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.FileDownload,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
+                    Spacer(Modifier.width(6.dp))
                     Text(
+                        stringResource(R.string.web_session_userscript_logs_copy_all),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                KiyoriPrimaryButton(
+                    text =
                         stringResource(
                             if (exporting) {
                                 R.string.web_session_userscript_logs_exporting
@@ -1340,8 +1342,11 @@ private fun UserscriptLogToolbar(
                                 R.string.web_session_userscript_logs_export_all
                             },
                         ),
-                    )
-                }
+                    onClick = onExportAll,
+                    enabled = logCount > 0 && !exporting,
+                    icon = Icons.Outlined.FileDownload,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }
@@ -1353,11 +1358,11 @@ private fun UserscriptLogFilters(
     onSelected: (UserscriptLogFilter) -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         UserscriptLogFilter.entries.forEach { filter ->
-            WebSessionFilterChip(
+            KiyoriCapsuleChip(
                 label =
                     when (filter) {
                         UserscriptLogFilter.ALL -> stringResource(R.string.web_session_filter_all)
@@ -1366,7 +1371,7 @@ private fun UserscriptLogFilters(
                         UserscriptLogFilter.ERROR -> stringResource(R.string.web_session_userscript_log_error)
                     },
                 selected = filter == selected,
-                tone = WebSessionBrowserMenuTone.PLUGINS,
+                compact = true,
                 onClick = { onSelected(filter) },
             )
         }
@@ -1501,7 +1506,7 @@ internal fun UserscriptLogCard(
                         )
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { detailVisible = false }) {
+                        TextButton(onClick = { detailVisible = false }, modifier = Modifier.heightIn(min = 48.dp)) {
                             Text(stringResource(R.string.close))
                         }
                         TextButton(onClick = copyLog, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -1510,6 +1515,7 @@ internal fun UserscriptLogCard(
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
+                            Spacer(Modifier.width(6.dp))
                             Text(if (copiedInline) copiedMessage else stringResource(R.string.copy))
                         }
                     }
@@ -1623,12 +1629,13 @@ internal fun UserscriptInstallFromUrlDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) {
+                    TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.cancel))
                     }
                     TextButton(
                         onClick = { onConfirm(normalizedUrl) },
                         enabled = isSupportedUserscriptInstallUrl(normalizedUrl),
+                        modifier = Modifier.heightIn(min = 48.dp),
                     ) {
                         Text(stringResource(R.string.web_session_userscript_install_action))
                     }

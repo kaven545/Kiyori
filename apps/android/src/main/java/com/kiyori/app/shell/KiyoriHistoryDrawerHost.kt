@@ -104,6 +104,11 @@ internal fun KiyoriHistoryDrawerHost(
                     onBookmarkMutation = store::applyBookmarkMutation,
                     onDeleteHistoryEntries = ::remove,
                     title = if (favoritesOnly) "收藏" else "历史",
+                    mode = if (favoritesOnly) {
+                        com.kiyori.feature.browser.HistorySheetMode.FAVORITES
+                    } else {
+                        com.kiyori.feature.browser.HistorySheetMode.HISTORY
+                    },
                     accentTone = if (favoritesOnly) KiyoriSemanticTone.RED else null,
                     filters = if (favoritesOnly) listOf(WebSessionHistoryFilter.ALL, WebSessionHistoryFilter.NOVEL, WebSessionHistoryFilter.MUSIC)
                         else listOf(WebSessionHistoryFilter.ALL, WebSessionHistoryFilter.WEB, WebSessionHistoryFilter.VIDEO, WebSessionHistoryFilter.MUSIC, WebSessionHistoryFilter.NOVEL),

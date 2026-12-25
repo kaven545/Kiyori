@@ -316,6 +316,24 @@ object KiyoriCrossProcessAppearance {
         return incomingRevision >= currentRevision
     }
 
+    /**
+     * 内容指纹感知的跨进程快照准入：
+     * - 拒绝旧 revision；
+     * - 相同 revision 下若内容指纹相同视为幂等无需重复覆盖，若内容指纹不同则仅允许首次或更高 revision（防同修订脏覆写）。
+     */
+    fun shouldAcceptSnapshot(
+        current: KiyoriCrossProcessAppearanceSnapshot?,
+        incoming: KiyoriCrossProcessAppearanceSnapshot,
+    ): Boolean {
+        if (current == null) return true
+        if (!shouldAcceptRevision(current.revision, incoming.revision)) return false
+        if (incoming.revision > current.revision) return true
+        if (current.revision == 0L && incoming.revision == 0L) return true
+        return current.contentFingerprint() != incoming.contentFingerprint() &&
+            incoming.themePackFingerprint != null &&
+            incoming.themePackFingerprint != current.themePackFingerprint
+    }
+
     /** 仅用于测试模拟主进程重启后从持久化恢复的单调 revision 与内容哈希。 */
     internal fun restorePersistedStateForTest(
         revision: Long,

@@ -186,6 +186,40 @@ class KiyoriBottomBarLayoutTest {
         }
     }
 
+    @Test fun floatingCapsuleBottomBarFitsFiveFourCharLabelsCleanly() {
+        val fourCharLabels = listOf("软件首页", "浏览网页", "实用工具", "文件管理", "系统设置")
+        for (width in listOf(320, 360, 412)) {
+            val clicked = mutableListOf<Int>()
+            render("floating-$width", width, 1f) {
+                KiyoriFloatingCapsuleBottomBar(
+                    windowInsets = WindowInsets(0, 0, 0, 0),
+                ) {
+                    fourCharLabels.forEachIndexed { index, label ->
+                        KiyoriFloatingCapsuleBottomBarItem(
+                            contentDescription = label,
+                            label = label,
+                            selected = index == 3,
+                            role = Role.Tab,
+                            onClick = { clicked += index },
+                        ) { iconModifier ->
+                            Icon(Icons.Outlined.Home, null, iconModifier)
+                        }
+                    }
+                }
+            }.use { rendered ->
+                assertEquals(fourCharLabels, rendered.texts())
+                val actions = rendered.actions()
+                assertEquals(5, actions.size)
+                actions.forEach { node ->
+                    assertTrue("Floating slot height >= 48dp", node.boundsInRoot.height >= 48f)
+                    rendered.tap(node.boundsInRoot.center.x, node.boundsInRoot.center.y)
+                }
+                assertEquals(listOf(0, 1, 2, 3, 4), clicked)
+                rendered.assertNoVerticalTextOverflow()
+            }
+        }
+    }
+
     @Test fun everyDocumentFormatAndModeHasTheSameHeightAndBlockedActionsStillExplain() {
         for (mode in DocumentViewerMode.entries) for (kind in DocumentKind.entries) {
             val items = documentViewerBottomItems(DocumentViewerCapabilities(kind, editable = kind.editable, busy = true), mode)

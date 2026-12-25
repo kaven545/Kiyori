@@ -52,3 +52,84 @@ internal fun KiyoriSettingsHomeIconPalette.resolveSettingsHomeIconColors(): Kiyo
     val isDark = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
     return resolveKiyoriSettingsHomeIconColors(this, isDark)
 }
+
+/**
+ * 设置首页语义图标色板：每个一级设置入口绑定独立功能语义，
+ * 避免复用无关模块颜色（例如阅读借用广告拦截、或日志借用红色视频播放器色板）。
+ */
+internal enum class KiyoriSettingsSectionIconPalette {
+    ACCOUNT_CONNECTION,
+    AI_ASSISTANT,
+    VOICE,
+    READING,
+    BROWSER,
+    FILE_MANAGER,
+    DOWNLOADS,
+    MUSIC_PLAYER,
+    VIDEO_PLAYER,
+    MINI_APP,
+    APPEARANCE,
+    STORAGE_PATHS,
+    DATA_BACKUP,
+    PERMISSIONS,
+    NETWORK_PROXY,
+    LOG_CENTER,
+    ONBOARDING,
+    ABOUT,
+    AD_BLOCKER,
+    MORE_FEATURES,
+}
+
+internal fun KiyoriSettingsHomeIconPalette.toSectionIconPalette(): KiyoriSettingsSectionIconPalette =
+    when (this) {
+        KiyoriSettingsHomeIconPalette.ACCOUNT_CONNECTION -> KiyoriSettingsSectionIconPalette.ACCOUNT_CONNECTION
+        KiyoriSettingsHomeIconPalette.AI_ASSISTANT -> KiyoriSettingsSectionIconPalette.AI_ASSISTANT
+        KiyoriSettingsHomeIconPalette.MINI_APP -> KiyoriSettingsSectionIconPalette.MINI_APP
+        KiyoriSettingsHomeIconPalette.BROWSER -> KiyoriSettingsSectionIconPalette.BROWSER
+        KiyoriSettingsHomeIconPalette.DOWNLOADS -> KiyoriSettingsSectionIconPalette.DOWNLOADS
+        KiyoriSettingsHomeIconPalette.FILE_MANAGER -> KiyoriSettingsSectionIconPalette.FILE_MANAGER
+        KiyoriSettingsHomeIconPalette.VIDEO_PLAYER -> KiyoriSettingsSectionIconPalette.VIDEO_PLAYER
+        KiyoriSettingsHomeIconPalette.MUSIC_PLAYER -> KiyoriSettingsSectionIconPalette.MUSIC_PLAYER
+        KiyoriSettingsHomeIconPalette.AD_BLOCKER -> KiyoriSettingsSectionIconPalette.AD_BLOCKER
+        KiyoriSettingsHomeIconPalette.APPEARANCE -> KiyoriSettingsSectionIconPalette.APPEARANCE
+        KiyoriSettingsHomeIconPalette.DATA_BACKUP -> KiyoriSettingsSectionIconPalette.DATA_BACKUP
+        KiyoriSettingsHomeIconPalette.MORE_FEATURES -> KiyoriSettingsSectionIconPalette.MORE_FEATURES
+    }
+
+internal fun resolveKiyoriSettingsSectionIconRole(
+    palette: KiyoriSettingsSectionIconPalette,
+): KiyoriIconRole =
+    when (palette) {
+        KiyoriSettingsSectionIconPalette.ACCOUNT_CONNECTION -> KiyoriIconRole.ACCOUNT
+        KiyoriSettingsSectionIconPalette.AI_ASSISTANT -> KiyoriIconRole.AI
+        KiyoriSettingsSectionIconPalette.VOICE -> KiyoriIconRole.AUDIO
+        KiyoriSettingsSectionIconPalette.READING -> KiyoriIconRole.READING
+        KiyoriSettingsSectionIconPalette.BROWSER -> KiyoriIconRole.BROWSER
+        KiyoriSettingsSectionIconPalette.FILE_MANAGER -> KiyoriIconRole.FOLDER
+        KiyoriSettingsSectionIconPalette.DOWNLOADS -> KiyoriIconRole.DOWNLOAD
+        KiyoriSettingsSectionIconPalette.MUSIC_PLAYER -> KiyoriIconRole.FAVORITE
+        KiyoriSettingsSectionIconPalette.VIDEO_PLAYER -> KiyoriIconRole.VIDEO
+        KiyoriSettingsSectionIconPalette.MINI_APP -> KiyoriIconRole.TOOLS
+        KiyoriSettingsSectionIconPalette.APPEARANCE -> KiyoriIconRole.APPEARANCE
+        KiyoriSettingsSectionIconPalette.STORAGE_PATHS -> KiyoriIconRole.STORAGE
+        KiyoriSettingsSectionIconPalette.DATA_BACKUP -> KiyoriIconRole.BACKUP
+        KiyoriSettingsSectionIconPalette.PERMISSIONS -> KiyoriIconRole.SECURITY
+        KiyoriSettingsSectionIconPalette.NETWORK_PROXY -> KiyoriIconRole.NETWORK
+        KiyoriSettingsSectionIconPalette.LOG_CENTER -> KiyoriIconRole.CODE
+        KiyoriSettingsSectionIconPalette.ONBOARDING -> KiyoriIconRole.LINK
+        KiyoriSettingsSectionIconPalette.ABOUT -> KiyoriIconRole.SETTINGS
+        KiyoriSettingsSectionIconPalette.AD_BLOCKER -> KiyoriIconRole.HISTORY
+        KiyoriSettingsSectionIconPalette.MORE_FEATURES -> KiyoriIconRole.EXTENSION
+    }
+
+internal fun resolveKiyoriSettingsSectionIconColors(
+    palette: KiyoriSettingsSectionIconPalette,
+    isDark: Boolean,
+): KiyoriSemanticColors =
+    resolveKiyoriIconColors(resolveKiyoriSettingsSectionIconRole(palette), isDark)
+
+@Composable
+internal fun KiyoriSettingsSectionIconPalette.resolveSettingsSectionIconColors(): KiyoriSemanticColors {
+    val isDark = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
+    return resolveKiyoriSettingsSectionIconColors(this, isDark)
+}

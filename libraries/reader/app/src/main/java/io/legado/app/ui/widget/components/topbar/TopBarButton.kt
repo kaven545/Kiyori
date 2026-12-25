@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +17,9 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -45,7 +49,9 @@ import androidx.compose.ui.unit.dp
 import io.legado.app.R
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalAppUiConfiguration
+import io.legado.app.ui.theme.ReaderMistDimensions
 import io.legado.app.ui.theme.ThemeResolver
+import io.legado.app.ui.theme.rememberReaderMistTokens
 import io.legado.app.ui.widget.components.button.series.AnimatedActionButtonCore
 import io.legado.app.ui.widget.components.button.series.AnimatedIcon
 import io.legado.app.ui.widget.components.button.series.MediumSeriesIconButtonSize
@@ -113,6 +119,7 @@ private val TopBarButtonStyle.iconSize: Dp
  */
 @Composable
 internal fun topBarActionSpacing(): Dp {
+    if (rememberReaderMistTokens() != null) return 0.dp
     val style = currentTopBarButtonStyle()
     return if (style == TopBarButtonStyle.Plain) 4.dp else 8.dp
 }
@@ -160,9 +167,10 @@ internal fun TopBarActionsRow(
     modifier: Modifier = Modifier,
     content: @Composable RowScope.() -> Unit
 ) {
+    val mistTokens = rememberReaderMistTokens()
     val style = currentTopBarButtonStyle()
-    val mergeEnabled = LocalAppUiConfiguration.current.theme.mergeTopBarActions
-    val liquidGlassEnabled = style == TopBarButtonStyle.LiquidGlass &&
+    val mergeEnabled = mistTokens == null && LocalAppUiConfiguration.current.theme.mergeTopBarActions
+    val liquidGlassEnabled = mistTokens == null && style == TopBarButtonStyle.LiquidGlass &&
             topBarLiquidGlassEnabled()
     if (!mergeEnabled || style == TopBarButtonStyle.Plain) {
         Row(
@@ -221,9 +229,69 @@ private fun TopBarButton(
     onLongClickLabel: String? = null,
     style: TopBarButtonStyle = currentTopBarButtonStyle()
 ) {
+    val mistTokens = rememberReaderMistTokens()
     val isMerged = LocalTopBarMergeState.current
-    val liquidGlassEnabled = style == TopBarButtonStyle.LiquidGlass &&
+    val liquidGlassEnabled = mistTokens == null && style == TopBarButtonStyle.LiquidGlass &&
             topBarLiquidGlassEnabled()
+    if (mistTokens != null && !isMerged) {
+        // 嵌入晨雾模式：与 Kiyori 宿主顶栏统一为 48dp 命中区 + 40dp 圆形/胶囊磨砂玻璃表面 + 20dp 图标。
+        val interactionSource = remember { MutableInteractionSource() }
+        val visualModifier = if (text != null) {
+            Modifier
+                .widthIn(min = ReaderMistDimensions.topBarIconButtonVisualSize)
+                .height(ReaderMistDimensions.topBarIconButtonVisualSize)
+                .clip(CircleShape)
+                .background(mistTokens.chromeFill, CircleShape)
+                .border(ReaderMistDimensions.outlineWidth, mistTokens.chromeHairline, CircleShape)
+                .indication(interactionSource, ripple(bounded = true))
+                .padding(horizontal = 12.dp)
+        } else {
+            Modifier
+                .size(ReaderMistDimensions.topBarIconButtonVisualSize)
+                .clip(CircleShape)
+                .background(mistTokens.chromeFill, CircleShape)
+                .border(ReaderMistDimensions.outlineWidth, mistTokens.chromeHairline, CircleShape)
+                .indication(interactionSource, ripple(bounded = true))
+        }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = modifier
+                .sizeIn(
+                    minWidth = ReaderMistDimensions.touchTargetMin,
+                    minHeight = ReaderMistDimensions.touchTargetMin,
+                )
+                .combinedClickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    role = Role.Button,
+                    onLongClick = onLongClick,
+                    onLongClickLabel = onLongClickLabel,
+                    onClick = onClick,
+                ),
+        ) {
+            Box(
+                modifier = visualModifier,
+                contentAlignment = Alignment.Center,
+            ) {
+                if (text != null) {
+                    Text(
+                        text = text,
+                        color = LegadoTheme.colorScheme.onSurface,
+                        style = LegadoTheme.typography.labelLarge,
+                        maxLines = 1,
+                    )
+                } else {
+                    AppIcon(
+                        imageVector = imageVector,
+                        contentDescription = contentDescription,
+                        tint = LegadoTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(ReaderMistDimensions.topBarIconSize),
+                    )
+                }
+            }
+        }
+        return
+    }
     if (isMerged) {
         Box(
             contentAlignment = Alignment.Center,
@@ -307,7 +375,8 @@ fun TopBarNavigationButton(
     imageVector: ImageVector = AppIcons.Back,
     contentDescription: String? = stringResource(id = R.string.legado_md3_back)
 ) {
-    if (ThemeResolver.isMiuixEngine(LegadoTheme.composeEngine) &&
+    val mistTokens = rememberReaderMistTokens()
+    if (mistTokens == null && ThemeResolver.isMiuixEngine(LegadoTheme.composeEngine) &&
         currentTopBarButtonStyle() == TopBarButtonStyle.Plain
     ) {
         MiuixIconButton(
@@ -324,7 +393,7 @@ fun TopBarNavigationButton(
             onClick = onClick,
             imageVector = imageVector,
             contentDescription = contentDescription,
-            modifier = modifier.padding(horizontal = 12.dp)
+            modifier = modifier.padding(horizontal = if (mistTokens != null) 4.dp else 12.dp)
         )
     }
 }
@@ -338,8 +407,9 @@ fun TopBarActionButton(
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
 ) {
+    val mistTokens = rememberReaderMistTokens()
     // Miuix 的原生 IconButton 只有点击入口；长按动作使用同尺寸的统一按钮实现。
-    if (ThemeResolver.isMiuixEngine(LegadoTheme.composeEngine) &&
+    if (mistTokens == null && ThemeResolver.isMiuixEngine(LegadoTheme.composeEngine) &&
         currentTopBarButtonStyle() == TopBarButtonStyle.Plain && onLongClick == null
     ) {
         MiuixIconButton(

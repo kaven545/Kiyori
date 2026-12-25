@@ -91,12 +91,34 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** 推荐词填充策略：默认仅在空白草稿时填入，不覆盖用户已输入内容。 */
+enum class StarterPromptDraftMode {
+    FILL_IF_BLANK,
+    INSERT_AT_SELECTION,
+}
+
+/** 推荐词应用结果，供调用方区分成功填充、按选区插入、保留现有草稿或跨会话过期回调。 */
+enum class StarterPromptApplyResult {
+    FILLED,
+    INSERTED,
+    PRESERVED_EXISTING_DRAFT,
+    STALE_CHAT,
+    BLANK_PROMPT,
+}
+
 /** 输入框只展示当前对话。切换、定向写入与按快照消费必须作为整体执行，不能跨对话读取展示值。 */
 internal class ChatComposerDrafts {
     private val drafts = mutableMapOf<String, TextFieldValue>()
     private var activeId: String? = null
+    private var version: Long = 0L
     private val visible = MutableStateFlow(TextFieldValue(""))
     val current = visible.asStateFlow()
+
+    @Synchronized
+    fun activeChatId(): String? = activeId
+
+    @Synchronized
+    fun version(): Long = version
 
     @Synchronized
     fun select(chatId: String?) {
@@ -105,12 +127,18 @@ internal class ChatComposerDrafts {
         activeId = chatId
         if (!chatId.isNullOrBlank() && unbound != null && chatId !in drafts) drafts[chatId] = unbound
         visible.value = chatId?.let { drafts[it] } ?: TextFieldValue("")
+        version += 1L
     }
 
     @Synchronized
     fun edit(value: TextFieldValue) {
         val id = activeId
-        if (id == null) visible.value = value else put(id, value)
+        if (id == null) {
+            visible.value = value
+            version += 1L
+        } else {
+            put(id, value)
+        }
     }
 
     @Synchronized
@@ -118,6 +146,53 @@ internal class ChatComposerDrafts {
         if (chatId.isBlank()) return
         if (value.text.isEmpty()) drafts.remove(chatId) else drafts[chatId] = value
         if (activeId == chatId) visible.value = value
+        version += 1L
+    }
+
+    @Synchronized
+    fun applyStarterPrompt(
+        expectedChatId: String?,
+        prompt: String,
+        mode: StarterPromptDraftMode = StarterPromptDraftMode.FILL_IF_BLANK,
+        hasBlockingAttachments: Boolean = false,
+    ): StarterPromptApplyResult {
+        val cleanPrompt = prompt.trim()
+        if (cleanPrompt.isEmpty()) return StarterPromptApplyResult.BLANK_PROMPT
+        if (activeId != expectedChatId) return StarterPromptApplyResult.STALE_CHAT
+        val existing = visible.value
+        val isBlankDraft = existing.text.isBlank() && !hasBlockingAttachments
+        return when (mode) {
+            StarterPromptDraftMode.FILL_IF_BLANK -> {
+                if (!isBlankDraft) {
+                    StarterPromptApplyResult.PRESERVED_EXISTING_DRAFT
+                } else {
+                    edit(TextFieldValue(cleanPrompt, androidx.compose.ui.text.TextRange(cleanPrompt.length)))
+                    StarterPromptApplyResult.FILLED
+                }
+            }
+            StarterPromptDraftMode.INSERT_AT_SELECTION -> {
+                if (existing.text.isEmpty()) {
+                    edit(TextFieldValue(cleanPrompt, androidx.compose.ui.text.TextRange(cleanPrompt.length)))
+                    StarterPromptApplyResult.FILLED
+                } else {
+                    val start = minOf(existing.selection.start, existing.selection.end).coerceIn(0, existing.text.length)
+                    val end = maxOf(existing.selection.start, existing.selection.end).coerceIn(start, existing.text.length)
+                    val before = existing.text.substring(0, start)
+                    val after = existing.text.substring(end)
+                    val needLeadingSpace = before.isNotEmpty() && !before.last().isWhitespace()
+                    val needTrailingSpace = after.isNotEmpty() && !after.first().isWhitespace()
+                    val insertion = buildString {
+                        if (needLeadingSpace) append(' ')
+                        append(cleanPrompt)
+                        if (needTrailingSpace) append(' ')
+                    }
+                    val updated = before + insertion + after
+                    val cursor = (before.length + insertion.length).coerceAtMost(updated.length)
+                    edit(TextFieldValue(updated, androidx.compose.ui.text.TextRange(cursor)))
+                    StarterPromptApplyResult.INSERTED
+                }
+            }
+        }
     }
 
     @Synchronized
@@ -971,9 +1046,26 @@ class MessageProcessingDelegate(
 
     fun setActiveDraftChat(chatId: String?) = composerDrafts.select(chatId)
 
+    fun activeDraftChatId(): String? = composerDrafts.activeChatId()
+
+    fun draftVersion(): Long = composerDrafts.version()
+
     fun updateUserMessage(message: String) = composerDrafts.edit(TextFieldValue(message))
 
     fun updateUserMessage(value: TextFieldValue) = composerDrafts.edit(value)
+
+    fun applyStarterPrompt(
+        expectedChatId: String?,
+        prompt: String,
+        mode: StarterPromptDraftMode = StarterPromptDraftMode.FILL_IF_BLANK,
+        hasBlockingAttachments: Boolean = false,
+    ): StarterPromptApplyResult =
+        composerDrafts.applyStarterPrompt(
+            expectedChatId = expectedChatId,
+            prompt = prompt,
+            mode = mode,
+            hasBlockingAttachments = hasBlockingAttachments,
+        )
 
     fun setDraftForChat(chatId: String, value: TextFieldValue) = composerDrafts.put(chatId, value)
 

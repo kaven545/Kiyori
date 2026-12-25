@@ -273,12 +273,12 @@ private val presentations = mapOf(
         descriptionEn = "Inspect screen node hierarchy and view attributes for UI automation",
     ),
     "toolbox.logcat" to ToolPresentation(
-        "日志控制台",
+        "日志",
         ToolboxCategory.DEVELOPMENT,
-        "Logcat 应用日志 模块 扩展 诊断 导出 筛选",
-        "实时筛选、诊断与导出应用运行及扩展执行日志",
-        titleEn = "Log Console",
-        descriptionEn = "Filter, inspect, and export live app and extension runtime logs",
+        "日志 日志控制台 Logcat 应用日志 模块 扩展 阅读崩溃 图片生成日志 播放诊断 网页调试 诊断 导出 筛选",
+        "统一查看、筛选与导出应用、扩展、阅读、阅读崩溃及图片生成日志",
+        titleEn = "Logs",
+        descriptionEn = "Filter, inspect, and export unified app, extension, reader, and image generation logs",
     ),
     "toolbox.runtime_performance" to ToolPresentation(
         "性能监控",

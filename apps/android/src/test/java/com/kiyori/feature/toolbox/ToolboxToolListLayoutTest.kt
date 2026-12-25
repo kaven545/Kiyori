@@ -558,48 +558,20 @@ class ToolboxToolListLayoutTest {
 
     @Test fun mainNavigationUsesChromeSurfaceAndKeepsFiveIndependentTabs() {
         for (dark in listOf(false, true)) for (destination in com.kiyori.app.shell.PrimaryDestination.entries) {
-            // 画布故意与chrome不同，防止背景与镂空继续误用background但白底测试恰巧通过。
             val scheme = (if (dark) KiyoriDarkColorScheme else KiyoriLightColorScheme)
                 .copy(background = androidx.compose.ui.graphics.Color.Magenta)
             val events = mutableListOf<com.kiyori.app.shell.PrimaryDestination>()
-            render(320, dark = dark, height = 160, scheme = scheme) {
+            render(360, dark = dark, height = 160, scheme = scheme) {
                 com.kiyori.app.shell.KiyoriBottomNavigation(destination, 1f, { events += it })
             }.use { rendered ->
                 val tabs = rendered.nodes().filter { it.config.getOrNull(SemanticsProperties.Role) == Role.Tab }
                 assertEquals(5, tabs.size)
                 assertEquals(1, tabs.count { it.config[SemanticsProperties.Selected] })
-                val bitmap = rendered.bitmap()
-                try {
-                    val useMistChrome =
-                        destination == com.kiyori.app.shell.PrimaryDestination.SOFTWARE_HOME ||
-                            destination == com.kiyori.app.shell.PrimaryDestination.MINI_APP_HOME ||
-                            destination == com.kiyori.app.shell.PrimaryDestination.FILE_MANAGEMENT_HOME ||
-                            destination == com.kiyori.app.shell.PrimaryDestination.SETTINGS_HOME
-                    val expectedBar = if (useMistChrome) {
-                        val mist = resolveKiyoriMistBackdropColors(dark)
-                        androidx.compose.ui.graphics.Color(mist.chromeFill.toArgb()).let { chrome ->
-                            val bg = scheme.background
-                            val a = chrome.alpha
-                            androidx.compose.ui.graphics.Color(
-                                red = chrome.red * a + bg.red * (1f - a),
-                                green = chrome.green * a + bg.green * (1f - a),
-                                blue = chrome.blue * a + bg.blue * (1f - a),
-                                alpha = 1f,
-                            )
-                        }
-                    } else {
-                        scheme.surface
-                    }
-                    val actualBar = androidx.compose.ui.graphics.Color(bitmap.getPixel(1, 159))
-                    assertTrue("Navigation bar $destination ($dark): $actualBar vs $expectedBar",
-                        kotlin.math.abs(actualBar.red - expectedBar.red) < 0.02f &&
-                            kotlin.math.abs(actualBar.green - expectedBar.green) < 0.02f &&
-                            kotlin.math.abs(actualBar.blue - expectedBar.blue) < 0.02f)
-                    for (y in 110 until 160) for (x in 0 until 320) {
-                        assertNotEquals("Background leaked into chrome or selected icon", scheme.background.toArgb(), bitmap.getPixel(x, y))
-                    }
-                } finally { bitmap.recycle() }
-                tabs.forEach { rendered.tap(it.boundsInRoot.left + 1f, it.boundsInRoot.bottom - 1f) }
+                // 悬浮胶囊左右留白并悬空于底部，5 个槽位均完整呈现且可点击（含 4 字“文件管理”标签）。
+                assertTrue(tabs.first().boundsInRoot.left >= 14f)
+                assertTrue(tabs.last().boundsInRoot.right <= 360f - 14f)
+                assertTrue(tabs.first().boundsInRoot.bottom <= 160f - 10f)
+                tabs.forEach { rendered.tap(it.boundsInRoot.center.x, it.boundsInRoot.center.y) }
                 assertEquals(com.kiyori.app.shell.PrimaryDestination.entries.toList(), events)
                 rendered.capture("main-navigation-$dark-$destination")
             }

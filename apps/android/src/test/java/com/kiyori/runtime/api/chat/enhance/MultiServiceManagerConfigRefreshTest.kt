@@ -37,6 +37,8 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import android.app.Application
+import org.junit.After
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.fail
@@ -49,15 +51,22 @@ import org.robolectric.RuntimeEnvironment
  * 不依赖调用点手动 refresh（#915）。
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE)
+@Config(manifest = Config.NONE, application = Application::class)
 class MultiServiceManagerConfigRefreshTest {
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+    private var previousFileLogging: Boolean = true
 
     @Before
     fun setUp() {
         // 服务创建与失效日志由 Robolectric 承接，不向开发机写入文件。
+        previousFileLogging = AppLogger.enableFileLogging
         AppLogger.enableFileLogging = false
+    }
+
+    @After
+    fun tearDown() {
+        AppLogger.enableFileLogging = previousFileLogging
     }
 
     /** 只记录构造时配置的假 AIService，用于断言服务实例是否重建。 */
@@ -145,7 +154,8 @@ class MultiServiceManagerConfigRefreshTest {
     ): MultiServiceManager {
         val context = RuntimeEnvironment.getApplication()
         val modelConfigManager = ModelConfigManager(context, modelStore)
-        val functionalConfigManager = FunctionalConfigManager(context, functionalStore)
+        // 传入同一个内存 ModelConfigManager，避免 FunctionalConfigManager 内部回落到进程级真实 DataStore。
+        val functionalConfigManager = FunctionalConfigManager(context, functionalStore, modelConfigManager)
         return MultiServiceManager(
             context = context,
             functionalConfigManager = functionalConfigManager,

@@ -109,12 +109,12 @@ class KiyoriSettingsPagesTest {
 
     @Test
     fun `shared settings header follows the reference start middle and pinned frames`() {
-        assertEquals("网页浏览器", KIYORI_BROWSER_SETTINGS_PAGE_TITLE)
-        assertEquals("文件下载器", KIYORI_DOWNLOAD_SETTINGS_PAGE_TITLE)
-        assertEquals("视频播放器", KIYORI_PLAYER_SETTINGS_PAGE_TITLE)
-        assertEquals("广告拦截器", KIYORI_AD_BLOCK_SETTINGS_PAGE_TITLE)
+        assertEquals("浏览器", KIYORI_BROWSER_SETTINGS_PAGE_TITLE)
+        assertEquals("下载器", KIYORI_DOWNLOAD_SETTINGS_PAGE_TITLE)
+        assertEquals("视频", KIYORI_PLAYER_SETTINGS_PAGE_TITLE)
+        assertEquals("广告拦截", KIYORI_AD_BLOCK_SETTINGS_PAGE_TITLE)
         assertEquals("更多功能", KIYORI_MORE_FEATURES_SETTINGS_PAGE_TITLE)
-        assertEquals("权限管理", KIYORI_PERMISSION_SETTINGS_PAGE_TITLE)
+        assertEquals("权限", KIYORI_PERMISSION_SETTINGS_PAGE_TITLE)
         assertEquals(156, KIYORI_SETTINGS_THEME_MENU_WIDTH_DP)
         assertEquals(
             0f,
@@ -252,23 +252,23 @@ class KiyoriSettingsPagesTest {
         )
         assertEquals(
             listOf(
-                "我的账号",
+                "账号",
                 "智能体",
                 "工具箱",
-                "网页浏览器",
-                "文件下载器",
-                "文件管理器",
-                "视频播放器",
-                "音乐播放器",
-                "广告拦截器",
-                "界面定制",
-                "数据备份",
+                "浏览器",
+                "下载器",
+                "文件管理",
+                "视频",
+                "音乐",
+                "广告拦截",
+                "界面",
+                "数据管理",
                 "更多功能",
             ),
             kiyoriSettingsHomeGroups.flatten().map(KiyoriSettingsHomeEntry::title),
         )
         assertEquals(
-            listOf("我的账号"),
+            listOf("账号"),
             kiyoriSettingsHomeGroups
                 .flatten()
                 .filter { entry ->
@@ -293,7 +293,7 @@ class KiyoriSettingsPagesTest {
                 .map(KiyoriSettingsHomeEntry::title),
         )
         assertEquals(
-            listOf("网页浏览器"),
+            listOf("浏览器"),
             kiyoriSettingsHomeGroups
                 .flatten()
                 .filter { entry ->
@@ -302,7 +302,7 @@ class KiyoriSettingsPagesTest {
                 .map(KiyoriSettingsHomeEntry::title),
         )
         assertEquals(
-            listOf("文件下载器"),
+            listOf("下载器"),
             kiyoriSettingsHomeGroups
                 .flatten()
                 .filter { entry ->
@@ -311,11 +311,11 @@ class KiyoriSettingsPagesTest {
                 .map(KiyoriSettingsHomeEntry::title),
         )
         assertEquals(
-            listOf("文件管理器"),
+            listOf("文件管理"),
             kiyoriSettingsHomeGroups
                 .flatten()
                 .filter { entry ->
-                    entry.title == "文件管理器" &&
+                    entry.title == "文件管理" &&
                         entry.action == KiyoriSettingsHomeAction.OPEN_FILE_MANAGER_SETTINGS
                 }
                 .map(KiyoriSettingsHomeEntry::title),
@@ -327,7 +327,7 @@ class KiyoriSettingsPagesTest {
         assertTrue(settingsHomeSource.contains("OPEN_FILE_MANAGER_SETTINGS -> onOpenFileManagerSettings()"))
         assertFalse(settingsHomeSource.contains("onOpenFileManager()"))
         assertEquals(
-            listOf("视频播放器"),
+            listOf("视频"),
             kiyoriSettingsHomeGroups
                 .flatten()
                 .filter { entry ->
@@ -343,7 +343,7 @@ class KiyoriSettingsPagesTest {
                 },
         )
         assertEquals(
-            listOf("界面定制"),
+            listOf("界面"),
             kiyoriSettingsHomeGroups
                 .flatten()
                 .filter { entry ->
@@ -352,7 +352,7 @@ class KiyoriSettingsPagesTest {
                 .map(KiyoriSettingsHomeEntry::title),
         )
         assertEquals(
-            listOf("数据备份"),
+            listOf("数据管理"),
             kiyoriSettingsHomeGroups
                 .flatten()
                 .filter { entry ->
@@ -1188,7 +1188,7 @@ class KiyoriSettingsPagesTest {
     @Test
     fun `browser settings expose only verified capabilities`() {
         assertEquals(
-            listOf(4, 4, 3, 2, 1, 5, 3),
+            listOf(4, 4, 3, 2, 1, 6, 3),
             kiyoriBrowserSettingsGroups.map { group -> group.entries.size },
         )
         assertEquals(
@@ -1207,6 +1207,7 @@ class KiyoriSettingsPagesTest {
                 "强制页面缩放",
                 "网页文字大小",
                 "长按网页元素菜单",
+                "广告拦截",
                 "允许网页打开应用",
                 "允许网页获取位置",
                 "自动保存和填充网站密码",
@@ -1250,6 +1251,8 @@ class KiyoriSettingsPagesTest {
                     KiyoriBrowserSettingsAction.OPEN_WEB_TEXT_SIZE,
                 "长按网页元素菜单" to
                     KiyoriBrowserSettingsAction.TOGGLE_WEB_ELEMENT_LONG_PRESS_MENU,
+                "广告拦截" to
+                    KiyoriBrowserSettingsAction.OPEN_AD_BLOCK,
                 "允许网页打开应用" to
                     KiyoriBrowserSettingsAction.TOGGLE_WEB_PAGE_OPEN_APP,
                 "允许网页获取位置" to
@@ -1307,14 +1310,14 @@ class KiyoriSettingsPagesTest {
         val browserSettings = WebSessionBrowserSettings(homeUrl = "https://example.com/home")
         val entries =
             kiyoriBrowserSettingsGroups.flatMap(KiyoriBrowserSettingsGroupSpec::entries)
-        assertEquals(22, entries.size)
+        assertEquals(23, entries.size)
         assertEquals(
-            listOf(4, 4, 3, 2, 1, 5, 3),
+            listOf(4, 4, 3, 2, 1, 6, 3),
             kiyoriBrowserSettingsGroups.map { group -> group.entries.size },
         )
-        assertFalse(entries.any { it.title.contains("广告拦截") })
+        assertTrue(entries.any { it.action == KiyoriBrowserSettingsAction.OPEN_AD_BLOCK })
         assertEquals(KiyoriSettingsHomeAction.OPEN_AD_BLOCK_SETTINGS,
-            kiyoriSettingsHomeGroups.flatten().single { it.title == "广告拦截器" }.action)
+            kiyoriSettingsHomeGroups.flatten().single { it.title == "广告拦截" }.action)
         assertTrue(
             browserSettingToggleValue(
                 entry = entries.single { entry -> entry.title == "长按网页元素菜单" },

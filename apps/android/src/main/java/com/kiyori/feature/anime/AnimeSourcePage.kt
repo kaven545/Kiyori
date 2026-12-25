@@ -23,10 +23,13 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.feature.bilibili.BiliTopBar
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.platform.logging.KiyoriLogger
 import com.kiyori.platform.network.KiyoriNetworkRuleMode
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriGlassCard
+import com.kiyori.ui.components.KiyoriMediaTopBar
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.kiyoriIconColor
@@ -138,11 +141,17 @@ internal fun AnimeSourcePage(
         cancel(); focus.clearFocus(); submitted = keyword; itemUrl = ""; itemName = ""; revision++
     }
     val subject = if (itemUrl.isBlank()) null else AnimeSourceItem(itemName, itemUrl, rule.key).subject(rule)
+    val mist = kiyoriMistBackdropColors()
+    Box(Modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
     Scaffold(
         modifier = Modifier.imePadding(),
-        containerColor = com.kiyori.design.theme.kiyoriSurfaceColors().groupedPage,
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
         topBar = {
-            BiliTopBar(if (itemUrl.isBlank()) rule.name else itemName, back) {
+            KiyoriMediaTopBar(
+                title = if (itemUrl.isBlank()) rule.name else itemName,
+                subtitle = if (itemUrl.isBlank()) host.takeIf { it.isNotBlank() } else rule.name,
+                onBack = back,
+            ) {
                 KiyoriTopBarIconButton({ onOpenWeb(rule, currentWebUrl) }) {
                     Icon(Icons.Outlined.Language, "打开${rule.name}网站", tint = kiyoriIconColor(Icons.Outlined.Language))
                 }
@@ -212,9 +221,13 @@ internal fun AnimeSourcePage(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     item {
-                        Surface(shape = KiyoriUiShapes.card, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        KiyoriGlassCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            cornerRadius = 14.dp,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        ) {
                             Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
@@ -231,6 +244,7 @@ internal fun AnimeSourcePage(
                                 }
                                 FilledTonalButton(
                                     onClick = { onOpenWeb(rule, rule.base) },
+                                    modifier = Modifier.heightIn(min = 48.dp),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                 ) {
                                     Icon(Icons.Outlined.Language, null, Modifier.size(16.dp))
@@ -256,13 +270,14 @@ internal fun AnimeSourcePage(
                         }
                     }
                     items(results.orEmpty(), key = { it.source }) { item ->
-                        Surface(
+                        KiyoriGlassCard(
                             onClick = { cancel(); itemName = item.name; itemUrl = item.source; roadIndex = 0; rangePage = 0 },
-                            shape = KiyoriUiShapes.card,
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth(),
+                            cornerRadius = 14.dp,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                         ) {
                             Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
@@ -337,10 +352,12 @@ internal fun AnimeSourcePage(
                             val history = state.history.firstOrNull {
                                 it.subject.id == subject.id && it.rule == rule.key && it.source == itemUrl && it.road == roadIndex && it.episode == index
                             }
-                            Surface(
-                                shape = KiyoriUiShapes.card,
-                                color = if (history != null) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                                else MaterialTheme.colorScheme.surfaceContainerLow,
+                            KiyoriGlassCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                cornerRadius = 14.dp,
+                                containerColor = if (history != null) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                } else null,
                             ) {
                                 Column {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -350,7 +367,7 @@ internal fun AnimeSourcePage(
                                                     AnimePlayback.getInstance(context).play(subject, rule, itemUrl, roadIndex, road, index, history?.position ?: 0.0)
                                                 }
                                             },
-                                            modifier = Modifier.weight(1f),
+                                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                                         ) {
                                             Column(Modifier.fillMaxWidth()) {
                                                 Text(episode.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -391,6 +408,7 @@ internal fun AnimeSourcePage(
                 }
             }
         }
+    }
     }
     if (operationLabel.isNotBlank()) KiyoriAlertDialog(
         onDismissRequest = ::cancel,

@@ -6794,8 +6794,8 @@
     <string name="agent_task_revision_reason">最近采纳的理由 · %1$s</string>
     <string name="agent_task_reported">本轮供应商用量 · 输入 %1$d，输出 %2$d Token</string>
     <string name="agent_task_usage_missing">本轮用量未知，供应商未完整报告</string>
-    <string name="kiyori_account_settings_title">我的账号</string>
-    <string name="kiyori_appearance_settings_title">界面定制</string>
+    <string name="kiyori_account_settings_title">账号</string>
+    <string name="kiyori_appearance_settings_title">界面</string>
     <string name="kiyori_appearance_settings_group_appearance_title">外观与语言</string>
     <string name="kiyori_appearance_settings_group_appearance_desc">语言、浅深主题、气泡样式与字体</string>
     <string name="kiyori_appearance_settings_language_title">语言</string>
@@ -6813,7 +6813,7 @@
     <string name="kiyori_appearance_summary_light">浅色</string>
     <string name="kiyori_appearance_summary_bubble">气泡</string>
     <string name="kiyori_appearance_summary_classic">经典</string>
-    <string name="kiyori_data_settings_title">数据备份</string>
+    <string name="kiyori_data_settings_title">数据管理</string>
     <string name="kiyori_data_settings_group_backup_title">备份与恢复</string>
     <string name="kiyori_data_settings_group_backup_desc">聊天记录、角色卡、记忆库、模型配置与整机快照</string>
     <string name="kiyori_data_settings_backup_title">数据备份与恢复</string>

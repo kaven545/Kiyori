@@ -1,18 +1,20 @@
 package com.kiyori.feature.browser
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
@@ -21,8 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -38,12 +38,14 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -57,37 +59,36 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
-import com.kiyori.ui.components.KiyoriDialogOwnsScrim
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionPageSourceState
 import com.kiyori.design.theme.KiyoriBottomBarGeometry
-import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.resolveColors
+import com.kiyori.design.theme.resolveKiyoriIsDarkSurface
 import com.kiyori.feature.chat.webview.workspace.editor.CodeEditor
 import com.kiyori.feature.chat.webview.workspace.editor.CodeFormatter
 import com.kiyori.feature.chat.webview.workspace.editor.EditorInteractionState
@@ -98,10 +99,15 @@ import com.kiyori.runtime.browser.browser.BrowserPageSourceLayoutStats
 import com.kiyori.runtime.browser.browser.analyzeBrowserPageSourceLayout
 import com.kiyori.runtime.browser.browser.browserPageSourceLineStartOffset
 import com.kiyori.runtime.browser.browser.buildBrowserPageSourceDiff
+import com.kiyori.ui.common.icons.KiyoriActionIcons
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriBottomBarRow
+import com.kiyori.ui.components.KiyoriCapsuleChip
+import com.kiyori.ui.components.KiyoriDialogOwnsScrim
+import com.kiyori.ui.components.KiyoriGlassCard
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSearchField
+import com.kiyori.ui.components.KiyoriSheetIconButton
 
 @Composable
 internal fun WebSessionPageSourceEditor(
@@ -329,28 +335,40 @@ internal fun WebSessionPageSourceEditor(
             }
 
             state.statusMessage?.takeIf(String::isNotBlank)?.let { message ->
+                val okColors = KiyoriSemanticTone.GREEN.resolveColors()
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = KiyoriSemanticTone.GREEN.resolveColors().container,
-                    contentColor = KiyoriSemanticTone.GREEN.resolveColors().icon,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
+                    shape = KiyoriUiShapes.control,
+                    color = okColors.container.copy(alpha = 0.72f),
+                    contentColor = okColors.content,
+                    border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, okColors.icon.copy(alpha = 0.28f)),
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
                 ) {
                     Text(
                         text = message,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
                     )
                 }
             }
             state.error?.takeIf { content != null && it.isNotBlank() }?.let { error ->
+                val errColors = KiyoriSemanticTone.RED.resolveColors()
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
+                    shape = KiyoriUiShapes.control,
+                    color = errColors.container.copy(alpha = 0.72f),
+                    contentColor = errColors.content,
+                    border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, errColors.icon.copy(alpha = 0.28f)),
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
                 ) {
                     Text(
                         text = error,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
                     )
                 }
             }
@@ -408,14 +426,22 @@ internal fun WebSessionPageSourceEditor(
                 }
                 else -> {
                     Box(Modifier.weight(1f).fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             WebSessionEmptyState(
-                                icon = com.kiyori.ui.common.icons.KiyoriActionIcons.source,
+                                icon = KiyoriActionIcons.source,
                                 title = "无法读取网页源码",
                                 message = state.error ?: "网页内容尚不可用",
                                 tone = WebSessionBrowserMenuTone.PAGE_SOURCE,
                             )
-                            if (state.applySupported) TextButton(onClick = onReload) { Text("重新读取") }
+                            if (state.applySupported) {
+                                TextButton(
+                                    onClick = onReload,
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) { Text("重新读取") }
+                            }
                         }
                     }
                 }
@@ -446,12 +472,16 @@ internal fun WebSessionPageSourceEditor(
                         applyConfirmationVisible = false
                         onApply()
                     },
+                    modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(stringResource(R.string.web_session_source_apply_confirm))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { applyConfirmationVisible = false }) {
+                TextButton(
+                    onClick = { applyConfirmationVisible = false },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
                     Text(stringResource(android.R.string.cancel))
                 }
             },
@@ -469,12 +499,16 @@ internal fun WebSessionPageSourceEditor(
                         reloadConfirmationVisible = false
                         onReload()
                     },
+                    modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(stringResource(R.string.web_session_source_reload_confirm))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { reloadConfirmationVisible = false }) {
+                TextButton(
+                    onClick = { reloadConfirmationVisible = false },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
                     Text(stringResource(android.R.string.cancel))
                 }
             },
@@ -519,12 +553,16 @@ internal fun WebSessionPageSourceEditor(
                         jumpToLineVisible = false
                     },
                     enabled = targetLineValid,
+                    modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(stringResource(R.string.web_session_source_jump))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { jumpToLineVisible = false }) {
+                TextButton(
+                    onClick = { jumpToLineVisible = false },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
                     Text(stringResource(android.R.string.cancel))
                 }
             },
@@ -537,19 +575,28 @@ internal fun WebSessionPageSourceEditor(
             title = { Text(stringResource(R.string.web_session_source_leave_title)) },
             text = { Text(stringResource(R.string.web_session_source_leave_message)) },
             confirmButton = {
-                TextButton(onClick = onKeepAndClose) {
+                TextButton(
+                    onClick = onKeepAndClose,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
                     Text(stringResource(R.string.web_session_source_keep_edit))
                 }
             },
             dismissButton = {
                 Row {
-                    TextButton(onClick = onDiscardAndClose) {
+                    TextButton(
+                        onClick = onDiscardAndClose,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
                         Text(
                             text = stringResource(R.string.web_session_source_discard_edit),
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
-                    TextButton(onClick = onDismissExitPrompt) {
+                    TextButton(
+                        onClick = onDismissExitPrompt,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
                         Text(stringResource(R.string.web_session_source_continue_edit))
                     }
                 }
@@ -570,7 +617,8 @@ private fun PageSourceWindow(
     ) {
         KiyoriDialogOwnsScrim()
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
-        val chromeColor = MaterialTheme.colorScheme.surfaceContainerLow
+        val mist = kiyoriMistBackdropColors()
+        val chromeColor = mist.sheetFallbackFill
         SideEffect {
             window?.let { dialogWindow ->
                 // 整页窗口持有自己的系统栏外观，退出后不污染 Activity 的全局状态。
@@ -582,8 +630,17 @@ private fun PageSourceWindow(
                 }
             }
         }
-        Surface(modifier = modifier.fillMaxSize(), color = chromeColor) {
-            BoxWithConstraints(Modifier.fillMaxSize(), content = content)
+        Surface(
+            modifier = modifier.fillMaxSize(),
+            color = chromeColor,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+        ) {
+            BoxWithConstraints(
+                modifier = Modifier.fillMaxSize().kiyoriMistBackdrop(mist, glow = false),
+                content = content,
+            )
         }
     }
 }
@@ -604,23 +661,30 @@ private fun PageSourceEditorHeader(
     onFormat: () -> Unit,
     onReload: () -> Unit,
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 0.dp,
-    ) {
+    val mist = kiyoriMistBackdropColors()
+    val changedColors = KiyoriSemanticTone.ORANGE.resolveColors()
+    Column(modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 2.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 4.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.back),
-                )
-            }
+            KiyoriSheetIconButton(
+                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = stringResource(R.string.back),
+                modifier = Modifier.size(48.dp),
+                onClick = onBack,
+            )
+            WebSessionBrowserMenuIconBadge(
+                imageVector = KiyoriActionIcons.source,
+                tone = WebSessionBrowserMenuTone.PAGE_SOURCE,
+                contentDescription = null,
+                containerSize = 32.dp,
+                iconSize = 17.dp,
+                shape = KiyoriUiShapes.control,
+            )
             Row(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).padding(start = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -630,41 +694,39 @@ private fun PageSourceEditorHeader(
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
                 if (changed) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .background(
-                                    KiyoriSemanticTone.ORANGE.resolveColors().icon,
-                                    CircleShape,
-                                )
-                                .padding(4.dp),
+                    Text(
+                        text = stringResource(R.string.web_session_source_status_edited),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = changedColors.content,
+                        modifier = Modifier
+                            .background(changedColors.container, KiyoriUiShapes.pill)
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
                     )
                 }
             }
-            IconButton(onClick = onSearch, modifier = Modifier.size(48.dp)) {
-                Icon(
-                    imageVector = Icons.Outlined.Search,
-                    contentDescription =
-                        stringResource(R.string.web_session_userscript_editor_find),
-                )
-            }
+            KiyoriSheetIconButton(
+                icon = Icons.Outlined.Search,
+                contentDescription = stringResource(R.string.web_session_userscript_editor_find),
+                modifier = Modifier.size(48.dp),
+                onClick = onSearch,
+            )
             Box {
-                IconButton(
-                    onClick = { onOverflowExpandedChange(true) },
+                KiyoriSheetIconButton(
+                    icon = Icons.Outlined.MoreVert,
+                    contentDescription = stringResource(R.string.more),
                     modifier = Modifier.size(48.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.MoreVert,
-                        contentDescription = stringResource(R.string.more),
-                    )
-                }
+                    onClick = { onOverflowExpandedChange(true) },
+                )
                 DropdownMenu(
                     expanded = overflowExpanded,
                     onDismissRequest = { onOverflowExpandedChange(false) },
                     shape = WebSessionBrowserPopupShape,
-                    containerColor = MaterialTheme.colorScheme.surface,
+                    containerColor = mist.sheetFallbackFill,
+                    border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.sheetHairline),
                     shadowElevation = WebSessionBrowserPopupElevation,
                 ) {
                     WebSessionBrowserDropdownItem(
@@ -704,6 +766,10 @@ private fun PageSourceEditorHeader(
                 }
             }
         }
+        HorizontalDivider(
+            thickness = KiyoriSurfaceTokens.outlineWidth,
+            color = mist.chromeHairline,
+        )
     }
 }
 
@@ -716,6 +782,7 @@ private fun PageSourceEditorMetadata(
     longLineWarningVisible: Boolean,
     onDismissLongLineWarning: () -> Unit,
 ) {
+    val mist = kiyoriMistBackdropColors()
     val content = state.content
     val host =
         remember(state.pageUrl) {
@@ -724,55 +791,73 @@ private fun PageSourceEditorMetadata(
                 .orEmpty()
                 .ifBlank { state.pageUrl }
         }
-    val stateLabel =
+    val (stateLabel, stateTone) =
         when {
-            state.hasChanges -> stringResource(R.string.web_session_source_status_edited)
-            state.isRetainedEdit -> stringResource(R.string.web_session_source_status_retained)
-            else -> stringResource(R.string.web_session_source_status_live_dom)
+            state.hasChanges -> stringResource(R.string.web_session_source_status_edited) to KiyoriSemanticTone.ORANGE
+            state.isRetainedEdit -> stringResource(R.string.web_session_source_status_retained) to KiyoriSemanticTone.PURPLE
+            else -> stringResource(R.string.web_session_source_status_live_dom) to KiyoriSemanticTone.BLUE
         }
+    val stateColors = stateTone.resolveColors()
     val cursorText =
         if (interactionState.selectionCharacters > 0) {
             "已选 ${interactionState.selectionCharacters}"
         } else {
             "L${interactionState.cursorLine}:${interactionState.cursorColumn}"
         }
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Text(
+            text = stateLabel,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = stateColors.content,
+            modifier = Modifier
+                .background(stateColors.container, KiyoriUiShapes.pill)
+                .padding(horizontal = 7.dp, vertical = 2.dp),
+        )
+        Text(
+            text = "$host · ${layoutStats.lineCount}行 · ${content?.length ?: 0}字",
+            modifier = Modifier.weight(1f),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelSmall),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (layoutStats.longLineCount > 0 && longLineWarningVisible && !softWrap) {
+            val warningColors = KiyoriSemanticTone.ORANGE.resolveColors()
+            Surface(
+                shape = KiyoriUiShapes.pill,
+                color = warningColors.container,
+                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, warningColors.icon.copy(alpha = 0.28f)),
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+                modifier = Modifier.clip(KiyoriUiShapes.pill).clickable(onClick = onDismissLongLineWarning),
+            ) {
+                Text(
+                    text = "${layoutStats.longLineCount}长行 ×",
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                    style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelSmall),
+                    fontWeight = FontWeight.Medium,
+                    color = warningColors.content,
+                )
+            }
+        }
+        Surface(
+            shape = KiyoriUiShapes.pill,
+            color = mist.pillFill,
+            border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.pillHairline),
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
         ) {
             Text(
-                text = "$stateLabel · $host · ${layoutStats.lineCount}行 · ${content?.length ?: 0}字",
-                modifier = Modifier.weight(1f),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.labelSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (layoutStats.longLineCount > 0 && longLineWarningVisible && !softWrap) {
-                val warningColors = KiyoriSemanticTone.ORANGE.resolveColors()
-                Surface(
-                    shape = KiyoriUiShapes.extraSmall,
-                    color = warningColors.container,
-                    modifier = Modifier.clickable(onClick = onDismissLongLineWarning),
-                ) {
-                    Text(
-                        text = "${layoutStats.longLineCount}长行 ×",
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = warningColors.content,
-                    )
-                }
-            }
-            Text(
                 text = cursorText,
-                style = MaterialTheme.typography.labelSmall,
-                fontFamily = FontFamily.Monospace,
+                style = KiyoriTextStyles.tabular(KiyoriTextStyles.mono(MaterialTheme.typography.labelSmall)),
+                fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
             )
         }
     }
@@ -791,106 +876,71 @@ private fun PageSourceEditorCommandBar(
     onCopy: () -> Unit,
     onJumpToLine: () -> Unit,
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
+    val mist = kiyoriMistBackdropColors()
+    val isDark = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(mist.chromeFill.copy(alpha = if (isDark) 0.30f else 0.42f)),
     ) {
         Row(
             modifier =
                 Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .padding(horizontal = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            PageSourceCommandChip(
+            KiyoriCapsuleChip(
                 label = stringResource(R.string.web_session_source_soft_wrap),
                 selected = softWrap,
                 enabled = true,
+                compact = true,
                 onClick = { onSoftWrapChanged(!softWrap) },
             )
-            PageSourceCommandChip(
+            KiyoriCapsuleChip(
                 label = stringResource(R.string.web_session_userscript_editor_undo),
+                selected = false,
                 icon = Icons.AutoMirrored.Filled.Undo,
                 enabled = editingEnabled && interactionState.canUndo,
+                compact = true,
                 onClick = onUndo,
             )
-            PageSourceCommandChip(
+            KiyoriCapsuleChip(
                 label = stringResource(R.string.web_session_userscript_editor_redo),
+                selected = false,
                 icon = Icons.AutoMirrored.Filled.Redo,
                 enabled = editingEnabled && interactionState.canRedo,
+                compact = true,
                 onClick = onRedo,
             )
-            PageSourceCommandChip(
+            KiyoriCapsuleChip(
                 label = stringResource(R.string.web_session_userscript_editor_format),
+                selected = false,
                 enabled = editingEnabled && canFormat,
+                compact = true,
                 onClick = onFormat,
             )
-            PageSourceCommandChip(
+            KiyoriCapsuleChip(
                 label = stringResource(R.string.web_session_copy_source),
+                selected = false,
                 enabled = true,
+                compact = true,
                 onClick = onCopy,
             )
-            PageSourceCommandChip(
+            KiyoriCapsuleChip(
                 label = stringResource(R.string.web_session_source_jump_to_line),
+                selected = false,
                 enabled = true,
+                compact = true,
                 onClick = onJumpToLine,
             )
         }
-    }
-}
-
-@Composable
-private fun PageSourceCommandChip(
-    label: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    selected: Boolean = false,
-    icon: ImageVector? = null,
-) {
-    val selectedColors = WebSessionBrowserMenuTone.PAGE_SOURCE.resolveColors()
-    Surface(
-        modifier =
-            Modifier
-                .heightIn(min = 34.dp)
-                .alpha(if (enabled) 1f else 0.38f)
-                .semantics { this.selected = selected }
-                .clickable(enabled = enabled, onClick = onClick),
-        shape = KiyoriUiShapes.small,
-        color =
-            if (selected) {
-                selectedColors.container
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerLow
-            },
-        contentColor =
-            if (selected) {
-                selectedColors.icon
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            icon?.let { imageVector ->
-                Icon(
-                    imageVector = imageVector,
-                    contentDescription = null,
-                    modifier = Modifier.size(15.dp),
-                )
-            }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 1,
-            )
-        }
+        HorizontalDivider(
+            thickness = KiyoriSurfaceTokens.outlineWidth,
+            color = mist.chromeHairline,
+        )
     }
 }
 
@@ -904,14 +954,20 @@ private fun PageSourceEditorFooter(
     onReview: () -> Unit,
     onApply: () -> Unit,
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 3.dp,
+    val mist = kiyoriMistBackdropColors()
+    val isDark = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(mist.chromeFill.copy(alpha = if (isDark) 0.45f else 0.58f)),
     ) {
+        HorizontalDivider(
+            thickness = KiyoriSurfaceTokens.outlineWidth,
+            color = mist.chromeHairline,
+        )
         KiyoriBottomBarRow(
-            horizontalPadding = 8.dp,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalPadding = 10.dp,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             PageSourceFooterAction(
                 label = stringResource(R.string.web_session_ai_dialogue),
@@ -954,17 +1010,29 @@ private fun PageSourceFooterAction(
     modifier: Modifier = Modifier,
 ) {
     val colors = tone.resolveColors()
+    val interaction = remember { MutableInteractionSource() }
     Surface(
         modifier =
             modifier
                 .heightIn(min = maxOf(48.dp, KiyoriBottomBarGeometry.actionHeight.dp))
                 .alpha(if (enabled) 1f else 0.38f)
-                .clickable(enabled = enabled, onClick = onClick),
+                .kiyoriPressScale(interaction, enabled = enabled)
+                .clip(KiyoriUiShapes.control)
+                .clickable(
+                    interactionSource = interaction,
+                    indication = ripple(),
+                    enabled = enabled,
+                    role = Role.Button,
+                    onClick = onClick,
+                ),
         shape = KiyoriUiShapes.control,
         color = colors.container,
         contentColor = colors.content,
+        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, colors.icon.copy(alpha = 0.28f)),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
-        Box(contentAlignment = Alignment.Center) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
@@ -995,105 +1063,107 @@ private fun PageSourceEditorSearchBar(
     onReplaceAll: () -> Unit,
     replacementEnabled: Boolean,
 ) {
-    val accentColors = WebSessionBrowserMenuTone.PAGE_SOURCE.resolveColors()
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surfaceContainer)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+    val mist = kiyoriMistBackdropColors()
+    val noMatch = query.isNotEmpty() && matchCount == 0
+    val countColors = if (noMatch) KiyoriSemanticTone.RED.resolveColors() else KiyoriSemanticTone.BLUE.resolveColors()
+    KiyoriGlassCard(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+        cornerRadius = 16.dp,
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 38.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            PageSourceCompactField(
-                value = query,
-                onValueChange = onQueryChanged,
-                placeholder = stringResource(R.string.web_session_userscript_editor_find),
-                modifier = Modifier.weight(1f),
-            )
-            if (query.isNotEmpty()) {
-                Text(
-                    text = if (matchCount == 0) "0" else if (currentMatchOrdinal > 0) "$currentMatchOrdinal/$matchCount" else "$matchCount",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (matchCount == 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
-            }
-            IconButton(onClick = onClose, modifier = Modifier.size(34.dp)) {
-                Icon(
-                    imageVector = Icons.Outlined.Close,
-                    contentDescription = stringResource(R.string.close),
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
-        // 窄屏和大字体下让输入区独占一行，固定点击目标不能挤占查找文本的编辑空间。
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Surface(
-                modifier = Modifier.height(32.dp).clickable(onClick = onToggleIgnoreCase),
-                shape = KiyoriUiShapes.small,
-                color = if (!ignoreCase) accentColors.container else MaterialTheme.colorScheme.surfaceContainerLow,
-            ) {
-                Box(Modifier.padding(horizontal = 7.dp), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = "Aa",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (!ignoreCase) accentColors.icon else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            PageSourceSearchAction(
-                label = stringResource(R.string.web_session_userscript_editor_previous),
-                icon = Icons.Filled.KeyboardArrowUp,
-                onClick = onFindPrevious,
-                enabled = query.isNotEmpty() && matchCount > 0,
-            )
-            PageSourceSearchAction(
-                label = stringResource(R.string.web_session_userscript_editor_next),
-                icon = Icons.Filled.KeyboardArrowDown,
-                onClick = onFindNext,
-                enabled = query.isNotEmpty() && matchCount > 0,
-            )
-            PageSourceSearchAction(
-                label = stringResource(R.string.web_session_userscript_editor_replace),
-                icon = Icons.Outlined.FindReplace,
-                onClick = onToggleReplaceVisible,
-                enabled = replacementEnabled,
-            )
-        }
-        if (replaceVisible) {
             Row(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 38.dp),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 PageSourceCompactField(
-                    value = replacement,
-                    onValueChange = onReplacementChanged,
-                    placeholder = stringResource(R.string.web_session_userscript_editor_replace),
+                    value = query,
+                    onValueChange = onQueryChanged,
+                    placeholder = stringResource(R.string.web_session_userscript_editor_find),
                     modifier = Modifier.weight(1f),
                 )
+                if (query.isNotEmpty()) {
+                    Text(
+                        text = if (matchCount == 0) "0" else if (currentMatchOrdinal > 0) "$currentMatchOrdinal/$matchCount" else "$matchCount",
+                        style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelSmall),
+                        fontWeight = FontWeight.SemiBold,
+                        color = countColors.content,
+                        modifier = Modifier
+                            .background(countColors.container, KiyoriUiShapes.pill)
+                            .padding(horizontal = 7.dp, vertical = 3.dp),
+                    )
+                }
+                KiyoriSheetIconButton(
+                    icon = Icons.Outlined.Close,
+                    contentDescription = stringResource(R.string.close),
+                    modifier = Modifier.size(48.dp),
+                    onClick = onClose,
+                )
+            }
+            // 窄屏和大字体下让输入区独占一行，固定点击目标不能挤占查找文本的编辑空间。
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                KiyoriCapsuleChip(
+                    label = "Aa",
+                    selected = !ignoreCase,
+                    compact = true,
+                    onClick = onToggleIgnoreCase,
+                )
                 PageSourceSearchAction(
-                    label = stringResource(R.string.web_session_userscript_editor_replace_next),
+                    label = stringResource(R.string.web_session_userscript_editor_previous),
+                    icon = Icons.Filled.KeyboardArrowUp,
+                    onClick = onFindPrevious,
+                    enabled = query.isNotEmpty() && matchCount > 0,
+                )
+                PageSourceSearchAction(
+                    label = stringResource(R.string.web_session_userscript_editor_next),
+                    icon = Icons.Filled.KeyboardArrowDown,
+                    onClick = onFindNext,
+                    enabled = query.isNotEmpty() && matchCount > 0,
+                )
+                PageSourceSearchAction(
+                    label = stringResource(R.string.web_session_userscript_editor_replace),
                     icon = Icons.Outlined.FindReplace,
-                    onClick = onReplaceNext,
-                    enabled = query.isNotEmpty() && matchCount > 0 && replacementEnabled,
+                    onClick = onToggleReplaceVisible,
+                    enabled = replacementEnabled,
                 )
-                PageSourceSearchAction(
-                    label = stringResource(R.string.web_session_userscript_editor_replace_all),
-                    icon = Icons.Outlined.DoneAll,
-                    onClick = onReplaceAll,
-                    enabled = query.isNotEmpty() && matchCount > 0 && replacementEnabled,
+            }
+            if (replaceVisible) {
+                HorizontalDivider(
+                    thickness = KiyoriSurfaceTokens.outlineWidth,
+                    color = mist.rowDivider,
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PageSourceCompactField(
+                        value = replacement,
+                        onValueChange = onReplacementChanged,
+                        placeholder = stringResource(R.string.web_session_userscript_editor_replace),
+                        modifier = Modifier.weight(1f),
+                    )
+                    PageSourceSearchAction(
+                        label = stringResource(R.string.web_session_userscript_editor_replace_next),
+                        icon = Icons.Outlined.FindReplace,
+                        onClick = onReplaceNext,
+                        enabled = query.isNotEmpty() && matchCount > 0 && replacementEnabled,
+                    )
+                    PageSourceSearchAction(
+                        label = stringResource(R.string.web_session_userscript_editor_replace_all),
+                        icon = Icons.Outlined.DoneAll,
+                        onClick = onReplaceAll,
+                        enabled = query.isNotEmpty() && matchCount > 0 && replacementEnabled,
+                    )
+                }
             }
         }
     }
@@ -1116,9 +1186,15 @@ private fun PageSourceSearchAction(
     onClick: () -> Unit,
     enabled: Boolean,
 ) {
+    val interaction = remember { MutableInteractionSource() }
     // 固定48dp操作槽，避免上一项/替换全部的长标签挤掉窄屏输入区。
-    IconButton(onClick = onClick, enabled = enabled) {
-        Icon(icon, contentDescription = label, modifier = Modifier.size(22.dp))
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        interactionSource = interaction,
+        modifier = Modifier.size(48.dp).kiyoriPressScale(interaction, enabled = enabled),
+    ) {
+        Icon(icon, contentDescription = label, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -1127,6 +1203,9 @@ private fun PageSourceDiffDialog(
     diff: BrowserPageSourceDiff,
     onDismiss: () -> Unit,
 ) {
+    val mist = kiyoriMistBackdropColors()
+    val addColors = KiyoriSemanticTone.GREEN.resolveColors()
+    val delColors = KiyoriSemanticTone.RED.resolveColors()
     KiyoriAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.web_session_source_diff_title)) },
@@ -1144,31 +1223,55 @@ private fun PageSourceDiffDialog(
                             diff.originalLines,
                             diff.revisedLines,
                         ),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = KiyoriTextStyles.tabular(MaterialTheme.typography.bodyMedium),
                 )
                 when {
                     diff.additions == 0 && diff.deletions == 0 ->
                         Text(stringResource(R.string.web_session_source_diff_unchanged))
                     diff.hasDetailedDiff -> {
-                        Text(
-                            text =
-                                stringResource(
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "+${diff.additions ?: 0}",
+                                style = KiyoriTextStyles.tabular(KiyoriTextStyles.mono(MaterialTheme.typography.labelSmall)),
+                                fontWeight = FontWeight.SemiBold,
+                                color = addColors.content,
+                                modifier = Modifier
+                                    .background(addColors.container, KiyoriUiShapes.pill)
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                            )
+                            Text(
+                                text = "-${diff.deletions ?: 0}",
+                                style = KiyoriTextStyles.tabular(KiyoriTextStyles.mono(MaterialTheme.typography.labelSmall)),
+                                fontWeight = FontWeight.SemiBold,
+                                color = delColors.content,
+                                modifier = Modifier
+                                    .background(delColors.container, KiyoriUiShapes.pill)
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                            )
+                            Text(
+                                text = stringResource(
                                     R.string.web_session_source_diff_line_changes,
                                     diff.additions ?: 0,
                                     diff.deletions ?: 0,
                                 ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
                         Surface(
                             shape = KiyoriUiShapes.control,
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            color = mist.sunkenFill,
+                            border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
+                            tonalElevation = 0.dp,
+                            shadowElevation = 0.dp,
                         ) {
                             Text(
                                 text = diff.unifiedDiff,
                                 modifier = Modifier.padding(10.dp),
-                                fontFamily = FontFamily.Monospace,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = KiyoriTextStyles.mono(MaterialTheme.typography.labelSmall),
                             )
                         }
                     }
@@ -1183,7 +1286,10 @@ private fun PageSourceDiffDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
                 Text(stringResource(android.R.string.ok))
             }
         },

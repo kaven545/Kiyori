@@ -91,12 +91,14 @@ import com.kiyori.data.agent.SubagentPermissionProfile
 import com.kiyori.data.agent.SubagentRunStatus
 import com.kiyori.data.agent.SubagentSpawnType
 import com.kiyori.design.theme.KIYORI_SECONDARY_BAR_CONTENT_HEIGHT_DP
+import com.kiyori.design.theme.KiyoriIconRole
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSubagentIcons
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
+import com.kiyori.design.theme.resolveKiyoriIconColors
 import com.kiyori.runtime.extensions.plugins.subagent.NativeSubagentPlugin
 import com.kiyori.runtime.extensions.plugins.subagent.PendingSubagentApproval
 import com.kiyori.runtime.extensions.plugins.subagent.SubagentApprovalDecision
@@ -171,6 +173,7 @@ fun SubagentHeaderCapsule(
     }
 
     if (count == 0) {
+        val idleColors = resolveKiyoriIconColors(KiyoriIconRole.BACKUP, MaterialTheme.colorScheme)
         Surface(
             onClick = { drawerOpen = true },
             modifier = modifier
@@ -188,8 +191,8 @@ fun SubagentHeaderCapsule(
                 Icon(
                     imageVector = KiyoriSubagentIcons.SubagentSquad,
                     contentDescription = null,
-                    tint = colors.icon,
-                    modifier = Modifier.size(18.dp),
+                    tint = idleColors.icon,
+                    modifier = Modifier.size(19.dp),
                 )
             }
         }

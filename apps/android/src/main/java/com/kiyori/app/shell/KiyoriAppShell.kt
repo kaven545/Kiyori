@@ -571,6 +571,9 @@ internal fun KiyoriAppShell(
                                 state.openSettingsSurfaceRoute(KiyoriSettingsRoute.MORE_FEATURES),
                             )
                         },
+                        onOpenVoiceCenter = {
+                            onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.VOICE_CENTER))
+                        },
                         onOpenReadingSettings = {
                             com.kiyori.integration.reading.ReaderLauncher.openSettings(documentContext)
                         },
@@ -588,6 +591,9 @@ internal fun KiyoriAppShell(
                         },
                         onOpenOnboardingReview = {
                             onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.ONBOARDING_REVIEW))
+                        },
+                        onOpenAbout = {
+                            onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.ABOUT))
                         },
                         onOpenOpenSourceLicenses = {
                             onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.OPEN_SOURCE_LICENSES))
@@ -846,6 +852,9 @@ internal fun KiyoriAppShell(
                                         ),
                                     )
                                 },
+                                onOpenVoiceCenter = {
+                                    onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.VOICE_CENTER))
+                                },
                                 onOpenReadingSettings = {
                                     com.kiyori.integration.reading.ReaderLauncher.openSettings(documentContext)
                                 },
@@ -863,6 +872,9 @@ internal fun KiyoriAppShell(
                                 },
                                 onOpenOnboardingReview = {
                                     onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.ONBOARDING_REVIEW))
+                                },
+                                onOpenAbout = {
+                                    onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.ABOUT))
                                 },
                                 onOpenOpenSourceLicenses = {
                                     onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.OPEN_SOURCE_LICENSES))
@@ -958,6 +970,55 @@ internal fun KiyoriAppShell(
                                 },
                                 modifier = Modifier.fillMaxSize(),
                             )
+                        KiyoriSettingsRoute.VOICE_CENTER ->
+                            com.kiyori.app.ai.shell.KiyoriVoiceCenterSettingsPage(
+                                onBack = { onStateChange(state.closeSettingsRoute()) },
+                                onOpenSttSettings = {
+                                    onOpenSettingsDetail(KiyoriSettingsDetail.SPEECH_TO_TEXT_SETTINGS, null)
+                                },
+                                onOpenTtsSettings = {
+                                    onOpenSettingsDetail(KiyoriSettingsDetail.TEXT_TO_SPEECH_SETTINGS, null)
+                                },
+                                onOpenVoiceWakeupSettings = {
+                                    onOpenSettingsDetail(KiyoriSettingsDetail.VOICE_WAKEUP_SETTINGS, null)
+                                },
+                                onOpenReaderReadAloud = {
+                                    com.kiyori.integration.reading.ReaderLauncher.openReadAloudSettings(documentContext)
+                                },
+                                onOpenSttWorkbench = {
+                                    minusOneToolboxCatalog
+                                        .firstOrNull { it.id == "toolbox.speech_to_text" }
+                                        ?.entry
+                                        ?.let(onOpenToolboxEntry)
+                                },
+                                onOpenTtsWorkbench = {
+                                    minusOneToolboxCatalog
+                                        .firstOrNull { it.id == "toolbox.text_to_speech" }
+                                        ?.entry
+                                        ?.let(onOpenToolboxEntry)
+                                },
+                                onOpenSearch = {
+                                    onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.SEARCH))
+                                },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        KiyoriSettingsRoute.ABOUT ->
+                            com.kiyori.app.ai.shell.KiyoriSettingsAboutPage(
+                                onBack = { onStateChange(state.closeSettingsRoute()) },
+                                onOpenOpenSourceLicenses = {
+                                    onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.OPEN_SOURCE_LICENSES))
+                                },
+                                onOpenUserAgreement = {
+                                    onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.USER_AGREEMENT))
+                                },
+                                onOpenPrivacyPolicy = {
+                                    onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.PRIVACY_POLICY))
+                                },
+                                onOpenOnboardingReview = {
+                                    onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.ONBOARDING_REVIEW))
+                                },
+                                modifier = Modifier.fillMaxSize(),
+                            )
                         KiyoriSettingsRoute.NETWORK_PROXY ->
                             KiyoriNetworkProxySettingsPage(
                                 onBack = { onStateChange(state.closeSettingsRoute()) },
@@ -966,6 +1027,23 @@ internal fun KiyoriAppShell(
                         KiyoriSettingsRoute.LOG_CONSOLE ->
                             com.kiyori.feature.toolbox.screens.logcat.LogConsoleSettingsPage(
                                 onBack = { onStateChange(state.closeSettingsRoute()) },
+                                hasActiveWebSession = browserWindowCount > 0,
+                                onOpenWebDebug = {
+                                    onStateChange(
+                                        state.closeSettingsRoute()
+                                            .openExternalDestination(KiyoriShellExternalDestination.BROWSER_HOME),
+                                    )
+                                },
+                                hasActivePlayerSession = state.musicSessionOpen,
+                                onOpenPlayerDiagnostics = {
+                                    onStateChange(
+                                        state.closeSettingsRoute()
+                                            .copy(musicVisible = true, musicSessionOpen = true),
+                                    )
+                                },
+                                onOpenImageGenerationWorkbench = {
+                                    com.kiyori.integration.imagegeneration.NightmareLauncher.open(documentContext)
+                                },
                                 modifier = Modifier.fillMaxSize(),
                             )
                         KiyoriSettingsRoute.PERMISSIONS ->

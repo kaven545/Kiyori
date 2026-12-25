@@ -157,6 +157,10 @@ object MainIntent {
 
     fun createIntent(context: Context, configTag: String? = null): Intent {
         return createLauncherIntent(context).apply {
+            // SINGLE_TOP: MainActivity 已在栈顶时复用现有实例走 onNewIntent，
+            // 避免再起一个重复 Activity 或丢弃当前阅读进度；不设 EXTRA_ROUTE_HOME_AS_PARENT，
+            // 冷启动直达设置/朗读时按返回直接回到宿主 Kiyori，不落回阅读首页。
+            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
             putExtra(EXTRA_START_ROUTE, routeForConfigTag(configTag))
         }
     }
@@ -401,7 +405,7 @@ object MainIntent {
         }
     }
 
-    private fun routeForConfigTag(configTag: String?): String {
+    internal fun routeForConfigTag(configTag: String?): String {
         return when (configTag) {
             ConfigTag.OTHER_CONFIG -> MainRouteConst.ROUTE_SETTINGS_OTHER
             ConfigTag.READ_CONFIG -> MainRouteConst.ROUTE_SETTINGS_READ
@@ -409,6 +413,7 @@ object MainIntent {
             ConfigTag.THEME_CONFIG -> MainRouteConst.ROUTE_SETTINGS_THEME
             ConfigTag.BACKUP_CONFIG -> MainRouteConst.ROUTE_SETTINGS_BACKUP
             ConfigTag.DOWNLOAD_CACHE_CONFIG -> MainRouteConst.ROUTE_SETTINGS_DOWNLOAD_CACHE
+            ConfigTag.READ_ALOUD_CONFIG -> MainRouteConst.ROUTE_READ_ALOUD
             else -> MainRouteConst.ROUTE_SETTINGS
         }
     }

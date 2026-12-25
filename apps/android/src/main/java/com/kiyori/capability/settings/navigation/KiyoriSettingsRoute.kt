@@ -13,6 +13,8 @@ enum class KiyoriSettingsRoute {
     TOOLBOX_SHORTCUTS,
     TOOLBOX_GROUPS,
     ANIMA_MODELS,
+    VOICE_CENTER,
+    ABOUT,
     MORE_FEATURES,
     ONBOARDING_REVIEW,
     NETWORK_PROXY,

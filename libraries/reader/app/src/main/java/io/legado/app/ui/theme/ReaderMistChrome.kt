@@ -25,6 +25,10 @@ internal object ReaderMistDimensions {
     val groupCardRadius: Dp = 20.dp
     val controlCardRadius: Dp = 14.dp
     val flatElevation: Dp = 0.dp
+    val topBarMinHeight: Dp = 56.dp
+    val touchTargetMin: Dp = 48.dp
+    val topBarIconButtonVisualSize: Dp = 40.dp
+    val topBarIconSize: Dp = 20.dp
 }
 
 /**

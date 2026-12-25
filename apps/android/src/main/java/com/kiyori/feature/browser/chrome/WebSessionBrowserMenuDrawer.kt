@@ -257,6 +257,7 @@ internal fun WebSessionBrowserMenuDrawer(
                             onSharePage = onShareCurrentPage,
                         )
                     }
+                    // 严格保持每行 5 个图标 × 3 行 + 第 4 行 3 个图标
                     MenuRow(
                         MenuAction(
                             title =

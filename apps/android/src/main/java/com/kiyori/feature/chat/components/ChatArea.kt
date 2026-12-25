@@ -280,6 +280,7 @@ fun ChatArea(
     showChatFloatingDotsAnimation: Boolean = true,
     onShowToast: ((String) -> Unit)? = null,
     chatHistoryPrefixEpoch: Long? = null,
+    showStarterSuggestions: Boolean = true,
     onSelectStarterPrompt: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -828,6 +829,7 @@ fun ChatArea(
             }
 
             if (
+                showStarterSuggestions &&
                 rowsProjection.rows.isEmpty() &&
                 !isLoadingDisplayWindow &&
                 !hasOlderDisplayHistory &&
@@ -841,12 +843,11 @@ fun ChatArea(
                     hasBackgroundImage = hasBackgroundImage,
                     minHeight = emptyStateMinHeight,
                     onStarterClick = { starterPrompt ->
-                        val directHandler = onSelectStarterPrompt ?: onAskAiAboutSelectedText
+                        val directHandler = onSelectStarterPrompt
                         if (directHandler != null) {
                             directHandler(starterPrompt)
                         } else {
-                            context.copyPlainTextToClipboard("Kiyori starter prompt", starterPrompt)
-                            notifyMessage(localizedResources.getString(R.string.message_copied_to_clipboard))
+                            onAskAiAboutSelectedText?.invoke(starterPrompt)
                         }
                     },
                 )

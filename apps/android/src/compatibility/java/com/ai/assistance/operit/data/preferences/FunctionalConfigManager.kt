@@ -29,6 +29,7 @@ data class FunctionConfigMapping(
 class FunctionalConfigManager(
         private val context: Context,
         configDataStore: DataStore<Preferences> = context.functionalConfigDataStore,
+        private val modelConfigManager: ModelConfigManager = ModelConfigManager(context),
 ) {
     private val configDataStore = configDataStore
 
@@ -46,9 +47,6 @@ class FunctionalConfigManager(
         ignoreUnknownKeys = true
         isLenient = true
     }
-
-    // 获取ModelConfigManager实例用于配置查询
-    private val modelConfigManager = ModelConfigManager(context)
 
     // 获取功能配置映射（保持向后兼容）
     val functionConfigMappingFlow: Flow<Map<FunctionType, String>> =

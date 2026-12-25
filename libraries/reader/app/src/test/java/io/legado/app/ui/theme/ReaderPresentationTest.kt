@@ -175,7 +175,7 @@ class ReaderPresentationTest {
                     assertEquals(100, projected.theme.topBarOpacity)
                     assertEquals("plain", projected.theme.topBarButtonStyle)
                     assertFalse(projected.theme.useFlexibleTopAppBar)
-                    assertEquals(8.dp, bookshelfPadding)
+                    assertEquals(16.dp, bookshelfPadding)
                     checked = true
                 }
                 Text("阅读界面")
@@ -843,14 +843,9 @@ class ReaderPresentationTest {
         }
 
         val expectedGroups = listOf(
-            "书架与封面",
-            "正文与翻页",
-            "漫画",
-            "朗读与听书",
-            "书源与内容处理",
-            "AI 与翻译",
-            "下载与缓存",
-            "数据与隐私",
+            "书架与内容",
+            "阅读体验",
+            "数据与诊断",
         )
         expectedGroups.forEach { heading ->
             compose.onNode(hasText(heading) and isHeading()).performScrollTo().assertExists()
@@ -859,27 +854,27 @@ class ReaderPresentationTest {
         listOf(
             "界面与交互",
             "封面外观",
-            label(R.string.read_config),
-            "段评气泡",
-            label(R.string.manga_config),
-            "朗读与听书",
             label(R.string.book_source_manage),
             label(R.string.replace_purify),
             label(R.string.txt_toc_rule),
             label(R.string.dict_rule),
-            "常规与高级",
+            "下载与缓存",
+            "正文排版",
+            "段评气泡",
+            label(R.string.manga_config),
+            "朗读与听书",
             "AI 助手",
             "正文翻译",
-            "下载与缓存",
+            "隐私与安全",
             "备份与恢复",
-            "隐私与锁屏",
+            "常规与高级",
         ).forEach(::click)
 
         assertEquals(
             listOf(
-                "theme", "cover", "read", "bubble", "manga", "aloud",
-                "source", "replace", "txtToc", "dict", "other",
-                "ai", "translation", "cache", "backup", "private",
+                "theme", "cover", "source", "replace", "txtToc", "dict", "cache",
+                "read", "bubble", "manga", "aloud", "ai", "translation",
+                "private", "backup", "other",
             ),
             visited,
         )

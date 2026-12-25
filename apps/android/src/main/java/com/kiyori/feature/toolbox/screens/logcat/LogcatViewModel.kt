@@ -5,8 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.ai.assistance.operit.R
-import com.kiyori.platform.logging.KiyoriDiagnosticRedactor
 import com.kiyori.platform.util.AppLogger
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -15,7 +15,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 private const val LOG_PREVIEW_TAIL_BYTES = 128 * 1024
 
@@ -44,7 +43,9 @@ private suspend fun readApplicationLogPreview(
             ensureActive()
             readLogTail(latest)
         }
-        LogConsoleSource.READER_CRASH -> emptyList()
+        LogConsoleSource.READER_CRASH,
+        LogConsoleSource.IMAGE_GENERATION,
+        -> emptyList()
     }
 }
 
@@ -65,6 +66,11 @@ private suspend fun readReaderCrashItems(context: Context): List<ReaderCrashLogI
             .orEmpty()
     }
 
+private suspend fun readImageGenerationItems(context: Context): List<ImageGenerationLogSession> =
+    withContext(Dispatchers.IO) {
+        readImageGenerationLogSessions(imageGenerationLogsDir(context))
+    }
+
 private suspend fun clearReaderDirectory(dir: File?) = withContext(Dispatchers.IO) {
     if (dir == null || !dir.isDirectory) return@withContext
     dir.listFiles()?.forEach { child ->
@@ -73,7 +79,8 @@ private suspend fun clearReaderDirectory(dir: File?) = withContext(Dispatchers.I
 }
 
 /**
- * 统一日志控制台 ViewModel：聚合应用模块、扩展脚本、内置阅读日志与阅读崩溃日志。
+ * 统一日志中心 ViewModel：聚合应用、扩展、阅读、阅读崩溃与只读图片生成日志。
+ * 使用代次令牌 [loadGeneration] 保障来源切换与清理期间不会串入过期快照。
  */
 class LogcatViewModel(
     private val context: Context,
@@ -97,10 +104,13 @@ class LogcatViewModel(
     private val _crashLogs = MutableStateFlow<List<ReaderCrashLogItem>>(emptyList())
     internal val crashLogs = _crashLogs.asStateFlow()
 
+    private val _imageGenerationSessions = MutableStateFlow<List<ImageGenerationLogSession>>(emptyList())
+    internal val imageGenerationSessions = _imageGenerationSessions.asStateFlow()
+
     private val _isReading = MutableStateFlow(false)
     val isReading = _isReading.asStateFlow()
 
-    private var previewGeneration = 0L
+    private var loadGeneration = 0L
     private var previewJob: kotlinx.coroutines.Job? = null
     private val _source = MutableStateFlow(LogConsoleSource.APPLICATION)
     internal val source = _source.asStateFlow()
@@ -122,53 +132,77 @@ class LogcatViewModel(
         val dir = readerCrashDir(context)?.canonicalFile ?: return@withContext ""
         val target = File(item.path).canonicalFile
         if (target.parentFile != dir || !target.isFile) return@withContext ""
-        KiyoriDiagnosticRedactor.redact(target.readText())
+        LogcatExportHelper.redactSensitiveLogText(target.readText())
+    }
+
+    internal suspend fun readImageGenerationSessionEntries(
+        session: ImageGenerationLogSession,
+    ): List<ImageGenerationLogEntry> = withContext(Dispatchers.IO) {
+        val dir = imageGenerationLogsDir(context).canonicalFile
+        val target = File(session.path).canonicalFile
+        if (target.parentFile != dir || !target.isFile) return@withContext emptyList()
+        readImageGenerationLogEntries(
+            file = target,
+            includeParameters = false,
+            redact = LogcatExportHelper::redactSensitiveLogText,
+        )
     }
 
     internal fun selectSource(source: LogConsoleSource) {
         if (_isSaving.value || _isClearing.value || source == _source.value) return
-        previewGeneration++
+        loadGeneration++
         previewJob?.cancel()
         _isReading.value = false
         _preview.value = emptyList()
         _crashLogs.value = emptyList()
+        _imageGenerationSessions.value = emptyList()
         _source.value = source
         refreshPreview()
     }
 
     fun refreshPreview() {
         if (_isReading.value || _isClearing.value) return
-        val generation = ++previewGeneration
+        val generation = ++loadGeneration
         val source = _source.value
         _isReading.value = true
         previewJob = viewModelScope.launch {
             try {
-                if (source == LogConsoleSource.READER_CRASH) {
-                    val items = readReaderCrashItems(context)
-                    if (generation == previewGeneration) _crashLogs.value = items
-                } else {
-                    val lines = if (source == LogConsoleSource.APPLICATION) {
-                        readPreview()
-                    } else {
-                        readApplicationLogPreview(context, source)
+                when (source) {
+                    LogConsoleSource.READER_CRASH -> {
+                        val items = readReaderCrashItems(context)
+                        if (generation == loadGeneration) _crashLogs.value = items
                     }
-                    if (generation == previewGeneration) _preview.value = lines
+                    LogConsoleSource.IMAGE_GENERATION -> {
+                        val sessions = readImageGenerationItems(context)
+                        if (generation == loadGeneration) _imageGenerationSessions.value = sessions
+                    }
+                    else -> {
+                        val lines = if (source == LogConsoleSource.APPLICATION) {
+                            readPreview()
+                        } else {
+                            readApplicationLogPreview(context, source)
+                        }
+                        if (generation == loadGeneration) _preview.value = lines
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 AppLogger.e("LogcatViewModel", "Unable to read application log snapshot", error)
-                if (generation == previewGeneration) _saveResult.value = "读取日志失败，请重试。"
+                if (generation == loadGeneration) _saveResult.value = "读取日志失败，请重试。"
             } finally {
-                if (generation == previewGeneration) _isReading.value = false
+                if (generation == loadGeneration) _isReading.value = false
             }
-        }.also { job -> job.invokeOnCompletion { if (generation == previewGeneration) _isReading.value = false } }
+        }.also { job -> job.invokeOnCompletion { if (generation == loadGeneration) _isReading.value = false } }
     }
 
-    fun clearLogs(onSuccess: () -> Unit) {
+    fun clearLogs(
+        targetImageTaskId: String? = null,
+        onSuccess: () -> Unit,
+    ) {
         if (_isSaving.value || _isClearing.value) return
         _isClearing.value = true
-        previewGeneration++
+        loadGeneration++
         previewJob?.cancel()
         _isReading.value = false
         val source = _source.value
@@ -176,14 +210,45 @@ class LogcatViewModel(
         viewModelScope.launch {
             try {
                 when (source) {
-                    LogConsoleSource.APPLICATION -> clearApplicationLogs()
-                    LogConsoleSource.EXTENSIONS -> AppLogger.clearExtensionLogs()
-                    LogConsoleSource.READER -> clearReaderDirectory(readerLogsDir(context))
-                    LogConsoleSource.READER_CRASH -> clearReaderDirectory(readerCrashDir(context))
+                    LogConsoleSource.APPLICATION -> {
+                        clearApplicationLogs()
+                        _preview.value = emptyList()
+                        _saveResult.value = context.getString(R.string.logcat_cleared)
+                    }
+                    LogConsoleSource.EXTENSIONS -> {
+                        AppLogger.clearExtensionLogs()
+                        _preview.value = emptyList()
+                        _saveResult.value = context.getString(R.string.logcat_cleared)
+                    }
+                    LogConsoleSource.READER -> {
+                        clearReaderDirectory(readerLogsDir(context))
+                        _preview.value = emptyList()
+                        _saveResult.value = context.getString(R.string.logcat_cleared)
+                    }
+                    LogConsoleSource.READER_CRASH -> {
+                        clearReaderDirectory(readerCrashDir(context))
+                        _crashLogs.value = emptyList()
+                        _saveResult.value = context.getString(R.string.logcat_cleared)
+                    }
+                    LogConsoleSource.IMAGE_GENERATION -> {
+                        val clearResult = withContext(Dispatchers.IO) {
+                            clearArchivedImageGenerationLogs(
+                                directory = imageGenerationLogsDir(context),
+                                targetTaskId = targetImageTaskId,
+                            )
+                        }
+                        _imageGenerationSessions.value = readImageGenerationItems(context)
+                        _saveResult.value = when {
+                            clearResult.skippedActiveCount > 0 && clearResult.deletedCount > 0 ->
+                                "已清理 ${clearResult.deletedCount} 个已结束任务，已保护 ${clearResult.skippedActiveCount} 个运行中任务。"
+                            clearResult.skippedActiveCount > 0 ->
+                                "正在运行的 ${clearResult.skippedActiveCount} 个图片生成任务受保护，未被删除。"
+                            clearResult.failedCount > 0 ->
+                                "部分已归档日志未能删除，请重试。"
+                            else -> context.getString(R.string.logcat_cleared)
+                        }
+                    }
                 }
-                _preview.value = emptyList()
-                _crashLogs.value = emptyList()
-                _saveResult.value = context.getString(R.string.logcat_cleared)
                 onSuccess()
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -200,7 +265,7 @@ class LogcatViewModel(
 
     fun dismissResult() { _saveResult.value = null }
 
-    fun saveLogsToFile() {
+    internal fun saveLogsToFile(selectedImageSession: ImageGenerationLogSession? = null) {
         if (_isSaving.value || _isClearing.value) return
 
         _isSaving.value = true
@@ -214,6 +279,8 @@ class LogcatViewModel(
                     LogConsoleSource.EXTENSIONS -> LogcatExportHelper.exportExtensionLogs(context)
                     LogConsoleSource.READER -> LogcatExportHelper.exportReaderLogs(context)
                     LogConsoleSource.READER_CRASH -> LogcatExportHelper.exportReaderCrashLogs(context)
+                    LogConsoleSource.IMAGE_GENERATION ->
+                        LogcatExportHelper.exportImageGenerationLogs(context, selectedImageSession)
                 }
                 _saveResult.value = result.message
             } catch (cancelled: CancellationException) {

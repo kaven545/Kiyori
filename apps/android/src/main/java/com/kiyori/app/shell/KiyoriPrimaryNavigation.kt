@@ -46,16 +46,17 @@ import com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_CENTER_ICON_
 import com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP
 import com.kiyori.feature.files.viewmodel.FileManagerViewModel
 import com.kiyori.feature.toolbox.ToolboxPage
-import com.kiyori.ui.components.KiyoriBottomBarItem
-import com.kiyori.ui.components.KiyoriBottomBarRow
+import com.kiyori.ui.components.KiyoriFloatingCapsuleBottomBar
+import com.kiyori.ui.components.KiyoriFloatingCapsuleBottomBarItem
 
 private data class PrimaryDestinationVisual(
     val destination: PrimaryDestination,
     val labelResId: Int,
+    val shortLabel: String,
     val iconResId: Int,
     val selectedFillResId: Int,
     val selectedDetailResId: Int,
-    val iconSizeDp: Int = WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP,
+    val iconSizeDp: Int = 21,
 )
 
 private val primaryDestinationVisuals =
@@ -63,6 +64,7 @@ private val primaryDestinationVisuals =
         PrimaryDestinationVisual(
             PrimaryDestination.SOFTWARE_HOME,
             R.string.kiyori_shell_software_home,
+            "首页",
             R.drawable.ic_kiyori_nav_home,
             R.drawable.ic_kiyori_nav_home_selected_fill,
             R.drawable.ic_kiyori_nav_home,
@@ -70,6 +72,7 @@ private val primaryDestinationVisuals =
         PrimaryDestinationVisual(
             PrimaryDestination.BROWSER_HOME,
             R.string.kiyori_shell_browser_home,
+            "浏览器",
             R.drawable.ic_kiyori_nav_globe,
             R.drawable.ic_kiyori_nav_globe_selected_fill,
             R.drawable.ic_kiyori_nav_globe,
@@ -77,14 +80,16 @@ private val primaryDestinationVisuals =
         PrimaryDestinationVisual(
             PrimaryDestination.MINI_APP_HOME,
             R.string.kiyori_shell_mini_app_home,
+            "工具箱",
             R.drawable.ic_kiyori_nav_apps,
             R.drawable.ic_kiyori_nav_apps_selected_fill,
             R.drawable.ic_kiyori_nav_apps,
-            WEB_SESSION_BROWSER_BOTTOM_CENTER_ICON_SIZE_DP,
+            20,
         ),
         PrimaryDestinationVisual(
             PrimaryDestination.FILE_MANAGEMENT_HOME,
             R.string.kiyori_shell_file_management_home,
+            "文件管理",
             R.drawable.ic_kiyori_nav_folder,
             R.drawable.ic_kiyori_nav_folder_selected_fill,
             R.drawable.ic_kiyori_nav_folder,
@@ -92,6 +97,7 @@ private val primaryDestinationVisuals =
         PrimaryDestinationVisual(
             PrimaryDestination.SETTINGS_HOME,
             R.string.kiyori_shell_settings_home,
+            "设置",
             R.drawable.ic_kiyori_tool_settings,
             R.drawable.ic_kiyori_tool_settings_selected_fill,
             R.drawable.ic_kiyori_tool_settings_selected_detail,
@@ -167,12 +173,14 @@ internal fun KiyoriPrimaryRootPage(
     onOpenAppearanceSettings: () -> Unit,
     onOpenDataSettings: () -> Unit,
     onOpenMoreFeatures: () -> Unit,
+    onOpenVoiceCenter: () -> Unit = {},
     onOpenReadingSettings: () -> Unit = {},
     onOpenStoragePaths: () -> Unit = {},
     onOpenPermissions: () -> Unit = {},
     onOpenNetworkProxy: () -> Unit = {},
     onOpenLogConsole: () -> Unit = {},
     onOpenOnboardingReview: () -> Unit = {},
+    onOpenAbout: (() -> Unit)? = null,
     onOpenOpenSourceLicenses: () -> Unit = {},
     onOpenUserAgreement: () -> Unit = {},
     onOpenPrivacyPolicy: () -> Unit = {},
@@ -227,18 +235,19 @@ internal fun KiyoriPrimaryRootPage(
                 onOpenAppearanceSettings = onOpenAppearanceSettings,
                 onOpenDataSettings = onOpenDataSettings,
                 onOpenMoreFeatures = onOpenMoreFeatures,
+                onOpenVoiceCenter = onOpenVoiceCenter,
                 onOpenReadingSettings = onOpenReadingSettings,
                 onOpenStoragePaths = onOpenStoragePaths,
                 onOpenPermissions = onOpenPermissions,
                 onOpenNetworkProxy = onOpenNetworkProxy,
                 onOpenLogConsole = onOpenLogConsole,
                 onOpenOnboardingReview = onOpenOnboardingReview,
+                onOpenAbout = onOpenAbout,
                 onOpenOpenSourceLicenses = onOpenOpenSourceLicenses,
                 onOpenUserAgreement = onOpenUserAgreement,
                 onOpenPrivacyPolicy = onOpenPrivacyPolicy,
-                // 设置页实色基底与晨雾背景延伸至整个窗口底部（含半透明软件底栏与系统导航栏之后），
-                // 仅在滚动内容底部为软件底栏预留操作空间，杜绝底栏透出后台 AI 对话页面。
-                bottomContentPadding = KiyoriBottomBarGeometry.contentHeight.dp,
+                // 设置页实色基底与晨雾背景延伸至整个窗口底部，仅为悬浮胶囊底栏预留滚动底部安全空间。
+                bottomContentPadding = KiyoriBottomBarGeometry.floatingClearance.dp,
                 modifier = opaqueRootModifier,
             )
             return
@@ -278,54 +287,38 @@ internal fun KiyoriBottomNavigation(
         mutableStateOf<PrimaryDestination?>(null)
     }
     var activationSequence by remember { mutableIntStateOf(0) }
-    val mistColors = kiyoriMistBackdropColors()
-    val useMistChrome = selectedDestination != PrimaryDestination.BROWSER_HOME
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.BottomCenter,
     ) {
-        Surface(
-            modifier = Modifier.fillMaxWidth().graphicsLayer { this.alpha = alpha },
-            color = if (useMistChrome) mistColors.chromeFill else MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
+        KiyoriFloatingCapsuleBottomBar(
+            modifier = Modifier.graphicsLayer { this.alpha = alpha },
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                if (useMistChrome) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(KiyoriSurfaceTokens.outlineWidth)
-                            .background(mistColors.chromeHairline),
-                    )
-                }
-                KiyoriBottomBarRow {
-                    primaryDestinationVisuals.forEach { item ->
-                        val label = stringResource(item.labelResId)
-                        val selected = selectedDestination == item.destination
-                        KiyoriBottomBarItem(
-                            contentDescription = label,
-                            onClick = {
-                                lastActivatedDestination = item.destination
-                                activationSequence += 1
-                                onDestinationSelected(item.destination)
+            primaryDestinationVisuals.forEach { item ->
+                val accessibilityLabel = stringResource(item.labelResId)
+                val selected = selectedDestination == item.destination
+                KiyoriFloatingCapsuleBottomBarItem(
+                    contentDescription = accessibilityLabel,
+                    label = item.shortLabel,
+                    onClick = {
+                        lastActivatedDestination = item.destination
+                        activationSequence += 1
+                        onDestinationSelected(item.destination)
+                    },
+                    selected = selected,
+                    role = Role.Tab,
+                    iconSize = item.iconSizeDp.dp,
+                ) {
+                    KiyoriBottomNavigationIcon(
+                        visual = item,
+                        selected = selected,
+                        activationSequence =
+                            if (lastActivatedDestination == item.destination) {
+                                activationSequence
+                            } else {
+                                0
                             },
-                            selected = selected,
-                            role = Role.Tab,
-                        ) {
-                            KiyoriBottomNavigationIcon(
-                                visual = item,
-                                selected = selected,
-                                activationSequence =
-                                    if (lastActivatedDestination == item.destination) {
-                                        activationSequence
-                                    } else {
-                                        0
-                                    },
-                            )
-                        }
-                    }
+                    )
                 }
             }
         }

@@ -1681,8 +1681,13 @@ private fun PrivateGroupLockedPage(
 @Composable
 internal fun bookshelfBottomPadding(): androidx.compose.ui.unit.Dp {
     val configuration = io.legado.app.ui.theme.LocalAppUiConfiguration.current
-    return (if (configuration.appShell.useFloatingBottomBar || configuration.theme.enableBlur) 120.dp else 8.dp)
-        .coerceAtLeast(LocalBottomOverlayPadding.current)
+    val embeddedKiyori = io.legado.app.embedded.LocalReaderDesign.current != null
+    val base = when {
+        embeddedKiyori -> 16.dp
+        configuration.appShell.useFloatingBottomBar || configuration.theme.enableBlur -> 120.dp
+        else -> 8.dp
+    }
+    return base.coerceAtLeast(LocalBottomOverlayPadding.current)
 }
 
 @Composable
@@ -1711,13 +1716,14 @@ fun BookshelfPage(
 ) {
     if (books.isEmpty()) {
         if (!isCurrentPage) return
+        val emptyBottomPadding = bookshelfBottomPadding()
         if (uiState.isSearch) {
             EmptyMessage(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(
                         top = paddingValues.calculateTopPadding(),
-                        bottom = 120.dp.coerceAtLeast(LocalBottomOverlayPadding.current)
+                        bottom = emptyBottomPadding,
                     ),
                 message = stringResource(R.string.bookshelf_empty_global_search),
                 buttonText = stringResource(R.string.global_search),
@@ -1729,7 +1735,7 @@ fun BookshelfPage(
                     .fillMaxSize()
                     .padding(
                         top = paddingValues.calculateTopPadding(),
-                        bottom = 120.dp.coerceAtLeast(LocalBottomOverlayPadding.current)
+                        bottom = emptyBottomPadding,
                     ),
                 messageResId = R.string.bookshelf_empty
             )

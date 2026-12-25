@@ -766,7 +766,8 @@ fun MainScreen(
                                     },
                                     modifier = Modifier
                                         .defaultMinSize(
-                                            minWidth = MainNavigationTabMinWidth
+                                            minWidth = MainNavigationTabMinWidth,
+                                            minHeight = 48.dp,
                                         )
                                         .semantics(mergeDescendants = true) {
                                             contentDescription = destinationLabel

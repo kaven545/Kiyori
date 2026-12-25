@@ -195,7 +195,8 @@ fun ExploreScreen(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = adaptiveContentPadding(
                     top = paddingValues.calculateTopPadding(),
-                    bottom = 120.dp.coerceAtLeast(LocalBottomOverlayPadding.current)
+                    bottom = (if (mistTokens != null) 16.dp else 120.dp)
+                        .coerceAtLeast(LocalBottomOverlayPadding.current)
                 )
             ) {
                 items(

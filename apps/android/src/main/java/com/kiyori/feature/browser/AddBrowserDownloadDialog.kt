@@ -2,6 +2,7 @@ package com.kiyori.feature.browser
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,7 +45,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -58,6 +61,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.browser.browser.BrowserDownloadEngine
 import com.kiyori.runtime.browser.browser.BrowserDownloadSettings
@@ -76,6 +83,7 @@ internal fun AddBrowserDownloadDialog(
     onDismiss: () -> Unit,
     onConfirm: (String, String, String, BrowserDownloadEngine) -> Boolean,
 ) {
+    val mist = kiyoriMistBackdropColors()
     val clipboard = LocalClipboard.current
     val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
@@ -143,8 +151,8 @@ internal fun AddBrowserDownloadDialog(
             // 标题和主操作固定；表单独立滚动，键盘及大字体不能挤掉提交入口。
             Column(
                 modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -156,6 +164,8 @@ internal fun AddBrowserDownloadDialog(
                         )
                         TextButton(
                             enabled = !submitting && !pasting,
+                            shape = KiyoriUiShapes.pill,
+                            modifier = Modifier.heightIn(min = 48.dp),
                             onClick = {
                                 pasting = true
                                 clipboardMessage = null
@@ -208,27 +218,39 @@ internal fun AddBrowserDownloadDialog(
                         },
                     )
                     clipboardMessage?.let {
-                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        )
                     }
                 }
 
                 Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    shape = KiyoriUiShapes.card,
+                    color = mist.cardFill,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Surface(
                             onClick = { namingExpanded = !namingExpanded },
                             enabled = !submitting,
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            color = Color.Transparent,
+                            tonalElevation = 0.dp,
+                            shadowElevation = 0.dp,
                         ) {
-                            Row(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
                                 Icon(Icons.Outlined.Description, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text("文件命名 · 可选", style = MaterialTheme.typography.titleSmall)
+                                    Text("文件命名 · 可选", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
                                     Text(
                                         if (url.isBlank() && fileName.isBlank()) "默认从链接识别文件名" else previewName,
                                         style = MaterialTheme.typography.bodySmall,
@@ -237,8 +259,11 @@ internal fun AddBrowserDownloadDialog(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
-                                Icon(if (namingExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                                    contentDescription = if (namingExpanded) "收起文件命名" else "展开文件命名")
+                                Icon(
+                                    if (namingExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                                    contentDescription = if (namingExpanded) "收起文件命名" else "展开文件命名",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                         if (previewName != proposedName && validation.fileNameError == null) {
@@ -251,8 +276,15 @@ internal fun AddBrowserDownloadDialog(
                             )
                         }
                         AnimatedVisibility(visible = namingExpanded) {
-                            Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(
+                                modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                HorizontalDivider(
+                                    thickness = KiyoriSurfaceTokens.outlineWidth,
+                                    color = mist.rowDivider,
+                                    modifier = Modifier.padding(bottom = 4.dp),
+                                )
                                 KiyoriOutlinedTextField(
                                     value = fileName,
                                     onValueChange = { fileName = it; submissionError = null },
@@ -289,51 +321,108 @@ internal fun AddBrowserDownloadDialog(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.selectableGroup()) {
                     Text("下载方式", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     DownloadEngineChoice(
-                        title = "内置下载器", description = "在此查看进度，支持 M3U8 分段下载",
-                        selected = engine == BrowserDownloadEngine.INTERNAL, enabled = !submitting,
+                        title = "内置下载器",
+                        description = "在此查看进度，支持 M3U8 分段下载",
+                        selected = engine == BrowserDownloadEngine.INTERNAL,
+                        enabled = !submitting,
                         onClick = { engine = BrowserDownloadEngine.INTERNAL; submissionError = null },
                     )
                     DownloadEngineChoice(
-                        title = "系统下载器", description = "在系统下载管理中查看；不合并 M3U8 分段",
-                        selected = engine == BrowserDownloadEngine.SYSTEM, enabled = !submitting,
+                        title = "系统下载器",
+                        description = "在系统下载管理中查看；不合并 M3U8 分段",
+                        selected = engine == BrowserDownloadEngine.SYSTEM,
+                        enabled = !submitting,
                         onClick = { engine = BrowserDownloadEngine.SYSTEM; submissionError = null },
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-                    KiyoriFolderIcon(Icons.Outlined.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(
-                        text = "保存到：" + when {
-                            engine == BrowserDownloadEngine.SYSTEM -> "Download/Kiyori/browser/downloads"
-                            settings.customDirectoryUri.isNotBlank() -> settings.customDirectoryName
-                            settings.autoTransferToPublicDirectory -> "公共下载目录（完成后转存）"
-                            else -> "应用下载目录"
-                        },
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                Surface(
+                    shape = KiyoriUiShapes.small,
+                    color = mist.sunkenFill,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        KiyoriFolderIcon(
+                            Icons.Outlined.FolderOpen,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = "保存到：" + when {
+                                engine == BrowserDownloadEngine.SYSTEM -> "Download/Kiyori/browser/downloads"
+                                settings.customDirectoryUri.isNotBlank() -> settings.customDirectoryName
+                                settings.autoTransferToPublicDirectory -> "公共下载目录（完成后转存）"
+                                else -> "应用下载目录"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            HorizontalDivider(
+                thickness = KiyoriSurfaceTokens.outlineWidth,
+                color = mist.rowDivider,
+            )
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 val footerError = submissionError ?: if (attempted && !validation.isValid) {
                     "请先修正标红的内容，再开始下载。"
                 } else null
                 footerError?.let { message ->
-                    Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive })
+                    Surface(
+                        shape = KiyoriUiShapes.small,
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
+                        border = BorderStroke(
+                            KiyoriSurfaceTokens.outlineWidth,
+                            MaterialTheme.colorScheme.error.copy(alpha = 0.35f),
+                        ),
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            message,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .semantics { liveRegion = LiveRegionMode.Assertive },
+                        )
+                    }
                 }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(enabled = !submitting, onClick = onDismiss) { Text("取消") }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(
+                        enabled = !submitting,
+                        onClick = onDismiss,
+                        shape = KiyoriUiShapes.control,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text("取消")
+                    }
                     Button(
                         onClick = submit,
                         enabled = !submitting && !pasting,
+                        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
                         // 提交锁定仍保持明确的进行中配色，不能让进度圈落到默认禁用灰底上。
                         colors = if (submitting) ButtonDefaults.buttonColors(
                             disabledContainerColor = MaterialTheme.colorScheme.primary,
                             disabledContentColor = MaterialTheme.colorScheme.onPrimary,
                         ) else ButtonDefaults.buttonColors(),
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                        shape = MaterialTheme.shapes.medium,
+                        shape = KiyoriUiShapes.control,
                     ) {
                         if (submitting) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
@@ -341,7 +430,11 @@ internal fun AddBrowserDownloadDialog(
                             Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                         }
                         Spacer(Modifier.width(8.dp))
-                        Text(if (submitting) "正在创建…" else "开始下载")
+                        Text(
+                            if (submitting) "正在创建…" else "开始下载",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                     }
                 }
             }
@@ -357,22 +450,44 @@ private fun DownloadEngineChoice(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
+    val mist = kiyoriMistBackdropColors()
+    val interaction = remember { MutableInteractionSource() }
     Surface(
         selected = selected,
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.fillMaxWidth().semantics { role = Role.RadioButton },
-        shape = MaterialTheme.shapes.medium,
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
+        interactionSource = interaction,
+        modifier = Modifier
+            .fillMaxWidth()
+            .kiyoriPressScale(interaction, enabled = enabled)
+            .clip(KiyoriUiShapes.card)
+            .semantics { role = Role.RadioButton },
+        shape = KiyoriUiShapes.card,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else mist.cardFill,
+        border = BorderStroke(
+            KiyoriSurfaceTokens.outlineWidth,
+            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f) else mist.cardHairline,
+        ),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
-        Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
-                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
-                Text(description, style = MaterialTheme.typography.bodySmall,
-                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             RadioButton(selected = selected, onClick = null, enabled = enabled)
         }

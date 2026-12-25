@@ -18,6 +18,11 @@ object KiyoriBottomBarGeometry {
     const val labelLineHeight = 13
     const val iconLabelGap = 1
     const val labeledVerticalPadding = 2
+    const val floatingCapsuleHeight = 60
+    const val floatingHorizontalMargin = 14
+    const val floatingBottomMargin = 10
+    const val floatingSafeTopPadding = 6
+    const val floatingClearance = floatingCapsuleHeight + floatingBottomMargin + 10
 }
 
 /** 浏览器现有顶栏基准；系统安全区由各页面原有 owner 消费。 */

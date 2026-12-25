@@ -11,9 +11,12 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -35,10 +38,16 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriBottomBarGeometry
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
-import com.kiyori.ui.components.KiyoriBottomBarItem
-import com.kiyori.ui.components.KiyoriBottomBarRow
+import com.kiyori.design.theme.resolveColors
+import com.kiyori.ui.components.KIYORI_ACTION_BAR_ICON_SIZE_DP
+import com.kiyori.ui.components.KiyoriActionBarSlot
+import com.kiyori.ui.components.KiyoriFloatingCapsuleBottomBar
+import com.kiyori.ui.components.KiyoriFloatingCapsuleBottomBarItem
 
 internal fun formatWebSessionWindowCount(count: Int): String =
     if (count > 99) "99+" else count.coerceAtLeast(0).toString()
@@ -61,17 +70,30 @@ internal fun WebSessionBrowserBottomBar(
     onTabs: () -> Unit,
     onToolbox: () -> Unit,
     modifier: Modifier = Modifier,
+    activeDownloadCount: Int = 0,
 ) {
     val mistColors = kiyoriMistBackdropColors()
+    val menuBaseDescription = stringResource(R.string.web_session_browser_menu_button)
+    val menuDescription =
+        if (activeDownloadCount > 0) {
+            "$menuBaseDescription，进行中下载 ${formatWebSessionWindowCount(activeDownloadCount)} 项"
+        } else {
+            menuBaseDescription
+        }
+    // 安全悬浮胶囊底栏：位于 WebView 下方的独立晨雾承载区内，既具备现代悬浮胶囊视觉，又不遮挡网页底部内容。
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = mistColors.chromeFallbackFill,
+        color = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            // 0.5dp 顶部发丝线，避免浅色网页与浏览器底栏在视觉上融成一片。
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .kiyoriMistBackdrop(mistColors, glow = false),
+        ) {
+            // 0.5dp 顶部发丝线，清晰区分网页内容区域与安全悬浮底栏承载区。
             Box(
                 modifier =
                     Modifier
@@ -79,26 +101,31 @@ internal fun WebSessionBrowserBottomBar(
                         .height(KiyoriSurfaceTokens.outlineWidth)
                         .background(mistColors.chromeHairline),
             )
-            KiyoriBottomBarRow(
+            KiyoriFloatingCapsuleBottomBar(
                 windowInsets =
                     WindowInsets.navigationBars
                         .union(WindowInsets.displayCutout)
                         .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+                topPadding = KiyoriBottomBarGeometry.floatingSafeTopPadding.dp,
+                bottomMargin = 8.dp,
             ) {
-                BrowserBottomBarAction(
+                BrowserFloatingCapsuleAction(
                     iconResId = R.drawable.ic_kiyori_browser_bottom_back,
+                    label = "后退",
                     contentDescription = stringResource(R.string.web_session_back),
                     enabled = canNavigateBack,
                     onClick = onBack,
                 )
-                BrowserBottomBarAction(
+                BrowserFloatingCapsuleAction(
                     iconResId = R.drawable.ic_kiyori_browser_bottom_forward,
+                    label = "前进",
                     contentDescription = stringResource(R.string.web_session_forward),
                     enabled = canGoForward,
                     onClick = onForward,
                 )
-                BrowserBottomBarAction(
+                BrowserFloatingCapsuleAction(
                     iconResId = R.drawable.ic_kiyori_browser_bottom_home,
+                    label = "首页",
                     contentDescription = stringResource(R.string.kiyori_shell_browser_home),
                     onClick = onHome,
                 )
@@ -108,13 +135,36 @@ internal fun WebSessionBrowserBottomBar(
                         "${stringResource(R.string.web_session_windows)}，${tabCount.coerceAtLeast(0)}",
                     onClick = onTabs,
                 )
-                BrowserBottomBarAction(
-                    iconResId = R.drawable.ic_kiyori_tool_toolbox,
-                    contentDescription = stringResource(R.string.web_session_browser_menu_button),
+                BrowserBottomBarMenuAction(
+                    contentDescription = menuDescription,
+                    activeDownloadCount = activeDownloadCount,
                     onClick = onToolbox,
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun RowScope.BrowserFloatingCapsuleAction(
+    iconResId: Int,
+    label: String,
+    contentDescription: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+) {
+    KiyoriFloatingCapsuleBottomBarItem(
+        contentDescription = contentDescription,
+        label = label,
+        enabled = enabled,
+        onClick = onClick,
+        iconSize = 20.dp,
+    ) { iconModifier ->
+        Icon(
+            painter = painterResource(iconResId),
+            contentDescription = null,
+            modifier = iconModifier,
+        )
     }
 }
 
@@ -129,12 +179,12 @@ internal fun RowScope.BrowserBottomBarAction(
         Icon(
             painter = painterResource(iconResId),
             contentDescription = null,
-            modifier = Modifier.size(WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP.dp),
+            modifier = Modifier.size(KIYORI_ACTION_BAR_ICON_SIZE_DP.dp),
         )
     }
 }
 
-/** 浏览器与文件管理器共用触摸区域、间距和禁用色，图标由各自领域提供。 */
+/** 委托至中性共享底栏槽位 [KiyoriActionBarSlot]，统一触摸区域、间距、按压与禁用对比。 */
 @Composable
 internal fun RowScope.BrowserBottomBarSlot(
     contentDescription: String,
@@ -142,8 +192,13 @@ internal fun RowScope.BrowserBottomBarSlot(
     enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    KiyoriBottomBarItem(contentDescription, onClick, enabled = enabled) { modifier ->
-        Box(modifier, contentAlignment = Alignment.Center) { content() }
+    KiyoriActionBarSlot(
+        contentDescription = contentDescription,
+        enabled = enabled,
+        onClick = onClick,
+        iconSize = KIYORI_ACTION_BAR_ICON_SIZE_DP.dp,
+    ) { iconModifier ->
+        Box(iconModifier, contentAlignment = Alignment.Center) { content() }
     }
 }
 
@@ -153,8 +208,70 @@ private fun RowScope.BrowserBottomBarTabAction(
     contentDescription: String,
     onClick: () -> Unit,
 ) {
-    KiyoriBottomBarItem(contentDescription, onClick) { modifier ->
-        Box(modifier, contentAlignment = Alignment.Center) { WebSessionBrowserWindowCountIcon(count = count) }
+    KiyoriFloatingCapsuleBottomBarItem(
+        contentDescription = contentDescription,
+        label = "窗口",
+        onClick = onClick,
+        iconSize = 20.dp,
+    ) { iconModifier ->
+        Box(iconModifier, contentAlignment = Alignment.Center) {
+            WebSessionBrowserWindowCountIcon(count = count)
+        }
+    }
+}
+
+@Composable
+private fun RowScope.BrowserBottomBarMenuAction(
+    contentDescription: String,
+    activeDownloadCount: Int,
+    onClick: () -> Unit,
+) {
+    val downloadTone = KiyoriSemanticTone.GREEN.resolveColors()
+    val currentDensity = LocalDensity.current
+    val clampedDensity = remember(currentDensity) {
+        Density(
+            density = currentDensity.density,
+            fontScale = currentDensity.fontScale.coerceIn(0.85f, 1.05f),
+        )
+    }
+    KiyoriFloatingCapsuleBottomBarItem(
+        contentDescription = contentDescription,
+        label = "菜单",
+        onClick = onClick,
+        iconSize = 22.dp,
+    ) { iconModifier ->
+        Box(iconModifier, contentAlignment = Alignment.Center) {
+            Icon(
+                painter = painterResource(R.drawable.ic_kiyori_tool_toolbox),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+            if (activeDownloadCount > 0) {
+                val badgeText = formatWebSessionWindowCount(activeDownloadCount)
+                CompositionLocalProvider(LocalDensity provides clampedDensity) {
+                    Surface(
+                        shape = CircleShape,
+                        color = downloadTone.icon,
+                        contentColor = MaterialTheme.colorScheme.surface,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = 4.dp, y = (-2).dp),
+                    ) {
+                        Text(
+                            text = badgeText,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 8.sp,
+                                lineHeight = 9.sp,
+                                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                            ),
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 3.5.dp, vertical = 1.dp),
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

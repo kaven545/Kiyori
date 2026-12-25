@@ -826,6 +826,10 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                         )
                     )
                 } else {
+                    // 外部深链（如 Kiyori 语音中心直达朗读与听书）通过 onNewIntent 抵达时，
+                    // 收起当前全屏播放浮层，确保新路由立刻可见而非被浮层遮挡。
+                    readAloudPlayerVisible = false
+                    audioPlayerVisible = false
                     MainNavigator.navigateToRoute(
                         backStack = backStack,
                         route = event.route,

@@ -1,28 +1,34 @@
 package com.kiyori.feature.browser
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -36,6 +42,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -48,8 +56,12 @@ import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSes
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionUserscriptWorkbenchTab
 import com.ai.assistance.operit.core.tools.defaultTool.websession.userscript.UserscriptPageMenuCommand
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.resolveColors
+import com.kiyori.design.theme.resolveKiyoriIsDarkSurface
 import com.kiyori.runtime.browser.browser.BrowserPluginAction
 import com.kiyori.runtime.browser.browser.BrowserPluginAvailability
 import com.kiyori.runtime.browser.browser.BrowserPluginCenterFacade
@@ -62,6 +74,10 @@ import com.kiyori.runtime.browser.browser.BrowserPluginSummary
 import com.kiyori.runtime.browser.presentation.BrowserPresentationCoordinator
 import com.kiyori.runtime.browser.userscript.ui.WebSessionUserscriptUiState
 import com.kiyori.ui.common.icons.KiyoriActionIcons
+import com.kiyori.ui.components.KiyoriGlassCard
+import com.kiyori.ui.components.KiyoriSheetBackHandler
+import com.kiyori.ui.components.KiyoriStatusChip
+import com.kiyori.ui.components.KiyoriSwitch
 
 private enum class BrowserPluginCenterTab {
     CURRENT_PAGE,
@@ -248,11 +264,19 @@ private fun BrowserPluginCenterOverview(
                     }
             }
         }
+    val mist = kiyoriMistBackdropColors()
+    val isDark = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
+    val pluginAccent = WebSessionBrowserMenuTone.PLUGINS.resolveColors().icon
+
+    KiyoriSheetBackHandler(enabled = normalizedQuery.isNotBlank()) {
+        searchQuery = ""
+    }
+
     Column(
         modifier =
             modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surface),
+                .kiyoriMistBackdrop(mist, glow = false),
     ) {
         WebSessionDrawerHeader(
             title = stringResource(R.string.web_session_plugins),
@@ -269,39 +293,73 @@ private fun BrowserPluginCenterOverview(
             },
         )
 
-        WebSessionSearchField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            onClear = { searchQuery = "" },
-            placeholder = stringResource(R.string.web_session_plugins_search_hint),
-            tone = WebSessionBrowserMenuTone.PLUGINS,
-            modifier = Modifier.padding(horizontal = 12.dp),
-        )
-
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            WebSessionFilterChip(
-                label =
-                    "${stringResource(R.string.web_session_plugins_tab_current_page)} " +
-                        (currentPageProviders.size + currentExtensions.size),
-                selected = selectedTab == BrowserPluginCenterTab.CURRENT_PAGE,
+            WebSessionSearchField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                onClear = { searchQuery = "" },
+                placeholder = stringResource(R.string.web_session_plugins_search_hint),
                 tone = WebSessionBrowserMenuTone.PLUGINS,
-                onClick = { selectedTab = BrowserPluginCenterTab.CURRENT_PAGE },
             )
-            WebSessionFilterChip(
-                label =
-                    "${stringResource(R.string.web_session_plugins_tab_installed)} " +
-                        (installedPlugins.size + matchingExtensions.size),
-                selected = selectedTab == BrowserPluginCenterTab.INSTALLED,
-                tone = WebSessionBrowserMenuTone.PLUGINS,
-                onClick = { selectedTab = BrowserPluginCenterTab.INSTALLED },
-            )
+
+            Surface(
+                modifier = Modifier.fillMaxWidth().height(40.dp),
+                shape = KiyoriUiShapes.pill,
+                color = if (isDark) mist.sunkenFill else Color(0xFFF0F3FA),
+                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.pillHairline.copy(alpha = 0.72f)),
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxSize().padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val tabs = listOf(
+                        BrowserPluginCenterTab.CURRENT_PAGE to
+                            "${stringResource(R.string.web_session_plugins_tab_current_page)} (${currentPageProviders.size + currentExtensions.size})",
+                        BrowserPluginCenterTab.INSTALLED to
+                            "${stringResource(R.string.web_session_plugins_tab_installed)} (${installedPlugins.size + matchingExtensions.size})",
+                    )
+                    tabs.forEach { (tab, label) ->
+                        val active = selectedTab == tab
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxSize()
+                                .clip(KiyoriUiShapes.pill)
+                                .clickable { selectedTab = tab },
+                            shape = KiyoriUiShapes.pill,
+                            color = if (active) {
+                                if (isDark) mist.cardFallbackFill else Color.White
+                            } else {
+                                Color.Transparent
+                            },
+                            border = if (active) {
+                                BorderStroke(KiyoriSurfaceTokens.outlineWidth, pluginAccent.copy(alpha = 0.22f))
+                            } else {
+                                null
+                            },
+                            tonalElevation = 0.dp,
+                            shadowElevation = 0.dp,
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (active) pluginAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         Column(
@@ -309,10 +367,10 @@ private fun BrowserPluginCenterOverview(
                 Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             when (selectedTab) {
                 BrowserPluginCenterTab.CURRENT_PAGE -> {
@@ -322,20 +380,38 @@ private fun BrowserPluginCenterOverview(
                             currentPage = true,
                         )
                     } else {
-                        currentPageProviders.forEach { projection ->
-                            BrowserPluginCurrentPageProviderSection(
-                                projection = projection,
-                                onOpenProvider = {
-                                    onOpenPlugin(
-                                        projection.summary.kind,
-                                        WebSessionUserscriptWorkbenchTab.CURRENT_PAGE,
-                                        normalizedQuery,
-                                    )
-                                },
-                            )
+                        if (currentPageProviders.isNotEmpty()) {
+                            KiyoriGlassCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                cornerRadius = 18.dp,
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    currentPageProviders.forEachIndexed { index, projection ->
+                                        BrowserPluginCurrentPageProviderSection(
+                                            projection = projection,
+                                            onOpenProvider = {
+                                                onOpenPlugin(
+                                                    projection.summary.kind,
+                                                    WebSessionUserscriptWorkbenchTab.CURRENT_PAGE,
+                                                    normalizedQuery,
+                                                )
+                                            },
+                                        )
+                                        if (index != currentPageProviders.lastIndex) {
+                                            HorizontalDivider(
+                                                modifier = Modifier.padding(horizontal = 14.dp),
+                                                thickness = KiyoriSurfaceTokens.outlineWidth,
+                                                color = mist.rowDivider,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (currentExtensions.isNotEmpty()) {
+                            BrowserExtensionCards(currentExtensions, extensionCoordinator)
                         }
                     }
-                    BrowserExtensionCards(currentExtensions, extensionCoordinator)
                 }
 
                 BrowserPluginCenterTab.INSTALLED -> {
@@ -345,28 +421,46 @@ private fun BrowserPluginCenterOverview(
                             currentPage = false,
                         )
                     } else {
-                        installedPlugins.forEach { plugin ->
-                            BrowserPluginCard(
-                                plugin = plugin,
-                                onClick = {
-                                    onOpenPlugin(
-                                        plugin.kind,
-                                        WebSessionUserscriptWorkbenchTab.INSTALLED,
-                                        normalizedQuery,
-                                    )
-                                },
-                                onSetRuntimeAllowed = { enabled ->
-                                    when (plugin.kind) {
-                                        BrowserPluginKind.USERSCRIPT_MANAGER ->
-                                            onSetUserScriptsAllowed(enabled)
-                                        BrowserPluginKind.COOKIE_READER ->
-                                            onSetCookieReaderEnabled(enabled)
+                        if (installedPlugins.isNotEmpty()) {
+                            KiyoriGlassCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                cornerRadius = 18.dp,
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    installedPlugins.forEachIndexed { index, plugin ->
+                                        BrowserPluginCard(
+                                            plugin = plugin,
+                                            onClick = {
+                                                onOpenPlugin(
+                                                    plugin.kind,
+                                                    WebSessionUserscriptWorkbenchTab.INSTALLED,
+                                                    normalizedQuery,
+                                                )
+                                            },
+                                            onSetRuntimeAllowed = { enabled ->
+                                                when (plugin.kind) {
+                                                    BrowserPluginKind.USERSCRIPT_MANAGER ->
+                                                        onSetUserScriptsAllowed(enabled)
+                                                    BrowserPluginKind.COOKIE_READER ->
+                                                        onSetCookieReaderEnabled(enabled)
+                                                }
+                                            },
+                                        )
+                                        if (index != installedPlugins.lastIndex) {
+                                            HorizontalDivider(
+                                                modifier = Modifier.padding(horizontal = 14.dp),
+                                                thickness = KiyoriSurfaceTokens.outlineWidth,
+                                                color = mist.rowDivider,
+                                            )
+                                        }
                                     }
-                                },
-                            )
+                                }
+                            }
+                        }
+                        if (matchingExtensions.isNotEmpty()) {
+                            BrowserExtensionCards(matchingExtensions, extensionCoordinator)
                         }
                     }
-                    BrowserExtensionCards(matchingExtensions, extensionCoordinator)
                 }
             }
         }
@@ -414,57 +508,67 @@ private fun BrowserPluginCurrentPageProviderSection(
     projection: BrowserPluginProviderOverview,
     onOpenProvider: () -> Unit,
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenProvider),
-        shape = KiyoriUiShapes.control,
-        color = MaterialTheme.colorScheme.surface,
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpenProvider)
+            .heightIn(min = 60.dp)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        WebSessionBrowserMenuIconBadge(
+            imageVector = Icons.Filled.Extension,
+            tone = WebSessionBrowserMenuTone.PLUGINS,
+            contentDescription = null,
+            containerSize = 38.dp,
+            iconSize = 19.dp,
+            shape = CircleShape,
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            WebSessionBrowserMenuIconBadge(
-                imageVector = Icons.Filled.Extension,
-                tone = WebSessionBrowserMenuTone.PLUGINS,
-                contentDescription = null,
-                containerSize = 34.dp,
-                iconSize = 18.dp,
-                shape = KiyoriUiShapes.small,
+            Text(
+                text = pluginTitle(projection.summary.kind),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = pluginTitle(projection.summary.kind),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text =
-                        buildList {
+            Text(
+                text =
+                    buildList {
+                        add(
+                            stringResource(
+                                R.string.web_session_plugins_page_count,
+                                projection.currentPageItemCount,
+                            ),
+                        )
+                        if (projection.currentPageMenuCommandCount > 0) {
                             add(
-                                stringResource(
-                                    R.string.web_session_plugins_page_count,
-                                    projection.currentPageItemCount,
+                                pluralStringResource(
+                                    R.plurals.web_session_plugins_menu_count,
+                                    projection.currentPageMenuCommandCount,
+                                    projection.currentPageMenuCommandCount,
                                 ),
                             )
-                            if (projection.currentPageMenuCommandCount > 0) {
-                                add(
-                                    pluralStringResource(
-                                        R.plurals.web_session_plugins_menu_count,
-                                        projection.currentPageMenuCommandCount,
-                                        projection.currentPageMenuCommandCount,
-                                    ),
-                                )
-                            }
-                        }.joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+                        }
+                    }.joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
+        KiyoriStatusChip(
+            text = projection.currentPageItemCount.toString(),
+            tone = KiyoriSemanticTone.BLUE,
+        )
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 
@@ -568,21 +672,26 @@ private fun BrowserPluginPageEntryCard(
             }
 
             if (showCommands) {
+                val mist = kiyoriMistBackdropColors()
                 entry.commands.forEach { command ->
                     Surface(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
                                 .padding(start = 44.dp)
-                                .heightIn(min = 44.dp)
+                                .heightIn(min = 48.dp)
+                                .clip(KiyoriUiShapes.control)
                                 .clickable {
                                     onInvokeMenuCommand(command.commandId)
                                 },
                         shape = KiyoriUiShapes.control,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        color = mist.sunkenFill,
+                        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
@@ -700,24 +809,16 @@ private fun BrowserPluginCard(
     onClick: () -> Unit,
     onSetRuntimeAllowed: (Boolean) -> Unit,
 ) {
-    WebSessionItemCard(
-        onClick =
-            if (BrowserPluginAction.OPEN_MANAGER in plugin.supportedActions) {
-                onClick
-            } else {
-                null
-            },
-        highlighted = plugin.hasPendingInstall,
-        highlightTone = WebSessionBrowserMenuTone.PLUGINS,
+    val canOpen = BrowserPluginAction.OPEN_MANAGER in plugin.supportedActions
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .then(if (canOpen) Modifier.clickable(onClick = onClick) else Modifier)
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
             WebSessionBrowserMenuIconBadge(
                 imageVector = Icons.Filled.Extension,
                 tone = WebSessionBrowserMenuTone.PLUGINS,
@@ -733,7 +834,7 @@ private fun BrowserPluginCard(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
                         text = pluginTitle(plugin.kind),
@@ -741,9 +842,9 @@ private fun BrowserPluginCard(
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f, fill = false),
                     )
-                    Text(
+                    KiyoriStatusChip(
                         text =
                             if (
                                 plugin.installationKind == BrowserPluginInstallationKind.BUILT_IN
@@ -764,12 +865,11 @@ private fun BrowserPluginCard(
                             } else {
                                 stringResource(R.string.web_session_plugins_unsupported)
                             },
-                        style = MaterialTheme.typography.labelSmall,
-                        color =
+                        tone =
                             if (plugin.availability == BrowserPluginAvailability.AVAILABLE) {
-                                WebSessionBrowserMenuTone.PLUGINS.resolveColors().icon
+                                KiyoriSemanticTone.BLUE
                             } else {
-                                KiyoriSemanticTone.RED.resolveColors().icon
+                                KiyoriSemanticTone.RED
                             },
                     )
                 }
@@ -823,15 +923,15 @@ private fun BrowserPluginCard(
                 plugin.kind == BrowserPluginKind.USERSCRIPT_MANAGER ||
                     plugin.kind == BrowserPluginKind.COOKIE_READER
             ) {
-                com.kiyori.ui.components.KiyoriSwitch(
+                KiyoriSwitch(
                     checked = plugin.runtimeAllowed,
                     onCheckedChange = onSetRuntimeAllowed,
                     enabled =
                         plugin.availability == BrowserPluginAvailability.AVAILABLE &&
                             BrowserPluginAction.SET_PLUGIN_PERMISSION in plugin.supportedActions,
+                    accentColor = WebSessionBrowserMenuTone.PLUGINS.resolveColors().icon,
                 )
             }
-        }
     }
 }
 

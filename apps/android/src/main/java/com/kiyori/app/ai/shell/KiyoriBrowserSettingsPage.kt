@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Swipe
 import androidx.compose.material.icons.outlined.Tab
 import androidx.compose.material.icons.outlined.Timer
@@ -77,6 +78,7 @@ import com.kiyori.capability.settings.navigation.KiyoriSettingsRoute
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.browser.browser.AUTOMATIC_FLOATING_MINIMUM_DURATION_OPTIONS_MILLIS
+import com.kiyori.runtime.browser.browser.BrowserAdBlockStore
 import com.kiyori.runtime.browser.browser.BrowserHomeMode
 import com.kiyori.runtime.browser.browser.DEFAULT_BROWSER_HOME_URL
 import com.kiyori.runtime.browser.browser.INITIAL_BROWSER_HOME_URL
@@ -123,10 +125,11 @@ internal enum class KiyoriBrowserSettingsAction {
     TOGGLE_WEB_PAGE_GEOLOCATION,
     TOGGLE_WEBSITE_PASSWORD_SAVING,
     OPEN_PASSWORD_MANAGER,
+    OPEN_AD_BLOCK,
     CLEAR_COOKIES,
 }
 
-internal const val KIYORI_BROWSER_SETTINGS_PAGE_TITLE = "网页浏览器"
+internal const val KIYORI_BROWSER_SETTINGS_PAGE_TITLE = "浏览器"
 
 internal data class KiyoriBrowserSettingsEntrySpec(
     val title: String,
@@ -257,9 +260,14 @@ internal val kiyoriBrowserSettingsGroups =
         ),
         KiyoriBrowserSettingsGroupSpec(
             title = "网站权限与数据",
-            description = "管理网页外部能力、网站凭据和普通浏览数据",
+            description = "管理网页外部能力、广告拦截、网站凭据和普通浏览数据",
             entries =
                 listOf(
+                    browserNavigation(
+                        title = "广告拦截",
+                        description = "管理网址过滤规则、元素隐藏、网站白名单与规则订阅",
+                        action = KiyoriBrowserSettingsAction.OPEN_AD_BLOCK,
+                    ),
                     browserToggle(
                         title = "允许网页打开应用",
                         description = "允许网页通过外部链接唤起已安装应用",
@@ -354,10 +362,12 @@ internal fun KiyoriBrowserSettingsPage(
         remember(context) {
             BrowserPresentationCoordinator.getInstance(context.applicationContext)
         }
+    val adBlockStore = remember(context) { BrowserAdBlockStore.getInstance(context.applicationContext) }
     val historyStore = remember(context) { WebSessionHistoryStore.getInstance(context) }
     val scope = rememberCoroutineScope()
     val snackbar = rememberKiyoriSnackbarFeedback()
     val settings by coordinator.browserSettings.collectAsState()
+    val adBlockState by adBlockStore.state.collectAsState()
     val credentialVaultState by coordinator.browserCredentialVaultState.collectAsState()
     val userscriptState by coordinator.userscriptState.collectAsState()
     val searchEngine by
@@ -440,6 +450,10 @@ internal fun KiyoriBrowserSettingsPage(
                 onOpenPasswordManager = {
                     onNavigate(KiyoriSettingsRoute.BROWSER_PASSWORD_MANAGER)
                 },
+                onOpenAdBlock = {
+                    onNavigate(KiyoriSettingsRoute.AD_BLOCK_OVERVIEW)
+                },
+                adBlockEnabled = adBlockState.enabled,
                 onClearCookies = { showClearCookieConfirm = true },
                 credentialVaultState = credentialVaultState,
                 snackbarHostState = snackbar.hostState,
@@ -638,6 +652,8 @@ private fun KiyoriBrowserSettingsDetailPage(
     onSetAllowWebPageGeolocation: (Boolean) -> Unit,
     onSetWebsitePasswordSavingEnabled: (Boolean) -> Unit,
     onOpenPasswordManager: () -> Unit,
+    onOpenAdBlock: () -> Unit,
+    adBlockEnabled: Boolean,
     onClearCookies: () -> Unit,
     credentialVaultState: BrowserCredentialVaultSnapshot,
     snackbarHostState: SnackbarHostState,
@@ -681,6 +697,7 @@ private fun KiyoriBrowserSettingsDetailPage(
                                     credentialVaultState.isLoading,
                                 credentialVaultAvailable =
                                     credentialVaultState.isAvailable,
+                                adBlockEnabled = adBlockEnabled,
                             ),
                         checked = checked,
                         enabled = enabled,
@@ -731,6 +748,8 @@ private fun KiyoriBrowserSettingsDetailPage(
                                     onSetWebsitePasswordSavingEnabled(!checked)
                                 KiyoriBrowserSettingsAction.OPEN_PASSWORD_MANAGER ->
                                     onOpenPasswordManager()
+                                KiyoriBrowserSettingsAction.OPEN_AD_BLOCK ->
+                                    onOpenAdBlock()
                                 KiyoriBrowserSettingsAction.CLEAR_COOKIES ->
                                     onClearCookies()
                             }
@@ -770,6 +789,7 @@ private fun browserSettingVisual(
         KiyoriBrowserSettingsAction.TOGGLE_WEB_PAGE_GEOLOCATION -> Icons.Outlined.LocationOn to KiyoriSemanticTone.GREEN
         KiyoriBrowserSettingsAction.TOGGLE_WEBSITE_PASSWORD_SAVING -> Icons.Outlined.Password to KiyoriSemanticTone.CYAN
         KiyoriBrowserSettingsAction.OPEN_PASSWORD_MANAGER -> Icons.Outlined.Key to KiyoriSemanticTone.ORANGE
+        KiyoriBrowserSettingsAction.OPEN_AD_BLOCK -> Icons.Outlined.Shield to KiyoriSemanticTone.GREEN
         KiyoriBrowserSettingsAction.CLEAR_COOKIES -> Icons.Outlined.Cookie to KiyoriSemanticTone.RED
     }
 
@@ -796,6 +816,7 @@ internal fun browserSettingValue(
     savedCredentialCount: Int = 0,
     credentialVaultLoading: Boolean = false,
     credentialVaultAvailable: Boolean = true,
+    adBlockEnabled: Boolean = true,
 ): String? =
     if (entry.kind != KiyoriSettingsRowKind.NAVIGATION) {
         null
@@ -821,6 +842,8 @@ internal fun browserSettingValue(
                     credentialVaultAvailable -> "$savedCredentialCount 项"
                     else -> "不可用"
                 }
+            KiyoriBrowserSettingsAction.OPEN_AD_BLOCK ->
+                if (adBlockEnabled) "已开启" else "已关闭"
             KiyoriBrowserSettingsAction.CLEAR_COOKIES -> null
             KiyoriBrowserSettingsAction.TOGGLE_USER_SCRIPTS_ALLOWED,
             KiyoriBrowserSettingsAction.TOGGLE_RETURN_WITHOUT_RELOAD,
@@ -880,6 +903,7 @@ internal fun browserSettingToggleValue(
         KiyoriBrowserSettingsAction.OPEN_WEB_TEXT_SIZE,
         KiyoriBrowserSettingsAction.SELECT_AUTOMATIC_FLOATING_MINIMUM_DURATION,
         KiyoriBrowserSettingsAction.OPEN_PASSWORD_MANAGER,
+        KiyoriBrowserSettingsAction.OPEN_AD_BLOCK,
         KiyoriBrowserSettingsAction.CLEAR_COOKIES -> false
     }
 

@@ -82,7 +82,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal const val KIYORI_PERMISSION_SETTINGS_PAGE_TITLE = "权限管理"
+internal const val KIYORI_PERMISSION_SETTINGS_PAGE_TITLE = "权限"
 
 private enum class PermissionStatusFilter(val label: String) {
     ALL("全部"),

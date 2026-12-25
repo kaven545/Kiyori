@@ -10,19 +10,50 @@ import android.print.PrintManager
 import android.webkit.WebView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.FindInPage
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.core.net.toUri
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriBrowserTheme
+import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTier
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriTextStyles
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.kiyoriPressScale
+import com.kiyori.design.theme.resolveColors
 import com.kiyori.runtime.browser.browser.BrowserConsoleEntry
 import com.kiyori.runtime.browser.browser.WebSessionWebViewHost
-import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriGlassCard
+import com.kiyori.ui.components.KiyoriSearchField
+import com.kiyori.ui.components.KiyoriSheetIconButton
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import java.io.File
 import java.security.MessageDigest
@@ -185,7 +216,8 @@ private fun BrowserFindDialog(webView: WebView, documentKey: String, onDismiss: 
     DisposableEffect(webView, documentKey) {
         webView.setFindListener { active, count, done ->
             if (done && latestQuery.isNotBlank()) {
-                finding = false; matchCount = count
+                finding = false
+                matchCount = count
                 matches = if (count == 0) "没有匹配项" else "${active + 1} / $count"
             }
         }
@@ -193,28 +225,183 @@ private fun BrowserFindDialog(webView: WebView, documentKey: String, onDismiss: 
     }
     LaunchedEffect(query) {
         matchCount = 0
-        if (query.isBlank()) { finding = false; webView.clearMatches(); matches = "输入要查找的文字" }
-        else {
-            finding = true; matches = "正在查找…"
+        if (query.isBlank()) {
+            finding = false
+            webView.clearMatches()
+            matches = "输入要查找的文字"
+        } else {
+            finding = true
+            matches = "正在查找…"
             kotlinx.coroutines.delay(150)
             webView.findAllAsync(query)
         }
     }
-    KiyoriAlertDialog(onDismissRequest = onDismiss, title = { Text("页内查找") }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            WebSessionSearchField(query, { query = it }, { query = "" }, "输入要查找的文字", WebSessionBrowserMenuTone.TOOLBOX)
-            Text(matches, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    // 悬浮晨雾查找条停靠在底部输入法上方，不遮挡网页正文的高亮匹配结果。
+    Popup(
+        alignment = Alignment.BottomCenter,
+        onDismissRequest = onDismiss,
+        properties = PopupProperties(
+            focusable = true,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = false,
+        ),
+    ) {
+        KiyoriBrowserTheme {
+            val mist = kiyoriMistBackdropColors()
+            val canStep = !finding && matchCount > 0 && query.isNotBlank()
+            val noMatch = !finding && matchCount == 0 && query.isNotBlank()
+            val matchBadgeColors = when {
+                noMatch -> KiyoriSemanticTone.RED.resolveColors()
+                matchCount > 0 -> KiyoriSemanticTone.BLUE.resolveColors()
+                else -> null
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                KiyoriGlassCard(
+                    modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp),
+                    tier = KiyoriSurfaceTier.SHEET,
+                    cornerRadius = 20.dp,
+                    containerColor = mist.sheetFallbackFill,
+                    borderColor = mist.sheetHairline,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            KiyoriSearchField(
+                                value = query,
+                                onValueChange = { query = it },
+                                modifier = Modifier.weight(1f),
+                                placeholder = "输入要查找的文字",
+                                leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(18.dp)) },
+                                trailingIcon = {
+                                    if (query.isNotBlank()) {
+                                        IconButton(
+                                            onClick = { query = "" },
+                                            modifier = Modifier.size(48.dp),
+                                        ) {
+                                            Icon(Icons.Outlined.Close, stringResource(R.string.clear), Modifier.size(18.dp))
+                                        }
+                                    }
+                                },
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(
+                                    onSearch = { if (canStep) webView.findNext(true) },
+                                ),
+                            )
+                            KiyoriSheetIconButton(
+                                icon = Icons.Outlined.Close,
+                                contentDescription = "关闭",
+                                modifier = Modifier.size(48.dp),
+                                onClick = onDismiss,
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.FindInPage,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = matchBadgeColors?.icon ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            if (matchBadgeColors != null) {
+                                Text(
+                                    text = matches,
+                                    style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelMedium),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = matchBadgeColors.content,
+                                    modifier = Modifier
+                                        .background(matchBadgeColors.container, KiyoriUiShapes.pill)
+                                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                                )
+                            } else {
+                                Text(
+                                    text = matches,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Spacer(Modifier.weight(1f))
+                            BrowserFindStepButton(
+                                icon = Icons.Filled.KeyboardArrowUp,
+                                label = "上一项",
+                                enabled = canStep,
+                                onClick = { webView.findNext(false) },
+                            )
+                            BrowserFindStepButton(
+                                icon = Icons.Filled.KeyboardArrowDown,
+                                label = "下一项",
+                                enabled = canStep,
+                                onClick = { webView.findNext(true) },
+                            )
+                        }
+                    }
+                }
+            }
         }
-    }, confirmButton = { Row {
-        TextButton(
-            onClick = { webView.findNext(false) },
-            enabled = !finding && matchCount > 0 && query.isNotBlank(),
-            modifier = Modifier.heightIn(min = 48.dp),
-        ) { Text("上一项") }
-        TextButton(
-            onClick = { webView.findNext(true) },
-            enabled = !finding && matchCount > 0 && query.isNotBlank(),
-            modifier = Modifier.heightIn(min = 48.dp),
-        ) { Text("下一项") }
-    } }, dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("关闭") } })
+    }
+}
+
+@Composable
+private fun BrowserFindStepButton(
+    icon: ImageVector,
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val mist = kiyoriMistBackdropColors()
+    val interaction = remember { MutableInteractionSource() }
+    Surface(
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .alpha(if (enabled) 1f else 0.42f)
+            .kiyoriPressScale(interaction, enabled = enabled)
+            .clip(KiyoriUiShapes.control)
+            .clickable(
+                interactionSource = interaction,
+                indication = ripple(),
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            ),
+        shape = KiyoriUiShapes.control,
+        color = mist.pillFill,
+        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.pillHairline),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
 }

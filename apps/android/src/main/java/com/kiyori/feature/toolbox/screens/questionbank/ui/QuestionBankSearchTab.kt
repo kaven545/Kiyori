@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -58,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
@@ -69,6 +71,8 @@ import com.kiyori.feature.toolbox.screens.questionbank.QuestionItem
 import com.kiyori.feature.toolbox.screens.questionbank.SearchField
 import com.kiyori.feature.toolbox.screens.questionbank.SearchMode
 import com.kiyori.ui.components.KiyoriDetailDialog
+import com.kiyori.ui.components.KiyoriEmptyState
+import com.kiyori.ui.components.KiyoriGlassCard
 import com.kiyori.ui.components.KiyoriSearchField
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -114,14 +118,13 @@ internal fun QuestionBankSearchTab(
 
             // 复刻搜题设计稿：单行搜索栏 + 内嵌整齐两列等宽「搜索设置」面板
             item(key = "search-control-panel") {
-                val cardBg = MaterialTheme.colorScheme.surface
                 val accentColor = MaterialTheme.colorScheme.primary
-                Surface(
-                    shape = KiyoriUiShapes.card,
-                    color = cardBg,
-                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                KiyoriGlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 16.dp,
+                    contentPadding = PaddingValues(13.dp),
                 ) {
-                    Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(11.dp)) {
                         Row(
                             Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -135,7 +138,10 @@ internal fun QuestionBankSearchTab(
                                 placeholder = "输入关键词或原题号",
                                 trailingIcon = if (state.searchQuery.isNotEmpty()) {
                                     {
-                                        IconButton(onClick = { workspace.updateSearchQuery("") }) {
+                                        IconButton(
+                                            onClick = { workspace.updateSearchQuery("") },
+                                            modifier = Modifier.size(48.dp),
+                                        ) {
                                             Icon(Icons.Outlined.Close, contentDescription = "清空", modifier = Modifier.size(18.dp))
                                         }
                                     }
@@ -154,7 +160,7 @@ internal fun QuestionBankSearchTab(
                                 enabled = !state.searchLoading,
                                 shape = KiyoriUiShapes.control,
                                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 0.dp),
-                                modifier = Modifier.height(48.dp),
+                                modifier = Modifier.heightIn(min = 48.dp),
                             ) {
                                 Text("搜题", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                             }
@@ -163,8 +169,8 @@ internal fun QuestionBankSearchTab(
                         // 可折叠「搜索设置」内框
                         Surface(
                             shape = KiyoriUiShapes.control,
-                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                            border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                            color = kiyoriMistBackdropColors().sunkenFill,
+                            border = BorderStroke(0.7.dp, kiyoriMistBackdropColors().cardHairline),
                         ) {
                             Column(Modifier.fillMaxWidth()) {
                                 Row(
@@ -242,14 +248,18 @@ internal fun QuestionBankSearchTab(
                                                             accentColor = accentColor,
                                                             enabled = enabled,
                                                             modifier = Modifier.weight(1f),
-                                                            onClick = {
-                                                                if (enabled) workspace.setSearchMode(mode)
-                                                                else workspace.emitBanner("请先在「设置 → 索引与搜索优化」中配置并构建向量索引")
-                                                            },
+                                                            onClick = { workspace.setSearchMode(mode) },
                                                         )
                                                     }
                                                     if (rowModes.size == 1) Spacer(Modifier.weight(1f))
                                                 }
+                                            }
+                                            if (!state.vectorStatus.ready) {
+                                                Text(
+                                                    text = "语义与混合检索需先在「设置 → 索引与搜索优化」中配置并构建向量索引",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
                                             }
                                         }
 
@@ -340,8 +350,23 @@ internal fun QuestionBankSearchTab(
 
             if (state.searchLoading) {
                 item(key = "search-loading") {
-                    Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
+                    KiyoriGlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 16.dp,
+                        contentPadding = PaddingValues(28.dp),
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                            Text(
+                                "正在检索题库…",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             } else if (state.searchLastQuery.isNotBlank()) {
@@ -361,14 +386,17 @@ internal fun QuestionBankSearchTab(
                 }
                 if (state.searchResults.isEmpty()) {
                     item(key = "search-empty") {
-                        Surface(
-                            shape = KiyoriUiShapes.card,
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                        KiyoriGlassCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            cornerRadius = 16.dp,
                         ) {
-                            Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
-                                Text("未找到匹配题目，可尝试缩短关键词或调整搜索范围", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+                            KiyoriEmptyState(
+                                title = "未找到匹配题目",
+                                message = "可尝试缩短关键词、切换检索模式或放宽题型与搜索范围",
+                                icon = Icons.Outlined.Search,
+                                tone = KiyoriSemanticTone.BLUE,
+                                compact = true,
+                            )
                         }
                     }
                 } else {
@@ -462,12 +490,12 @@ private fun SearchResultQuestionCard(
         question.normalizedAnswer.orEmpty().uppercase().filter { it in 'A'..'J' }.toSet()
     }
 
-    Surface(
-        shape = KiyoriUiShapes.card,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+    KiyoriGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 16.dp,
+        contentPadding = PaddingValues(14.dp),
     ) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -631,12 +659,20 @@ private fun SearchResultQuestionCard(
             HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 if (question.occurrenceId > 0L) {
-                    TextButton(onClick = onEdit, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                    TextButton(
+                        onClick = onEdit,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                    ) {
                         Icon(Icons.Outlined.Edit, null, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(3.dp))
                         Text("编辑", style = MaterialTheme.typography.labelMedium)
                     }
-                    TextButton(onClick = { workspace.toggleFavoriteInSession(question.occurrenceId) }, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                    TextButton(
+                        onClick = { workspace.toggleFavoriteInSession(question.occurrenceId) },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                    ) {
                         Icon(
                             if (isFavorite) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                             null,
@@ -650,13 +686,21 @@ private fun SearchResultQuestionCard(
                             color = if (isFavorite) QbSemanticPalette.warmGold else MaterialTheme.colorScheme.primary,
                         )
                     }
-                    TextButton(onClick = onPractice, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                    TextButton(
+                        onClick = onPractice,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                    ) {
                         Icon(Icons.Outlined.PlayArrow, null, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(3.dp))
                         Text("做此题", style = MaterialTheme.typography.labelMedium)
                     }
                 }
-                TextButton(onClick = onAskAi, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                TextButton(
+                    onClick = onAskAi,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                ) {
                     Icon(Icons.Outlined.AutoAwesome, null, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(3.dp))
                     Text("问 AI", style = MaterialTheme.typography.labelMedium)

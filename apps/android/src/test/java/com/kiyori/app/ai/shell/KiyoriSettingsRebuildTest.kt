@@ -31,7 +31,10 @@ class KiyoriSettingsRebuildTest {
         when (resId) {
             R.string.settings_title -> "设置"
             R.string.toolbox -> "工具箱"
-            R.string.kiyori_appearance_settings_title -> "界面定制"
+            R.string.agent_settings_title -> "智能体"
+            R.string.kiyori_account_settings_title -> "账号"
+            R.string.kiyori_appearance_settings_title -> "界面"
+            R.string.kiyori_data_settings_title -> "数据管理"
             R.string.appearance_group_theme -> "主题"
             R.string.appearance_group_text_lang -> "字体与语言"
             R.string.appearance_group_display_motion -> "显示与动效"
@@ -223,7 +226,7 @@ class KiyoriSettingsRebuildTest {
 
         // Breadcrumb hierarchy & specific anchor check for Global Appearance entries
         val themeEntry = catalog.single { it.id == "appearance.theme_mode" }
-        assertEquals("设置 › 界面定制 › 主题", themeEntry.path)
+        assertEquals("设置 › 界面 › 主题", themeEntry.path)
         assertEquals(
             KiyoriSettingsSearchTarget.Detail(
                 KiyoriSettingsDetail.APPEARANCE_SETTINGS,
@@ -276,49 +279,49 @@ class KiyoriSettingsRebuildTest {
         val readerBridge = catalog.single { it.id == "appearance.reading_settings_bridge" }
         assertEquals(KiyoriSettingsSearchTarget.Tool(ToolSettingsDestination.READER), readerBridge.target)
         val storageEntry = catalog.single { it.id == "system.storage_cleanup" }
-        assertEquals("设置 › 外观与数据", storageEntry.path)
+        assertEquals("设置", storageEntry.path)
         assertEquals(KiyoriSettingsSearchTarget.Page(KiyoriSettingsRoute.STORAGE_PATHS), storageEntry.target)
         val diagEntry = catalog.single { it.id == "more.${KiyoriMoreFeaturesSettingsAction.OPEN_LOG_CONSOLE}" }
-        assertEquals("设置 › 系统与诊断", diagEntry.path)
+        assertEquals("设置", diagEntry.path)
         assertEquals(KiyoriSettingsSearchTarget.Page(KiyoriSettingsRoute.LOG_CONSOLE), diagEntry.target)
         assertEquals(
-            "设置 › 系统与诊断",
+            "设置",
             catalog.single { it.id == "more.${KiyoriMoreFeaturesSettingsAction.OPEN_PERMISSIONS}" }.path,
         )
         assertEquals(
-            "设置 › 系统与诊断",
+            "设置",
             catalog.single { it.id == "more.${KiyoriMoreFeaturesSettingsAction.OPEN_NETWORK_PROXY}" }.path,
         )
         assertEquals(
-            "设置 › 帮助与关于",
+            "设置",
             catalog.single { it.id == "more.${KiyoriMoreFeaturesSettingsAction.OPEN_ONBOARDING_REVIEW}" }.path,
         )
     }
 
     @Test
-    fun `reorganized settings home exposes 5 semantic sections with direct permissions proxy logs and live summary`() {
+    fun `reorganized settings home exposes 5 untitled sections with 19 renamed items and live summary`() {
         assertEquals(
-            listOf("账号与智能体", "工具与内容", "外观与数据", "系统与诊断", "帮助与关于"),
+            listOf("", "", "", "", ""),
             kiyoriSettingsHomeSections.map(KiyoriSettingsHomeSectionSpec::title),
         )
         assertEquals(
-            listOf("我的账号", "智能体管理"),
+            listOf("账号", "智能体", "工具箱"),
             kiyoriSettingsHomeSections[0].entries.map(KiyoriSettingsHomeEntry::title),
         )
         assertEquals(
-            listOf("工具箱", "浏览器", "文件管理", "下载管理", "音乐", "视频播放", "阅读"),
+            listOf("浏览器", "下载器", "文件管理", "广告拦截"),
             kiyoriSettingsHomeSections[1].entries.map(KiyoriSettingsHomeEntry::title),
         )
         assertEquals(
-            listOf("界面定制", "存储与路径", "备份与恢复"),
+            listOf("阅读", "音乐", "视频", "语音"),
             kiyoriSettingsHomeSections[2].entries.map(KiyoriSettingsHomeEntry::title),
         )
         assertEquals(
-            listOf("权限管理", "网络代理", "日志控制台"),
+            listOf("界面", "权限", "存储路径", "数据管理"),
             kiyoriSettingsHomeSections[3].entries.map(KiyoriSettingsHomeEntry::title),
         )
         assertEquals(
-            listOf("使用引导", "关于 Kiyori"),
+            listOf("日志", "网络代理", "使用引导", "关于Kiyori"),
             kiyoriSettingsHomeSections[4].entries.map(KiyoriSettingsHomeEntry::title),
         )
 
@@ -331,7 +334,7 @@ class KiyoriSettingsRebuildTest {
         assertTrue(KiyoriSettingsHomeAction.OPEN_READING_SETTINGS in flattenedSectionActions)
         assertTrue(KiyoriSettingsHomeAction.OPEN_ONBOARDING_REVIEW in flattenedSectionActions)
         assertTrue(KiyoriSettingsHomeAction.OPEN_ABOUT_KIYORI in flattenedSectionActions)
-        assertFalse(KiyoriSettingsHomeAction.OPEN_AD_BLOCK_SETTINGS in flattenedSectionActions)
+        assertTrue(KiyoriSettingsHomeAction.OPEN_AD_BLOCK_SETTINGS in flattenedSectionActions)
         assertFalse(KiyoriSettingsHomeAction.OPEN_MORE_FEATURES in flattenedSectionActions)
 
         assertEquals(

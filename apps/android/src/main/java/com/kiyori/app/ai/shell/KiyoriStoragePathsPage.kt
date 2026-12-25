@@ -154,7 +154,7 @@ internal fun KiyoriStoragePathsPage(
 
     KiyoriSettingsTheme {
         KiyoriCollapsingSettingsPage(
-            title = "存储与路径",
+            title = "存储路径",
             onBack = onBack,
             snackbarHostState = feedback.hostState,
         ) {

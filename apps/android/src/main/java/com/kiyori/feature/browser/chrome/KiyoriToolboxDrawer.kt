@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -21,8 +22,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,6 +44,9 @@ import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveKiyoriIsDarkSurface
 import com.kiyori.feature.browser.WebSessionBrowserMenuIconBadge
 import com.kiyori.ui.components.KiyoriDialogOwnsScrim
+import com.kiyori.ui.components.KiyoriDrawerScaffold
+import com.kiyori.ui.components.KiyoriGlassCard
+import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -50,8 +56,146 @@ internal data class KiyoriToolboxAction(
     val role: KiyoriIconRole,
     val enabled: Boolean = true,
     val unavailableReason: String? = null,
+    val sectionTitle: String? = null,
     val onClick: () -> Unit,
 )
+
+internal data class KiyoriToolboxSectionGroup(
+    val title: String,
+    val actions: List<KiyoriToolboxAction>,
+)
+
+/**
+ * 分组晨雾工具箱抽屉：与浏览器二级工具箱保持同一视觉规范，每个分组每行最多放 5 个图标，超过 5 个自动换行。
+ */
+@Composable
+internal fun KiyoriGroupedToolboxDrawer(
+    title: String = "工具箱",
+    sections: List<KiyoriToolboxSectionGroup>,
+    onDismiss: () -> Unit,
+) {
+    var pendingAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    KiyoriBrowserTheme {
+        KiyoriModalBottomDrawer(
+            onDismissRequest = {
+                val action = pendingAction
+                pendingAction = null
+                onDismiss()
+                action?.invoke()
+            },
+        ) { dismissDrawer ->
+            KiyoriDrawerScaffold(
+                title = title,
+                onClose = dismissDrawer,
+                compact = true,
+                scrollableContent = true,
+            ) {
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val fontScale = LocalDensity.current.fontScale
+                    val columns = if (maxWidth < 330.dp || fontScale > 1.35f) 3 else KIYORI_TOOLBOX_COLUMNS
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        sections.forEach { section ->
+                            if (section.actions.isNotEmpty()) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        text = section.title,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 4.dp),
+                                    )
+                                    KiyoriGlassCard(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        cornerRadius = 18.dp,
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            section.actions.chunked(columns).forEach { rowItems ->
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                                ) {
+                                                    rowItems.forEach { item ->
+                                                        val tileInteraction = remember { MutableInteractionSource() }
+                                                        Surface(
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .heightIn(min = 74.dp)
+                                                                .alpha(if (item.enabled) 1f else 0.38f)
+                                                                .kiyoriPressScale(tileInteraction, enabled = item.enabled)
+                                                                .clip(KiyoriUiShapes.control)
+                                                                .clickable(
+                                                                    interactionSource = tileInteraction,
+                                                                    indication = ripple(),
+                                                                    enabled = item.enabled,
+                                                                    role = Role.Button,
+                                                                    onClick = {
+                                                                        pendingAction = item.onClick
+                                                                        dismissDrawer()
+                                                                    },
+                                                                )
+                                                                .semantics {
+                                                                    contentDescription = item.label +
+                                                                        (item.unavailableReason?.let { "，$it" } ?: "")
+                                                                },
+                                                            shape = KiyoriUiShapes.control,
+                                                            color = Color.Transparent,
+                                                            tonalElevation = 0.dp,
+                                                            shadowElevation = 0.dp,
+                                                        ) {
+                                                            Column(
+                                                                modifier = Modifier
+                                                                    .fillMaxWidth()
+                                                                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                                            ) {
+                                                                WebSessionBrowserMenuIconBadge(
+                                                                    imageVector = item.icon,
+                                                                    role = item.role,
+                                                                    contentDescription = null,
+                                                                    containerSize = 40.dp,
+                                                                    iconSize = 20.dp,
+                                                                    shape = KiyoriUiShapes.control,
+                                                                    enabled = item.enabled,
+                                                                )
+                                                                Text(
+                                                                    text = item.label,
+                                                                    style = MaterialTheme.typography.labelSmall,
+                                                                    fontWeight = FontWeight.Medium,
+                                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                                    maxLines = 2,
+                                                                    textAlign = TextAlign.Center,
+                                                                    overflow = TextOverflow.Ellipsis,
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                    repeat(columns - rowItems.size) {
+                                                        Spacer(modifier = Modifier.weight(1f))
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 internal const val KIYORI_TOOLBOX_ROWS = 3
 internal const val KIYORI_TOOLBOX_COLUMNS = 5

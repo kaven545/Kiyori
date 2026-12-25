@@ -1300,6 +1300,8 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
     val requestedForks = providers.gradleProperty("kiyori.test.maxParallelForks").orNull?.toIntOrNull()
     maxParallelForks = (requestedForks ?: (Runtime.getRuntime().availableProcessors() / 4).coerceIn(1, 4)).coerceAtLeast(1)
     maxHeapSize = "3g"
+    // 每执行 250 个测试类回收一次热进程，防止长期驻留的 Robolectric/Skia 原生渲染堆在全量 1,180+ 套件下溢出导致 worker 意外退出。
+    forkEvery = 250L
     // 大模型不进入 CI/源码夹具；显式指定本地已审计包时才执行真实安装/lease 回归。
     providers.gradleProperty("kiyori.anima.testArchive").orNull?.let { path ->
         val archive = rootProject.file(path)

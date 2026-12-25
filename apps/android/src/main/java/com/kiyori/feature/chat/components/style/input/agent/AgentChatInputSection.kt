@@ -57,26 +57,18 @@ import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.TipsAndUpdates
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Whatshot
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -154,16 +146,11 @@ import com.kiyori.data.repository.MemoryAutoSaveCandidateRepository
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.design.theme.isLiquidGlassSupported
-import com.kiyori.design.theme.isWaterGlassSupported
 import com.kiyori.design.theme.kiyoriMistBackdropColors
-import com.kiyori.design.theme.kiyoriPressScale
+import com.kiyori.design.theme.kiyoriPressableScale
 import com.kiyori.design.theme.kiyoriSurfaceColors
-import com.kiyori.design.theme.liquidGlass
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.rememberKiyoriUiTokens
-import com.kiyori.design.theme.waterGlass
-import com.kiyori.feature.chat.components.AttachmentChip
 import com.kiyori.feature.chat.components.AttachmentSelectorPopupPanel
 import com.kiyori.feature.chat.components.FullscreenInputDialog
 import com.kiyori.feature.chat.components.style.input.common.CharacterCardMemoryBindingSwitchConfirmDialog
@@ -172,12 +159,27 @@ import com.kiyori.feature.chat.components.style.input.common.InputMenuToggleDefi
 import com.kiyori.feature.chat.components.style.input.common.InputMenuToggleHookParams
 import com.kiyori.feature.chat.components.style.input.common.InputMenuTogglePluginRegistry
 import com.kiyori.feature.chat.components.style.input.common.InputMenuToggleSlots
+import com.kiyori.feature.chat.components.style.input.common.KiyoriComposerActionButton
+import com.kiyori.feature.chat.components.style.input.common.KiyoriComposerAttachmentStrip
+import com.kiyori.feature.chat.components.style.input.common.KiyoriComposerMetrics
+import com.kiyori.feature.chat.components.style.input.common.KiyoriComposerPrimaryMode
+import com.kiyori.feature.chat.components.style.input.common.KiyoriComposerPrimarySendButton
+import com.kiyori.feature.chat.components.style.input.common.KiyoriComposerReplyBanner
+import com.kiyori.feature.chat.components.style.input.common.KiyoriComposerSendOptionsMenu
+import com.kiyori.feature.chat.components.style.input.common.KiyoriComposerStatusBanner
+import com.kiyori.feature.chat.components.style.input.common.KiyoriComposerStopButton
+import com.kiyori.feature.chat.components.style.input.common.KiyoriComposerSurface
+import com.kiyori.feature.chat.components.style.input.common.KiyoriComposerTextFieldZone
 import com.kiyori.feature.chat.components.style.input.common.PendingMessageQueuePanel
 import com.kiyori.feature.chat.components.style.input.common.PendingQueueMessageItem
 import com.kiyori.feature.chat.components.style.input.common.ToolPromptManagerDialog
+import com.kiyori.feature.chat.components.style.input.common.dispatchComposerInTurnFollowUp
 import com.kiyori.feature.chat.components.style.input.common.handleChatEnterKey
 import com.kiyori.feature.chat.components.style.input.common.rememberMentionVisualTransformation
+import com.kiyori.feature.chat.components.style.input.common.resolveKiyoriComposerMaxLines
+import com.kiyori.feature.chat.components.style.input.common.resolveKiyoriComposerPrimaryMode
 import com.kiyori.feature.chat.components.style.input.common.resolveThinkingTierOptions
+import com.kiyori.feature.chat.components.style.input.common.shouldShowKiyoriComposerFullscreenButton
 import com.kiyori.feature.chat.components.style.input.common.thinkingQualityLabelRes
 import com.kiyori.feature.chat.viewmodel.ChatViewModel
 import com.kiyori.feature.floating.FloatingMode
@@ -186,50 +188,25 @@ import com.kiyori.platform.util.ChatUtils
 import com.kiyori.runtime.api.chat.library.MemoryAutoSaveScheduler
 import com.kiyori.runtime.tools.ToolProgressBus
 import com.kiyori.ui.chat.resolveUiModelCapabilityProfile
-import com.kiyori.ui.common.animations.SimpleAnimatedVisibility
 import com.kiyori.ui.common.icons.MaterialIconNameResolver
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
-import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSearchField
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-/**
- * 对齐 dsh-Go `Composer.linesFor`：根据软键盘可见性与系统字号缩放动态计算输入最大行数，
- * 在键盘弹出或大字号下为对话流保留足够阅读空间，同时始终至少保留 2 行编辑视野。
- */
 internal fun resolveComposerMaxLines(
     imeVisible: Boolean,
     fontScale: Float,
-): Int {
-    val safeFontScale = fontScale.coerceIn(0.75f, 3.0f)
-    return if (imeVisible) {
-        when {
-            safeFontScale <= 1.05f -> 4
-            safeFontScale <= 1.30f -> 3
-            else -> 2
-        }
-    } else {
-        when {
-            safeFontScale <= 1.15f -> 6
-            safeFontScale <= 1.45f -> 5
-            safeFontScale <= 1.80f -> 4
-            else -> 3
-        }
-    }
-}
+): Int = resolveKiyoriComposerMaxLines(imeVisible = imeVisible, fontScale = fontScale)
 
 internal fun shouldShowComposerFullscreenButton(
     text: String,
     measuredLineCount: Int = 1,
-): Boolean {
-    if (text.isBlank()) return false
-    return measuredLineCount > 1 || text.contains('\n') || text.length >= 48
-}
+): Boolean = shouldShowKiyoriComposerFullscreenButton(text = text, measuredLineCount = measuredLineCount)
 
 @Composable
 fun AgentChatInputSection(
@@ -312,6 +289,7 @@ fun AgentChatInputSection(
     val showFullscreenInput = remember { mutableStateOf(false) }
     val showModelSelectorPopup = remember { mutableStateOf(false) }
     val showExtraSettingsPopup = remember { mutableStateOf(false) }
+    var showSendOptionsMenu by remember { mutableStateOf(false) }
     var showCharacterCardBindingSwitchConfirm by remember { mutableStateOf(false) }
     var pendingCharacterCardModelSelection by remember { mutableStateOf<Pair<String, Int>?>(null) }
     var showCharacterCardMemoryBindingSwitchConfirm by remember { mutableStateOf(false) }
@@ -322,10 +300,11 @@ fun AgentChatInputSection(
     val localizedResources = LocalResources.current
     val imeVisible = WindowInsets.ime.getBottom(density) > 0
     val composerMaxLines = remember(imeVisible, density.fontScale) {
-        resolveComposerMaxLines(imeVisible = imeVisible, fontScale = density.fontScale)
+        resolveKiyoriComposerMaxLines(imeVisible = imeVisible, fontScale = density.fontScale)
     }
-    val showFullscreenButton = remember(userMessage.text) {
-        shouldShowComposerFullscreenButton(userMessage.text)
+    var measuredLineCount by remember { mutableIntStateOf(1) }
+    val showFullscreenButton = remember(userMessage.text, measuredLineCount) {
+        shouldShowKiyoriComposerFullscreenButton(userMessage.text, measuredLineCount)
     }
     val uiTokens = rememberKiyoriUiTokens()
     val inputFocusRequester = remember { FocusRequester() }
@@ -514,26 +493,21 @@ fun AgentChatInputSection(
     val canSendMessage = hasDraftText || attachments.isNotEmpty()
     val showQueueAction = isProcessing && canSendMessage
     val showCancelAction = isProcessing && !showQueueAction
+    val primaryMode = resolveKiyoriComposerPrimaryMode(
+        isProcessing = isProcessing,
+        hasDraftOrAttachments = canSendMessage,
+    )
     val sendButtonEnabled = true
-    val tokenLimitWarning: @Composable () -> Unit = {
+    val tokenLimitWarningMessage =
         if (isOverTokenLimit && canSendMessage && !showQueueAction) {
-            Text(
-                text =
-                    localizedResources.getString(
-                        R.string.token_limit_exceeded_message,
-                        projectedTokens,
-                        maxTokens,
-                    ),
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.labelSmall,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp)
-                        .padding(bottom = 4.dp),
+            localizedResources.getString(
+                R.string.token_limit_exceeded_message,
+                projectedTokens,
+                maxTokens,
             )
+        } else {
+            null
         }
-    }
 
     val voicePermissionLauncher =
         rememberLauncherForActivityResult(
@@ -607,20 +581,12 @@ fun AgentChatInputSection(
 
     val isDarkTheme = MaterialTheme.colorScheme.onSurface.luminance() > 0.5f
     val mist = kiyoriMistBackdropColors()
-    val darkModeInputColor =
-        lerp(
-            MaterialTheme.colorScheme.surface,
-            MaterialTheme.colorScheme.onSurface,
-            0.08f,
-        )
-
     val inputContainerColor =
         when {
             chatInputTransparent -> Color.Transparent
             hasBackgroundImage -> mist.chromeFill
             else -> mist.chromeFallbackFill
         }
-    val popupContainerColor = kiyoriSurfaceColors().popup
     val queueContainerColor =
         when {
             chatInputTransparent -> MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
@@ -736,70 +702,12 @@ fun AgentChatInputSection(
     val processingMessage = progressPresentation.message
     val processingDeterminateProgress = progressPresentation.determinateProgress
 
-    val floatingContainerModifier =
-        if (chatInputFloating) {
-            modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-        } else {
-            modifier
-        }
-
-    Surface(color = Color.Transparent, modifier = floatingContainerModifier) {
+    Surface(color = Color.Transparent, modifier = modifier) {
         Column {
-            replyToMessage?.let { message ->
-                Surface(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                    color = mist.pillFill,
-                    border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.pillHairline),
-                    shape = KiyoriUiShapes.control,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp).fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(3.dp)
-                                .height(20.dp)
-                                .clip(KiyoriUiShapes.pill)
-                                .background(MaterialTheme.colorScheme.primary)
-                        )
-
-                        Spacer(modifier = Modifier.width(8.dp))
-
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.Reply,
-                            contentDescription = localizedResources.getString(R.string.reply_message),
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(15.dp),
-                        )
-
-                        Spacer(modifier = Modifier.width(6.dp))
-
-                        val previewText =
-                            com.kiyori.feature.chat.components.cleanMessageContentForReplyPreview(
-                                content = message.content,
-                                maxLength = 50,
-                            )
-                        Text(
-                            text = "${stringResource(R.string.reply_message)}: $previewText",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-
-                        IconButton(onClick = { onClearReply?.invoke() }, modifier = Modifier.size(48.dp)) {
-                            Icon(
-                                imageVector = Icons.Outlined.Close,
-                                contentDescription = localizedResources.getString(R.string.cancel_reply),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                }
-            }
+            KiyoriComposerReplyBanner(
+                replyToMessage = replyToMessage,
+                onClearReply = onClearReply,
+            )
 
             PendingMessageQueuePanel(
                 queuedMessages = pendingQueueMessages,
@@ -811,607 +719,275 @@ fun AgentChatInputSection(
                 onSendMessage = onSendPendingQueueMessage,
                 containerColor = queueContainerColor,
                 itemColor = queueItemColor,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
             )
 
-            SimpleAnimatedVisibility(
-                visible = showProcessingStatus,
+            KiyoriComposerStatusBanner(
+                showProcessingStatus = showProcessingStatus,
+                processingMessage = processingMessage,
+                processingColor = processingProgressColor,
+                determinateProgress = processingDeterminateProgress,
+                showLinearProgress = false,
+                tokenLimitWarningMessage = tokenLimitWarningMessage,
+            )
+
+            KiyoriComposerSurface(
+                chatInputTransparent = chatInputTransparent,
+                chatInputFloating = chatInputFloating,
+                chatInputLiquidGlass = chatInputLiquidGlass,
+                chatInputWaterGlass = chatInputWaterGlass,
+                hasBackgroundImage = hasBackgroundImage,
             ) {
-                if (processingMessage.isNotBlank()) {
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                // Zone 1: removable attachments + 15sp multiline input + dynamic fullscreen button
+                KiyoriComposerAttachmentStrip(
+                    attachments = attachments,
+                    onRemoveAttachment = onRemoveAttachment,
+                    onInsertAttachment = onInsertAttachment,
+                )
+
+                KiyoriComposerTextFieldZone(
+                    value = userMessage,
+                    onValueChange = onUserMessageChange,
+                    placeholderText = if (isWorkspaceOpen) {
+                        localizedResources.getString(R.string.input_question_with_workspace)
+                    } else {
+                        localizedResources.getString(R.string.input_question_hint)
+                    },
+                    enabled = !isProcessing || allowTextInputWhileProcessing,
+                    maxLines = composerMaxLines,
+                    enableEnterToSend = enableEnterToSend,
+                    onEnterSubmit = ::handleEnterSendAction,
+                    onPreviewKeyEvent = onEnterToSendKeyEvent,
+                    focusRequester = inputFocusRequester,
+                    visualTransformation = mentionVisualTransformation,
+                    // 输入框右上角常驻全屏展开图标，随时可一键切入全屏编辑
+                    showFullscreenButton = true,
+                    onOpenFullscreen = { showFullscreenInput.value = true },
+                    onTextLayout = { layoutResult -> measuredLineCount = layoutResult.lineCount },
+                )
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                // Zone 2: 左下角固定模型名称胶囊；右侧 3 个统一样式圆钮依次为「添加、对话控制、语音/发送」
+                val modelChipBg by animateColorAsState(
+                    targetValue = when {
+                        showModelSelectorPopup.value -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                        else -> mist.pillFill
+                    },
+                    animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+                    label = "agentModelChipBg",
+                )
+                val modelChipBorder by animateColorAsState(
+                    targetValue = when {
+                        showModelSelectorPopup.value -> MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+                        enableThinkingMode -> MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
+                        else -> mist.pillHairline
+                    },
+                    animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+                    label = "agentModelChipBorder",
+                )
+                val modelChevronRotation by animateFloatAsState(
+                    targetValue = if (showModelSelectorPopup.value) 180f else 0f,
+                    animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+                    label = "agentModelChevronRotation",
+                )
+                val codexBadgeColor = if (execution != null && execution.external) {
+                    when (com.kiyori.capability.engines.CodexPermissionPreset.parse(execution.choice.permissionPreset)) {
+                        com.kiyori.capability.engines.CodexPermissionPreset.FULL_ACCESS -> MaterialTheme.colorScheme.error
+                        com.kiyori.capability.engines.CodexPermissionPreset.AUTO_REVIEW -> MaterialTheme.colorScheme.primary
+                        com.kiyori.capability.engines.CodexPermissionPreset.READ_ONLY -> MaterialTheme.colorScheme.tertiary
+                        com.kiyori.capability.engines.CodexPermissionPreset.ASK -> null
+                    }
+                } else null
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    // 左下角：模型名称胶囊，获得全部剩余左侧宽度并在超长时优雅省略
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart,
                     ) {
+                        val thinkingModeDesc = stringResource(R.string.thinking_type_mode)
+                        val modelChipInteraction = remember { MutableInteractionSource() }
                         Surface(
                             shape = KiyoriUiShapes.pill,
-                            color = mist.pillFill,
-                            border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.pillHairline),
+                            color = modelChipBg,
+                            tonalElevation = 0.dp,
+                            shadowElevation = 0.dp,
+                            modifier = Modifier
+                                .widthIn(min = 0.dp, max = 210.dp)
+                                .heightIn(min = KiyoriComposerMetrics.VisualKeySize)
+                                .kiyoriPressableScale(modelChipInteraction)
+                                .border(
+                                    width = KiyoriSurfaceTokens.outlineWidth,
+                                    color = modelChipBorder,
+                                    shape = KiyoriUiShapes.pill,
+                                )
+                                .clip(KiyoriUiShapes.pill)
+                                .clickable(
+                                    interactionSource = modelChipInteraction,
+                                    indication = androidx.compose.material3.ripple(),
+                                    onClick = onModelSelectorClick,
+                                ),
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(7.dp),
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(processingProgressColor)
-                                )
+                                when {
+                                    execution?.isCodex == true -> {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Terminal,
+                                            contentDescription = "Codex",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                    }
+                                    execution?.isDsh == true -> {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Hub,
+                                            contentDescription = "DSH",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                    }
+                                    execution?.isAntigravity == true -> {
+                                        Icon(
+                                            imageVector = Icons.Outlined.RocketLaunch,
+                                            contentDescription = "Antigravity",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                    }
+                                    else -> {
+                                        AnimatedContent(
+                                            targetState = enableThinkingMode,
+                                            label = "agentModelThinkingIndicator",
+                                        ) { thinking ->
+                                            if (thinking) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.AutoAwesome,
+                                                    contentDescription = thinkingModeDesc,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(14.dp),
+                                                )
+                                            } else {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(6.dp)
+                                                        .clip(CircleShape)
+                                                        .background(MaterialTheme.colorScheme.primary),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = processingMessage,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    text = modelLabel,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (showModelSelectorPopup.value) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Icon(
+                                    imageVector = Icons.Outlined.KeyboardArrowDown,
+                                    contentDescription = localizedResources.getString(R.string.select_model_config),
+                                    tint = if (showModelSelectorPopup.value) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .graphicsLayer { rotationZ = modelChevronRotation },
                                 )
                             }
                         }
                     }
-                }
-            }
 
-            if (attachments.isNotEmpty()) {
-                LazyRow(
-                    modifier =
-                        Modifier.fillMaxWidth()
-                            .padding(start = 12.dp, end = 12.dp, top = 0.dp, bottom = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    items(attachments) { attachment ->
-                        AttachmentChip(
-                            attachmentInfo = attachment,
-                            onRemove = { onRemoveAttachment(attachment.filePath) },
-                            onInsert = { onInsertAttachment(attachment) },
-                        )
-                    }
-                }
-            }
-
-            val inputCardShape =
-                if (chatInputFloating) {
-                    KiyoriUiShapes.dialog
-                } else {
-                    KiyoriUiShapes.sheet
-                }
-            val inputLiquidGlassEnabled =
-                chatInputTransparent && chatInputLiquidGlass && !chatInputWaterGlass && isLiquidGlassSupported()
-            val inputWaterGlassEnabled =
-                chatInputTransparent && chatInputWaterGlass && isWaterGlassSupported()
-            val inputLiquidGlassTint =
-                if (isDarkTheme) {
-                    darkModeInputColor
-                } else {
-                    MaterialTheme.colorScheme.surface
-                }
-            val inputContainerEffectModifier =
-                if (isDarkTheme) {
-                    Modifier.topEdgeHighlight(
-                        shape = inputCardShape,
-                        lineColor =
-                            MaterialTheme.colorScheme.onSurface.copy(
-                                alpha = if (chatInputFloating) 0.03f else 0.05f,
-                            ),
-                        glowColor =
-                            MaterialTheme.colorScheme.onSurface.copy(
-                                alpha = if (chatInputFloating) 0.008f else 0.015f,
-                            ),
-                        glowHeight = if (chatInputFloating) 1.dp else 2.dp,
-                    )
-                } else {
-                    Modifier.outerDiffuseShadow(
-                        shape = inputCardShape,
-                        spread = if (chatInputFloating) 3.dp else 6.dp,
-                    )
-                }
-
-            val inputCardContent: @Composable () -> Unit = {
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                ) {
-                    KiyoriOutlinedTextField(
-                        value = userMessage,
-                        onValueChange = onUserMessageChange,
-                        visualTransformation = mentionVisualTransformation,
-                        placeholder = {
-                            Text(
-                                if (isWorkspaceOpen) {
-                                    localizedResources.getString(R.string.input_question_with_workspace)
-                                } else {
-                                    localizedResources.getString(R.string.input_question_hint)
-                                },
-                                style = inputTextStyle,
-                            )
-                        },
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 44.dp)
-                                .focusRequester(inputFocusRequester)
-                                .onPreviewKeyEvent(onEnterToSendKeyEvent),
-                        textStyle = inputTextStyle,
-                        maxLines = composerMaxLines,
-                        minLines = 1,
-                        singleLine = false,
-                        keyboardOptions =
-                            KeyboardOptions(
-                                imeAction = if (enableEnterToSend) ImeAction.Send else ImeAction.Default
-                            ),
-                        keyboardActions =
-                            if (enableEnterToSend) {
-                                KeyboardActions(onSend = { handleEnterSendAction() })
-                            } else {
-                                KeyboardActions()
-                            },
-                        colors =
-                            OutlinedTextFieldDefaults.colors(
-                                // Tool execution temporarily disables editing by default, but the
-                                // existing draft must remain readable while the turn is running.
-                                disabledTextColor = MaterialTheme.colorScheme.onSurface,
-                                disabledPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                disabledTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                focusedBorderColor = Color.Transparent,
-                                unfocusedBorderColor = Color.Transparent,
-                                disabledBorderColor = Color.Transparent,
-                                focusedContainerColor = Color.Transparent,
-                                unfocusedContainerColor = Color.Transparent,
-                                disabledContainerColor = Color.Transparent,
-                            ),
-                        trailingIcon = if (showFullscreenButton) {
-                            {
-                                IconButton(
-                                    onClick = { showFullscreenInput.value = true },
-                                    modifier = Modifier.size(48.dp).clip(CircleShape),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Fullscreen,
-                                        contentDescription = stringResource(R.string.chat_fullscreen_input),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            }
-                        } else {
-                            null
-                        },
-                        enabled = !isProcessing || allowTextInputWhileProcessing,
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    val modelChipBg by animateColorAsState(
-                        targetValue =
-                            when {
-                                showModelSelectorPopup.value -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                                inputLiquidGlassEnabled || inputWaterGlassEnabled -> Color.Transparent
-                                else -> mist.pillFill
-                            },
-                        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
-                        label = "agentModelChipBg",
-                    )
-                    val modelChipBorder by animateColorAsState(
-                        targetValue =
-                            when {
-                                showModelSelectorPopup.value -> MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
-                                enableThinkingMode -> MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
-                                else -> mist.pillHairline
-                            },
-                        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
-                        label = "agentModelChipBorder",
-                    )
-                    val modelChevronRotation by animateFloatAsState(
-                        targetValue = if (showModelSelectorPopup.value) 180f else 0f,
-                        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
-                        label = "agentModelChevronRotation",
-                    )
-
+                    // 右侧 3 个统一样式圆钮：依次为「添加 (+)、对话控制 (Tune)、语音/发送 (Mic/Send)」
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.weight(1f),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            val thinkingModeDesc = stringResource(R.string.thinking_type_mode)
-                            val modelChipInteraction = remember { MutableInteractionSource() }
-                            Surface(
-                                shape = KiyoriUiShapes.pill,
-                                color = modelChipBg,
-                                modifier =
-                                    Modifier
-                                        .widthIn(min = 0.dp, max = 220.dp)
-                                        .heightIn(min = 40.dp)
-                                        .kiyoriPressScale(modelChipInteraction)
-                                        .border(
-                                            width = KiyoriSurfaceTokens.outlineWidth,
-                                            color = modelChipBorder,
-                                            shape = KiyoriUiShapes.pill,
-                                        )
-                                        .clip(KiyoriUiShapes.pill)
-                                        .clickable(
-                                            interactionSource = modelChipInteraction,
-                                            indication = androidx.compose.material3.ripple(),
-                                            onClick = onModelSelectorClick,
-                                        ),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    // 运行时与思考状态图标：Codex / DSH 展示辨识度运行时图标，Kiyori 保留思考星芒/主题圆点。
-                                    when {
-                                        execution?.isCodex == true -> {
-                                            Icon(
-                                                imageVector = Icons.Outlined.Terminal,
-                                                contentDescription = "Codex",
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(14.dp),
-                                            )
-                                        }
-                                        execution?.isDsh == true -> {
-                                            Icon(
-                                                imageVector = Icons.Outlined.Hub,
-                                                contentDescription = "DSH",
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(14.dp),
-                                            )
-                                        }
-                                        execution?.isAntigravity == true -> {
-                                            Icon(
-                                                imageVector = Icons.Outlined.RocketLaunch,
-                                                contentDescription = "Antigravity",
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(14.dp),
-                                            )
-                                        }
-                                        else -> {
-                                            AnimatedContent(
-                                                targetState = enableThinkingMode,
-                                                label = "agentModelThinkingIndicator",
-                                            ) { thinking ->
-                                                if (thinking) {
-                                                    Icon(
-                                                        imageVector = Icons.Outlined.AutoAwesome,
-                                                        contentDescription = thinkingModeDesc,
-                                                        tint = MaterialTheme.colorScheme.primary,
-                                                        modifier = Modifier.size(14.dp),
-                                                    )
-                                                } else {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(6.dp)
-                                                            .clip(CircleShape)
-                                                            .background(MaterialTheme.colorScheme.primary)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = modelLabel,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Medium,
-                                        color =
-                                            if (showModelSelectorPopup.value) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurface
-                                            },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false),
-                                    )
-                                    Spacer(modifier = Modifier.width(3.dp))
-                                    Icon(
-                                        imageVector = Icons.Outlined.KeyboardArrowDown,
-                                        contentDescription = localizedResources.getString(R.string.select_model_config),
-                                        tint =
-                                            if (showModelSelectorPopup.value) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
-                                        modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = modelChevronRotation },
-                                    )
-                                }
-                            }
+                        KiyoriComposerActionButton(
+                            icon = Icons.Outlined.Add,
+                            contentDescription = localizedResources.getString(R.string.add_attachment),
+                            onClick = {
+                                showModelSelectorPopup.value = false
+                                showExtraSettingsPopup.value = false
+                                setShowAttachmentPanel(!showAttachmentPanel)
+                            },
+                            active = showAttachmentPanel,
+                            rotationDegrees = if (showAttachmentPanel) 45f else 0f,
+                            touchTargetSize = 44.dp,
+                            testTag = "composer_attachment_button",
+                        )
+
+                        KiyoriComposerActionButton(
+                            icon = Icons.Outlined.Tune,
+                            contentDescription = localizedResources.getString(R.string.settings_options),
+                            onClick = {
+                                showModelSelectorPopup.value = false
+                                showExtraSettingsPopup.value = !showExtraSettingsPopup.value
+                            },
+                            active = showExtraSettingsPopup.value,
+                            badgeColor = codexBadgeColor,
+                            touchTargetSize = 44.dp,
+                            testTag = "composer_controls_button",
+                        )
+
+                        if (showQueueAction) {
+                            KiyoriComposerStopButton(onStop = onCancelMessage)
                         }
 
-                        // 右下角三个工具按钮统一采用 40dp 圆形裁剪与 Outlined 图标家族，
-                        // 静默态保持一致的清爽无底风格，仅在展开面板或发送/排队/取消时平滑过渡为高亮圆底。
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(start = 6.dp),
-                        ) {
-                            val settingsBg by animateColorAsState(
-                                targetValue =
-                                    if (showExtraSettingsPopup.value) {
-                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
-                                    } else {
-                                        Color.Transparent
-                                    },
-                                animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
-                                label = "agentSettingsBg",
-                            )
-                            val settingsTint by animateColorAsState(
-                                targetValue =
-                                    if (showExtraSettingsPopup.value) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
-                                label = "agentSettingsTint",
-                            )
-                            val codexBadgeColor = if (execution != null && execution.external) {
-                                when (com.kiyori.capability.engines.CodexPermissionPreset.parse(execution.choice.permissionPreset)) {
-                                    com.kiyori.capability.engines.CodexPermissionPreset.FULL_ACCESS -> MaterialTheme.colorScheme.error
-                                    com.kiyori.capability.engines.CodexPermissionPreset.AUTO_REVIEW -> MaterialTheme.colorScheme.primary
-                                    com.kiyori.capability.engines.CodexPermissionPreset.READ_ONLY -> MaterialTheme.colorScheme.tertiary
-                                    com.kiyori.capability.engines.CodexPermissionPreset.ASK -> null
-                                }
-                            } else null
-                            IconButton(
-                                onClick = {
-                                    showModelSelectorPopup.value = false
-                                    showExtraSettingsPopup.value = !showExtraSettingsPopup.value
-                                },
-                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                            ) {
-                                Box(
-                                    modifier =
-                                        Modifier
-                                            .size(40.dp)
-                                            .clip(CircleShape)
-                                            .background(settingsBg),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Tune,
-                                        contentDescription = localizedResources.getString(R.string.settings_options),
-                                        tint = settingsTint,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                    if (codexBadgeColor != null) {
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .padding(top = 7.dp, end = 7.dp)
-                                                .size(7.dp)
-                                                .clip(CircleShape)
-                                                .background(codexBadgeColor),
-                                        )
-                                    }
-                                }
-                            }
-
-                            val attachmentBg by animateColorAsState(
-                                targetValue =
-                                    if (showAttachmentPanel) {
-                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
-                                    } else {
-                                        Color.Transparent
-                                    },
-                                animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
-                                label = "agentAttachmentBg",
-                            )
-                            val attachmentTint by animateColorAsState(
-                                targetValue =
-                                    if (showAttachmentPanel) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
-                                label = "agentAttachmentTint",
-                            )
-                            val attachmentRotation by animateFloatAsState(
-                                targetValue = if (showAttachmentPanel) 45f else 0f,
-                                animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
-                                label = "agentAttachmentRotation",
-                            )
-                            IconButton(
-                                onClick = {
-                                    showModelSelectorPopup.value = false
-                                    showExtraSettingsPopup.value = false
-                                    setShowAttachmentPanel(!showAttachmentPanel)
-                                },
-                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                            ) {
-                                Box(
-                                    modifier =
-                                        Modifier
-                                            .size(40.dp)
-                                            .clip(CircleShape)
-                                            .background(attachmentBg),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Add,
-                                        contentDescription = localizedResources.getString(R.string.add_attachment),
-                                        tint = attachmentTint,
-                                        modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = attachmentRotation },
-                                    )
-                                }
-                            }
-
-                            val actionKey =
-                                when {
-                                    showCancelAction -> 0
-                                    showQueueAction -> 1
-                                    canSendMessage -> 2
-                                    else -> 3
-                                }
-                            val targetActionBackground =
-                                when {
-                                    showCancelAction -> MaterialTheme.colorScheme.error
-                                    showQueueAction -> MaterialTheme.colorScheme.tertiary
-                                    canSendMessage ->
-                                        if (isOverTokenLimit) {
-                                            MaterialTheme.colorScheme.secondary
-                                        } else {
-                                            MaterialTheme.colorScheme.primary
-                                        }
-                                    else -> Color.Transparent
-                                }
-                            val actionButtonBackground by animateColorAsState(
-                                targetValue = targetActionBackground,
-                                animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
-                                label = "agentActionBg",
-                            )
-
-                            val targetActionIconTint =
-                                when {
-                                    showCancelAction -> MaterialTheme.colorScheme.onError
-                                    showQueueAction -> MaterialTheme.colorScheme.onTertiary
-                                    canSendMessage ->
-                                        if (isOverTokenLimit) {
-                                            MaterialTheme.colorScheme.onSecondary
-                                        } else {
-                                            MaterialTheme.colorScheme.onPrimary
-                                        }
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                }
-                            val actionButtonIconTint by animateColorAsState(
-                                targetValue = targetActionIconTint,
-                                animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
-                                label = "agentActionTint",
-                            )
-
-                            // B10：生成期间即使有草稿，也在排队按钮旁常驻独立停止按钮，无需清空草稿即可随时中断生成。
-                            if (showQueueAction) {
-                                IconButton(
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        onCancelMessage()
-                                    },
-                                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                                ) {
-                                    Box(
-                                        modifier =
-                                            Modifier
-                                                .size(38.dp)
-                                                .clip(CircleShape)
-                                                .background(MaterialTheme.colorScheme.errorContainer),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Stop,
-                                            contentDescription = localizedResources.getString(R.string.cancel),
-                                            tint = MaterialTheme.colorScheme.onErrorContainer,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                }
-                            }
-
-                            IconButton(
+                        Box {
+                            KiyoriComposerPrimarySendButton(
+                                mode = primaryMode,
+                                isOverTokenLimit = isOverTokenLimit,
+                                enabled = sendButtonEnabled,
+                                showProcessingProgress = showProcessingStatus,
+                                processingColor = processingProgressColor,
+                                determinateProgress = processingDeterminateProgress,
                                 onClick = {
                                     when {
-                                        showCancelAction -> {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            onCancelMessage()
-                                        }
+                                        showCancelAction -> onCancelMessage()
                                         showQueueAction -> {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            val activeChatId = currentChatId
-                                            val assembly = com.kiyori.integration.ai.engines.EngineAssembly.getInstance(context)
-                                            val runner = assembly.externalTurnRunner
-                                            val activity = activeChatId?.let { runner.activityByChat.value[it] }
-                                            val hasBlocking = activity?.pendingApproval != null ||
-                                                activity?.phase == com.kiyori.capability.engines.EngineRunPhase.UNCERTAIN
-                                            val liveSteerSupported = !activeChatId.isNullOrBlank() && runner.supportsLiveSteer(activeChatId)
-                                            val followUpAction = assembly.submitCoordinator.resolveInTurnAction(
-                                                followUpMode = execution?.choice?.followUpMode ?: "queue",
-                                                isExternalHosted = execution?.usesHostedRunner == true,
-                                                isLiveRunning = !activeChatId.isNullOrBlank() && runner.isRunningLive(activeChatId),
-                                                hasAttachments = attachments.isNotEmpty(),
-                                                hasPendingInteractionOrUncertain = hasBlocking,
-                                                supportsLiveSteer = liveSteerSupported,
+                                            dispatchComposerInTurnFollowUp(
+                                                context = context,
+                                                scope = scope,
+                                                activeChatId = currentChatId,
+                                                execution = execution,
+                                                userMessageText = userMessage.text,
+                                                attachments = attachments,
+                                                currentChatIdProvider = { actualViewModel.currentChatId.value },
+                                                currentMessageTextProvider = { actualViewModel.userMessage.value.text },
+                                                onUserMessageChange = onUserMessageChange,
+                                                onQueueMessage = onQueueMessage,
+                                                onShowToast = actualViewModel::showToast,
                                             )
-                                            when (followUpAction) {
-                                                com.kiyori.platform.services.core.InTurnFollowUpAction.BLOCKED_WAIT_INTERACTION_OR_VERIFY -> {
-                                                    actualViewModel.showToast("请先处理当前请求或核对本轮状态")
-                                                }
-                                                com.kiyori.platform.services.core.InTurnFollowUpAction.STEER_CURRENT_TURN -> {
-                                                    val frozenChatId = activeChatId!!
-                                                    val frozenRawText = userMessage.text
-                                                    val expectedRunId = runner.activeRunId(frozenChatId)
-                                                    val snapshot = com.kiyori.platform.services.core.FrozenFollowUpDraft(
-                                                        chatId = frozenChatId,
-                                                        expectedRunId = expectedRunId,
-                                                        rawText = frozenRawText,
-                                                        hasAttachments = false,
-                                                        draftVersion = System.nanoTime(),
-                                                    )
-                                                    scope.launch {
-                                                        when (
-                                                            val res = assembly.submitCoordinator.submitSteer(
-                                                                snapshot = snapshot,
-                                                                dispatchSteer = { cid, txt, runId ->
-                                                                    runner.steerDetailed(cid, txt, runId)
-                                                                },
-                                                                draftStillMatches = {
-                                                                    actualViewModel.currentChatId.value == frozenChatId &&
-                                                                        actualViewModel.userMessage.value.text == frozenRawText
-                                                                },
-                                                            )
-                                                        ) {
-                                                            is com.kiyori.platform.services.core.FollowUpSubmitResult.SteeredAndClearDraft -> {
-                                                                onUserMessageChange(TextFieldValue(""))
-                                                                actualViewModel.showToast("已补充本轮")
-                                                            }
-                                                            is com.kiyori.platform.services.core.FollowUpSubmitResult.SteeredKeepModifiedDraft -> {
-                                                                actualViewModel.showToast("已补充本轮，新草稿已保留")
-                                                            }
-                                                            is com.kiyori.platform.services.core.FollowUpSubmitResult.SteerUnknownKeepDraft -> {
-                                                                actualViewModel.showToast("未确认是否送达，已保留草稿，请勿重复发送")
-                                                            }
-                                                            is com.kiyori.platform.services.core.FollowUpSubmitResult.SteerRejectedKeepDraft -> {
-                                                                actualViewModel.showToast(
-                                                                    com.kiyori.platform.services.core.ConversationSubmitCoordinator
-                                                                        .formatSteerRejectionMessage(res.reason)
-                                                                )
-                                                            }
-                                                            is com.kiyori.platform.services.core.FollowUpSubmitResult.RouteToQueue -> {
-                                                                onQueueMessage()
-                                                            }
-                                                            else -> Unit
-                                                        }
-                                                    }
-                                                }
-                                                com.kiyori.platform.services.core.InTurnFollowUpAction.QUEUE_FOR_NEXT_TURN -> {
-                                                    if (execution?.usesHostedRunner == true && attachments.isNotEmpty() && execution.choice.followUpMode == "steer") {
-                                                        actualViewModel.showToast("附件将在下一轮发送")
-                                                    } else if (execution?.usesHostedRunner == true && !liveSteerSupported && execution.choice.followUpMode == "steer") {
-                                                        actualViewModel.showToast("已加入发送队列，将在本轮结束后自动发送")
-                                                    }
-                                                    onQueueMessage()
-                                                }
-                                            }
                                             setShowAttachmentPanel(false)
                                         }
                                         canSendMessage -> {
                                             if (isOverTokenLimit) {
                                                 showTokenLimitDialog.value = true
                                             } else {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 onSendMessage()
                                                 setShowAttachmentPanel(false)
                                             }
                                         }
                                         else -> {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                             actualViewModel.onFloatingButtonClick(
                                                 FloatingMode.FULLSCREEN,
                                                 voicePermissionLauncher,
@@ -1421,134 +997,31 @@ fun AgentChatInputSection(
                                         }
                                     }
                                 },
-                                enabled = sendButtonEnabled,
-                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier.size(40.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    if (showProcessingStatus) {
-                                        val determinate = processingDeterminateProgress
-                                        if (determinate != null) {
-                                            CircularProgressIndicator(
-                                                progress = { determinate },
-                                                modifier = Modifier.fillMaxSize(),
-                                                color = processingProgressColor,
-                                                trackColor = processingProgressColor.copy(alpha = 0.2f),
-                                                strokeWidth = 2.dp,
-                                            )
-                                        } else {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.fillMaxSize(),
-                                                color = processingProgressColor,
-                                                trackColor = processingProgressColor.copy(alpha = 0.2f),
-                                                strokeWidth = 2.dp,
-                                            )
-                                        }
-                                    }
+                                onLongPressSendOptions = { showSendOptionsMenu = true },
+                                modifier = Modifier.size(44.dp),
+                            )
 
-                                    Box(
-                                        modifier =
-                                            Modifier
-                                                .size(40.dp)
-                                                .clip(CircleShape)
-                                                .background(actionButtonBackground),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        AnimatedContent(
-                                            targetState = actionKey,
-                                            transitionSpec = { KiyoriMotion.badgeContentTransform(reducedMotion) },
-                                            label = "agentActionIcon",
-                                        ) { key ->
-                                        Icon(
-                                            imageVector =
-                                                when (key) {
-                                                    0 -> Icons.Rounded.Stop
-                                                    1 -> Icons.AutoMirrored.Outlined.PlaylistAdd
-                                                    2 -> Icons.AutoMirrored.Outlined.Send
-                                                    else -> Icons.Outlined.Mic
-                                                },
-                                            contentDescription =
-                                                when (key) {
-                                                    0 -> localizedResources.getString(R.string.cancel)
-                                                    1 -> localizedResources.getString(R.string.chat_queue_add_message)
-                                                    2 -> localizedResources.getString(R.string.send)
-                                                    else -> localizedResources.getString(R.string.voice_input)
-                                                },
-                                            tint = actionButtonIconTint,
-                                            modifier = Modifier.size(if (key == 3) 20.dp else 18.dp),
-                                        )
+                            KiyoriComposerSendOptionsMenu(
+                                expanded = showSendOptionsMenu,
+                                onDismiss = { showSendOptionsMenu = false },
+                                hasText = hasDraftText,
+                                onSendNow = {
+                                    if (isOverTokenLimit) {
+                                        showTokenLimitDialog.value = true
+                                    } else {
+                                        onSendMessage()
+                                        setShowAttachmentPanel(false)
                                     }
-                                    }
-                                }
-                            }
+                                },
+                                onQueueMessage = {
+                                    onQueueMessage()
+                                    setShowAttachmentPanel(false)
+                                },
+                                onOpenFullscreen = { showFullscreenInput.value = true },
+                                onClearDraft = { onUserMessageChange(TextFieldValue("")) },
+                            )
                         }
                     }
-
-                    tokenLimitWarning()
-                }
-            }
-
-            if (chatInputTransparent) {
-                // 透明模式：玻璃材质自带阴影与边缘高光，避免再叠加容器外阴影或顶部高光产生重影。
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(top = if (chatInputFloating) 2.dp else 4.dp)
-                            .then(
-                                if (inputLiquidGlassEnabled || inputWaterGlassEnabled) {
-                                    Modifier
-                                } else {
-                                    inputContainerEffectModifier
-                                }
-                            )
-                            .waterGlass(
-                                enabled = inputWaterGlassEnabled,
-                                shape = inputCardShape,
-                                containerColor = inputLiquidGlassTint,
-                                shadowElevation = if (chatInputFloating) 12.dp else 18.dp,
-                                borderWidth = 0.7.dp,
-                                overlayAlphaBoost = if (chatInputFloating) 0.04f else 0.08f,
-                            )
-                            .liquidGlass(
-                                enabled = inputLiquidGlassEnabled,
-                                shape = inputCardShape,
-                                containerColor = inputLiquidGlassTint,
-                                shadowElevation = if (chatInputFloating) 12.dp else 18.dp,
-                                borderWidth = 0.42.dp,
-                                blurRadius = if (chatInputFloating) 16.dp else 20.dp,
-                                overlayAlphaBoost = if (chatInputFloating) 0.06f else 0.10f,
-                            )
-                            .clip(inputCardShape)
-                            .background(
-                                if (inputLiquidGlassEnabled || inputWaterGlassEnabled) {
-                                    Color.Transparent
-                                } else {
-                                    inputContainerColor
-                                }
-                            ),
-                ) {
-                    inputCardContent()
-                }
-            } else {
-                // 非透明模式：现代浮层容器 + 细描边，亮暗主题均清晰区分画布
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(top = if (chatInputFloating) 2.dp else 4.dp)
-                            .then(inputContainerEffectModifier)
-                            .clip(inputCardShape)
-                            .background(inputContainerColor)
-                            .border(
-                                width = 0.85.dp,
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDarkTheme) 0.45f else 0.65f),
-                                shape = inputCardShape,
-                            ),
-                ) {
-                    inputCardContent()
                 }
             }
 

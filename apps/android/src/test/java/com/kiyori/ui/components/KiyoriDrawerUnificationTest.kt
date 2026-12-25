@@ -173,4 +173,45 @@ class KiyoriDrawerUnificationTest {
         assertEquals(14.dp, KiyoriSurfaceTokens.drawerShadowElevation(isDark = false))
         assertEquals(20.dp, KiyoriSurfaceTokens.drawerShadowElevation(isDark = true))
     }
+
+    @Test
+    fun foldLimitAndVelocityDismissSupportBothLtrAndRtl() {
+        assertEquals(300f, resolveKiyoriDrawerFoldLimitDp(840f, foldLeftDp = 300f, foldRightDp = 312f, isRtl = false)!!, 0.001f)
+        assertEquals(528f, resolveKiyoriDrawerFoldLimitDp(840f, foldLeftDp = 300f, foldRightDp = 312f, isRtl = true)!!, 0.001f)
+        assertTrue(shouldDismissKiyoriSideDrawerOnRelease(dragProgress = 0.12f, closingVelocityPxPerSec = 1100f))
+        assertFalse(shouldDismissKiyoriSideDrawerOnRelease(dragProgress = 0.02f, closingVelocityPxPerSec = 1100f))
+        assertFalse(shouldDismissKiyoriSideDrawerOnRelease(dragProgress = 0.12f, closingVelocityPxPerSec = 400f))
+    }
+
+    @Test
+    fun sheetBackRegistryDispatchesLifoBeforeOuterDrawerDismiss() {
+        val registry = KiyoriSheetBackRegistry()
+        val events = mutableListOf<String>()
+        var searchOpen = true
+        var detailOpen = true
+
+        registry.register {
+            if (detailOpen) {
+                detailOpen = false
+                events += "pop-detail"
+                true
+            } else {
+                false
+            }
+        }
+        registry.register {
+            if (searchOpen) {
+                searchOpen = false
+                events += "exit-search"
+                true
+            } else {
+                false
+            }
+        }
+
+        assertTrue(registry.dispatchBack())
+        assertTrue(registry.dispatchBack())
+        assertFalse(registry.dispatchBack())
+        assertEquals(listOf("exit-search", "pop-detail"), events)
+    }
 }

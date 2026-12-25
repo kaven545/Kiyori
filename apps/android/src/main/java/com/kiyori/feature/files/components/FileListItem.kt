@@ -44,6 +44,9 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriResolvedAppearance
@@ -55,6 +58,8 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.delay
 import kotlin.math.abs
 
 /** 图标独占左侧，名称最多四行，时间与大小共享右侧单行；触摸区域至少 48 dp，视觉层裁切至 12 dp 圆角内收轮廓。 */
@@ -71,6 +76,87 @@ private val FILE_LIST_MONTH_DAY_FORMATTER: DateTimeFormatter =
     DateTimeFormatter.ofPattern("MM-dd")
 private val FILE_LIST_YEAR_MONTH_DAY_FORMATTER: DateTimeFormatter =
     DateTimeFormatter.ofPattern("yyyy-MM-dd")
+
+@Immutable
+internal data class FileListDayKey(
+    val epochDay: Long,
+    val zoneId: String,
+)
+
+/**
+ * 纯函数计算当前本地日期与时区复合键，供文件列表共享跨午夜/换时区失效信号。
+ */
+internal fun computeFileRelativeDayKey(
+    nowMillis: Long = System.currentTimeMillis(),
+    zoneId: ZoneId = ZoneId.systemDefault(),
+): FileListDayKey = FileListDayKey(
+    epochDay = Instant.ofEpochMilli(nowMillis).atZone(zoneId).toLocalDate().toEpochDay(),
+    zoneId = zoneId.id,
+)
+
+/**
+ * 计算距离下一个本地自然日零点的等待毫秒数（最少 1 秒），用于单次定时刷新而绝不每行每秒轮询。
+ */
+internal fun millisUntilNextLocalMidnight(
+    nowMillis: Long = System.currentTimeMillis(),
+    zoneId: ZoneId = ZoneId.systemDefault(),
+): Long {
+    val now = Instant.ofEpochMilli(nowMillis).atZone(zoneId)
+    val nextMidnight = now.toLocalDate().plusDays(1).atStartOfDay(zoneId)
+    return (nextMidnight.toInstant().toEpochMilli() - nowMillis).coerceAtLeast(1_000L)
+}
+
+/**
+ * 列表级共享日期/时区信号。由外层列表或页面提供一次，单行无覆盖时回退到 [rememberCurrentLocalDayKey]。
+ */
+internal val LocalFileListDayKey = compositionLocalOf<FileListDayKey?> { null }
+
+/**
+ * 轻量级跨日与时区监听：在宿主 `ON_RESUME` 以及下一个自然日零点触发一次刷新，杜绝每行每秒定时轮询。
+ */
+@Composable
+internal fun rememberCurrentLocalDayKey(): FileListDayKey {
+    var dayKey by remember { mutableStateOf(computeFileRelativeDayKey()) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val updated = computeFileRelativeDayKey()
+                if (updated != dayKey) {
+                    dayKey = updated
+                }
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(dayKey) {
+        delay(millisUntilNextLocalMidnight())
+        dayKey = computeFileRelativeDayKey()
+    }
+    return dayKey
+}
+
+/**
+ * 单手势原子触觉防重触发卫士：
+ * 保证快速横滑跨过 65% 阈值与 `onDragEnd` 收尾之间至多触发一次触觉反馈；
+ * 拖动中途退回阈值下方时允许重新跨越再次提示，手势开始或结束时重置。
+ */
+internal class FileSwipeHapticGuard {
+    private val fired = AtomicBoolean(false)
+
+    fun reset() {
+        fired.set(false)
+    }
+
+    fun tryFireForGesture(): Boolean = fired.compareAndSet(false, true)
+
+    fun onRetreatBelowThreshold() {
+        fired.set(false)
+    }
+
+    fun hasFired(): Boolean = fired.get()
+}
 
 internal fun formatFileListTimestamp(epochMillis: Long, showSeconds: Boolean): String {
     if (epochMillis <= 0L) return ""
@@ -122,6 +208,7 @@ fun FileListItem(
 ) {
     val displaySettings = LocalFileManagerDisplaySettings.current
     val compactDensity = LocalKiyoriResolvedAppearance.current?.config?.compactDensity == true
+    val dayKey = LocalFileListDayKey.current ?: rememberCurrentLocalDayKey()
     val baseHeight = 48.dp
     val scale = itemSize.coerceIn(0.8f, 1.3f)
     val iconSize = 30.dp * scale
@@ -130,9 +217,18 @@ fun FileListItem(
     val maxDrag = leftPadding + iconSize
     val maxDragPx = with(LocalDensity.current) { maxDrag.toPx() }.coerceAtLeast(1f)
     val swipeThresholdPx = maxDragPx * 0.65f
-    val dateLabel = remember(file.lastModified, file.lastModifiedLabel, displaySettings.showSeconds) {
-        if (file.lastModified > 0) formatFileRelativeTimestamp(file.lastModified, showSeconds = displaySettings.showSeconds)
-        else file.lastModifiedLabel.trim()
+    val dateLabel = remember(file.lastModified, file.lastModifiedLabel, displaySettings.showSeconds, dayKey) {
+        if (file.lastModified > 0) {
+            val activeZone = runCatching { ZoneId.of(dayKey.zoneId) }.getOrElse { ZoneId.systemDefault() }
+            formatFileRelativeTimestamp(
+                epochMillis = file.lastModified,
+                nowMillis = System.currentTimeMillis(),
+                showSeconds = displaySettings.showSeconds,
+                zoneId = activeZone,
+            )
+        } else {
+            file.lastModifiedLabel.trim()
+        }
     }
     val latestSwipe by rememberUpdatedState(onSwipeRight)
     val latestLongClick by rememberUpdatedState(onItemLongClick)
@@ -140,7 +236,8 @@ fun FileListItem(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val focused by interactionSource.collectIsFocusedAsState()
-    val haptic = LocalHapticFeedback.current
+    // 通过 rememberUpdatedState 捕获最新触觉句柄，确保全局触感开关热切后立即在活跃 pointerInput/效应中生效。
+    val latestHaptic by rememberUpdatedState(LocalHapticFeedback.current)
     val reducedMotion = rememberKiyoriReducedMotion()
     var dragDistance by remember(file.name, file.fullPath) { mutableFloatStateOf(0f) }
     var dragging by remember(file.name, file.fullPath) { mutableStateOf(false) }
@@ -169,16 +266,17 @@ fun FileListItem(
     val itemShape = remember { RoundedCornerShape(12.dp) }
     val swipeProgress = (abs(rowOffset) / swipeThresholdPx).coerceIn(0f, 1f)
     val swipeTriggered = swipeProgress >= 1f
-    // 横滑跨越 65% 触发阈值瞬间给出一次干脆的机械触觉反馈，撤回阈值下方则重置以便再次跨越。
-    var swipeThresholdTicked by remember(file.name, file.fullPath) { mutableStateOf(false) }
-    LaunchedEffect(dragging, swipeTriggered, file.name) {
+    // 单手势原子防重触觉卫士：确保快滑跨越 65% 阈值与 onDragEnd 不会重复震动；键包含 file.fullPath 防列表复用串态。
+    val hapticFiredForGesture = remember(file.name, file.fullPath) { FileSwipeHapticGuard() }
+    LaunchedEffect(dragging, swipeTriggered, file.name, file.fullPath) {
         if (!dragging || file.name == "..") {
-            swipeThresholdTicked = false
-        } else if (swipeTriggered && !swipeThresholdTicked) {
-            swipeThresholdTicked = true
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        } else if (!swipeTriggered && swipeThresholdTicked) {
-            swipeThresholdTicked = false
+            hapticFiredForGesture.reset()
+        } else if (swipeTriggered) {
+            if (hapticFiredForGesture.tryFireForGesture()) {
+                latestHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+        } else {
+            hapticFiredForGesture.onRetreatBelowThreshold()
         }
     }
 
@@ -243,7 +341,10 @@ fun FileListItem(
                 .pointerInput(file.name, file.fullPath, maxDrag, enabled) {
                     if (!enabled) return@pointerInput
                     detectHorizontalDragGestures(
-                        onDragStart = { dragging = true },
+                        onDragStart = {
+                            hapticFiredForGesture.reset()
+                            dragging = true
+                        },
                         onHorizontalDrag = { change, amount ->
                             if (file.name != "..") {
                                 dragDistance = (dragDistance + amount).coerceIn(-maxDrag.toPx(), maxDrag.toPx())
@@ -254,8 +355,8 @@ fun FileListItem(
                             // 阈值使用 dp，左右完全一致；短横移和取消不改变选择，也不触发打开。
                             if (abs(dragDistance) >= maxDrag.toPx() * 0.65f) {
                                 latestSwipe()
-                                if (!swipeThresholdTicked) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                if (hapticFiredForGesture.tryFireForGesture()) {
+                                    latestHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
                             }
                             dragDistance = 0f
@@ -271,14 +372,14 @@ fun FileListItem(
                     onClickLabel = if (selectionMode && file.name != "..") "切换选择" else "打开",
                     onClick = {
                         if (selectionMode && file.name != "..") {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            latestHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         }
                         latestClick()
                     },
                     onLongClickLabel = "文件操作",
                     onLongClick = {
                         if (file.name != "..") {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            latestHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             latestLongClick()
                         }
                     },

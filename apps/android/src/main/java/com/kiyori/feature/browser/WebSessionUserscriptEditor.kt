@@ -1,5 +1,6 @@
 package com.kiyori.feature.browser
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -31,6 +30,7 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -48,16 +48,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.KiyoriSemanticTone
@@ -76,6 +73,8 @@ import com.kiyori.runtime.browser.userscript.ui.WebSessionUserscriptUiState
 import com.kiyori.ui.components.KiyoriBottomBarRow
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSearchField
+import com.kiyori.ui.components.KiyoriStatusChip
+import com.kiyori.ui.components.KiyoriSwitch
 import kotlinx.coroutines.delay
 
 @Composable
@@ -387,7 +386,8 @@ private fun UserscriptEditorHeader(
                     expanded = overflowExpanded,
                     onDismissRequest = { onOverflowExpandedChange(false) },
                     shape = WebSessionBrowserPopupShape,
-                    containerColor = mist.sheetFill,
+                    containerColor = mist.sheetFallbackFill,
+                    border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.sheetHairline),
                     shadowElevation = WebSessionBrowserPopupElevation,
                 ) {
                     WebSessionBrowserDropdownItem(
@@ -512,22 +512,32 @@ private fun UserscriptEditorSearchAction(
     onClick: () -> Unit,
     enabled: Boolean,
 ) {
-    Box(
+    val mist = kiyoriMistBackdropColors()
+    Surface(
         modifier =
             Modifier
-                .height(40.dp)
-                .clip(KiyoriUiShapes.small)
+                .heightIn(min = 48.dp)
+                .clip(KiyoriUiShapes.control)
                 .clickable(enabled = enabled, onClick = onClick)
-                .alpha(if (enabled) 1f else 0.38f)
-                .padding(horizontal = 10.dp),
-        contentAlignment = Alignment.Center,
+                .alpha(if (enabled) 1f else 0.38f),
+        shape = KiyoriUiShapes.control,
+        color = mist.pillFill,
+        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.pillHairline),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = WebSessionBrowserMenuTone.PLUGINS.resolveColors().icon,
-            maxLines = 1,
-        )
+        Box(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                color = WebSessionBrowserMenuTone.PLUGINS.resolveColors().icon,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -538,46 +548,54 @@ private fun UserscriptEditorFooter(
     onReview: () -> Unit,
     onApply: () -> Unit,
 ) {
+    val mist = kiyoriMistBackdropColors()
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 3.dp,
+        color = mist.chromeFill,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
-        KiyoriBottomBarRow(
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            UserscriptEditorFooterAction(
-                label =
-                    if (editor.isValidating) {
-                        stringResource(R.string.web_session_userscript_editor_validating)
-                    } else {
-                        stringResource(R.string.web_session_userscript_editor_validate)
-                    },
-                onClick = onValidate,
-                enabled = !editor.isValidating && !editor.isApplying,
-                modifier = Modifier.weight(1f),
+        Column(modifier = Modifier.fillMaxWidth()) {
+            HorizontalDivider(
+                thickness = KiyoriSurfaceTokens.outlineWidth,
+                color = mist.chromeHairline,
             )
-            UserscriptEditorFooterAction(
-                label = stringResource(R.string.web_session_userscript_editor_view_diff),
-                onClick = onReview,
-                enabled = !editor.isValidating && !editor.isApplying,
-                modifier = Modifier.weight(1f),
-            )
-            UserscriptEditorFooterAction(
-                label =
-                    if (editor.isApplying) {
-                        stringResource(R.string.web_session_userscript_updating)
-                    } else {
-                        stringResource(R.string.web_session_userscript_editor_apply)
-                    },
-                onClick = onApply,
-                enabled =
-                    !editor.isApplying &&
-                        editor.review?.canApply == true &&
-                        editor.hasUnappliedChanges,
-                modifier = Modifier.weight(1f),
-                primary = true,
-            )
+            KiyoriBottomBarRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                UserscriptEditorFooterAction(
+                    label =
+                        if (editor.isValidating) {
+                            stringResource(R.string.web_session_userscript_editor_validating)
+                        } else {
+                            stringResource(R.string.web_session_userscript_editor_validate)
+                        },
+                    onClick = onValidate,
+                    enabled = !editor.isValidating && !editor.isApplying,
+                    modifier = Modifier.weight(1f),
+                )
+                UserscriptEditorFooterAction(
+                    label = stringResource(R.string.web_session_userscript_editor_view_diff),
+                    onClick = onReview,
+                    enabled = !editor.isValidating && !editor.isApplying,
+                    modifier = Modifier.weight(1f),
+                )
+                UserscriptEditorFooterAction(
+                    label =
+                        if (editor.isApplying) {
+                            stringResource(R.string.web_session_userscript_updating)
+                        } else {
+                            stringResource(R.string.web_session_userscript_editor_apply)
+                        },
+                    onClick = onApply,
+                    enabled =
+                        !editor.isApplying &&
+                            editor.review?.canApply == true &&
+                            editor.hasUnappliedChanges,
+                    modifier = Modifier.weight(1f),
+                    primary = true,
+                )
+            }
         }
     }
 }
@@ -590,35 +608,34 @@ private fun UserscriptEditorFooterAction(
     modifier: Modifier = Modifier,
     primary: Boolean = false,
 ) {
+    val mist = kiyoriMistBackdropColors()
     val tone = WebSessionBrowserMenuTone.PLUGINS.resolveColors()
-    Box(
+    Surface(
         modifier =
             modifier
-                .height(WEB_SESSION_BROWSER_BOTTOM_ACTION_SIZE_DP.dp)
+                .heightIn(min = WEB_SESSION_BROWSER_BOTTOM_ACTION_SIZE_DP.dp.coerceAtLeast(48.dp))
                 .clip(KiyoriUiShapes.control)
-                .background(
-                    if (primary) {
-                        tone.container
-                    } else {
-                        MaterialTheme.colorScheme.surface
-                    },
-                )
                 .clickable(enabled = enabled, onClick = onClick)
                 .alpha(if (enabled) 1f else 0.38f),
-        contentAlignment = Alignment.Center,
+        shape = KiyoriUiShapes.control,
+        color = if (primary) tone.container else mist.cardFill,
+        border = BorderStroke(
+            KiyoriSurfaceTokens.outlineWidth,
+            if (primary) tone.icon.copy(alpha = 0.35f) else mist.cardHairline,
+        ),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color =
-                if (primary) {
-                    tone.icon
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
-            maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-        )
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (primary) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (primary) tone.icon else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -717,14 +734,15 @@ private fun UserscriptMetadataDialog(
                     singleLine = true,
                 )
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text("@noframes")
-                    com.kiyori.ui.components.KiyoriSwitch(
+                    Text("@noframes", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    KiyoriSwitch(
                         checked = noFrames,
                         onCheckedChange = { noFrames = it },
+                        accentColor = WebSessionBrowserMenuTone.PLUGINS.resolveColors().icon,
                     )
                 }
                 KiyoriOutlinedTextField(
@@ -740,7 +758,7 @@ private fun UserscriptMetadataDialog(
                     minLines = 3,
                 )
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) {
+                    TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.cancel))
                     }
                     TextButton(
@@ -765,6 +783,7 @@ private fun UserscriptMetadataDialog(
                                 )
                         },
                         enabled = initialValue != null && name.isNotBlank() && version.isNotBlank(),
+                        modifier = Modifier.heightIn(min = 48.dp),
                     ) {
                         Text(stringResource(R.string.web_session_userscript_editor_apply_to_source))
                     }
@@ -887,23 +906,32 @@ private fun UserscriptEditorReviewDialog(
                             }
                         }
                         if (review.sourceDiff.unifiedDiff.isNotBlank()) {
-                            Text(
-                                text = review.sourceDiff.unifiedDiff,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontFamily = FontFamily.Monospace,
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState())
-                                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                                        .padding(10.dp),
-                            )
+                            val mist = kiyoriMistBackdropColors()
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = KiyoriUiShapes.control,
+                                color = mist.sunkenFill,
+                                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
+                                tonalElevation = 0.dp,
+                                shadowElevation = 0.dp,
+                            ) {
+                                Text(
+                                    text = review.sourceDiff.unifiedDiff,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState())
+                                            .padding(10.dp),
+                                )
+                            }
                         }
                     }
                 }
             }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) {
+                    TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.close))
                     }
                 }
@@ -918,23 +946,27 @@ private fun ReviewStatusLine(
     passed: Boolean,
     detail: String?,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(
-            text =
-                "$label · " +
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            KiyoriStatusChip(
+                text =
                     if (passed) {
                         stringResource(R.string.web_session_userscript_editor_check_passed)
                     } else {
                         stringResource(R.string.web_session_userscript_editor_check_failed)
                     },
-            style = MaterialTheme.typography.labelLarge,
-            color =
-                if (passed) {
-                    KiyoriSemanticTone.GREEN.resolveColors().icon
-                } else {
-                    MaterialTheme.colorScheme.error
-                },
-        )
+                tone = if (passed) KiyoriSemanticTone.GREEN else KiyoriSemanticTone.RED,
+                showDot = true,
+            )
+        }
         detail?.takeIf(String::isNotBlank)?.let { value ->
             Text(
                 text = value,

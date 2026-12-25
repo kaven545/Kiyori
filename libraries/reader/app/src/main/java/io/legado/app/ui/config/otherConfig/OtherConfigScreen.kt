@@ -1,10 +1,12 @@
 package io.legado.app.ui.config.otherConfig
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import io.legado.app.R
 import io.legado.app.embedded.LocalReaderDesign
+import io.legado.app.embedded.ReaderHost
 import io.legado.app.ui.widget.components.ReaderSettingsPage
 import io.legado.app.ui.widget.components.SplicedColumnDivider
 import io.legado.app.ui.widget.components.SplicedColumnGroup
@@ -21,6 +23,7 @@ fun OtherConfigScreen(
     onBackClick: () -> Unit,
     onNavigateToLab: () -> Unit = {},
 ) {
+    val context = LocalContext.current
     val embeddedKiyori = LocalReaderDesign.current != null
     ReaderSettingsPage(
         title = "常规与高级",
@@ -178,17 +181,51 @@ fun OtherConfigScreen(
         SplicedColumnGroup(title = "阅读日志与诊断") {
             ClickableSettingItem(
                 title = "查看阅读运行日志",
-                description = "实时查看、搜索、复制与清空书源与阅读运行日志",
-                onClick = { onIntent(OtherConfigIntent.ShowOverlay(OtherConfigOverlay.AppLog)) }
+                description = if (embeddedKiyori) {
+                    "查看、搜索、复制与清空书源与阅读日志；同步归入 Kiyori「设置 › 日志 › 阅读」"
+                } else {
+                    "实时查看、搜索、复制与清空书源与阅读运行日志"
+                },
+                onClick = {
+                    val hostIntent = if (embeddedKiyori) {
+                        ReaderHost.resolveLogCenterIntent(context, ReaderHost.LOG_SOURCE_READER)
+                    } else {
+                        null
+                    }
+                    if (hostIntent != null) {
+                        context.startActivity(hostIntent)
+                    } else {
+                        onIntent(OtherConfigIntent.ShowOverlay(OtherConfigOverlay.AppLog))
+                    }
+                }
             )
             ClickableSettingItem(
-                title = stringResource(R.string.crash_log),
-                description = "查看或清理阅读进程的崩溃日志记录",
-                onClick = { onIntent(OtherConfigIntent.ShowCrashLogs) }
+                title = if (embeddedKiyori) "阅读崩溃日志" else stringResource(R.string.crash_log),
+                description = if (embeddedKiyori) {
+                    "查看或清理阅读进程的崩溃记录；同步归入 Kiyori「设置 › 日志 › 阅读崩溃」"
+                } else {
+                    "查看或清理阅读进程的崩溃日志记录"
+                },
+                onClick = {
+                    val hostIntent = if (embeddedKiyori) {
+                        ReaderHost.resolveLogCenterIntent(context, ReaderHost.LOG_SOURCE_READER_CRASH)
+                    } else {
+                        null
+                    }
+                    if (hostIntent != null) {
+                        context.startActivity(hostIntent)
+                    } else {
+                        onIntent(OtherConfigIntent.ShowCrashLogs)
+                    }
+                }
             )
             SwitchSettingItem(
                 title = stringResource(R.string.record_log),
-                description = stringResource(R.string.record_debug_log),
+                description = if (embeddedKiyori) {
+                    "记录书源与阅读调试日志（仅保存在本机阅读日志目录，不包含正文内容）"
+                } else {
+                    stringResource(R.string.record_debug_log)
+                },
                 checked = state.recordLog,
                 onCheckedChange = { onIntent(OtherConfigIntent.RecordLogChanged(it)) }
             )

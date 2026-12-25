@@ -47,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -144,6 +145,10 @@ import com.kiyori.runtime.player.PlayerSessionState
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriPrimaryButton
+import com.kiyori.ui.components.KiyoriSheetBackRegistry
+import com.kiyori.ui.components.KiyoriSheetBackStack
+import com.kiyori.ui.components.KiyoriSheetNavigator
+import com.kiyori.ui.components.LocalKiyoriSheetBackRegistry
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -765,6 +770,7 @@ internal fun WebSessionBrowserScreen(
                             browserState.canReturnToHome,
                     canGoForward = browserState.canGoForward,
                     tabCount = browserState.tabs.size,
+                    activeDownloadCount = browserState.activeDownloadCount,
                     onBack = onBack,
                     onForward = ::forwardFromBrowser,
                     onHome = ::openConfiguredHome,
@@ -1070,6 +1076,36 @@ internal fun WebSessionBrowserScreen(
                 mountedDrawerRoute.isBrowserChildDrawerRoute() &&
                     pluginEditorRoute == null
             ) {
+                val childDrawerBackRegistry = remember { KiyoriSheetBackRegistry() }
+                val childDrawerBackStack = remember { KiyoriSheetBackStack(mountedDrawerRoute) }
+                LaunchedEffect(mountedDrawerRoute) {
+                    if (childDrawerBackStack.current != mountedDrawerRoute) {
+                        childDrawerBackStack.replaceRoot(mountedDrawerRoute)
+                    }
+                }
+                val switchSecondarySection: (BrowserSecondarySection) -> Unit = { section ->
+                    val targetRoute =
+                        when (section) {
+                            BrowserSecondarySection.BOOKMARKS -> WebSessionBrowserSheetRoute.BOOKMARKS
+                            BrowserSecondarySection.HISTORY -> WebSessionBrowserSheetRoute.HISTORY
+                            BrowserSecondarySection.DOWNLOADS -> WebSessionBrowserSheetRoute.DOWNLOADS
+                        }
+                    onHostStateChange { current ->
+                        current.copy(sheetRoute = targetRoute)
+                    }
+                }
+                // 抽屉内统一返回调度：1. 退出搜索/批量选择 -> 2. 退回详情/编辑上一级 -> 3. 退回插件栈或关闭抽屉。
+                BackHandler(
+                    enabled = LocalWebSessionBrowserSystemBackEnabled.current && activeSheetRoute.isBrowserChildDrawerRoute(),
+                ) {
+                    if (!childDrawerBackRegistry.dispatchBack()) {
+                        if (activeSheetRoute == WebSessionBrowserSheetRoute.PLUGINS) {
+                            onRequestPluginBack()
+                        } else {
+                            onBack()
+                        }
+                    }
+                }
                 WebSessionBrowserBottomDrawer(
                     isVisible = activeSheetRoute.isBrowserChildDrawerRoute(),
                     layout = chromeLayout,
@@ -1080,94 +1116,85 @@ internal fun WebSessionBrowserScreen(
                         }
                     },
                 ) {
-                    val drawerReducedMotion = rememberKiyoriReducedMotion()
-                    AnimatedContent(
-                        targetState = mountedDrawerRoute,
-                        modifier = Modifier.fillMaxSize(),
-                        transitionSpec = {
-                            (
-                                fadeIn(KiyoriMotion.fastEffectsSpec(drawerReducedMotion)) +
-                                    slideInVertically(KiyoriMotion.fastEffectsSpec(drawerReducedMotion)) { it / 24 }
+                    CompositionLocalProvider(LocalKiyoriSheetBackRegistry provides childDrawerBackRegistry) {
+                        KiyoriSheetNavigator(
+                            backStack = childDrawerBackStack,
+                            modifier = Modifier.fillMaxSize(),
+                        ) { drawerRoute ->
+                            WebSessionBrowserDrawerContent(
+                                sheetRoute = drawerRoute,
+                                browserState = browserState,
+                                bookmarkState = bookmarkState,
+                                globalHistory = globalHistory,
+                                userscriptUiState = userscriptUiState,
+                                browserSettings = browserSettings,
+                                adBlockState = adBlockState,
+                                networkProxyEnabled = networkProxyEnabled,
+                                onDismiss = dismissSheet,
+                                onSwitchBrowserSection = switchSecondarySection,
+                                onBookmarkMutation = onBookmarkMutation,
+                                onOpenBookmarkInTab = ::openBookmarkInTabFromBrowser,
+                                onOpenUrl = onOpenUrl,
+                                onOpenHistoryEntry = ::openHistoryEntryFromBrowser,
+                                onDeleteHistoryEntries = onDeleteHistoryEntries,
+                                onClearNetworkLog = onClearNetworkLog,
+                                onClearMediaCandidates = onClearMediaCandidates,
+                                onClearDiagnosticLog = onClearDiagnosticLog,
+                                onAddNetworkBlockRule = onAddNetworkBlockRule,
+                                onHostStateChange = onHostStateChange,
+                                hostState = hostState,
+                                onImportUserscript = onImportUserscript,
+                                onRefreshCookies = onRefreshCookies,
+                                onSetCookieReaderEnabled = onSetCookieReaderEnabled,
+                                onInstallUserscriptFromUrl = onInstallUserscriptFromUrl,
+                                onConfirmUserscriptInstall = onConfirmUserscriptInstall,
+                                onCancelUserscriptInstall = onCancelUserscriptInstall,
+                                onSetUserScriptsAllowed = onSetUserScriptsAllowed,
+                                onSetUserscriptEnabled = onSetUserscriptEnabled,
+                                onDeleteUserscript = onDeleteUserscript,
+                                onCheckUserscriptUpdate = onCheckUserscriptUpdate,
+                                onCheckAllUserscriptUpdates = onCheckAllUserscriptUpdates,
+                                onApplyUserscriptUpdate = onApplyUserscriptUpdate,
+                                onApplyAllSafeUserscriptUpdates = onApplyAllSafeUserscriptUpdates,
+                                onSetUserscriptsEnabled = onSetUserscriptsEnabled,
+                                onDeleteUserscripts = onDeleteUserscripts,
+                                onLoadUserscriptDetail = onLoadUserscriptDetail,
+                                onOpenNewUserscriptEditor = onOpenNewUserscriptEditor,
+                                onOpenExistingUserscriptEditor = onOpenExistingUserscriptEditor,
+                                onOpenUserscriptDraftEditor = onOpenUserscriptDraftEditor,
+                                onRequestPluginBack = onRequestPluginBack,
+                                onInvokeUserscriptMenu = onInvokeUserscriptMenu,
+                                onPlayMediaCandidate = onPlayMediaCandidate,
+                                onPlayMediaCandidateFloating = onPlayMediaCandidateFloating,
+                                onPlayWhileDownloadingMediaCandidate = onPlayWhileDownloadingMediaCandidate,
+                                onDownloadMediaCandidate = onDownloadMediaCandidate,
+                                onOpenPageSource = onOpenPageSource,
+                                onPauseDownload = onPauseDownload,
+                                onResumeDownload = onResumeDownload,
+                                onCancelDownload = onCancelDownload,
+                                onRetryDownload = onRetryDownload,
+                                onDeleteDownload = onDeleteDownload,
+                                onOpenDownloadedFile = onOpenDownloadedFile,
+                                onPlayDownloadWhileDownloading = onPlayDownloadWhileDownloading,
+                                onOpenDownloadFileManager = onOpenDownloadFileManager,
+                                onStartManualDownload = onStartManualDownload,
+                                onRedownload = onRedownload,
+                                onRenameDownload = onRenameDownload,
+                                onMoveDownload = onMoveDownload,
+                                onCopyDownloadUrl = onCopyDownloadUrl,
+                                onShareDownload = onShareDownload,
+                                onCopyDownloadLocation = onCopyDownloadLocation,
+                                onTransferDownload = onTransferDownload,
+                                onMergeDownloadToMp4 = onMergeDownloadToMp4,
+                                onOpenDownloadSettings = {
+                                    dismissSheet()
+                                    onOpenDownloadSettings()
+                                },
+                                onSetSiteFeatureDisabled = onSetSiteFeatureDisabled,
+                                onClearSiteSettings = onClearSiteSettings,
+                                onSetSiteAdBlockingDisabled = onSetSiteAdBlockingDisabled,
                             )
-                                .togetherWith(
-                                    fadeOut(KiyoriMotion.fastEffectsSpec(drawerReducedMotion)) +
-                                        slideOutVertically(KiyoriMotion.fastEffectsSpec(drawerReducedMotion)) { -it / 30 },
-                                )
-                        },
-                        label = "WebSessionBrowserDrawerRoute",
-                    ) { drawerRoute ->
-                        WebSessionBrowserDrawerContent(
-                            sheetRoute = drawerRoute,
-                            browserState = browserState,
-                            bookmarkState = bookmarkState,
-                            globalHistory = globalHistory,
-                            userscriptUiState = userscriptUiState,
-                            browserSettings = browserSettings,
-                            adBlockState = adBlockState,
-                            networkProxyEnabled = networkProxyEnabled,
-                            onDismiss = dismissSheet,
-                            onBookmarkMutation = onBookmarkMutation,
-                            onOpenBookmarkInTab = ::openBookmarkInTabFromBrowser,
-                            onOpenUrl = onOpenUrl,
-                            onOpenHistoryEntry = ::openHistoryEntryFromBrowser,
-                            onDeleteHistoryEntries = onDeleteHistoryEntries,
-                            onClearNetworkLog = onClearNetworkLog,
-                            onClearMediaCandidates = onClearMediaCandidates,
-                            onClearDiagnosticLog = onClearDiagnosticLog,
-                            onAddNetworkBlockRule = onAddNetworkBlockRule,
-                            onHostStateChange = onHostStateChange,
-                            hostState = hostState,
-                            onImportUserscript = onImportUserscript,
-                            onRefreshCookies = onRefreshCookies,
-                            onSetCookieReaderEnabled = onSetCookieReaderEnabled,
-                            onInstallUserscriptFromUrl = onInstallUserscriptFromUrl,
-                            onConfirmUserscriptInstall = onConfirmUserscriptInstall,
-                            onCancelUserscriptInstall = onCancelUserscriptInstall,
-                            onSetUserScriptsAllowed = onSetUserScriptsAllowed,
-                            onSetUserscriptEnabled = onSetUserscriptEnabled,
-                            onDeleteUserscript = onDeleteUserscript,
-                            onCheckUserscriptUpdate = onCheckUserscriptUpdate,
-                            onCheckAllUserscriptUpdates = onCheckAllUserscriptUpdates,
-                            onApplyUserscriptUpdate = onApplyUserscriptUpdate,
-                            onApplyAllSafeUserscriptUpdates = onApplyAllSafeUserscriptUpdates,
-                            onSetUserscriptsEnabled = onSetUserscriptsEnabled,
-                            onDeleteUserscripts = onDeleteUserscripts,
-                            onLoadUserscriptDetail = onLoadUserscriptDetail,
-                            onOpenNewUserscriptEditor = onOpenNewUserscriptEditor,
-                            onOpenExistingUserscriptEditor = onOpenExistingUserscriptEditor,
-                            onOpenUserscriptDraftEditor = onOpenUserscriptDraftEditor,
-                            onRequestPluginBack = onRequestPluginBack,
-                            onInvokeUserscriptMenu = onInvokeUserscriptMenu,
-                            onPlayMediaCandidate = onPlayMediaCandidate,
-                            onPlayMediaCandidateFloating = onPlayMediaCandidateFloating,
-                            onPlayWhileDownloadingMediaCandidate = onPlayWhileDownloadingMediaCandidate,
-                            onDownloadMediaCandidate = onDownloadMediaCandidate,
-                            onOpenPageSource = onOpenPageSource,
-                            onPauseDownload = onPauseDownload,
-                            onResumeDownload = onResumeDownload,
-                            onCancelDownload = onCancelDownload,
-                            onRetryDownload = onRetryDownload,
-                            onDeleteDownload = onDeleteDownload,
-                            onOpenDownloadedFile = onOpenDownloadedFile,
-                            onPlayDownloadWhileDownloading = onPlayDownloadWhileDownloading,
-                            onOpenDownloadFileManager = onOpenDownloadFileManager,
-                            onStartManualDownload = onStartManualDownload,
-                            onRedownload = onRedownload,
-                            onRenameDownload = onRenameDownload,
-                            onMoveDownload = onMoveDownload,
-                            onCopyDownloadUrl = onCopyDownloadUrl,
-                            onShareDownload = onShareDownload,
-                            onCopyDownloadLocation = onCopyDownloadLocation,
-                            onTransferDownload = onTransferDownload,
-                            onMergeDownloadToMp4 = onMergeDownloadToMp4,
-                            onOpenDownloadSettings = {
-                                dismissSheet()
-                                onOpenDownloadSettings()
-                            },
-                            onSetSiteFeatureDisabled = onSetSiteFeatureDisabled,
-                            onClearSiteSettings = onClearSiteSettings,
-                            onSetSiteAdBlockingDisabled = onSetSiteAdBlockingDisabled,
-                        )
+                        }
                     }
                 }
             }
@@ -1576,6 +1603,7 @@ private fun WebSessionBrowserDrawerContent(
     adBlockState: BrowserAdBlockState,
     networkProxyEnabled: Boolean,
     onDismiss: () -> Unit,
+    onSwitchBrowserSection: (BrowserSecondarySection) -> Unit,
     onBookmarkMutation: suspend (WebSessionBookmarkMutation) -> Unit,
     onOpenBookmarkInTab: (String, Boolean) -> Unit,
     onOpenUrl: (String) -> Unit,
@@ -1636,7 +1664,8 @@ private fun WebSessionBrowserDrawerContent(
     onSetSiteAdBlockingDisabled: (String, Boolean) -> Unit,
 ) = com.kiyori.design.theme.KiyoriAccentTheme {
     when (sheetRoute) {
-        WebSessionBrowserSheetRoute.DOWNLOADS ->
+        WebSessionBrowserSheetRoute.DOWNLOADS -> {
+            val downloadBackEnabled = LocalWebSessionBrowserSystemBackEnabled.current
             WebSessionDownloadSheet(
                 uiState = hostState.downloadUiState,
                 onPauseDownload = onPauseDownload,
@@ -1661,7 +1690,10 @@ private fun WebSessionBrowserDrawerContent(
                 onMergeDownloadToMp4 = onMergeDownloadToMp4,
                 onOpenDownloadSettings = onOpenDownloadSettings,
                 modifier = Modifier.fillMaxSize(),
+                onSwitchBrowserSection = onSwitchBrowserSection,
+                systemBackEnabled = downloadBackEnabled,
             )
+        }
 
         WebSessionBrowserSheetRoute.HISTORY ->
             WebSessionHistorySheet(
@@ -1681,6 +1713,12 @@ private fun WebSessionBrowserDrawerContent(
                 onBookmarkMutation = onBookmarkMutation,
                 onDeleteHistoryEntries = onDeleteHistoryEntries,
                 modifier = Modifier.fillMaxSize(),
+                mode = HistorySheetMode.HISTORY,
+                onSwitchBrowserSection = onSwitchBrowserSection,
+                onOpenEntryInNewTab = { url ->
+                    onOpenBookmarkInTab(url, true)
+                    onDismiss()
+                },
             )
 
         WebSessionBrowserSheetRoute.BOOKMARKS ->
@@ -1697,6 +1735,7 @@ private fun WebSessionBrowserDrawerContent(
                     if (active) onDismiss()
                 },
                 modifier = Modifier.fillMaxSize(),
+                onSwitchBrowserSection = onSwitchBrowserSection,
             )
 
         WebSessionBrowserSheetRoute.PLUGINS ->

@@ -8,7 +8,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -36,9 +37,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -47,6 +51,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import kotlin.math.abs
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import com.kiyori.design.theme.KiyoriMotion
@@ -150,17 +155,33 @@ internal fun resolveKiyoriSideDrawerDragProgress(
     return (closingDistancePx / drawerWidthPx).coerceIn(0f, 1f)
 }
 
-/** 判断手势释放时是否应当关闭侧栏。 */
+/** 判断手势释放时是否应当关闭侧栏（支持距离阈值与关闭方向快滑速度阈值）。 */
 internal fun shouldDismissKiyoriSideDrawerOnRelease(
     dragProgress: Float,
     thresholdFraction: Float = 0.28f,
-): Boolean = dragProgress >= thresholdFraction
+    closingVelocityPxPerSec: Float = 0f,
+    velocityThresholdPxPerSec: Float = 900f,
+): Boolean = dragProgress >= thresholdFraction || (dragProgress > 0.05f && closingVelocityPxPerSec >= velocityThresholdPxPerSec)
+
+/** 计算基于窗格边界与布局方向（LTR/RTL）的有效折叠屏避让宽度（dp）。 */
+internal fun resolveKiyoriDrawerFoldLimitDp(
+    windowWidthDp: Float,
+    foldLeftDp: Float?,
+    foldRightDp: Float?,
+    isRtl: Boolean,
+): Float? {
+    return if (isRtl) {
+        foldRightDp?.let { right -> (windowWidthDp - right).takeIf { it > 0f } }
+    } else {
+        foldLeftDp?.takeIf { it > 0f }
+    }
+}
 
 /**
- * AI 功能、AI 会话历史、图片生成与角色卡共用的统一模态侧抽屉宿主：
- * - 共享连续无断崖宽度几何与折叠屏竖向铰链避让；
+ * AI 功能、AI 会话历史、文件存储、音乐导航、图片生成与角色卡共用的统一模态侧抽屉宿主：
+ * - 共享连续无断崖宽度几何与 LTR/RTL 双向折叠屏竖向铰链避让；
  * - 表面全高延伸至系统状态栏背后，内部单次消费状态栏安全区；
- * - 支持 RTL 感知的跟手滑动关闭、外部协同拖动进度（如对话拖放引用）与可配置 Back 所有权。
+ * - 对照 dsh-Go `drawer_drag.dart` 实现不抢占点击与列表竖向滚动的跟手滑动关闭、外部协同拖动进度与单一 Back 所有权。
  */
 @Composable
 internal fun KiyoriModalSideDrawer(
@@ -178,8 +199,9 @@ internal fun KiyoriModalSideDrawer(
     val density = LocalDensity.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val reducedMotion = rememberKiyoriReducedMotion()
+    val viewConfiguration = LocalViewConfiguration.current
     val scope = rememberCoroutineScope()
-    val separatingFoldLeftPx = rememberSeparatingVerticalFoldLeftPx()
+    val separatingFoldBoundsPx = rememberSeparatingVerticalFoldBoundsPx()
     val visibilityFraction by
         animateFloatAsState(
             targetValue = if (isOpen) 1f else 0f,
@@ -213,17 +235,26 @@ internal fun KiyoriModalSideDrawer(
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val foldLeftDp =
-            separatingFoldLeftPx?.let { foldLeftPx ->
-                foldLeftPx / density.density
+        val foldLimitDp =
+            separatingFoldBoundsPx?.let { (leftPx, rightPx) ->
+                resolveKiyoriDrawerFoldLimitDp(
+                    windowWidthDp = maxWidth.value,
+                    foldLeftDp = leftPx / density.density,
+                    foldRightDp = rightPx / density.density,
+                    isRtl = rtl,
+                )
             }
         val drawerWidth =
-            overrideWidth
+            overrideWidth?.let { custom ->
+                foldLimitDp?.let { minOf(custom, it.dp) } ?: custom
+            }
                 ?: calculateKiyoriDrawerWidthDp(
                     windowWidthDp = maxWidth.value,
-                    separatingFoldLeftDp = foldLeftDp,
+                    separatingFoldLeftDp = foldLimitDp,
                 ).dp
         val drawerWidthPx = with(density) { drawerWidth.toPx() }.coerceAtLeast(1f)
+        val horizontalSlopPx = with(density) { 8.dp.toPx() }.coerceAtLeast(viewConfiguration.touchSlop * 0.5f)
+        val verticalYieldSlopPx = viewConfiguration.touchSlop
         val backgroundInteractionSource = remember { MutableInteractionSource() }
         val drawerInteractionSource = remember { MutableInteractionSource() }
         val isDarkSurface = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
@@ -231,48 +262,86 @@ internal fun KiyoriModalSideDrawer(
         val activeDragClose = if (isDragging) dragCloseFraction else snapBackAnim.value
         val effectiveOpenFraction = (visibilityFraction * (1f - activeDragClose)).coerceIn(0f, 1f)
 
+        // 对照 dsh-Go drawer_drag.dart：pointer down 绝不表态，轻点与竖向列表滚动优先放行；
+        // 仅当横向位移过 slop 且朝关闭方向时才接管该手势，并保留 slop 期间累计位移防止起手跳变。
         val swipeDismissModifier =
             if (swipeToDismissEnabled && isOpen) {
-                Modifier.pointerInput(rtl, drawerWidthPx, isOpen) {
-                    var cumulativeDeltaPx = 0f
-                    detectHorizontalDragGestures(
-                        onDragStart = {
-                            cumulativeDeltaPx = 0f
-                            isDragging = true
-                            dragCloseFraction = 0f
-                            scope.launch { snapBackAnim.stop() }
-                        },
-                        onDragCancel = {
-                            val current = dragCloseFraction
-                            isDragging = false
-                            dragCloseFraction = 0f
-                            scope.launch {
-                                snapBackAnim.snapTo(current)
-                                snapBackAnim.animateTo(0f, KiyoriMotion.standardEffectsSpec(reducedMotion))
-                            }
-                        },
-                        onDragEnd = {
-                            val current = dragCloseFraction
-                            isDragging = false
-                            if (shouldDismissKiyoriSideDrawerOnRelease(current)) {
-                                dragCloseFraction = 0f
-                                scope.launch { snapBackAnim.snapTo(0f) }
-                                onDismiss()
-                            } else {
-                                dragCloseFraction = 0f
-                                scope.launch {
-                                    snapBackAnim.snapTo(current)
-                                    snapBackAnim.animateTo(0f, KiyoriMotion.standardEffectsSpec(reducedMotion))
+                Modifier.pointerInput(rtl, drawerWidthPx, isOpen, horizontalSlopPx, verticalYieldSlopPx) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        var accumDx = 0f
+                        var accumDy = 0f
+                        var dragAccepted = false
+                        var yieldedToVertical = false
+                        val velocityTracker = VelocityTracker()
+                        velocityTracker.addPosition(down.uptimeMillis, down.position)
+
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                if (dragAccepted) {
+                                    val velocityX = velocityTracker.calculateVelocity().x
+                                    val closingVelocity = if (rtl) velocityX else -velocityX
+                                    val current = dragCloseFraction
+                                    isDragging = false
+                                    if (
+                                        shouldDismissKiyoriSideDrawerOnRelease(
+                                            dragProgress = current,
+                                            closingVelocityPxPerSec = closingVelocity,
+                                        )
+                                    ) {
+                                        dragCloseFraction = 0f
+                                        scope.launch { snapBackAnim.snapTo(0f) }
+                                        onDismiss()
+                                    } else {
+                                        dragCloseFraction = 0f
+                                        scope.launch {
+                                            snapBackAnim.snapTo(current)
+                                            snapBackAnim.animateTo(0f, KiyoriMotion.standardEffectsSpec(reducedMotion))
+                                        }
+                                    }
                                 }
+                                break
                             }
-                        },
-                    ) { _, dragAmount ->
-                        cumulativeDeltaPx += dragAmount
-                        dragCloseFraction = resolveKiyoriSideDrawerDragProgress(
-                            cumulativeDeltaPx = cumulativeDeltaPx,
-                            drawerWidthPx = drawerWidthPx,
-                            isRtl = rtl,
-                        )
+
+                            val delta = change.positionChange()
+                            velocityTracker.addPosition(change.uptimeMillis, change.position)
+
+                            if (!dragAccepted) {
+                                if (yieldedToVertical || change.isConsumed) continue
+                                accumDx += delta.x
+                                accumDy += delta.y
+                                if (abs(accumDy) > verticalYieldSlopPx && abs(accumDy) > abs(accumDx)) {
+                                    yieldedToVertical = true
+                                    continue
+                                }
+                                if (abs(accumDx) >= horizontalSlopPx && abs(accumDx) > abs(accumDy)) {
+                                    val closingSignal = if (rtl) accumDx else -accumDx
+                                    if (closingSignal > 0f) {
+                                        dragAccepted = true
+                                        isDragging = true
+                                        scope.launch { snapBackAnim.stop() }
+                                        dragCloseFraction =
+                                            resolveKiyoriSideDrawerDragProgress(
+                                                cumulativeDeltaPx = accumDx,
+                                                drawerWidthPx = drawerWidthPx,
+                                                isRtl = rtl,
+                                            )
+                                        change.consume()
+                                    }
+                                }
+                            } else {
+                                accumDx += delta.x
+                                dragCloseFraction =
+                                    resolveKiyoriSideDrawerDragProgress(
+                                        cumulativeDeltaPx = accumDx,
+                                        drawerWidthPx = drawerWidthPx,
+                                        isRtl = rtl,
+                                    )
+                                change.consume()
+                            }
+                        }
                     }
                 }
             } else {
@@ -328,6 +397,7 @@ internal fun KiyoriModalSideDrawer(
                         indication = null,
                         onClick = {},
                     )
+                    .then(swipeDismissModifier)
                     .zIndex(1f),
         ) {
             KiyoriDrawerSurface(
@@ -339,11 +409,11 @@ internal fun KiyoriModalSideDrawer(
 }
 
 @Composable
-internal fun rememberSeparatingVerticalFoldLeftPx(): Int? {
+internal fun rememberSeparatingVerticalFoldBoundsPx(): Pair<Int, Int>? {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivityOrNull() } ?: return null
-    val foldLeftPx by
-        produceState<Int?>(initialValue = null, activity) {
+    val foldBoundsPx by
+        produceState<Pair<Int, Int>?>(initialValue = null, activity) {
             WindowInfoTracker.getOrCreate(context)
                 .windowLayoutInfo(activity)
                 .collect { layoutInfo ->
@@ -355,11 +425,16 @@ internal fun rememberSeparatingVerticalFoldLeftPx(): Int? {
                                     feature.orientation == FoldingFeature.Orientation.VERTICAL &&
                                     feature.bounds.left > 0
                             }
-                            .minOfOrNull { feature -> feature.bounds.left }
+                            .minByOrNull { feature -> feature.bounds.left }
+                            ?.let { it.bounds.left to it.bounds.right }
                 }
         }
-    return foldLeftPx
+    return foldBoundsPx
 }
+
+@Composable
+internal fun rememberSeparatingVerticalFoldLeftPx(): Int? =
+    rememberSeparatingVerticalFoldBoundsPx()?.first
 
 private tailrec fun Context.findActivityOrNull(): Activity? =
     when (this) {

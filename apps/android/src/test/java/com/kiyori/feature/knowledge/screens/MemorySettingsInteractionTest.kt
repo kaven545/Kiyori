@@ -32,6 +32,7 @@ class MemorySettingsInteractionTest {
 
     @Test fun localDraftCanBeTriedWithoutSavingAndSurvivesDismissalPrompt() {
         val trial = mutableStateOf(false)
+        val autoUpdateFlow = kotlinx.coroutines.flow.MutableStateFlow(false)
         var saved: MemorySearchConfig? = null
         var tried: MemorySearchConfig? = null
         var dismissed = false
@@ -55,6 +56,8 @@ class MemorySettingsInteractionTest {
                     onSimulateSearch = { trial.value = true },
                     showSimulation = trial.value,
                     simulation = { draft -> SideEffect { tried = draft } },
+                    enableMemoryAutoUpdateFlowOverride = autoUpdateFlow,
+                    onSetMemoryAutoUpdateOverride = { autoUpdateFlow.value = it },
                 )
             }
         }

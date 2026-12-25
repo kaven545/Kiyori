@@ -102,6 +102,8 @@ fun MemoryLibrarySettingsSheet(
     onSimulateSearch: () -> Unit,
     showSimulation: Boolean,
     simulation: @Composable (MemorySearchConfig) -> Unit,
+    enableMemoryAutoUpdateFlowOverride: kotlinx.coroutines.flow.Flow<Boolean>? = null,
+    onSetMemoryAutoUpdateOverride: (suspend (Boolean) -> Unit)? = null,
 ) {
     val currentLocale = LocalConfiguration.current.locales[0]
     var keywordWeight by rememberSaveable(currentConfig) { mutableFloatStateOf(currentConfig.keywordWeight) }
@@ -142,8 +144,19 @@ fun MemoryLibrarySettingsSheet(
     }
 
     val context = LocalContext.current
-    val apiPreferences = remember(context) { ApiPreferences.getInstance(context) }
-    val automaticEnabled by apiPreferences.enableMemoryAutoUpdateFlow.collectAsState(initial = false)
+    val apiPreferences =
+        remember(context, enableMemoryAutoUpdateFlowOverride, onSetMemoryAutoUpdateOverride) {
+            if (enableMemoryAutoUpdateFlowOverride != null && onSetMemoryAutoUpdateOverride != null) {
+                null
+            } else {
+                ApiPreferences.getInstance(context)
+            }
+        }
+    val automaticFlow =
+        remember(enableMemoryAutoUpdateFlowOverride, apiPreferences) {
+            enableMemoryAutoUpdateFlowOverride ?: apiPreferences!!.enableMemoryAutoUpdateFlow
+        }
+    val automaticEnabled by automaticFlow.collectAsState(initial = false)
     val settingsScope = rememberCoroutineScope()
     var automaticSaving by remember { mutableStateOf(false) }
     var automaticError by remember { mutableStateOf<String?>(null) }
@@ -414,7 +427,14 @@ fun MemoryLibrarySettingsSheet(
                                             automaticSaving = true
                                             automaticError = null
                                             settingsScope.launch {
-                                                try { apiPreferences.saveEnableMemoryAutoUpdate(enabled) }
+                                                try {
+                                                    val override = onSetMemoryAutoUpdateOverride
+                                                    if (override != null) {
+                                                        override(enabled)
+                                                    } else {
+                                                        apiPreferences?.saveEnableMemoryAutoUpdate(enabled)
+                                                    }
+                                                }
                                                 catch (cancelled: CancellationException) { throw cancelled }
                                                 catch (failure: Exception) {
                                                     AppLogger.e("MemorySettings", "Unable to save automatic memory preference", failure)

@@ -291,6 +291,7 @@ object MainNavigator {
                     currentRoute is MainRouteBookKnowledgeDetail ||
                     currentRoute is MainRouteBookEventList ||
                     currentRoute is MainRouteBookEventDetail ||
+                    currentRoute == MainRouteMultiRoleRule ||
                     currentRoute is MainRouteReadBook ||
                     currentRoute is MainRouteReadManga
                 ) {
@@ -359,13 +360,25 @@ object MainNavigator {
             MainRouteHighlightTagRule,
             MainRouteDictRule,
             MainRouteAllBookmark,
-            MainRouteMultiRoleRule,
             MainRouteReadRecord -> {
                 if (currentRoute == MainRouteHome) {
                     backStack.add(route)
                 } else {
                     backStack.clear()
                     backStack.add(MainRouteHome)
+                    backStack.add(route)
+                }
+            }
+
+            // 朗读与听书中心（Kiyori 语音中心直达、阅读设置入口与阅读界面深链）只压栈不清栈：
+            // 保留已打开的书籍或书架返回栈，按返回干净回到上一页；若已在栈中则弹出其上子页避免重复堆叠。
+            MainRouteMultiRoleRule -> {
+                val existingIndex = backStack.indexOfLast { it == MainRouteMultiRoleRule }
+                if (existingIndex >= 0) {
+                    while (backStack.lastIndex > existingIndex) {
+                        backStack.removeAt(backStack.lastIndex)
+                    }
+                } else {
                     backStack.add(route)
                 }
             }
@@ -568,6 +581,7 @@ object MainNavigator {
             MainRouteConst.ROUTE_SETTINGS_LAB_CONFIG -> MainRouteSettingsLabConfig
             MainRouteConst.ROUTE_SETTINGS_DOWNLOAD_CACHE -> MainRouteSettingsDownloadCache
             MainRouteConst.ROUTE_SETTINGS_TRANSLATION -> MainRouteSettingsTranslation
+            MainRouteConst.ROUTE_READ_ALOUD -> MainRouteMultiRoleRule
             MainRouteConst.ROUTE_IMPORT_LOCAL -> MainRouteImportLocal
             MainRouteConst.ROUTE_IMPORT_REMOTE -> MainRouteImportRemote
             MainRouteConst.ROUTE_CACHE -> MainRouteCache(

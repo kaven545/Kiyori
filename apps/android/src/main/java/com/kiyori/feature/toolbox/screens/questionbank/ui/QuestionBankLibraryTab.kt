@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -79,6 +80,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.time.DayOfWeek
 import java.time.LocalDate
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
@@ -95,11 +97,15 @@ import com.kiyori.feature.toolbox.screens.questionbank.QuestionBankWorkspace
 import com.kiyori.feature.toolbox.screens.questionbank.StudySubPage
 import com.kiyori.feature.toolbox.screens.questionbank.TodayStudySummary
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriCapsuleChip
 import com.kiyori.ui.components.KiyoriChoiceDialog
 import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriDialogConfirmButton
 import com.kiyori.ui.components.KiyoriDialogDismissButton
+import com.kiyori.ui.components.KiyoriEmptyState
+import com.kiyori.ui.components.KiyoriGlassCard
 import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.KiyoriTopBarActionPill
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -147,41 +153,18 @@ internal fun QuestionBankLibraryTab(
             },
             actions = {
                 if (state.catalogStats.totalQuestions > 0) {
-                    val mockShape = KiyoriUiShapes.small
-                    Surface(
-                        shape = mockShape,
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
-                        modifier = Modifier.padding(end = 6.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .clip(mockShape)
-                                .clickable { onOpenSubPage(StudySubPage.MOCK_EXAM) }
-                                .heightIn(min = 36.dp)
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Icon(
-                                Icons.AutoMirrored.Outlined.Assignment,
-                                contentDescription = "智能组卷",
-                                modifier = Modifier.size(14.dp),
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                            Text(
-                                "组卷",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                        }
-                    }
+                    KiyoriTopBarActionPill(
+                        label = "组卷",
+                        icon = Icons.AutoMirrored.Outlined.Assignment,
+                        onClick = { onOpenSubPage(StudySubPage.MOCK_EXAM) },
+                        modifier = Modifier.padding(end = 4.dp),
+                    )
                 }
-                // 精致紧凑的 目录 / 分类 分段切换器（无 48dp 外扩）
+                // 精致紧凑的 目录 / 分类 分段切换器
                 Surface(
                     shape = KiyoriUiShapes.control,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.padding(end = 6.dp),
+                    color = kiyoriMistBackdropColors().sunkenFill,
+                    modifier = Modifier.padding(end = 4.dp),
                 ) {
                     Row(Modifier.padding(2.5.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         BrowseStyleToggleChip(
@@ -219,9 +202,13 @@ internal fun QuestionBankLibraryTab(
 
             if (!state.catalogLoaded) {
                 item(key = "library-loading") {
-                    Surface(shape = KiyoriUiShapes.card, color = MaterialTheme.colorScheme.surface) {
+                    KiyoriGlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 16.dp,
+                        contentPadding = PaddingValues(24.dp),
+                    ) {
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(24.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
@@ -229,8 +216,11 @@ internal fun QuestionBankLibraryTab(
                                 CircularProgressIndicator(modifier = Modifier.size(28.dp))
                                 Text("正在读取题库…", style = MaterialTheme.typography.bodyMedium)
                             } else {
-                                Text(state.initializationError, style = MaterialTheme.typography.bodyMedium)
-                                TextButton(onClick = { workspace.initializeAsync() }) { Text("重试") }
+                                Text(state.initializationError, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                                TextButton(
+                                    onClick = { workspace.initializeAsync() },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) { Text("重试") }
                             }
                         }
                     }
@@ -686,13 +676,13 @@ private fun EmptyLibraryOnboardingCard(
     onLoadDemo: () -> Unit,
     onOpenBuilder: () -> Unit,
 ) {
-    Surface(
-        shape = KiyoriUiShapes.card,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+    KiyoriGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 20.dp,
+        contentPadding = PaddingValues(22.dp),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(22.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -717,7 +707,7 @@ private fun EmptyLibraryOnboardingCard(
                 Button(
                     onClick = onPickImportFile,
                     enabled = !busy,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     shape = KiyoriUiShapes.control,
                 ) {
                     Icon(Icons.Outlined.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -727,7 +717,7 @@ private fun EmptyLibraryOnboardingCard(
                 FilledTonalButton(
                     onClick = onLoadDemo,
                     enabled = !busy,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     shape = KiyoriUiShapes.control,
                 ) {
                     Text("载入示例")
@@ -736,7 +726,7 @@ private fun EmptyLibraryOnboardingCard(
             OutlinedButton(
                 onClick = onOpenBuilder,
                 enabled = !busy,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 shape = KiyoriUiShapes.control,
             ) {
                 Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1805,10 +1795,11 @@ internal fun StudyItemsSubPage(
 
         if (items.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                Text(
-                    if (isWrong) "暂无错题记录，答错的题目会自动归档到这里" else "暂无收藏题目，刷题或搜题时可随时收藏",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                KiyoriEmptyState(
+                    title = if (isWrong) "暂无错题记录" else "暂无收藏题目",
+                    message = if (isWrong) "答错的题目会自动归档到这里，方便针对性巩固" else "刷题或搜题时点击收藏，即可在此集中回顾",
+                    icon = if (isWrong) Icons.Outlined.ErrorOutline else Icons.Outlined.BookmarkBorder,
+                    tone = if (isWrong) KiyoriSemanticTone.RED else KiyoriSemanticTone.ORANGE,
                 )
             }
         } else {
@@ -1869,7 +1860,7 @@ internal fun StudyItemsSubPage(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(items, key = { it.itemKey }) { item ->
-                        Surface(
+                        KiyoriGlassCard(
                             onClick = {
                                 workspace.openSingleQuestionStudy(
                                     occurrenceId = item.occurrenceId,
@@ -1878,12 +1869,12 @@ internal fun StudyItemsSubPage(
                                     savedKind = kind,
                                 )
                             },
-                            shape = KiyoriUiShapes.card,
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                            modifier = Modifier.fillMaxWidth(),
+                            cornerRadius = 16.dp,
+                            contentPadding = PaddingValues(14.dp),
                         ) {
                             Row(
-                                Modifier.fillMaxWidth().padding(14.dp),
+                                Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.Top,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
@@ -1910,10 +1901,13 @@ internal fun StudyItemsSubPage(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
-                                IconButton(onClick = {
-                                    if (isWrong) workspace.removeWrongInSession(item.occurrenceId)
-                                    else workspace.toggleFavoriteInSession(item.occurrenceId)
-                                }) {
+                                IconButton(
+                                    onClick = {
+                                        if (isWrong) workspace.removeWrongInSession(item.occurrenceId)
+                                        else workspace.toggleFavoriteInSession(item.occurrenceId)
+                                    },
+                                    modifier = Modifier.size(48.dp),
+                                ) {
                                     Icon(Icons.Outlined.DeleteOutline, contentDescription = "移除", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
@@ -1963,8 +1957,13 @@ internal fun NotesSubPage(
     Column(Modifier.fillMaxSize().kiyoriMistBackdrop(kiyoriMistBackdropColors())) {
         QbTopBar(title = "我的笔记", subtitle = "共 ${state.notes.size} 条私有笔记", onBack = onBack)
         if (state.notes.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("暂无笔记，可在刷题查看解析后记录个人心得", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                KiyoriEmptyState(
+                    title = "暂无题目笔记",
+                    message = "可在刷题查看解析后记录个人心得与易错点",
+                    icon = Icons.Outlined.EditNote,
+                    tone = KiyoriSemanticTone.PURPLE,
+                )
             }
         } else {
             LazyColumn(
@@ -1973,7 +1972,7 @@ internal fun NotesSubPage(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(state.notes, key = { it.occurrenceId }) { note ->
-                    Surface(
+                    KiyoriGlassCard(
                         onClick = {
                             workspace.openSingleQuestionStudy(
                                 occurrenceId = note.occurrenceId,
@@ -1981,11 +1980,11 @@ internal fun NotesSubPage(
                                 mode = PracticeMode.MEMORIZE,
                             )
                         },
-                        shape = KiyoriUiShapes.card,
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 16.dp,
+                        contentPadding = PaddingValues(14.dp),
                     ) {
-                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(note.body, style = MaterialTheme.typography.bodyMedium)
                             HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                             Text(note.stemPreview, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -2022,14 +2021,23 @@ internal fun PracticeHistorySubPage(
             onBack = onBack,
             actions = {
                 if (state.historyFilter == "archived" && state.sessionHistory.isNotEmpty()) {
-                    TextButton(onClick = { restoreAllConfirm = true }) {
+                    TextButton(
+                        onClick = { restoreAllConfirm = true },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
                         Text("全部恢复")
                     }
-                    TextButton(onClick = { clearArchivedConfirm = true }) {
+                    TextButton(
+                        onClick = { clearArchivedConfirm = true },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
                         Text("清空归档", color = MaterialTheme.colorScheme.error)
                     }
                 } else if (state.historyFilter != "archived" && unarchivedCount > 0) {
-                    TextButton(onClick = { archiveAllConfirm = true }) {
+                    TextButton(
+                        onClick = { archiveAllConfirm = true },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
                         Icon(Icons.Outlined.Archive, null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("全部归档")
@@ -2037,31 +2045,29 @@ internal fun PracticeHistorySubPage(
                 }
             },
         )
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            listOf("all" to "全部", "active" to "进行中", "complete" to "已完成", "archived" to "已归档").forEach { (key, label) ->
-                val selected = state.historyFilter == key
-                Surface(
+            items(listOf("all" to "全部", "active" to "进行中", "complete" to "已完成", "archived" to "已归档"), key = { it.first }) { (key, label) ->
+                KiyoriCapsuleChip(
+                    label = label,
+                    selected = state.historyFilter == key,
                     onClick = { workspace.loadStudySubPageData(key) },
-                    shape = KiyoriUiShapes.control,
-                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(0.75.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
-                ) {
-                    Text(
-                        label,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                    )
-                }
+                    compact = true,
+                )
             }
         }
 
         if (state.sessionHistory.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("暂无此类练习记录", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                KiyoriEmptyState(
+                    title = "暂无此类练习记录",
+                    message = "开始一次刷题或模拟考后，作答进度与成绩会保存在这里",
+                    icon = Icons.Outlined.History,
+                    tone = KiyoriSemanticTone.GREEN,
+                )
             }
         } else {
             LazyColumn(
@@ -2071,13 +2077,13 @@ internal fun PracticeHistorySubPage(
             ) {
                 items(state.sessionHistory, key = { it.sessionId }) { session ->
                     val archived = session.archivedAt != null
-                    Surface(
-                        onClick = { if (!archived) workspace.resumePracticeSession(session.sessionId) },
-                        shape = KiyoriUiShapes.card,
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                    KiyoriGlassCard(
+                        onClick = if (!archived) ({ workspace.resumePracticeSession(session.sessionId) }) else null,
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 16.dp,
+                        contentPadding = PaddingValues(14.dp),
                     ) {
-                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text(session.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Surface(shape = KiyoriUiShapes.extraSmall, color = MaterialTheme.colorScheme.secondaryContainer) {
@@ -2103,21 +2109,33 @@ internal fun PracticeHistorySubPage(
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     if (archived) {
-                                        TextButton(onClick = { workspace.archiveSession(session.sessionId, false) }) {
+                                        TextButton(
+                                            onClick = { workspace.archiveSession(session.sessionId, false) },
+                                            modifier = Modifier.heightIn(min = 48.dp),
+                                        ) {
                                             Icon(Icons.Outlined.Unarchive, null, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(4.dp))
                                             Text("恢复")
                                         }
-                                        TextButton(onClick = { workspace.deleteArchivedSession(session.sessionId) }) {
+                                        TextButton(
+                                            onClick = { workspace.deleteArchivedSession(session.sessionId) },
+                                            modifier = Modifier.heightIn(min = 48.dp),
+                                        ) {
                                             Text("永久删除", color = MaterialTheme.colorScheme.error)
                                         }
                                     } else {
-                                        TextButton(onClick = { workspace.archiveSession(session.sessionId, true) }) {
+                                        TextButton(
+                                            onClick = { workspace.archiveSession(session.sessionId, true) },
+                                            modifier = Modifier.heightIn(min = 48.dp),
+                                        ) {
                                             Icon(Icons.Outlined.Archive, null, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(4.dp))
                                             Text("归档")
                                         }
-                                        TextButton(onClick = { workspace.resumePracticeSession(session.sessionId) }) {
+                                        TextButton(
+                                            onClick = { workspace.resumePracticeSession(session.sessionId) },
+                                            modifier = Modifier.heightIn(min = 48.dp),
+                                        ) {
                                             Text(if (session.status == "complete") "复盘" else "继续")
                                         }
                                     }
@@ -2222,12 +2240,12 @@ internal fun MockExamSubPage(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "mock-basic") {
-                Surface(
-                    shape = KiyoriUiShapes.card,
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                KiyoriGlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 16.dp,
+                    contentPadding = PaddingValues(14.dp),
                 ) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         KiyoriOutlinedTextField(
                             value = title,
                             onValueChange = { title = it },
@@ -2235,13 +2253,13 @@ internal fun MockExamSubPage(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        Text("开考模式", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        Text("开考模式", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
                                 .clip(KiyoriUiShapes.control)
-                                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                .background(kiyoriMistBackdropColors().sunkenFill)
                                 .padding(3.dp),
                             horizontalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
@@ -2254,7 +2272,7 @@ internal fun MockExamSubPage(
                                 )
                             }
                         }
-                        Text("抽题策略", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        Text("抽题策略", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf("all" to "全部题目", "unanswered" to "仅未做题", "wrong_first" to "优先错题", "favorite" to "仅收藏题").forEachIndexed { idx, (k, label) ->
                                 QbFilterChipBox(
@@ -2270,13 +2288,13 @@ internal fun MockExamSubPage(
             }
 
             item(key = "mock-scope") {
-                Surface(
-                    shape = KiyoriUiShapes.card,
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                KiyoriGlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 16.dp,
+                    contentPadding = PaddingValues(14.dp),
                 ) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("选择抽题范围（留空则覆盖全库）", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("选择抽题范围（留空则覆盖全库）", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
                         if (availableExams.isNotEmpty()) {
                             Text("按分类 / 考试", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -2349,15 +2367,18 @@ internal fun MockExamSubPage(
             }
 
             item(key = "mock-quota") {
-                Surface(
-                    shape = KiyoriUiShapes.card,
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                KiyoriGlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 16.dp,
+                    contentPadding = PaddingValues(14.dp),
                 ) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("题量与题型配额", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                            TextButton(onClick = { useTypeQuotas = !useTypeQuotas }) {
+                            Text("题量与题型配额", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+                            TextButton(
+                                onClick = { useTypeQuotas = !useTypeQuotas },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) {
                                 Text(if (useTypeQuotas) "改用总题量" else "按题型精细配额")
                             }
                         }
@@ -2369,15 +2390,14 @@ internal fun MockExamSubPage(
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 listOf(10, 20, 30, 50, 100, 165).forEach { preset ->
-                                    Surface(
+                                    KiyoriCapsuleChip(
+                                        label = "${preset}题",
+                                        selected = totalCountText == preset.toString(),
                                         onClick = { totalCountText = preset.toString() },
-                                        shape = KiyoriUiShapes.small,
-                                        color = if (totalCountText == preset.toString()) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-                                    ) {
-                                        Text("${preset}题", modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp), style = MaterialTheme.typography.labelMedium)
-                                    }
+                                        compact = true,
+                                    )
                                 }
                             }
                         } else {
