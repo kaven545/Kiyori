@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -715,48 +716,57 @@ fun KiyoriCapsuleChip(
         label = "capsuleChipBorder",
     )
 
-    Surface(
+    // 外层保底 48dp 垂直触控区与选中语义，内层呈现 34dp/38dp 精致晨雾胶囊
+    Box(
         modifier = modifier
-            .kiyoriPressScale(interaction)
-            .defaultMinSize(minHeight = if (compact) 34.dp else 38.dp)
+            .heightIn(min = 48.dp)
             .clip(KiyoriUiShapes.pill)
             .selectable(
                 selected = selected,
                 enabled = enabled,
                 role = Role.RadioButton,
                 interactionSource = interaction,
-                indication = ripple(),
+                indication = null,
                 onClick = onClick,
             )
             .alpha(if (enabled) 1f else 0.45f),
-        shape = KiyoriUiShapes.pill,
-        color = bg,
-        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, border),
+        contentAlignment = Alignment.Center,
     ) {
-        Row(
-            modifier = Modifier.padding(
-                horizontal = if (compact) 11.dp else 14.dp,
-                vertical = if (compact) 6.dp else 8.dp,
-            ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        Surface(
+            modifier = Modifier
+                .kiyoriPressScale(interaction)
+                .defaultMinSize(minHeight = if (compact) 34.dp else 38.dp)
+                .clip(KiyoriUiShapes.pill)
+                .indication(interaction, ripple()),
+            shape = KiyoriUiShapes.pill,
+            color = bg,
+            border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, border),
         ) {
-            if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    tint = fg,
+            Row(
+                modifier = Modifier.padding(
+                    horizontal = if (compact) 11.dp else 14.dp,
+                    vertical = if (compact) 6.dp else 8.dp,
+                ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                if (icon != null) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = fg,
+                    )
+                }
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    color = fg,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = fg,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }

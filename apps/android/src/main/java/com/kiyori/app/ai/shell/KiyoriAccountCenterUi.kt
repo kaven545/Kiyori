@@ -41,8 +41,8 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.platform.accounts.kiyori.AccountView
+import com.kiyori.ui.components.KiyoriHeroSummaryCard
 import com.kiyori.ui.components.KiyoriOverviewCard
-import com.kiyori.ui.components.KiyoriPageHero
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import com.kiyori.ui.components.settings.KiyoriSettingsSection
@@ -428,7 +428,7 @@ private fun ConnectedAccountDetailHeroLayout(
     badge: @Composable () -> Unit,
     supportingContent: @Composable ColumnScope.() -> Unit,
 ) {
-    KiyoriPageHero(
+    KiyoriHeroSummaryCard(
         title = title,
         subtitle = subtitle,
         leading = badge,

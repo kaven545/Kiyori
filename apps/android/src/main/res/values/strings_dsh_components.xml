@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kiyori_dsh_search_placeholder">搜索</string>
+    <string name="kiyori_dsh_search_clear">清空搜索</string>
+    <string name="kiyori_dsh_log_expand">查看详情日志</string>
+    <string name="kiyori_dsh_log_collapse">收起</string>
+    <string name="kiyori_dsh_log_copy">复制日志</string>
+    <string name="kiyori_dsh_log_copied">已复制</string>
+    <string name="kiyori_dsh_log_state_expanded">已展开</string>
+    <string name="kiyori_dsh_log_state_collapsed">已收起</string>
+    <string name="kiyori_dsh_log_jump_to_tail">跳至末尾</string>
+    <string name="kiyori_dsh_install_get">获取</string>
+    <string name="kiyori_dsh_install_update">更新</string>
+    <string name="kiyori_dsh_install_installed">已安装</string>
+    <string name="kiyori_dsh_install_running">安装中</string>
+    <string name="kiyori_dsh_install_state_running">正在安装</string>
+    <string name="kiyori_dsh_install_state_installed">已安装</string>
+    <string name="kiyori_dsh_install_state_update_available">有可用更新</string>
+    <string name="kiyori_dsh_install_unavailable">暂不可用</string>
+</resources>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kiyori_dsh_search_placeholder">Search</string>
+    <string name="kiyori_dsh_search_clear">Clear search</string>
+    <string name="kiyori_dsh_log_expand">View details</string>
+    <string name="kiyori_dsh_log_collapse">Collapse</string>
+    <string name="kiyori_dsh_log_copy">Copy log</string>
+    <string name="kiyori_dsh_log_copied">Copied</string>
+    <string name="kiyori_dsh_log_state_expanded">Expanded</string>
+    <string name="kiyori_dsh_log_state_collapsed">Collapsed</string>
+    <string name="kiyori_dsh_log_jump_to_tail">Jump to end</string>
+    <string name="kiyori_dsh_install_get">Get</string>
+    <string name="kiyori_dsh_install_update">Update</string>
+    <string name="kiyori_dsh_install_installed">Installed</string>
+    <string name="kiyori_dsh_install_running">Installing</string>
+    <string name="kiyori_dsh_install_state_running">Installing</string>
+    <string name="kiyori_dsh_install_state_installed">Installed</string>
+    <string name="kiyori_dsh_install_state_update_available">Update available</string>
+    <string name="kiyori_dsh_install_unavailable">Unavailable</string>
+</resources>

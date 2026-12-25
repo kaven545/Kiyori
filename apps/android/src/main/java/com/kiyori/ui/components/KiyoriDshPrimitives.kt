@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,8 +26,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -44,7 +43,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -65,6 +63,7 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
+import com.kiyori.design.theme.resolveKiyoriIsDarkSurface
 import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import kotlin.math.roundToInt
 
@@ -77,29 +76,18 @@ internal fun KiyoriOverviewCard(
     modifier: Modifier = Modifier,
     summary: @Composable ColumnScope.() -> Unit,
 ) {
-    val source = remember { MutableInteractionSource() }
-    KiyoriSettingsGroupCard(
-        modifier.fillMaxWidth().kiyoriPressScale(source).clip(KiyoriUiShapes.groupCard)
-            .clickable(interactionSource = source, indication = ripple(), role = Role.Button, onClick = onClick),
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) { leading() }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                summary()
-            }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
+    KiyoriDshOverviewCard(
+        leading = leading,
+        title = title,
+        modifier = modifier,
+        onClick = onClick,
+        summary = summary,
+    )
 }
 
+/** 卡片包裹式详情页摘要主视觉卡（区别于无卡外壳的通用 [KiyoriPageHero]）。 */
 @Composable
-internal fun KiyoriPageHero(
+internal fun KiyoriHeroSummaryCard(
     title: String,
     subtitle: String,
     leading: @Composable () -> Unit,
@@ -165,7 +153,7 @@ internal fun <T> KiyoriSegmentedPill(
     val mist = kiyoriMistBackdropColors()
     val reducedMotion = rememberKiyoriReducedMotion()
     val scheme = MaterialTheme.colorScheme
-    val isDark = scheme.surface.luminance() < 0.5f
+    val isDark = resolveKiyoriIsDarkSurface(scheme)
     val inset = 3.dp
     val rawSelectedIndex = segments.indexOfFirst { it.first == selected }
     val selectedIndex = rawSelectedIndex.coerceAtLeast(0)
@@ -318,7 +306,7 @@ internal fun <T> KiyoriSegmentedPill(
 
 /**
  * 悬浮玻璃圆形顶栏按钮（对标 dsh-Go `GlassIconButton`）：
- * 44dp 视觉圆钮包裹在 48dp 最小触控目标内，带晨雾发丝描边、微投影与 90ms 按压缩放。
+ * 40dp 视觉圆钮包裹在 48dp 最小触控目标内，带晨雾发丝描边、微投影与 90ms 按压缩放。
  */
 @Composable
 internal fun KiyoriGlassIconButton(
@@ -329,12 +317,14 @@ internal fun KiyoriGlassIconButton(
     enabled: Boolean = true,
     tint: Color = MaterialTheme.colorScheme.onSurface,
     iconSize: Dp = 20.dp,
+    visualSize: Dp = 40.dp,
     badge: (@Composable () -> Unit)? = null,
 ) {
     val mist = kiyoriMistBackdropColors()
     val source = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .size(48.dp)
             .kiyoriPressScale(source)
             .clip(CircleShape)
@@ -350,7 +340,7 @@ internal fun KiyoriGlassIconButton(
     ) {
         Surface(
             modifier = Modifier
-                .size(40.dp)
+                .size(visualSize)
                 .shadow(
                     elevation = 2.dp,
                     shape = CircleShape,
