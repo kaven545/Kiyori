@@ -27,7 +27,6 @@ import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -419,11 +418,8 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
         width = storageDrawerWidth,
         onDismiss = { storageDrawerOpen = false },
         drawerContent = {
-            ModalDrawerSheet(
+            FileManagerStorageDrawerSheet(
                 modifier = Modifier.width(storageDrawerWidth),
-                drawerShape = KiyoriUiShapes.card,
-                drawerContainerColor = MaterialTheme.colorScheme.surface,
-                windowInsets = WindowInsets(0, 0, 0, 0),
             ) {
                 FileManagerStorageDrawer(
                     entries = storageEntries,
@@ -512,6 +508,15 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
                     onRefresh = { viewModel.refreshPane() },
                 )
                 Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                    val draftTargetPane = viewModel.transferDraft?.let { draft ->
+                        if (draft.sourcePane == FileManagerPane.LEFT) FileManagerPane.RIGHT else FileManagerPane.LEFT
+                    }
+                    val leftLocation = FileManagerLocation(viewModel.leftPaneState.path, viewModel.leftPaneState.environment)
+                    val rightLocation = FileManagerLocation(viewModel.rightPaneState.path, viewModel.rightPaneState.environment)
+                    val leftIsDropTarget = draftTargetPane == FileManagerPane.LEFT ||
+                        (viewModel.pendingCopy?.destination == leftLocation && viewModel.leftPaneState.archive == null)
+                    val rightIsDropTarget = draftTargetPane == FileManagerPane.RIGHT ||
+                        (viewModel.pendingCopy?.destination == rightLocation && viewModel.rightPaneState.archive == null)
                     FileManagerDualPane(
                         left = viewModel.leftPaneState,
                         right = viewModel.rightPaneState,
@@ -523,6 +528,8 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
                         rightSelectedFiles = viewModel.selectionForPane(FileManagerPane.RIGHT),
                         leftSelectionMode = viewModel.selectionModeForPane(FileManagerPane.LEFT),
                         rightSelectionMode = viewModel.selectionModeForPane(FileManagerPane.RIGHT),
+                        leftIsDropTarget = leftIsDropTarget,
+                        rightIsDropTarget = rightIsDropTarget,
                         onPaneClick = viewModel::activatePane,
                         onRetry = { pane -> viewModel.loadPaneDirectory(pane) },
                         onRefresh = { pane -> viewModel.refreshPane(pane) },
@@ -796,7 +803,10 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
                         Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     }
                     if (aiProjects.isNotEmpty()) {
-                        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        androidx.compose.material3.HorizontalDivider(
+                            thickness = KiyoriSurfaceTokens.outlineWidth,
+                            color = mist.rowDivider,
+                        )
                         Text("添加到已有项目", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                         aiProjects.forEach { item ->
                             val alreadyIncluded = item.folders.any { it.path == folderPath }
@@ -826,7 +836,8 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
                                 },
                                 enabled = !alreadyIncluded && !savingAiProject,
                                 shape = KiyoriUiShapes.control,
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                color = mist.cardFill,
+                                border = androidx.compose.foundation.BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
                             ) {
                                 androidx.compose.foundation.layout.Row(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),

@@ -7,10 +7,15 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
@@ -22,9 +27,18 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -181,7 +195,18 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
                     FileManagerCategoryBarAction("更多", Icons.Rounded.MoreHoriz, WebSessionBrowserMenuTone.TOOLBOX, true) { moreMenu = true },
                 ))
             }) { padding ->
-            Column(Modifier.fillMaxSize().padding(padding)) {
+            val layoutDirection = LocalLayoutDirection.current
+            val bottomInsetPadding = padding.calculateBottomPadding()
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(
+                        start = padding.calculateStartPadding(layoutDirection),
+                        top = padding.calculateTopPadding(),
+                        end = padding.calculateEndPadding(layoutDirection),
+                        bottom = if (selectionMode) bottomInsetPadding else 0.dp,
+                    ),
+            ) {
                 FileManagerCategoryScopeTabs(category, view.folders, label = label) { folders ->
                     updateView(view.copy(folders = folders)); leaveSelection()
                 }
@@ -232,7 +257,13 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
                         }
                         FileManagerPullRefresh(gridState, catalog.loading, true, catalog::refresh) {
                             LazyVerticalGrid(columns = GridCells.Fixed(if (view.grid) 4 else 1), state = gridState,
-                                modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(3.dp),
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(
+                                    start = 3.dp,
+                                    top = 3.dp,
+                                    end = 3.dp,
+                                    bottom = if (selectionMode) 6.dp else bottomInsetPadding + 8.dp,
+                                ),
                                 horizontalArrangement = Arrangement.spacedBy(1.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                 items(
                                     items = content?.folders.orEmpty(),
@@ -302,9 +333,15 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
                     }
                 }
                 if (manager.transferState.running || manager.actionState?.running == true)
-                    Text("文件操作进行中，请等待结果", Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "文件操作进行中，请等待结果",
+                        Modifier
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .padding(bottom = if (selectionMode) 0.dp else bottomInsetPadding),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 else if (manager.transferState.results.isNotEmpty()) TextButton(onClick = { manager.showTransferDetails = true },
-                    shape = KiyoriUiShapes.control, modifier = Modifier.padding(start = 4.dp)) { Text("查看最近复制 / 移动结果") }
+                    shape = KiyoriUiShapes.control, modifier = Modifier.padding(start = 4.dp, bottom = if (selectionMode) 0.dp else bottomInsetPadding)) { Text("查看最近复制 / 移动结果") }
             }
         }
         }
@@ -406,17 +443,79 @@ internal fun CategoryCatalogItem(file: FileItem, grid: Boolean, selectionMode: B
     onClick: () -> Unit, onLongClick: () -> Unit, enabled: Boolean = true, query: String = "",
     onLocation: (() -> Unit)? = null) {
     val thumbnailPixels = with(androidx.compose.ui.platform.LocalDensity.current) { if (grid) 320 else 56.dp.roundToPx() }
-    val color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.background
-    val modifier = Modifier.fillMaxWidth().background(color).semantics { this.selected = selected }
-        .combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "选择文件")
-    val highlight = MaterialTheme.colorScheme.primary
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val focused by interactionSource.collectIsFocusedAsState()
+    val mist = kiyoriMistBackdropColors()
+    val visualState = resolveFileItemVisualState(
+        enabled = enabled,
+        isSelected = selected,
+        isPressed = pressed && enabled,
+        isFocused = focused,
+    )
+    val tokens = resolveFileItemVisualTokens(
+        state = visualState,
+        scheme = MaterialTheme.colorScheme,
+        mist = mist,
+        isFocused = focused,
+    )
+    val itemShape = remember { RoundedCornerShape(12.dp) }
+    val outerModifier = Modifier
+        .fillMaxWidth()
+        .heightIn(min = 48.dp)
+        .semantics {
+            this.selected = selected
+            if (!enabled) stateDescription = "不可用"
+        }
+        .combinedClickable(
+            enabled = enabled,
+            interactionSource = interactionSource,
+            indication = null,
+            onClick = onClick,
+            onLongClick = onLongClick,
+            onLongClickLabel = "选择文件",
+        )
+    val innerVisualModifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = if (grid) 2.dp else 6.dp, vertical = 2.dp)
+        .clip(itemShape)
+        .background(tokens.containerColor)
+        .indication(
+            interactionSource = interactionSource,
+            indication = ripple(bounded = true, color = tokens.indicatorColor),
+        )
+        .drawWithContent {
+            drawContent()
+            if (tokens.borderWidth > 0.dp && tokens.borderColor.alpha > 0f) {
+                val strokePx = tokens.borderWidth.toPx()
+                val half = strokePx / 2f
+                val radiusPx = (tokens.cornerRadius.toPx() - half).coerceAtLeast(0f)
+                val pathEffect = if (tokens.borderDashed) {
+                    PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()), 0f)
+                } else {
+                    null
+                }
+                drawRoundRect(
+                    color = tokens.borderColor,
+                    topLeft = Offset(half, half),
+                    size = Size(
+                        (size.width - strokePx).coerceAtLeast(0f),
+                        (size.height - strokePx).coerceAtLeast(0f),
+                    ),
+                    cornerRadius = CornerRadius(radiusPx, radiusPx),
+                    style = Stroke(width = strokePx, pathEffect = pathEffect),
+                )
+            }
+        }
+        .alpha(tokens.contentAlpha)
+    val highlight = tokens.indicatorColor
     val name = remember(file.displayName, query, highlight) { buildAnnotatedString {
         append(file.displayName)
         val term = query.trim()
         if (term.isNotEmpty()) {
             var start = file.displayName.indexOf(term, ignoreCase = true)
             while (start >= 0) {
-                addStyle(SpanStyle(color = highlight), start, start + term.length)
+                addStyle(SpanStyle(color = highlight, fontWeight = FontWeight.SemiBold), start, start + term.length)
                 start = file.displayName.indexOf(term, start + term.length, ignoreCase = true)
             }
         }
@@ -424,8 +523,14 @@ internal fun CategoryCatalogItem(file: FileItem, grid: Boolean, selectionMode: B
     @Composable fun thumbnail(modifier: Modifier) {
         Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
             FileManagerThumbnail(file, Modifier.fillMaxSize(), thumbnailPixels)
-            // 选择态必须给未选中的项也留出可见的勾选框，否则无法判断哪些项目参与批量操作。
-            if (selectionMode) CategorySelectionMark(selected, Modifier.align(Alignment.TopEnd).padding(5.dp))
+            // 选择态必须给未选中的项也留出可见的勾选框，否则无法判断哪些项目参与批量操作；角标叠放不移动文件名。
+            if (selectionMode || selected) {
+                CategorySelectionMark(
+                    selected = selected,
+                    tokens = tokens,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(5.dp),
+                )
+            }
         }
     }
     @Composable fun locationButton(modifier: Modifier = Modifier, corner: Boolean = false) {
@@ -435,35 +540,48 @@ internal fun CategoryCatalogItem(file: FileItem, grid: Boolean, selectionMode: B
                 Modifier.then(if (corner) Modifier.offset(x = 6.dp, y = 6.dp) else Modifier).size(20.dp))
         }
     }
-    if (grid) Column(modifier.padding(1.dp)) {
-        Box {
-            thumbnail(Modifier.fillMaxWidth().aspectRatio(1f).clip(MaterialTheme.shapes.small))
-            // 入口只覆盖缩略图内部，不占用下方文件名的布局或点击区域。
-            locationButton(Modifier.align(Alignment.BottomEnd), corner = true)
+    Box(outerModifier) {
+        if (grid) Column(innerVisualModifier.padding(3.dp)) {
+            Box {
+                thumbnail(Modifier.fillMaxWidth().aspectRatio(1f).clip(MaterialTheme.shapes.small))
+                // 入口只覆盖缩略图内部，不占用下方文件名的布局或点击区域。
+                locationButton(Modifier.align(Alignment.BottomEnd), corner = true)
+            }
+            Text(
+                name,
+                Modifier.padding(top = 3.dp, bottom = 2.dp, start = 2.dp, end = 2.dp),
+                color = tokens.titleColor,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelSmall,
+            )
+        } else Row(innerVisualModifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            thumbnail(Modifier.size(56.dp).clip(MaterialTheme.shapes.small))
+            Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(name, color = tokens.titleColor, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                val date = remember(file.lastModified) { SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date(file.lastModified)) }
+                Text("$date · ${formatFileSize(file.size)}", style = MaterialTheme.typography.bodySmall, color = tokens.metaColor)
+                Text(file.name.substringBeforeLast('/', "内部存储"), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelSmall, color = tokens.metaColor)
+            }
+            locationButton()
         }
-        Text(name, Modifier.padding(vertical = 2.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.labelSmall)
-    } else Row(modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        thumbnail(Modifier.size(56.dp).clip(MaterialTheme.shapes.small))
-        Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-            val date = remember(file.lastModified) { SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date(file.lastModified)) }
-            Text("$date · ${formatFileSize(file.size)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(file.name.substringBeforeLast('/', "内部存储"), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        locationButton()
     }
 }
 
 @Composable
-private fun CategorySelectionMark(selected: Boolean, modifier: Modifier = Modifier) {
+private fun CategorySelectionMark(selected: Boolean, tokens: FileItemVisualTokens, modifier: Modifier = Modifier) {
     val shape = KiyoriUiShapes.extraSmall
-    Box(modifier.size(18.dp).clip(shape)
-        .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface.copy(alpha = 0.72f))
-        .border(1.5.dp, MaterialTheme.colorScheme.primary, shape)
-        .clearAndSetSemantics { stateDescription = if (selected) "已选择" else "未选择" }, contentAlignment = Alignment.Center) {
-        if (selected) Icon(Icons.Rounded.Check, null, Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onPrimary)
+    Box(
+        modifier
+            .size(18.dp)
+            .clip(shape)
+            .background(if (selected) tokens.indicatorColor else tokens.indicatorRingColor.copy(alpha = 0.85f))
+            .border(1.5.dp, if (selected) tokens.indicatorRingColor else tokens.indicatorColor, shape)
+            .clearAndSetSemantics { stateDescription = if (selected) "已选择" else "未选择" },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (selected) Icon(Icons.Rounded.Check, null, Modifier.size(13.dp), tint = tokens.onIndicatorColor)
     }
 }
 
@@ -497,14 +615,15 @@ internal fun CategoryDestinationPicker(root: String, move: Boolean, onDismiss: (
         KiyoriDialogOwnsScrim()
         BackHandler(onBack = ::up)
         val mist = com.kiyori.design.theme.kiyoriMistBackdropColors()
-        Surface(Modifier.fillMaxSize(), color = androidx.compose.ui.graphics.Color.Transparent) {
+        Box(Modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
-                containerColor = mist.backdropTop,
+                containerColor = Color.Transparent,
                 contentWindowInsets = WindowInsets.safeDrawing,
                 topBar = {
                 Column {
                 TopAppBar(
+                    windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = mist.chromeFill,
                         scrolledContainerColor = mist.chromeFill,

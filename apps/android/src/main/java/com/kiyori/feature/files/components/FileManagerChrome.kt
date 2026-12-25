@@ -115,7 +115,7 @@ fun FileManagerTopBar(
                 }
                 Column {
                     TopAppBar(
-                        windowInsets = WindowInsets.statusBars,
+                        windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
                         title = { Text(title, Modifier.semantics { heading() }, style = titleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         navigationIcon = {
                             IconButton(onClick = onExitFileManager) {
@@ -143,9 +143,10 @@ fun FileManagerTopBar(
                 }
             }
             HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
-            // 与 AI 第二栏一致：晨雾凹槽条，36dp 内容加上下各 2dp。
+            // 与 AI 第二栏一致：晨雾凹槽条，36dp 内容加上下各 2dp；背景铺满全宽，内容避让横屏安全区。
             Surface(color = mist.sunkenFill, modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                     .padding(vertical = KIYORI_SECONDARY_BAR_VERTICAL_PADDING_DP.dp)
                     .heightIn(min = KIYORI_SECONDARY_BAR_CONTENT_HEIGHT_DP.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onOpenStorageDrawer, modifier = Modifier.padding(start = 4.dp).requiredSize(KIYORI_SECONDARY_BAR_CONTENT_HEIGHT_DP.dp)) {
@@ -517,7 +518,7 @@ private fun LeadingEllipsisPath(path: String, style: TextStyle = LocalTextStyle.
         overflow = TextOverflow.StartEllipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-/** 不使用 Material ListItem 的多行最小高度，视觉紧凑，同时保留完整行的 48dp 触摸区。 */
+/** 不使用 Material ListItem 的多行最小高度，视觉紧凑，同时保留完整行的 48dp 触摸区；未选中行透出侧栏晨雾玻璃底。 */
 @Composable
 private fun CompactStorageRow(
     headlineContent: @Composable () -> Unit,
@@ -527,14 +528,58 @@ private fun CompactStorageRow(
     trailingContent: (@Composable () -> Unit)? = null,
     selected: Boolean = false,
 ) {
-    Row(modifier.fillMaxWidth()
-        .clip(KiyoriUiShapes.control)
-        .background(if (selected) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface)
-        .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    val mist = kiyoriMistBackdropColors()
+    val scheme = MaterialTheme.colorScheme
+    val rowTokens = if (selected) {
+        resolveFileItemVisualTokens(
+            state = FileItemVisualState.SELECTED,
+            scheme = scheme,
+            mist = mist,
+        )
+    } else {
+        null
+    }
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(KiyoriUiShapes.control)
+            .background(rowTokens?.containerColor ?: androidx.compose.ui.graphics.Color.Transparent)
+            .then(
+                if (rowTokens != null) {
+                    Modifier.drawWithContent {
+                        drawContent()
+                        val strokePx = KiyoriSurfaceTokens.outlineWidth.toPx().coerceAtLeast(1.dp.toPx())
+                        val half = strokePx / 2f
+                        val radiusPx = 14.dp.toPx()
+                        drawRoundRect(
+                            color = rowTokens.borderColor,
+                            topLeft = androidx.compose.ui.geometry.Offset(half, half),
+                            size = androidx.compose.ui.geometry.Size(
+                                (size.width - strokePx).coerceAtLeast(0f),
+                                (size.height - strokePx).coerceAtLeast(0f),
+                            ),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(radiusPx, radiusPx),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokePx),
+                        )
+                    }
+                } else {
+                    Modifier
+                },
+            )
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         if (leadingContent != null) Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { leadingContent() }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            headlineContent()
+            if (rowTokens != null) {
+                CompositionLocalProvider(LocalContentColor provides rowTokens.titleColor) {
+                    headlineContent()
+                }
+            } else {
+                headlineContent()
+            }
             if (supportingContent != null) ProvideTextStyle(MaterialTheme.typography.labelSmall) { supportingContent() }
         }
         trailingContent?.invoke()

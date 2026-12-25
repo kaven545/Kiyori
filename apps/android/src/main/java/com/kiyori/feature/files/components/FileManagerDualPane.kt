@@ -1,6 +1,5 @@
 package com.kiyori.feature.files.components
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -8,21 +7,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Error
-import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -36,21 +33,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSurfaceTokens
-import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.resolveKiyoriIsDarkSurface
 import com.kiyori.feature.files.models.FileItem
 import com.kiyori.feature.files.models.FileManagerPane
 import com.kiyori.feature.files.models.FileManagerPaneState
@@ -76,6 +74,8 @@ fun FileManagerDualPane(
     onItemLongClick: (FileManagerPane, FileItem) -> Unit,
     onItemSwipeRight: (FileManagerPane, FileItem) -> Unit,
     onItemToggleSelection: (FileManagerPane, FileItem) -> Unit,
+    leftIsDropTarget: Boolean = false,
+    rightIsDropTarget: Boolean = false,
 ) {
     Row(
         modifier = Modifier.fillMaxSize(),
@@ -89,6 +89,7 @@ fun FileManagerDualPane(
             itemSize = itemSize,
             selectedFiles = leftSelectedFiles,
             selectionMode = leftSelectionMode,
+            isDropTarget = leftIsDropTarget,
             onPaneClick = onPaneClick,
             onRetry = onRetry,
             onRefresh = onRefresh,
@@ -98,7 +99,9 @@ fun FileManagerDualPane(
             onItemLongClick = onItemLongClick,
             onItemSwipeRight = onItemSwipeRight,
             onItemToggleSelection = onItemToggleSelection,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)),
         )
         VerticalDivider(
             thickness = KiyoriSurfaceTokens.outlineWidth,
@@ -112,6 +115,7 @@ fun FileManagerDualPane(
             itemSize = itemSize,
             selectedFiles = rightSelectedFiles,
             selectionMode = rightSelectionMode,
+            isDropTarget = rightIsDropTarget,
             onPaneClick = onPaneClick,
             onRetry = onRetry,
             onRefresh = onRefresh,
@@ -121,7 +125,9 @@ fun FileManagerDualPane(
             onItemLongClick = onItemLongClick,
             onItemSwipeRight = onItemSwipeRight,
             onItemToggleSelection = onItemToggleSelection,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End)),
         )
     }
 }
@@ -135,6 +141,7 @@ private fun FileManagerPaneColumn(
     itemSize: Float,
     selectedFiles: List<FileItem>,
     selectionMode: Boolean,
+    isDropTarget: Boolean,
     onPaneClick: (FileManagerPane) -> Unit,
     onRetry: (FileManagerPane) -> Unit,
     onRefresh: (FileManagerPane) -> Unit,
@@ -150,14 +157,59 @@ private fun FileManagerPaneColumn(
     val latestActive by rememberUpdatedState(isActive)
     val latestPaneClick by rememberUpdatedState(onPaneClick)
     val selectedNames = remember(selectedFiles) { selectedFiles.map { it.name }.toSet() }
+    val isArchivePane = state.archive != null
+    val scheme = MaterialTheme.colorScheme
+    val mist = kiyoriMistBackdropColors()
+    val isDark = resolveKiyoriIsDarkSurface(scheme)
+    val dropTargetBorderColor = remember(scheme, mist) {
+        ensureDualSurfaceContrast(
+            foreground = scheme.primary,
+            firstBackground = compositeColorOver(mist.backdropBottom, scheme.surface),
+            secondBackground = scheme.surface,
+            minRatio = FILE_ITEM_MIN_INDICATOR_CONTRAST,
+        )
+    }
+    val dropTargetFill = remember(dropTargetBorderColor, isDark) {
+        dropTargetBorderColor.copy(alpha = if (isDark) 0.08f else 0.06f)
+    }
+
     Surface(
         modifier = modifier
-            .fillMaxHeight().clipToBounds()
-            .semantics { stateDescription = (if (pane == FileManagerPane.LEFT) "左栏" else "右栏") + if (isActive) "，当前操作栏" else "" }
+            .fillMaxHeight()
+            .clipToBounds()
+            .semantics {
+                val baseLabel = if (pane == FileManagerPane.LEFT) "左栏" else "右栏"
+                val suffix = buildList {
+                    if (isActive) add("当前操作栏")
+                    if (isDropTarget) add("目标栏位")
+                    if (isArchivePane) add("压缩包只读")
+                }.joinToString("，")
+                stateDescription = if (suffix.isEmpty()) baseLabel else "$baseLabel，$suffix"
+            }
             .drawWithContent {
+                if (isDropTarget) {
+                    drawRect(color = dropTargetFill)
+                }
                 drawContent()
-                // 仅非活动栏轻微下沉，使用中性渐隐内阴影，不绘制彩色边框或占用内容宽度。
-                if (!isActive) {
+                if (isDropTarget) {
+                    val strokePx = 1.5.dp.toPx()
+                    val inset = 4.dp.toPx()
+                    val radiusPx = 12.dp.toPx()
+                    drawRoundRect(
+                        color = dropTargetBorderColor,
+                        topLeft = Offset(inset, inset),
+                        size = Size(
+                            (size.width - inset * 2f).coerceAtLeast(0f),
+                            (size.height - inset * 2f).coerceAtLeast(0f),
+                        ),
+                        cornerRadius = CornerRadius(radiusPx, radiusPx),
+                        style = Stroke(
+                            width = strokePx,
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 4.dp.toPx()), 0f),
+                        ),
+                    )
+                } else if (!isActive) {
+                    // 仅非活动栏轻微下沉，使用中性渐隐内阴影，不绘制彩色边框或占用内容宽度。
                     val depth = 6.dp.toPx().coerceAtMost(size.minDimension / 2)
                     val shadow = Color.Black.copy(alpha = 0.065f)
                     drawRect(Brush.horizontalGradient(listOf(shadow, Color.Transparent), endX = depth),
@@ -209,6 +261,7 @@ private fun FileManagerPaneColumn(
                                             },
                                             isSelected = file.name in selectedNames,
                                             selectionMode = selectionMode,
+                                            isReadOnly = isArchivePane && file.name != "..",
                                             onItemClick = { onItemClick(pane, file) },
                                             onItemLongClick = { onItemLongClick(pane, file) },
                                             onSwipeRight = { onItemSwipeRight(pane, file) },

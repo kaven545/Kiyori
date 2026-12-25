@@ -256,4 +256,32 @@ class FileManagerArchivePaneTest {
         assertEquals("encrypted content", Files.readString(Path.of(model.pendingOpen!!.path)))
         assertNull(model.error); assertSame(other, model.rightPaneState)
     }
+
+    @Test fun `archive read-only pane maintains independent selection across sort and filter without breaking browsing`() = runTest(dispatcher) {
+        zip(entries = arrayOf("b.txt" to "bb", "a.txt" to "a", "folder/inside.txt" to "hi"))
+        val model = model()
+        model.activatePane(FileManagerPane.RIGHT)
+        model.toggleSelection(model.files.first { it.name == "sample.zip" })
+        assertEquals(listOf("sample.zip"), model.selectionForPane(FileManagerPane.RIGHT).map { it.name })
+
+        model.activatePane(FileManagerPane.LEFT)
+        enter(model)
+        assertTrue(model.isBrowsingArchive)
+        assertEquals(listOf("sample.zip"), model.selectionForPane(FileManagerPane.RIGHT).map { it.name })
+
+        // Select inside read-only archive and verify persistence across sort & filter.
+        model.toggleSelection(model.files.first { it.name == "b.txt" })
+        model.selectSortMode(FileManagerSortMode.SIZE)
+        assertEquals(listOf("b.txt"), model.selectionForPane(FileManagerPane.LEFT).map { it.name })
+        model.setDirectoryFilter("b")
+        assertEquals(listOf("b.txt"), model.selectionForPane(FileManagerPane.LEFT).map { it.name })
+        model.setDirectoryFilter("")
+
+        // Back clears selection first, then archive folder browsing still works cleanly.
+        assertTrue(model.navigateBack())
+        assertTrue(model.selectionForPane(FileManagerPane.LEFT).isEmpty())
+        assertTrue(model.isBrowsingArchive)
+        model.openEntry(model.files.first { it.name == "folder" }); scheduler.runCurrent()
+        assertEquals(listOf("..", "inside.txt"), model.files.map { it.name })
+    }
 }

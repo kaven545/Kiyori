@@ -1,6 +1,8 @@
 package com.kiyori.feature.files.components
 
+import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -15,6 +17,22 @@ class FileListPaneParentPathTest {
         assertEquals("/foo", resolveFileListParentPath("/foo/bar"))
         assertEquals("/foo/bar", resolveFileListParentPath("/foo/bar/baz.txt"))
         assertEquals("/storage/emulated", resolveFileListParentPath("/storage/emulated/0/"))
+    }
+
+    @Test
+    fun `resolveFileListParentPath normalizes repeated slashes and unicode segments`() {
+        assertEquals("/", resolveFileListParentPath("///"))
+        assertEquals("/foo", resolveFileListParentPath("/foo//bar//"))
+        assertEquals("/storage/文档", resolveFileListParentPath("/storage/文档/项目 资料/"))
+        assertEquals("/", resolveFileListParentPath("singleSegmentWithoutSlash"))
+    }
+
+    @Test
+    fun `dead uncalled FileListPane composable stays removed while helper remains reachable`() {
+        val file = File(System.getProperty("user.dir"), "src/main/java/com/kiyori/feature/files/components/FileListPane.kt")
+        val source = file.readText()
+        assertFalse("Uncalled FileListPane composable should stay removed", source.contains("fun FileListPane("))
+        assertTrue(source.contains("internal fun resolveFileListParentPath("))
     }
 
     @Test

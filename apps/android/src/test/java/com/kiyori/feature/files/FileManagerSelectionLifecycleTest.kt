@@ -391,4 +391,65 @@ class FileManagerSelectionLifecycleTest {
         assertTrue(model.selectedFiles.isEmpty())
         assertFalse(model.isMultiSelectMode)
     }
+
+    @Test fun `same-name files in left and right panes keep strictly independent selection ownership`() = runTest(dispatcher) {
+        entries = listOf(entry("report.txt", size = 100), entry("notes.md", size = 50))
+        val model = model()
+        // Same directory and identical filenames in both panes: selecting in LEFT must not mark RIGHT.
+        model.activatePane(FileManagerPane.LEFT)
+        model.toggleSelection(model.files.single { it.name == "report.txt" })
+        assertEquals(listOf("report.txt"), model.selectionForPane(FileManagerPane.LEFT).map { it.name })
+        assertTrue(model.selectionForPane(FileManagerPane.RIGHT).isEmpty())
+        assertTrue(model.selectionModeForPane(FileManagerPane.LEFT))
+        assertFalse(model.selectionModeForPane(FileManagerPane.RIGHT))
+
+        // Navigate RIGHT to a different directory that also contains a same-name report.txt
+        model.activatePane(FileManagerPane.RIGHT)
+        model.navigateToPath("/storage/other")
+        scheduler.runCurrent()
+        assertEquals(listOf("report.txt"), model.selectionForPane(FileManagerPane.LEFT).map { it.name })
+        assertTrue(model.selectionForPane(FileManagerPane.RIGHT).isEmpty())
+
+        model.toggleSelection(model.files.single { it.name == "report.txt" })
+        assertEquals(listOf("report.txt"), model.selectionForPane(FileManagerPane.LEFT).map { it.name })
+        assertEquals(listOf("report.txt"), model.selectionForPane(FileManagerPane.RIGHT).map { it.name })
+
+        // Clearing RIGHT selection leaves LEFT selection intact.
+        model.clearActiveSelection()
+        assertTrue(model.selectionForPane(FileManagerPane.RIGHT).isEmpty())
+        assertEquals(listOf("report.txt"), model.selectionForPane(FileManagerPane.LEFT).map { it.name })
+    }
+
+    @Test fun `selection persists across sort filter and batch transfer draft then clears cleanly on back`() = runTest(dispatcher) {
+        entries = listOf(entry("zeta.txt", size = 30), entry("alpha.txt", size = 10), entry("beta.txt", size = 20))
+        val model = model()
+        model.activatePane(FileManagerPane.LEFT)
+        model.toggleSelection(model.files.single { it.name == "alpha.txt" })
+        model.toggleSelection(model.files.single { it.name == "zeta.txt" })
+
+        // Sorting preserves selection and keeps pane isolation.
+        model.selectSortMode(FileManagerSortMode.SIZE)
+        scheduler.runCurrent()
+        assertEquals(setOf("alpha.txt", "zeta.txt"), model.selectionForPane(FileManagerPane.LEFT).map { it.name }.toSet())
+        assertTrue(model.selectionForPane(FileManagerPane.RIGHT).isEmpty())
+
+        // Filtering retains visible selected matches without touching RIGHT pane.
+        model.setDirectoryFilter("alpha")
+        assertEquals(listOf("alpha.txt"), model.selectionForPane(FileManagerPane.LEFT).map { it.name })
+        model.setDirectoryFilter("")
+        assertEquals(listOf("alpha.txt"), model.selectionForPane(FileManagerPane.LEFT).map { it.name })
+
+        // Starting a batch transfer draft targets the opposite pane without losing selection until browsed.
+        model.beginSelectionTransfer(move = false)
+        assertNotNull(model.transferDraft)
+        assertEquals(FileManagerPane.LEFT, model.transferDraft!!.sourcePane)
+        assertEquals(listOf("alpha.txt"), model.transferDraft!!.files.map { it.name })
+        model.dismissTransferDraft()
+        assertEquals(listOf("alpha.txt"), model.selectionForPane(FileManagerPane.LEFT).map { it.name })
+
+        // Back clears selection first without leaving current directory.
+        assertTrue(model.navigateBack())
+        assertTrue(model.selectionForPane(FileManagerPane.LEFT).isEmpty())
+        assertEquals("/storage/test", model.currentPath)
+    }
 }

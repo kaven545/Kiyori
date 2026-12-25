@@ -67,7 +67,7 @@ internal fun FileManagerCategoryBrowseTopBar(category: FileManagerCategory, grid
     val mist = kiyoriMistBackdropColors()
     Column(Modifier.fillMaxWidth()) {
         TopAppBar(
-            windowInsets = WindowInsets.statusBars,
+            windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
             expandedHeight = TopAppBarDefaults.TopAppBarExpandedHeight,
             title = { Text(label, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回上一级", Modifier.size(KiyoriSearchGeometry.icon.dp)) } },
@@ -102,7 +102,7 @@ internal fun FileManagerCategorySelectionTopBar(count: Int, onSelectAll: () -> U
     Column(Modifier.fillMaxWidth()) {
         Surface(color = containerColor, contentColor = contentColor) {
             // 与普通 TopAppBar 使用同一个高度和系统 inset，切换选择态时下方内容不移动。
-            Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)
+            Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                 .height(TopAppBarDefaults.TopAppBarExpandedHeight).padding(horizontal = 4.dp)) {
                 TextButton(onClick = onSelectAll, enabled = canSelectAll, shape = KiyoriUiShapes.control, modifier = Modifier.align(Alignment.CenterStart).heightIn(min = 48.dp)) {
                     Text("全选", color = accent.copy(alpha = if (canSelectAll) 1f else 0.38f), style = MaterialTheme.typography.bodyLarge)
@@ -176,9 +176,13 @@ internal data class FileManagerCategoryBarAction(val label: String, val icon: Im
 /** 文件管理、搜索与文档列表共用50dp五格带标签动作，不因文字增高。 */
 @Composable
 internal fun FileManagerCategorySelectionBar(actions: List<FileManagerCategoryBarAction>) {
-    com.kiyori.ui.components.KiyoriActionBar(actions.map { action ->
-        com.kiyori.ui.components.KiyoriBarAction(action.label, action.icon, action.tone.role, action.enabled, action.onClick)
-    })
+    val mist = kiyoriMistBackdropColors()
+    Column(Modifier.fillMaxWidth()) {
+        HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
+        com.kiyori.ui.components.KiyoriActionBar(actions.map { action ->
+            com.kiyori.ui.components.KiyoriBarAction(action.label, action.icon, action.tone.role, action.enabled, action.onClick)
+        })
+    }
 }
 
 /** 图片搜索只编辑局部草稿，关闭动画结束后一次应用。 */

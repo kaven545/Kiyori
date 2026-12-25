@@ -22,7 +22,9 @@ import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.core.tools.FileInspectionData
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.*
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.files.models.*
 import com.kiyori.feature.files.models.FileManagerConflictAction
 import com.kiyori.feature.files.models.FileManagerConflictDecision
@@ -35,6 +37,7 @@ import com.kiyori.feature.files.models.fileManagerLocationLabel
 import com.kiyori.feature.files.models.fileManagerTransferError
 import com.kiyori.feature.files.utils.formatFileSize
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import java.text.DateFormat
 import java.util.Date
@@ -45,11 +48,21 @@ private fun locationLabel(location: FileManagerLocation): String = fileManagerLo
 fun FileManagerClipboardBar(count: Int, move: Boolean, canPaste: Boolean, writing: Boolean,
     onPaste: () -> Unit, onClear: () -> Unit) {
     if (count == 0) return
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("待${if (move) "移动" else "复制"} $count 项", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
-            TextButton(onClick = onPaste, enabled = canPaste) { Text("粘贴到此处") }
-            IconButton(onClick = onClear, enabled = !writing) { Icon(Icons.Rounded.Close, "取消待粘贴项目", Modifier.size(20.dp)) }
+    val mist = kiyoriMistBackdropColors()
+    Column(Modifier.fillMaxWidth()) {
+        HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
+        Surface(color = mist.chromeFill, contentColor = MaterialTheme.colorScheme.onSurface) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                    .padding(start = 16.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("待${if (move) "移动" else "复制"} $count 项", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                TextButton(onClick = onPaste, enabled = canPaste, shape = KiyoriUiShapes.control) { Text("粘贴到此处") }
+                IconButton(onClick = onClear, enabled = !writing) { Icon(Icons.Rounded.Close, "取消待粘贴项目", Modifier.size(20.dp)) }
+            }
         }
     }
 }
@@ -208,55 +221,73 @@ fun FileManagerTransferDetails(
     onOpenDestination: () -> Unit,
 ) {
     if (!visible || state.total == 0) return
+    val mist = kiyoriMistBackdropColors()
+    val title = if (state.running) (if (state.move) "正在移动" else "正在复制") else (if (state.move) "移动结果" else "复制结果")
     KiyoriModalBottomDrawer(onDismissRequest = onDismiss) { dismissDrawer ->
-        Column(Modifier.fillMaxWidth().heightIn(max = 640.dp).padding(horizontal = 24.dp).padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(if (state.running) (if (state.move) "正在移动" else "正在复制") else (if (state.move) "移动结果" else "复制结果"), style = MaterialTheme.typography.titleLarge)
-            state.destination?.let {
-                Text(locationLabel(it), style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            }
-            if (state.running) {
-                LinearProgressIndicator(progress = { state.results.size.toFloat() / state.total }, modifier = Modifier.fillMaxWidth())
-                Text(if (state.stopRequested) "正在等待当前项目完成，随后停止" else
-                    "已处理 ${state.results.size}/${state.total} · ${state.currentName ?: "准备中"}")
-                TextButton(onClick = onStop, enabled = !state.stopRequested) { Text("完成当前项后停止") }
-            } else {
-                // FILE-05: 携带未清理暂存路径的条目计入需检查，不再隐藏在已完成计数中。
-                val completed = state.results.count { it.outcome == FileManagerTransferOutcome.COMPLETED && it.stagingPath == null }
-                val skipped = state.results.count { it.outcome == FileManagerTransferOutcome.SKIPPED && it.stagingPath == null }
-                val notStarted = state.results.count { it.outcome == FileManagerTransferOutcome.NOT_STARTED }
-                val attention = state.results.size - completed - skipped - notStarted
-                Text("完成 $completed · 跳过 $skipped · 未执行 $notStarted · 需检查 $attention")
-            }
-            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(state.results.indices.toList(), key = { index -> "$index:${state.results[index].name}" }) { index ->
-                    val item = state.results[index]
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(item.name, style = MaterialTheme.typography.titleSmall)
-                        val label = when {
-                            item.outcome == FileManagerTransferOutcome.COMPLETED && item.stagingPath != null -> "已写入目标，暂存清理待检查"
-                            item.outcome == FileManagerTransferOutcome.COMPLETED -> "已完成"
-                            item.outcome == FileManagerTransferOutcome.FAILED -> "失败"
-                            item.outcome == FileManagerTransferOutcome.COPIED_SOURCE_RETAINED && item.stagingPath != null -> "目标已写入，来源清理未完成"
-                            item.outcome == FileManagerTransferOutcome.COPIED_SOURCE_RETAINED -> "已复制，源仍保留"
-                            item.outcome == FileManagerTransferOutcome.SKIPPED -> "已跳过"
-                            item.outcome == FileManagerTransferOutcome.NOT_STARTED -> "未执行"
-                            else -> "结果未确认"
+        KiyoriDrawerScaffold(
+            title = title,
+            onClose = dismissDrawer,
+            scrollableContent = false,
+            footer = {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!state.running && state.results.any { it.outcome in setOf(FileManagerTransferOutcome.COMPLETED, FileManagerTransferOutcome.COPIED_SOURCE_RETAINED) }) {
+                        OutlinedButton(onClick = onOpenDestination, shape = KiyoriUiShapes.control, modifier = Modifier.fillMaxWidth()) {
+                            Text("查看目标目录")
                         }
-                        Text(label + (item.message?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodySmall)
-                        SelectionContainer {
-                            Column {
-                                item.destination?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                                item.stagingPath?.let { Text("需检查暂存/隔离位置：$it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                    }
+                    TextButton(onClick = dismissDrawer, shape = KiyoriUiShapes.control, modifier = Modifier.align(Alignment.End)) {
+                        Text(if (state.running) "继续浏览" else "关闭")
+                    }
+                }
+            },
+        ) {
+            Column(
+                Modifier.fillMaxWidth().weight(1f).padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                state.destination?.let {
+                    Text(locationLabel(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                }
+                if (state.running) {
+                    LinearProgressIndicator(progress = { state.results.size.toFloat() / state.total }, modifier = Modifier.fillMaxWidth())
+                    Text(if (state.stopRequested) "正在等待当前项目完成，随后停止" else
+                        "已处理 ${state.results.size}/${state.total} · ${state.currentName ?: "准备中"}")
+                    TextButton(onClick = onStop, enabled = !state.stopRequested, shape = KiyoriUiShapes.control) { Text("完成当前项后停止") }
+                } else {
+                    // FILE-05: 携带未清理暂存路径的条目计入需检查，不再隐藏在已完成计数中。
+                    val completed = state.results.count { it.outcome == FileManagerTransferOutcome.COMPLETED && it.stagingPath == null }
+                    val skipped = state.results.count { it.outcome == FileManagerTransferOutcome.SKIPPED && it.stagingPath == null }
+                    val notStarted = state.results.count { it.outcome == FileManagerTransferOutcome.NOT_STARTED }
+                    val attention = state.results.size - completed - skipped - notStarted
+                    Text("完成 $completed · 跳过 $skipped · 未执行 $notStarted · 需检查 $attention", style = MaterialTheme.typography.bodyMedium)
+                }
+                LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(state.results.indices.toList(), key = { index -> "$index:${state.results[index].name}" }) { index ->
+                        val item = state.results[index]
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(item.name, style = MaterialTheme.typography.titleSmall)
+                            val label = when {
+                                item.outcome == FileManagerTransferOutcome.COMPLETED && item.stagingPath != null -> "已写入目标，暂存清理待检查"
+                                item.outcome == FileManagerTransferOutcome.COMPLETED -> "已完成"
+                                item.outcome == FileManagerTransferOutcome.FAILED -> "失败"
+                                item.outcome == FileManagerTransferOutcome.COPIED_SOURCE_RETAINED && item.stagingPath != null -> "目标已写入，来源清理未完成"
+                                item.outcome == FileManagerTransferOutcome.COPIED_SOURCE_RETAINED -> "已复制，源仍保留"
+                                item.outcome == FileManagerTransferOutcome.SKIPPED -> "已跳过"
+                                item.outcome == FileManagerTransferOutcome.NOT_STARTED -> "未执行"
+                                else -> "结果未确认"
                             }
+                            Text(label + (item.message?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodySmall)
+                            SelectionContainer {
+                                Column {
+                                    item.destination?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                                    item.stagingPath?.let { Text("需检查暂存/隔离位置：$it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                                }
+                            }
+                            HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.rowDivider)
                         }
-                        HorizontalDivider()
                     }
                 }
             }
-            if (!state.running && state.results.any { it.outcome in setOf(FileManagerTransferOutcome.COMPLETED, FileManagerTransferOutcome.COPIED_SOURCE_RETAINED) })
-                OutlinedButton(onClick = onOpenDestination, modifier = Modifier.fillMaxWidth()) { Text("查看目标目录") }
-            TextButton(onClick = dismissDrawer) { Text(if (state.running) "继续浏览" else "关闭") }
         }
     }
 }

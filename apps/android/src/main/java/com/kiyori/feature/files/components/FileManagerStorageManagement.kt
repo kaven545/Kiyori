@@ -3,6 +3,7 @@ package com.kiyori.feature.files.components
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
@@ -12,14 +13,26 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.data.preferences.FileManagerSettings
 import com.ai.assistance.operit.data.preferences.validFileManagerStartPath
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTier
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.kiyoriSurfaceTier
 import com.kiyori.design.theme.resolveColors
+import com.kiyori.design.theme.resolveKiyoriIsDarkSurface
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 
@@ -38,6 +51,66 @@ internal fun FileManagerModalStorageDrawer(
         dismissLabel = "关闭存储侧栏", drawerContent = drawerContent,
         modifier = modifier, content = content,
     )
+}
+
+/**
+ * 文件管理统一晨雾玻璃侧栏容器：对齐 [com.kiyori.ui.components.KiyoriModalSideDrawer]，
+ * 使用不透明 [KiyoriSurfaceTier.SHEET] 回退底 + 晨雾光晕 + 28dp 末端连续圆角 + 0.5dp 边缘发丝线与顶边高光。
+ */
+@Composable
+internal fun FileManagerStorageDrawerSheet(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val isDarkSurface = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
+    val sheet = kiyoriSurfaceTier(KiyoriSurfaceTier.SHEET)
+    val mist = kiyoriMistBackdropColors()
+    val drawerShape = RoundedCornerShape(
+        topStart = 0.dp,
+        topEnd = 28.dp,
+        bottomEnd = 28.dp,
+        bottomStart = 0.dp,
+    )
+    Surface(
+        modifier = modifier
+            .fillMaxHeight()
+            .drawWithContent {
+                drawContent()
+                val strokePx = KiyoriSurfaceTokens.outlineWidth.toPx().coerceAtLeast(0.5.dp.toPx())
+                val edge = if (rtl) strokePx / 2f else size.width - strokePx / 2f
+                drawLine(
+                    color = sheet.hairline,
+                    start = Offset(edge, 28.dp.toPx()),
+                    end = Offset(edge, (size.height - 28.dp.toPx()).coerceAtLeast(28.dp.toPx())),
+                    strokeWidth = strokePx,
+                )
+                if (sheet.rim.alpha > 0f) {
+                    drawLine(
+                        brush = Brush.horizontalGradient(
+                            0f to sheet.rim,
+                            0.85f to sheet.rim.copy(alpha = sheet.rim.alpha * 0.4f),
+                            1f to Color.Transparent,
+                        ),
+                        start = Offset(0f, strokePx / 2f),
+                        end = Offset((size.width - 28.dp.toPx()).coerceAtLeast(0f), strokePx / 2f),
+                        strokeWidth = maxOf(strokePx, 0.8.dp.toPx()),
+                    )
+                }
+            },
+        shape = drawerShape,
+        color = sheet.fallbackFill,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shadowElevation = if (isDarkSurface) 20.dp else 14.dp,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .kiyoriMistBackdrop(mist, glow = true),
+        ) {
+            content()
+        }
+    }
 }
 
 /** SAF 的 repo 名称是后端身份，侧栏别名只改变显示，不能借重命名撤销授权或改写路径。 */
