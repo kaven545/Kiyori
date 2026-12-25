@@ -1,11 +1,11 @@
 package com.kiyori.feature.browser
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -14,27 +14,23 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
-import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.runtime.browser.browser.BrowserAdBlockState
 import com.kiyori.runtime.browser.browser.WebSessionBrowserSettings
 import com.kiyori.runtime.browser.browser.WebSessionSiteFeature
@@ -43,6 +39,8 @@ import com.kiyori.runtime.browser.browser.resolveWebSessionNetworkProxyDisabledD
 import com.kiyori.runtime.browser.browser.siteSettingsRule
 import com.kiyori.runtime.browser.browser.browserProxyResourceDomains
 import com.kiyori.ui.common.icons.KiyoriActionIcons
+import com.kiyori.ui.components.KiyoriGlassCard
+import com.kiyori.ui.components.KiyoriSwitch
 
 internal enum class WebSessionSiteSettingId {
     NETWORK_PROXY,
@@ -311,13 +309,11 @@ private fun WebSessionSiteSettingsContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(key = "site-settings-summary") {
-            Surface(
+            KiyoriGlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = KiyoriUiShapes.card,
-                color = toneColors.container.copy(alpha = 0.58f),
-                border = BorderStroke(1.dp, toneColors.icon.copy(alpha = 0.18f)),
-                tonalElevation = 0.dp,
-                shadowElevation = 0.dp,
+                cornerRadius = 16.dp,
+                containerColor = toneColors.container.copy(alpha = 0.58f),
+                borderColor = toneColors.icon.copy(alpha = 0.22f),
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
@@ -368,17 +364,12 @@ private fun WebSessionSiteSettingsContent(
         )
 
         item(key = "userscript-refresh-note") {
-            Surface(
+            val mistColors = kiyoriMistBackdropColors()
+            KiyoriGlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = KiyoriUiShapes.field,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border =
-                    BorderStroke(
-                        1.dp,
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                    ),
-                tonalElevation = 0.dp,
-                shadowElevation = 0.dp,
+                cornerRadius = 14.dp,
+                containerColor = mistColors.cardFill,
+                borderColor = mistColors.cardHairline,
             ) {
                 Text(
                     text =
@@ -402,7 +393,7 @@ private fun WebSessionSiteSettingsContent(
                             onSetAdBlockingDisabled(domain, false)
                         }
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.DeleteSweep,
@@ -430,29 +421,29 @@ private fun LazyListScope.browserSiteProxyDomains(
     val saved = browserSettings.siteSettingsRules
         .filter { WebSessionSiteFeature.DISABLE_NETWORK_PROXY in it.disabledFeatures }.map { it.domain }
     item(key = "proxy-resource-summary") {
-    Surface(shape = KiyoriUiShapes.card, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("资源域名直连", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-            Text("网页脚本、播放器和图片可能来自其他域名。以下为本页已观察到的未拦截请求，勾选后绕过应用代理。规则对所有标签中相同域名及子域名生效，系统 VPN/代理仍生效。",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (observed.isEmpty()) Text("暂无跨域资源；请先加载页面并执行有问题的操作。",
-                style = MaterialTheme.typography.bodySmall)
+        KiyoriGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 14.dp) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("资源域名直连", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                Text("网页脚本、播放器和图片可能来自其他域名。以下为本页已观察到的未拦截请求，勾选后绕过应用代理。规则对所有标签中相同域名及子域名生效，系统 VPN/代理仍生效。",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (observed.isEmpty()) Text("暂无跨域资源；请先加载页面并执行有问题的操作。",
+                    style = MaterialTheme.typography.bodySmall)
+            }
         }
     }
-    }
     items(observed, key = { "proxy-resource-$it" }) { host ->
-        Surface(shape = KiyoriUiShapes.card, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                val matched = resolveWebSessionNetworkProxyDisabledDomain(host, browserSettings.siteSettingsRules)
-                val inherited = matched != null && matched != host
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(host, style = MaterialTheme.typography.bodyMedium)
-                        if (inherited) Text("继承 $matched 的直连规则；可在下面移除", style = MaterialTheme.typography.bodySmall)
-                    }
-                    com.kiyori.ui.components.KiyoriSwitch(checked = matched != null, enabled = !inherited, onCheckedChange = { disabled ->
-                        onSetFeatureDisabled(host, WebSessionSiteFeature.DISABLE_NETWORK_PROXY, disabled)
-                    })
+        KiyoriGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 14.dp) {
+            val matched = resolveWebSessionNetworkProxyDisabledDomain(host, browserSettings.siteSettingsRules)
+            val inherited = matched != null && matched != host
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(host, style = MaterialTheme.typography.bodyMedium)
+                    if (inherited) Text("继承 $matched 的直连规则；可在下面移除", style = MaterialTheme.typography.bodySmall)
                 }
+                KiyoriSwitch(checked = matched != null, enabled = !inherited, onCheckedChange = { disabled ->
+                    onSetFeatureDisabled(host, WebSessionSiteFeature.DISABLE_NETWORK_PROXY, disabled)
+                })
+            }
         }
     }
     if (saved.isNotEmpty()) {
@@ -464,13 +455,19 @@ private fun LazyListScope.browserSiteProxyDomains(
             }
         }
         items(saved, key = { "proxy-saved-$it" }) { host ->
-            Surface(shape = KiyoriUiShapes.card, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(host, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        TextButton(onClick = { onSetFeatureDisabled(host, WebSessionSiteFeature.DISABLE_NETWORK_PROXY, false) }) {
-                            Text("移除")
-                        }
+            KiyoriGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 14.dp) {
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(host, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    TextButton(
+                        onClick = { onSetFeatureDisabled(host, WebSessionSiteFeature.DISABLE_NETWORK_PROXY, false) },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text("移除")
                     }
+                }
             }
         }
     }
@@ -506,17 +503,9 @@ private fun WebSessionSiteSettingsSectionCard(
                 modifier = Modifier.padding(top = 2.dp),
             )
         }
-        Surface(
+        KiyoriGlassCard(
             modifier = Modifier.fillMaxWidth(),
-            shape = KiyoriUiShapes.card,
-            color = MaterialTheme.colorScheme.surface,
-            border =
-                BorderStroke(
-                    1.dp,
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),
-                ),
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
+            cornerRadius = 14.dp,
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 section.settings.forEachIndexed { index, setting ->
@@ -638,7 +627,7 @@ private fun WebSessionSiteSettingRow(
                 fontWeight = FontWeight.Medium,
             )
         }
-        com.kiyori.ui.components.KiyoriSwitch(
+        KiyoriSwitch(
             checked = siteDisabled,
             onCheckedChange = onCheckedChange,
             enabled = enabled,

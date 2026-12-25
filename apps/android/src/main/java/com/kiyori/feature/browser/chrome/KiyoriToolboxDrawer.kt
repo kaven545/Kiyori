@@ -115,8 +115,20 @@ internal fun KiyoriToolboxDrawer(actions: List<KiyoriToolboxAction>, onDismiss: 
                 ) {
                     val mist = kiyoriMistBackdropColors()
                     val isDark = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
+                    val chromeLayout =
+                        resolveWebSessionBrowserChromeLayout(
+                            widthDp = maxWidth.value.coerceAtLeast(1f),
+                            heightDp = maxHeight.value.coerceAtLeast(1f),
+                        )
+                    val widthModifier =
+                        if (chromeLayout.shouldConstrainDrawerWidth()) {
+                            Modifier.widthIn(max = chromeLayout.drawerMaxWidthDp.dp)
+                        } else {
+                            Modifier
+                        }
                     Surface(
                         Modifier
+                            .then(widthModifier)
                             .fillMaxWidth()
                             .heightIn(max = maxHeight * 0.85f)
                             .drawWithContent {
@@ -155,6 +167,9 @@ internal fun KiyoriToolboxDrawer(actions: List<KiyoriToolboxAction>, onDismiss: 
                             Modifier
                                 .kiyoriMistBackdrop(mist, glow = false)
                                 .navigationBarsPadding()
+                                .windowInsetsPadding(
+                                    WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
+                                )
                                 .verticalScroll(rememberScrollState())
                                 .padding(
                                     start = WEB_SESSION_BROWSER_MENU_START_PADDING_DP.dp,

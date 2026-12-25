@@ -4,36 +4,48 @@ import android.net.Uri
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.FullscreenExit
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,16 +53,18 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -77,12 +91,17 @@ import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.treeEn
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.currentPluginRoute
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.popBrowserPluginRoute
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.pushBrowserPluginRoute
-import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.design.theme.KiyoriBrowserTheme
 import com.kiyori.design.theme.KiyoriMotion
-import com.kiyori.design.theme.rememberKiyoriReducedMotion
+import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.design.theme.resolveKiyoriIsDarkSurface
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.kiyoriPressScale
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
+import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.browser.WebSessionBrowserNetworkLog
 import com.kiyori.feature.browser.WebSessionBrowserSearchScreen
 import com.kiyori.feature.browser.WebSessionBrowserTopBar
@@ -124,6 +143,7 @@ import com.kiyori.runtime.player.PlayerSession
 import com.kiyori.runtime.player.PlayerSessionState
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.KiyoriPrimaryButton
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -306,9 +326,7 @@ internal fun WebSessionBrowserScreen(
     }
     var fullscreen by remember { mutableStateOf(false) }
     var imageModeSheet by remember { mutableStateOf(false) }
-    val displayScope = rememberCoroutineScope()
-    val themePreferences = remember(context) { UserPreferencesManager.getInstance(context) }
-    val dark = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
+    val reducedMotion = rememberKiyoriReducedMotion()
     BackHandler(enabled = fullscreen && LocalWebSessionBrowserSystemBackEnabled.current && hostState.sheetRoute == WebSessionBrowserSheetRoute.NONE && pageTools.selected == null) { fullscreen = false }
     LaunchedEffect(browserState.activeSessionId) { if (browserState.activeSessionId == null) fullscreen = false }
     if (imageModeSheet) BrowserImageModeSheet(browserSettings.imageMode, onDismiss = { imageModeSheet = false })
@@ -537,8 +555,18 @@ internal fun WebSessionBrowserScreen(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        // 顶栏原先持有状态栏 inset；隐藏后网页仍必须从系统状态栏下方开始。
-                        .then(if (fullscreen) Modifier.statusBarsPadding() else Modifier)
+                        // 顶栏原先持有状态栏与横屏刘海 inset；全屏隐藏顶栏后仍须避开顶部与侧边安全区。
+                        .then(
+                            if (fullscreen) {
+                                Modifier.windowInsetsPadding(
+                                    WindowInsets.safeDrawing.only(
+                                        WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
+                                    ),
+                                )
+                            } else {
+                                Modifier
+                            },
+                        )
                         .onSizeChanged { totalHeightPx = it.height }
             ) {
             if (!fullscreen) WebSessionBrowserTopBar(
@@ -626,38 +654,12 @@ internal fun WebSessionBrowserScreen(
                         .background(MaterialTheme.colorScheme.background)
             ) {
                 if (browserState.activeSessionId == null) {
-                    Surface(
+                    WebSessionBrowserEmptyTabState(
+                        onCreateNewTab = {
+                            openNewTabFromBrowser(browserState.defaultSessionProfile)
+                        },
                         modifier = Modifier.fillMaxSize(),
-                        color = MaterialTheme.colorScheme.background
-                    ) {
-                        Column(
-                            modifier =
-                                Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = 28.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            androidx.compose.material3.Icon(
-                                imageVector = Icons.Filled.Language,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = stringResource(R.string.web_session_no_tabs),
-                                style = MaterialTheme.typography.headlineSmall,
-                                textAlign = TextAlign.Center
-                            )
-                            Text(
-                                text = stringResource(R.string.web_session_new_tab),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(top = 8.dp)
-                            )
-                        }
-                    }
+                    )
                 } else {
                     val browserHostBackgroundColor = MaterialTheme.colorScheme.background.toArgb()
                     Box(
@@ -786,12 +788,37 @@ internal fun WebSessionBrowserScreen(
             }
         }
 
-        if (fullscreen) FilledIconButton(
-            onClick = { fullscreen = false },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).size(48.dp),
-        ) { Icon(Icons.Outlined.FullscreenExit, contentDescription = "退出全屏") }
+        if (fullscreen) {
+            val exitInteraction = remember { MutableInteractionSource() }
+            val mistColors = kiyoriMistBackdropColors()
+            FilledIconButton(
+                onClick = { fullscreen = false },
+                interactionSource = exitInteraction,
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = mistColors.chromeFallbackFill,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ),
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .windowInsetsPadding(
+                            WindowInsets.safeDrawing.only(
+                                WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal,
+                            ),
+                        )
+                        .padding(12.dp)
+                        .size(48.dp)
+                        .kiyoriPressScale(exitInteraction),
+            ) {
+                Icon(Icons.Outlined.FullscreenExit, contentDescription = "退出全屏")
+            }
+        }
 
-        if (hostState.isSearchVisible) {
+        AnimatedVisibility(
+            visible = hostState.isSearchVisible,
+            enter = fadeIn(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+            exit = fadeOut(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+        ) {
             WebSessionBrowserSearchScreen(
                 currentUrl = displayedUrl,
                 currentTitle = displayedPageTitle,
@@ -1815,15 +1842,81 @@ private fun WebSessionBrowserDrawerContent(
     }
 
 @Composable
+internal fun WebSessionBrowserEmptyTabState(
+    onCreateNewTab: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val mistColors = kiyoriMistBackdropColors()
+    val blueColors = KiyoriSemanticTone.BLUE.resolveColors()
+    Box(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .kiyoriMistBackdrop(mistColors),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .widthIn(max = 360.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Surface(
+                modifier = Modifier.size(64.dp),
+                shape = CircleShape,
+                color = blueColors.container,
+                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mistColors.pillHairline),
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Filled.Language,
+                        contentDescription = null,
+                        tint = blueColors.icon,
+                        modifier = Modifier.size(30.dp),
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = stringResource(R.string.web_session_no_tabs),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(modifier = Modifier.height(18.dp))
+            KiyoriPrimaryButton(
+                text = stringResource(R.string.web_session_new_tab),
+                icon = Icons.Outlined.Add,
+                onClick = onCreateNewTab,
+            )
+        }
+    }
+}
+
+@Composable
 private fun BrowserDownloadSummaryBar(
     activeCount: Int,
     overallProgress: Float?,
     onClick: () -> Unit
 ) {
+    val mistColors = kiyoriMistBackdropColors()
+    val interaction = remember { MutableInteractionSource() }
     Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-            shape = KiyoriUiShapes.control,
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp)
+                .kiyoriPressScale(interaction)
+                .clip(KiyoriUiShapes.control),
+        shape = KiyoriUiShapes.control,
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mistColors.pillHairline),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp
     ) {
@@ -1831,14 +1924,21 @@ private fun BrowserDownloadSummaryBar(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = onClick)
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .heightIn(min = 48.dp)
+                    .clickable(
+                        interactionSource = interaction,
+                        indication = ripple(),
+                        role = Role.Button,
+                        onClick = onClick,
+                    )
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = stringResource(R.string.web_session_downloads_active_bar, activeCount),
                 style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer
             )
             Text(
@@ -1846,7 +1946,8 @@ private fun BrowserDownloadSummaryBar(
                     overallProgress?.let { progress ->
                         "${(progress * 100f).toInt()}%"
                     } ?: stringResource(R.string.web_session_downloads_active_unknown),
-                style = MaterialTheme.typography.labelMedium,
+                style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelMedium),
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onPrimaryContainer
             )
         }

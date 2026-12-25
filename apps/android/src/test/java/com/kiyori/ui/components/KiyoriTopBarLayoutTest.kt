@@ -75,8 +75,11 @@ class KiyoriTopBarLayoutTest {
                 assertEquals(width - 200f, actionStrip.left, .1f)
                 val settings = rendered.actions().filter { it.label().startsWith("设置") }
                 val ai = rendered.actions().filter { it.label().startsWith("AI") }
-                val files = rendered.actions().filter { it.label() in listOf("搜索当前列", "筛选当前列", "排序当前列", "上一级", "刷新当前列") }
-                assertEquals(4, settings.size); assertEquals(4, ai.size); assertEquals(5, files.size)
+                val files = rendered.actions().filter {
+                    it.label() in listOf("搜索当前列", "筛选当前列", "排序当前列", "上一级", "刷新当前列", "更多视图操作")
+                }
+                val expectedFileActionCount = if (width < 360 || (width == 600 && font >= 2f && files.size == 3)) 3 else 5
+                assertEquals(4, settings.size); assertEquals(4, ai.size); assertEquals(expectedFileActionCount, files.size)
                 for (group in listOf(settings, ai, files)) {
                     group.forEachIndexed { index, node ->
                         assertEquals(48f, node.boundsInRoot.width, .1f)
@@ -87,8 +90,10 @@ class KiyoriTopBarLayoutTest {
                 }
                 assertEquals(32f, settings.first().boundsInRoot.center.y, .1f)
                 assertEquals(96f, ai.first().boundsInRoot.center.y, .1f)
-                assertEquals(if (width < 352) 216f else 160f, files.first().boundsInRoot.center.y, .1f)
-                assertNotNull(files[3].config.getOrNull(SemanticsProperties.Disabled))
+                // 窄屏已将次级操作收进溢出菜单，不再拆出第三层顶栏，始终与单行顶栏对齐（160f）。
+                assertEquals(160f, files.first().boundsInRoot.center.y, .1f)
+                val upAction = files.first { it.label() == "上一级" }
+                assertNotNull(upAction.config.getOrNull(SemanticsProperties.Disabled))
                 assertTrue(icons.isNotEmpty())
                 icons.forEach { assertEquals(22f, it.width, .1f); assertEquals(22f, it.height, .1f) }
             }

@@ -46,25 +46,63 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.LocalKiyoriResolvedAppearance
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.files.models.FileItem
 import com.kiyori.feature.files.utils.formatFileSize
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 
 /** 图标独占左侧，名称最多四行，时间与大小共享右侧单行；触摸区域至少 48 dp，视觉层裁切至 12 dp 圆角内收轮廓。 */
 @OptIn(ExperimentalFoundationApi::class)
-private val FILE_LIST_DATE_MINUTES_FORMATTER: java.time.format.DateTimeFormatter =
-    java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
-private val FILE_LIST_DATE_SECONDS_FORMATTER: java.time.format.DateTimeFormatter =
-    java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+private val FILE_LIST_DATE_MINUTES_FORMATTER: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+private val FILE_LIST_DATE_SECONDS_FORMATTER: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+private val FILE_LIST_TIME_MINUTES_FORMATTER: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("HH:mm")
+private val FILE_LIST_TIME_SECONDS_FORMATTER: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("HH:mm:ss")
+private val FILE_LIST_MONTH_DAY_FORMATTER: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("MM-dd")
+private val FILE_LIST_YEAR_MONTH_DAY_FORMATTER: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("yyyy-MM-dd")
 
 internal fun formatFileListTimestamp(epochMillis: Long, showSeconds: Boolean): String {
     if (epochMillis <= 0L) return ""
     val formatter = if (showSeconds) FILE_LIST_DATE_SECONDS_FORMATTER else FILE_LIST_DATE_MINUTES_FORMATTER
-    return java.time.Instant.ofEpochMilli(epochMillis)
-        .atZone(java.time.ZoneId.systemDefault())
+    return Instant.ofEpochMilli(epochMillis)
+        .atZone(ZoneId.systemDefault())
         .format(formatter)
+}
+
+/**
+ * 对齐 dsh-Go `fileTimeLabel` 的人性化相对时间格式：
+ * 今天显示 `HH:mm`（开启秒数时 `HH:mm:ss`），昨天显示 `昨天 HH:mm`，同年显示 `MM-dd`，跨年显示 `yyyy-MM-dd`。
+ */
+internal fun formatFileRelativeTimestamp(
+    epochMillis: Long,
+    nowMillis: Long = System.currentTimeMillis(),
+    showSeconds: Boolean = false,
+    zoneId: ZoneId = ZoneId.systemDefault(),
+): String {
+    if (epochMillis <= 0L) return ""
+    val target = Instant.ofEpochMilli(epochMillis).atZone(zoneId)
+    val now = Instant.ofEpochMilli(nowMillis).atZone(zoneId)
+    val daysDiff = ChronoUnit.DAYS.between(target.toLocalDate(), now.toLocalDate())
+    val timeText = target.format(
+        if (showSeconds) FILE_LIST_TIME_SECONDS_FORMATTER else FILE_LIST_TIME_MINUTES_FORMATTER,
+    )
+    return when {
+        daysDiff == 0L -> timeText
+        daysDiff == 1L -> "昨天 $timeText"
+        target.year == now.year -> target.format(FILE_LIST_MONTH_DAY_FORMATTER)
+        else -> target.format(FILE_LIST_YEAR_MONTH_DAY_FORMATTER)
+    }
 }
 
 @Composable
@@ -83,6 +121,7 @@ fun FileListItem(
     isDropTarget: Boolean = false,
 ) {
     val displaySettings = LocalFileManagerDisplaySettings.current
+    val compactDensity = LocalKiyoriResolvedAppearance.current?.config?.compactDensity == true
     val baseHeight = 48.dp
     val scale = itemSize.coerceIn(0.8f, 1.3f)
     val iconSize = 30.dp * scale
@@ -92,7 +131,7 @@ fun FileListItem(
     val maxDragPx = with(LocalDensity.current) { maxDrag.toPx() }.coerceAtLeast(1f)
     val swipeThresholdPx = maxDragPx * 0.65f
     val dateLabel = remember(file.lastModified, file.lastModifiedLabel, displaySettings.showSeconds) {
-        if (file.lastModified > 0) formatFileListTimestamp(file.lastModified, displaySettings.showSeconds)
+        if (file.lastModified > 0) formatFileRelativeTimestamp(file.lastModified, showSeconds = displaySettings.showSeconds)
         else file.lastModifiedLabel.trim()
     }
     val latestSwipe by rememberUpdatedState(onSwipeRight)
@@ -130,6 +169,18 @@ fun FileListItem(
     val itemShape = remember { RoundedCornerShape(12.dp) }
     val swipeProgress = (abs(rowOffset) / swipeThresholdPx).coerceIn(0f, 1f)
     val swipeTriggered = swipeProgress >= 1f
+    // 横滑跨越 65% 触发阈值瞬间给出一次干脆的机械触觉反馈，撤回阈值下方则重置以便再次跨越。
+    var swipeThresholdTicked by remember(file.name, file.fullPath) { mutableStateOf(false) }
+    LaunchedEffect(dragging, swipeTriggered, file.name) {
+        if (!dragging || file.name == "..") {
+            swipeThresholdTicked = false
+        } else if (swipeTriggered && !swipeThresholdTicked) {
+            swipeThresholdTicked = true
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        } else if (!swipeTriggered && swipeThresholdTicked) {
+            swipeThresholdTicked = false
+        }
+    }
 
     // 固定窗格裁切整行位移，图标、名称、元信息与背景同步移动，不侵入另一栏。
     Box(Modifier.fillMaxWidth().clipToBounds()) {
@@ -203,7 +254,9 @@ fun FileListItem(
                             // 阈值使用 dp，左右完全一致；短横移和取消不改变选择，也不触发打开。
                             if (abs(dragDistance) >= maxDrag.toPx() * 0.65f) {
                                 latestSwipe()
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                if (!swipeThresholdTicked) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
                             }
                             dragDistance = 0f
                             dragging = false
@@ -216,7 +269,12 @@ fun FileListItem(
                     interactionSource = interactionSource,
                     indication = null,
                     onClickLabel = if (selectionMode && file.name != "..") "切换选择" else "打开",
-                    onClick = { latestClick() },
+                    onClick = {
+                        if (selectionMode && file.name != "..") {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        latestClick()
+                    },
                     onLongClickLabel = "文件操作",
                     onLongClick = {
                         if (file.name != "..") {
@@ -230,7 +288,7 @@ fun FileListItem(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                    .padding(horizontal = 6.dp, vertical = if (compactDensity) 1.dp else 2.dp)
                     .clip(itemShape)
                     .background(tokens.containerColor)
                     .indication(
@@ -265,10 +323,11 @@ fun FileListItem(
                     }
                     .alpha(tokens.contentAlpha),
             ) {
+                val rowVerticalPadding = if (compactDensity) 3.dp else 5.dp
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = leftPadding, end = 6.dp, top = 5.dp, bottom = 5.dp),
+                        .padding(start = leftPadding, end = 6.dp, top = rowVerticalPadding, bottom = rowVerticalPadding),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     // 固定尺寸图标槽：勾选徽标与只读徽标仅叠于角部，绝不改变行高、文件名起始 X 或挤压缩略图。
@@ -286,7 +345,7 @@ fun FileListItem(
                             FileSelectionCornerBadge(
                                 selected = isSelected,
                                 tokens = tokens,
-                                badgeSize = (iconSize * 0.48f).coerceIn(13.dp, 17.dp),
+                                badgeSize = (iconSize * 0.58f).coerceIn(16.dp, 18.dp),
                                 modifier = Modifier.align(Alignment.BottomEnd),
                             )
                         } else if (isReadOnly && file.name != "..") {
@@ -336,7 +395,7 @@ fun FileListItem(
                                 else file.directoryContentSize?.let(::formatFileSize)
                                     ?: if (file.directorySizeUnavailable) "大小不可用" else "大小 —",
                                 if (isReadOnly) "只读" else null,
-                            ).joinToString(" ")
+                            ).joinToString(" · ")
                             FileManagerFittedText(
                                 text = metaText,
                                 modifier = Modifier.fillMaxWidth(),
@@ -354,22 +413,22 @@ fun FileListItem(
     }
 }
 
-/** 稳定的图标角标勾选徽标：带高对比描边环，在照片缩略图、浅雾、深板岩与壁纸上均清晰可辨。 */
+/** 稳定的图标角标勾选徽标：18dp 高对比描边环，在照片缩略图、浅雾、深板岩与小比例行高上均清晰可辨。 */
 @Composable
 internal fun FileSelectionCornerBadge(
     selected: Boolean,
     tokens: FileItemVisualTokens,
-    badgeSize: Dp = 15.dp,
+    badgeSize: Dp = 18.dp,
     modifier: Modifier = Modifier,
 ) {
-    val backgroundColor = if (selected) tokens.indicatorColor else tokens.indicatorRingColor.copy(alpha = 0.88f)
-    val borderColor = if (selected) tokens.indicatorRingColor else tokens.indicatorColor.copy(alpha = 0.72f)
+    val backgroundColor = if (selected) tokens.indicatorColor else tokens.unselectedBadgeFill
+    val borderColor = if (selected) tokens.indicatorRingColor else tokens.unselectedBadgeBorder
     Box(
         modifier = modifier
             .size(badgeSize)
             .clip(CircleShape)
             .background(backgroundColor)
-            .border(width = 1.25.dp, color = borderColor, shape = CircleShape),
+            .border(width = 1.5.dp, color = borderColor, shape = CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         if (selected) {
@@ -377,7 +436,7 @@ internal fun FileSelectionCornerBadge(
                 imageVector = Icons.Rounded.Check,
                 contentDescription = null,
                 tint = tokens.onIndicatorColor,
-                modifier = Modifier.size(badgeSize * 0.68f),
+                modifier = Modifier.size(badgeSize * 0.66f),
             )
         }
     }

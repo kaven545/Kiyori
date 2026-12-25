@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -14,16 +15,24 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Fullscreen
@@ -35,17 +44,32 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
+import com.kiyori.design.theme.resolveKiyoriIsDarkSurface
 import java.net.URI
 import java.util.Locale
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -108,6 +132,13 @@ internal fun WebSessionBrowserMenuDrawer(
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val availableHeight = maxHeight
+        val chromeLayout =
+            resolveWebSessionBrowserChromeLayout(
+                widthDp = maxWidth.value.coerceAtLeast(1f),
+                heightDp = maxHeight.value.coerceAtLeast(1f),
+            )
+        val mistColors = kiyoriMistBackdropColors()
+        val isDark = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
         AnimatedVisibility(
             visible = isVisible,
             modifier = Modifier.fillMaxSize(),
@@ -134,33 +165,85 @@ internal fun WebSessionBrowserMenuDrawer(
             exit = fadeOut(KiyoriMotion.fastEffectsSpec(reducedMotion)) +
                 slideOutVertically(KiyoriMotion.fastEffectsSpec(reducedMotion)) { it / 4 },
         ) {
+            val widthModifier =
+                if (chromeLayout.shouldConstrainDrawerWidth()) {
+                    Modifier.widthIn(max = chromeLayout.drawerMaxWidthDp.dp)
+                } else {
+                    Modifier
+                }
             Surface(
                 modifier = Modifier
+                    .then(widthModifier)
                     .fillMaxWidth()
                     .heightIn(max = availableHeight)
+                    .drawWithContent {
+                        drawContent()
+                        val strokePx = KiyoriSurfaceTokens.outlineWidth.toPx().coerceAtLeast(0.5.dp.toPx())
+                        val half = strokePx / 2f
+                        val radiusPx = 28.dp.toPx()
+                        drawRoundRect(
+                            color = mistColors.sheetHairline,
+                            topLeft = Offset(half, half),
+                            size = Size(size.width - strokePx, size.height + radiusPx),
+                            cornerRadius = CornerRadius(radiusPx, radiusPx),
+                            style = Stroke(width = strokePx),
+                        )
+                        if (mistColors.sheetRim.alpha > 0f) {
+                            drawRoundRect(
+                                brush = Brush.verticalGradient(
+                                    0f to mistColors.sheetRim,
+                                    0.22f to Color.Transparent,
+                                    startY = 0f,
+                                    endY = minOf(size.height, 120.dp.toPx()),
+                                ),
+                                topLeft = Offset(half, half),
+                                size = Size(size.width - strokePx, size.height + radiusPx),
+                                cornerRadius = CornerRadius(radiusPx, radiusPx),
+                                style = Stroke(width = maxOf(strokePx, 0.9.dp.toPx())),
+                            )
+                        }
+                    }
                     .semantics {
                         contentDescription = menuTitle
                     },
                 shape = KiyoriUiShapes.sheet,
-                color = kiyoriSurfaceColors().sheet,
+                color = mistColors.sheetFallbackFill,
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 tonalElevation = 0.dp,
-                shadowElevation = KiyoriSurfaceTokens.sheetElevation,
+                shadowElevation = if (isDark) 24.dp else 16.dp,
             ) {
                 Column(
                     modifier =
                         Modifier
                             .fillMaxWidth()
+                            .kiyoriMistBackdrop(mistColors, glow = false)
                             .verticalScroll(rememberScrollState())
                             .navigationBarsPadding()
+                            .windowInsetsPadding(
+                                WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
+                            )
                             .padding(
                                 start = WEB_SESSION_BROWSER_MENU_START_PADDING_DP.dp,
-                                top = WEB_SESSION_BROWSER_MENU_TOP_PADDING_DP.dp,
+                                top = 12.dp,
                                 end = WEB_SESSION_BROWSER_MENU_END_PADDING_DP.dp,
                                 bottom = 0.dp,
                             ),
                     verticalArrangement = Arrangement.spacedBy(WEB_SESSION_BROWSER_MENU_ROW_SPACING_DP.dp),
                 ) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Spacer(
+                            modifier = Modifier
+                                .width(36.dp)
+                                .height(4.dp)
+                                .background(
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f),
+                                    KiyoriUiShapes.pill,
+                                ),
+                        )
+                    }
                     val showQuickPageBar =
                         hasPage &&
                             pageUrl.isNotBlank() &&
@@ -288,16 +371,19 @@ private fun BrowserMenuPageContextStrip(
     val isHttps = pageUrl.startsWith("https://", ignoreCase = true)
     val greenColors = KiyoriSemanticTone.GREEN.resolveColors()
     val purpleColors = KiyoriSemanticTone.PURPLE.resolveColors()
+    val mistColors = kiyoriMistBackdropColors()
+    val haptic = LocalHapticFeedback.current
     Surface(
         modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
         shape = KiyoriUiShapes.control,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = mistColors.cardFill,
+        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mistColors.cardHairline),
         tonalElevation = 0.dp,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Icon(
                 imageVector = when {
@@ -331,22 +417,38 @@ private fun BrowserMenuPageContextStrip(
                 )
             }
             onCopyUrl?.let { copy ->
-                IconButton(onClick = copy, modifier = Modifier.size(36.dp)) {
+                val copyInteraction = remember { MutableInteractionSource() }
+                IconButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        copy()
+                    },
+                    interactionSource = copyInteraction,
+                    modifier = Modifier.size(48.dp).kiyoriPressScale(copyInteraction),
+                ) {
                     Icon(
                         imageVector = Icons.Outlined.ContentCopy,
                         contentDescription = "复制当前链接",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(17.dp),
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
             onSharePage?.let { share ->
-                IconButton(onClick = share, modifier = Modifier.size(36.dp)) {
+                val shareInteraction = remember { MutableInteractionSource() }
+                IconButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        share()
+                    },
+                    interactionSource = shareInteraction,
+                    modifier = Modifier.size(48.dp).kiyoriPressScale(shareInteraction),
+                ) {
                     Icon(
                         imageVector = Icons.Outlined.Share,
                         contentDescription = "分享当前网页",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(17.dp),
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
@@ -369,14 +471,28 @@ private fun MenuRow(vararg actions: MenuAction) {
 
 @Composable
 private fun RowScope.MenuCell(action: MenuAction) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val haptic = LocalHapticFeedback.current
     Column(
         modifier = Modifier
             .weight(1f)
+            .heightIn(min = 48.dp)
+            .kiyoriPressScale(interactionSource, enabled = action.enabled)
+            .clip(KiyoriUiShapes.control)
+            .clickable(
+                enabled = action.enabled,
+                interactionSource = interactionSource,
+                indication = ripple(),
+                role = Role.Button,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    action.onClick()
+                },
+            )
             .padding(
                 horizontal = WEB_SESSION_BROWSER_MENU_CELL_HORIZONTAL_PADDING_DP.dp,
                 vertical = WEB_SESSION_BROWSER_MENU_CELL_VERTICAL_PADDING_DP.dp,
             )
-            .clickable(enabled = action.enabled, role = Role.Button, onClick = action.onClick)
             .semantics(mergeDescendants = true) {
                 contentDescription = action.title
                 role = Role.Button

@@ -46,6 +46,10 @@ internal data class WebSessionBrowserChromeLayout(
     val drawerPartialFraction: Float,
 )
 
+/** 中屏与大屏平板统一居中并约束抽屉内容宽度；手机端保持铺满避免产生窄缝。 */
+internal fun WebSessionBrowserChromeLayout.shouldConstrainDrawerWidth(): Boolean =
+    tabColumnCount >= 3
+
 internal fun resolveWebSessionBrowserChromeLayout(
     widthDp: Float,
     heightDp: Float,

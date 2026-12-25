@@ -17,17 +17,21 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -79,11 +83,13 @@ import androidx.core.graphics.drawable.toDrawable
 import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.ui.components.KiyoriDialogOwnsScrim
+import com.kiyori.ui.components.KiyoriEmptyState
 import com.kiyori.runtime.browser.browser.BROWSER_READER_EXTRACTION_SCRIPT
 import com.kiyori.runtime.browser.browser.BROWSER_READER_FONT_SCALES
 import com.kiyori.runtime.browser.browser.BROWSER_READER_MAX_CHARACTERS
@@ -236,7 +242,11 @@ internal fun BrowserReaderScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .background(READER_BACKGROUND)
-                .statusBarsPadding()
+                .windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(
+                        WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
+                    ),
+                )
                 .navigationBarsPadding(),
         ) {
             val listState = rememberLazyListState()
@@ -478,7 +488,11 @@ private fun BrowserReaderFontPanel(scale: Float, onScaleChange: (Float) -> Unit)
                 modifier = Modifier.size(18.dp),
             )
         }
-        TextButton(onClick = { onScaleChange(1.0f) }, enabled = index != BROWSER_READER_FONT_SCALES.indexOf(1.0f)) {
+        TextButton(
+            onClick = { onScaleChange(1.0f) },
+            enabled = index != BROWSER_READER_FONT_SCALES.indexOf(1.0f),
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) {
             Text(
                 text = stringResource(R.string.web_session_reader_font_reset),
                 color = READER_ACCENT,
@@ -524,41 +538,40 @@ private fun BrowserReaderStatus(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        if (showProgress) {
+    if (showProgress) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
             CircularProgressIndicator(
                 modifier = Modifier.size(22.dp),
                 strokeWidth = 2.dp,
                 color = READER_ACCENT,
             )
             Spacer(modifier = Modifier.height(14.dp))
-        }
-        Text(
-            text = title,
-            color = READER_TEXT,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Medium,
-        )
-        if (!description.isNullOrBlank()) {
-            Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = description,
-                color = READER_SECONDARY_TEXT,
-                style = MaterialTheme.typography.bodyMedium,
-                lineHeight = 20.sp,
+                text = title,
+                color = READER_TEXT,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium,
             )
         }
-        if (actionLabel != null && onAction != null) {
-            Spacer(modifier = Modifier.height(10.dp))
-            TextButton(onClick = onAction) {
-                Text(text = actionLabel, color = READER_ACCENT, style = MaterialTheme.typography.bodyMedium)
-            }
+    } else {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            KiyoriEmptyState(
+                title = title,
+                icon = Icons.Outlined.ErrorOutline,
+                tone = KiyoriSemanticTone.BLUE,
+                message = description,
+                actionLabel = actionLabel,
+                onAction = onAction,
+            )
         }
     }
 }

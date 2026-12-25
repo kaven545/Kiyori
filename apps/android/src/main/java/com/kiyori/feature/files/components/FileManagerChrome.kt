@@ -2,18 +2,22 @@ package com.kiyori.feature.files.components
 
 import android.os.Environment
 import android.os.StatFs
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.Sort
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowUpward
@@ -37,7 +41,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -57,6 +64,7 @@ import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.rememberKiyoriUiTokens
 import com.kiyori.design.theme.resolveColors
@@ -76,7 +84,91 @@ import com.kiyori.ui.components.KiyoriTopBarActions
 import com.kiyori.ui.components.kiyoriIconColor
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+internal data class FileBreadcrumbSegment(
+    val label: String,
+    val targetPath: String,
+)
+
+/**
+ * 将本地 Android/Linux 路径、回收站路径或压缩包虚拟路径（含嵌套 `!/`）拆解为可点面包屑胶囊序列，
+ * 折叠 `/storage/emulated/0` 与 `/sdcard` 为友好根标签「内部存储」，并保留每一级的精确跳转路径。
+ */
+internal fun resolveFileBreadcrumbSegments(path: String): List<FileBreadcrumbSegment> {
+    val trimmed = path.trim()
+    if (trimmed.isEmpty() || trimmed == "/") {
+        return listOf(FileBreadcrumbSegment(label = "/", targetPath = "/"))
+    }
+    if (trimmed == "/回收站" || trimmed == "/回收站/") {
+        return listOf(FileBreadcrumbSegment(label = "回收站", targetPath = "/回收站"))
+    }
+
+    val archiveParts = trimmed.split("!/")
+    val segments = mutableListOf<FileBreadcrumbSegment>()
+    val basePart = archiveParts.first()
+
+    fun appendFsSegments(rawPath: String, isArchiveFileLeaf: Boolean) {
+        val normalized = rawPath.replace(Regex("/+"), "/").let {
+            if (it.length > 1) it.trimEnd('/') else it
+        }
+        val (rootPrefix, rootLabel, remainder) = when {
+            normalized == "/storage/emulated/0" ->
+                Triple("/storage/emulated/0", "内部存储", "")
+            normalized.startsWith("/storage/emulated/0/") ->
+                Triple("/storage/emulated/0", "内部存储", normalized.removePrefix("/storage/emulated/0/"))
+            normalized == "/sdcard" ->
+                Triple("/sdcard", "内部存储", "")
+            normalized.startsWith("/sdcard/") ->
+                Triple("/sdcard", "内部存储", normalized.removePrefix("/sdcard/"))
+            normalized.startsWith("/") ->
+                Triple("/", "/", normalized.removePrefix("/"))
+            else ->
+                Triple("", "", normalized)
+        }
+
+        if (rootLabel.isNotEmpty()) {
+            segments += FileBreadcrumbSegment(label = rootLabel, targetPath = rootPrefix)
+        }
+        val children = remainder.split('/').filter { it.isNotEmpty() }
+        var current = rootPrefix
+        children.forEachIndexed { index, part ->
+            current = when {
+                current.isEmpty() -> part
+                current == "/" -> "/$part"
+                else -> "$current/$part"
+            }
+            val isLeaf = isArchiveFileLeaf && index == children.lastIndex
+            segments += FileBreadcrumbSegment(
+                label = part,
+                targetPath = if (isLeaf) "$current!/" else current,
+            )
+        }
+    }
+
+    if (archiveParts.size == 1) {
+        appendFsSegments(basePart, isArchiveFileLeaf = false)
+    } else {
+        appendFsSegments(basePart, isArchiveFileLeaf = true)
+        var archivePrefix = basePart.replace(Regex("/+"), "/").trimEnd('/') + "!/"
+        for (i in 1 until archiveParts.size) {
+            val isLastChunk = i == archiveParts.lastIndex
+            val innerParts = archiveParts[i].split('/').filter { it.isNotEmpty() }
+            var relPath = ""
+            innerParts.forEachIndexed { idx, part ->
+                relPath = if (relPath.isEmpty()) part else "$relPath/$part"
+                val isNestedArchiveLeaf = !isLastChunk && idx == innerParts.lastIndex
+                val target = if (isNestedArchiveLeaf) "$archivePrefix$relPath!/" else "$archivePrefix$relPath"
+                segments += FileBreadcrumbSegment(label = part, targetPath = target)
+            }
+            if (!isLastChunk) {
+                archivePrefix = "$archivePrefix$relPath!/"
+            }
+        }
+    }
+
+    return segments.ifEmpty { listOf(FileBreadcrumbSegment(label = "/", targetPath = "/")) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun FileManagerTopBar(
     currentPath: String,
@@ -85,10 +177,13 @@ fun FileManagerTopBar(
     onExitFileManager: () -> Unit, onPathClick: () -> Unit, onOpenStorageDrawer: () -> Unit,
     onShowSearchDialog: () -> Unit, onShowFilter: () -> Unit, onShowSort: () -> Unit,
     canNavigateUp: Boolean, onNavigateUp: () -> Unit, onRefresh: () -> Unit,
+    onNavigateToPath: ((String) -> Unit)? = null,
 ) {
     // 文件工具继承产品画布和强调色；状态栏消费仍由原文件宿主持有。
     KiyoriContentTheme {
         val mist = kiyoriMistBackdropColors()
+        val haptic = LocalHapticFeedback.current
+        var overflowMenuExpanded by remember { mutableStateOf(false) }
         Column(Modifier.fillMaxWidth()) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val title = "文件管理"
@@ -96,76 +191,204 @@ fun FileManagerTopBar(
                 val titleWidth = with(LocalDensity.current) {
                     rememberTextMeasurer().measure(title, style = titleStyle, maxLines = 1).size.width.toDp()
                 }
-                // 按实际字号给标题留位。换行后补回 Material 顶栏自带的 4dp 末端间距。
+                // 窄屏不再拆出第三层工具条，而是将低频次级操作收纳进溢出菜单，始终保持紧凑双层顶栏。
                 val actionSize = KiyoriTopBarGeometry.action.dp
                 val inlineWidth = titleWidth + actionSize * 6 + 16.dp
-                val stackedActions = maxWidth < maxOf(352.dp, inlineWidth)
-                val toolbarActions: @Composable () -> Unit = {
-                    KiyoriTopBarActions {
-                        KiyoriToolbarAction(Icons.Outlined.Search, "搜索当前列", KiyoriActionRole.NAVIGATE,
-                            badge = isSearching, onClick = onShowSearchDialog)
-                        KiyoriToolbarAction(Icons.Outlined.Tune, "筛选当前列", KiyoriActionRole.ORGANIZE,
-                            selected = hasFilter, badge = hasFilter, onClick = onShowFilter)
-                        KiyoriToolbarAction(Icons.AutoMirrored.Outlined.Sort, "排序当前列", KiyoriActionRole.ARRANGE, onClick = onShowSort)
-                        KiyoriToolbarAction(Icons.Outlined.ArrowUpward, "上一级", KiyoriActionRole.NAVIGATE,
-                            enabled = canNavigateUp, onClick = onNavigateUp)
-                        KiyoriToolbarAction(Icons.Outlined.Refresh, "刷新当前列", KiyoriActionRole.EXECUTE,
-                            loading = refreshing, onClick = onRefresh)
-                    }
-                }
-                Column {
-                    TopAppBar(
-                        windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-                        title = { Text(title, Modifier.semantics { heading() }, style = titleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        navigationIcon = {
-                            IconButton(onClick = onExitFileManager) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回文件管理首页", Modifier.size(KiyoriSearchGeometry.icon.dp))
-                            }
-                        },
-                        actions = { if (!stackedActions) toolbarActions() },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = mist.chromeFill,
-                            scrolledContainerColor = mist.chromeFill,
-                            titleContentColor = MaterialTheme.colorScheme.onSurface,
-                            navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
-                            actionIconContentColor = MaterialTheme.colorScheme.onSurface,
-                        ),
-                    )
-                    if (stackedActions) {
-                        Row(
-                            Modifier.fillMaxWidth().height(actionSize).background(mist.chromeFill)
-                                .padding(end = (KiyoriTopBarGeometry.endPadding - KiyoriTopBarGeometry.materialEndPadding).dp),
-                            horizontalArrangement = Arrangement.End,
+                val compactActions = maxWidth < maxOf(360.dp, inlineWidth)
+                TopAppBar(
+                    windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                    title = { Text(title, Modifier.semantics { heading() }, style = titleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    navigationIcon = {
+                        val backInteraction = remember { MutableInteractionSource() }
+                        IconButton(
+                            onClick = onExitFileManager,
+                            interactionSource = backInteraction,
+                            modifier = Modifier.size(48.dp).clip(CircleShape).kiyoriPressScale(backInteraction),
                         ) {
-                            toolbarActions()
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回文件管理首页", Modifier.size(KiyoriSearchGeometry.icon.dp))
                         }
-                    }
-                }
+                    },
+                    actions = {
+                        KiyoriTopBarActions {
+                            KiyoriToolbarAction(Icons.Outlined.Search, "搜索当前列", KiyoriActionRole.NAVIGATE,
+                                badge = isSearching, onClick = onShowSearchDialog)
+                            if (!compactActions) {
+                                KiyoriToolbarAction(Icons.Outlined.Tune, "筛选当前列", KiyoriActionRole.ORGANIZE,
+                                    selected = hasFilter, badge = hasFilter, onClick = onShowFilter)
+                                KiyoriToolbarAction(Icons.AutoMirrored.Outlined.Sort, "排序当前列", KiyoriActionRole.ARRANGE, onClick = onShowSort)
+                                KiyoriToolbarAction(Icons.Outlined.ArrowUpward, "上一级", KiyoriActionRole.NAVIGATE,
+                                    enabled = canNavigateUp, onClick = onNavigateUp)
+                                KiyoriToolbarAction(Icons.Outlined.Refresh, "刷新当前列", KiyoriActionRole.EXECUTE,
+                                    loading = refreshing, onClick = onRefresh)
+                            } else {
+                                KiyoriToolbarAction(Icons.Outlined.ArrowUpward, "上一级", KiyoriActionRole.NAVIGATE,
+                                    enabled = canNavigateUp, onClick = onNavigateUp)
+                                Box {
+                                    KiyoriToolbarAction(
+                                        Icons.Outlined.MoreVert,
+                                        "更多视图操作",
+                                        KiyoriActionRole.ORGANIZE,
+                                        selected = hasFilter,
+                                        badge = hasFilter,
+                                        loading = refreshing,
+                                        onClick = { overflowMenuExpanded = true },
+                                    )
+                                    DropdownMenu(
+                                        expanded = overflowMenuExpanded,
+                                        onDismissRequest = { overflowMenuExpanded = false },
+                                        shape = KiyoriUiShapes.card,
+                                        containerColor = kiyoriSurfaceColors().popup,
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text(if (hasFilter) "筛选当前列（已启用）" else "筛选当前列") },
+                                            leadingIcon = { Icon(Icons.Outlined.Tune, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                            onClick = { overflowMenuExpanded = false; onShowFilter() },
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("排序当前列") },
+                                            leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Sort, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                            onClick = { overflowMenuExpanded = false; onShowSort() },
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(if (refreshing) "正在刷新…" else "刷新当前列") },
+                                            leadingIcon = { Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                            onClick = { overflowMenuExpanded = false; onRefresh() },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = mist.chromeFill,
+                        scrolledContainerColor = mist.chromeFill,
+                        titleContentColor = MaterialTheme.colorScheme.onSurface,
+                        navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+                        actionIconContentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                )
             }
             HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
-            // 与 AI 第二栏一致：晨雾凹槽条，36dp 内容加上下各 2dp；背景铺满全宽，内容避让横屏安全区。
+            // 路径与面包屑导航条：48dp 存储抽屉热区 + 尾段优先横向滚动胶囊面包屑 + 48dp 路径编辑按钮。
             Surface(color = mist.sunkenFill, modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                    .padding(vertical = KIYORI_SECONDARY_BAR_VERTICAL_PADDING_DP.dp)
-                    .heightIn(min = KIYORI_SECONDARY_BAR_CONTENT_HEIGHT_DP.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onOpenStorageDrawer, modifier = Modifier.padding(start = 4.dp).requiredSize(KIYORI_SECONDARY_BAR_CONTENT_HEIGHT_DP.dp)) {
-                        Icon(Icons.Rounded.Storage, "切换存储位置", tint = kiyoriIconColor(Icons.Rounded.Storage))
+                val segments = remember(currentPath) { resolveFileBreadcrumbSegments(currentPath) }
+                val breadcrumbScroll = rememberScrollState()
+                LaunchedEffect(currentPath, breadcrumbScroll.maxValue) {
+                    breadcrumbScroll.scrollTo(breadcrumbScroll.maxValue)
+                }
+                val storageInteraction = remember { MutableInteractionSource() }
+                val editPathInteraction = remember { MutableInteractionSource() }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                        .padding(vertical = KIYORI_SECONDARY_BAR_VERTICAL_PADDING_DP.dp)
+                        .heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(
+                        onClick = onOpenStorageDrawer,
+                        interactionSource = storageInteraction,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .kiyoriPressScale(storageInteraction),
+                    ) {
+                        Icon(
+                            Icons.Rounded.Storage,
+                            "切换存储位置",
+                            tint = kiyoriIconColor(Icons.Rounded.Storage),
+                            modifier = Modifier.size(20.dp),
+                        )
                     }
-                    // 点击区域随紧凑栏高布局，避免 clickable Surface 的默认最小高度将第二栏撑回 48dp。
-                    Column(Modifier.weight(1f).heightIn(min = KIYORI_SECONDARY_BAR_CONTENT_HEIGHT_DP.dp)
-                        .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onPathClick)
-                        .padding(horizontal = 4.dp), verticalArrangement = Arrangement.Center) {
-                        LeadingEllipsisPath(currentPath, MaterialTheme.typography.labelMedium)
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .padding(vertical = 2.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(breadcrumbScroll),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            segments.forEachIndexed { index, segment ->
+                                val isTail = index == segments.lastIndex
+                                if (index > 0) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                }
+                                Surface(
+                                    shape = KiyoriUiShapes.pill,
+                                    color = if (isTail) mist.chromeFill else mist.pillFill,
+                                    border = BorderStroke(
+                                        KiyoriSurfaceTokens.outlineWidth,
+                                        if (isTail) mist.chromeHairline else mist.pillHairline,
+                                    ),
+                                    modifier = Modifier
+                                        .clip(KiyoriUiShapes.pill)
+                                        .combinedClickable(
+                                            role = Role.Button,
+                                            onClickLabel = if (isTail) "编辑当前路径" else "跳转到 ${segment.label}",
+                                            onLongClickLabel = "编辑路径",
+                                            onClick = {
+                                                if (isTail || onNavigateToPath == null) {
+                                                    onPathClick()
+                                                } else {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    onNavigateToPath(segment.targetPath)
+                                                }
+                                            },
+                                            onLongClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                onPathClick()
+                                            },
+                                        ),
+                                ) {
+                                    Text(
+                                        text = segment.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (isTail) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = if (isTail) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .widthIn(max = 168.dp)
+                                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                                    )
+                                }
+                            }
+                        }
                         FileManagerFittedText(
                             text = buildString {
-                                append("文件夹: $folderCount 文件: $fileCount")
-                                if (hasFilter) append(" 显示: ${folderCount + fileCount}/$totalCount")
-                                if (selectedCount > 0) append(" 已选: $selectedCount")
-                                if (storageLabel.isNotBlank()) append(" $storageLabel")
+                                append("文件夹: $folderCount · 文件: $fileCount")
+                                if (hasFilter) append(" · 显示: ${folderCount + fileCount}/$totalCount")
+                                if (selectedCount > 0) append(" · 已选: $selectedCount")
+                                if (storageLabel.isNotBlank()) append(" · $storageLabel")
                             },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().padding(start = 2.dp),
                             style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelSmall),
+                        )
+                    }
+                    IconButton(
+                        onClick = onPathClick,
+                        interactionSource = editPathInteraction,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .kiyoriPressScale(editPathInteraction),
+                    ) {
+                        Icon(
+                            Icons.Outlined.Edit,
+                            "编辑路径",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }
@@ -186,10 +409,17 @@ fun FileManagerBottomBar(
     onInvertSelection: () -> Unit = {},
     onCancelSelection: () -> Unit = {},
     onMoreSelection: () -> Unit = {},
+    selectedCount: Int = 0,
 ) {
     KiyoriContentTheme {
         val mist = kiyoriMistBackdropColors()
         Column(Modifier.fillMaxWidth()) {
+            if (selectionMode && selectedCount > 0) {
+                FileManagerSelectionStatusStrip(
+                    selectedCount = selectedCount,
+                    onCancelSelection = onCancelSelection,
+                )
+            }
             HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
             Surface(color = mist.chromeFill, contentColor = MaterialTheme.colorScheme.onSurface) {
                 KiyoriBottomBarRow {
@@ -620,4 +850,91 @@ private fun compactStorageSize(bytes: Long): String {
     var value = bytes.toDouble(); var index = 0
     while (value >= 1024 && index < units.lastIndex) { value /= 1024; index++ }
     return if (index == 0) "${value.toLong()}B" else String.format(java.util.Locale.US, "%.2f%s", value, units[index])
+}
+
+/** 选择模式底部状态胶囊条：在操作底栏正上方展示清晰计数徽标与一键取消按钮。 */
+@Composable
+private fun FileManagerSelectionStatusStrip(
+    selectedCount: Int,
+    onCancelSelection: () -> Unit,
+) {
+    val mist = kiyoriMistBackdropColors()
+    val badgeTone = KiyoriSemanticTone.BLUE.resolveColors()
+    val cancelInteraction = remember { MutableInteractionSource() }
+    Column(Modifier.fillMaxWidth()) {
+        HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
+        Surface(
+            color = mist.sunkenFill,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Surface(
+                    shape = KiyoriUiShapes.pill,
+                    color = badgeTone.container,
+                    border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, badgeTone.icon.copy(alpha = 0.28f)),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            tint = badgeTone.icon,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = "已选 $selectedCount 项",
+                            style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelMedium),
+                            fontWeight = FontWeight.SemiBold,
+                            color = badgeTone.content,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = 40.dp)
+                        .clip(KiyoriUiShapes.pill)
+                        .kiyoriPressScale(cancelInteraction)
+                        .clickable(
+                            interactionSource = cancelInteraction,
+                            indication = ripple(bounded = true),
+                            role = Role.Button,
+                            onClick = onCancelSelection,
+                        )
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Text(
+                            text = "取消",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+    }
 }

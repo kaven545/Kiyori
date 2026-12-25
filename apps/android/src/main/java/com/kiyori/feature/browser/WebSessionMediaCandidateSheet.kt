@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,6 +47,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import java.net.URI
 import java.net.URLDecoder
 import androidx.compose.runtime.Composable
@@ -57,6 +59,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -67,12 +70,16 @@ import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBrowserMediaCandidate
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.runtime.browser.browser.BrowserMediaCandidateVideoFormat
 import com.kiyori.runtime.browser.browser.BrowserMediaKind
 import com.kiyori.ui.common.icons.KiyoriActionIcons
+import com.kiyori.ui.components.KiyoriEmptyState
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
@@ -356,6 +363,8 @@ private fun BrowserMediaCandidateCard(
 ) {
     val identityColors = WebSessionBrowserMenuTone.FLOATING_SNIFFER.resolveColors()
     val greenColors = KiyoriSemanticTone.GREEN.resolveColors()
+    val mistColors = kiyoriMistBackdropColors()
+    val cardInteraction = remember { MutableInteractionSource() }
     val isAudio = candidate.mediaKind == BrowserMediaKind.AUDIO
     val displayTitle = remember(candidate.url) { browserMediaCandidateDisplayTitle(candidate.url) }
     val displayHost = remember(candidate.url) { browserMediaCandidateDisplayHost(candidate.url) }
@@ -363,19 +372,23 @@ private fun BrowserMediaCandidateCard(
         modifier =
             Modifier
                 .fillMaxWidth()
+                .kiyoriPressScale(cardInteraction)
+                .clip(KiyoriUiShapes.card)
                 .combinedClickable(
+                    interactionSource = cardInteraction,
+                    indication = ripple(),
                     role = Role.Button,
                     onClick = onOpenActions,
                     onLongClick = onOpenActions,
                 ),
         shape = KiyoriUiShapes.card,
-        color = MaterialTheme.colorScheme.surface,
+        color = mistColors.cardFill,
         border = BorderStroke(
-            width = 0.6.dp,
+            width = KiyoriSurfaceTokens.outlineWidth,
             color = if (candidate.isRecommended) {
                 greenColors.icon.copy(alpha = 0.35f)
             } else {
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                mistColors.cardHairline
             },
         ),
         tonalElevation = 0.dp,
@@ -533,17 +546,10 @@ private fun BrowserMediaCandidateEmptyState() {
                 .background(MaterialTheme.colorScheme.surfaceContainerLow),
         contentAlignment = Alignment.Center,
     ) {
-        KiyoriStateMessage(
+        KiyoriEmptyState(
             title = "当前网页暂未发现可识别的音视频资源",
-            badge = {
-                WebSessionBrowserMenuIconBadge(
-                    imageVector = KiyoriActionIcons.mediaDiscovery,
-                    tone = WebSessionBrowserMenuTone.FLOATING_SNIFFER,
-                    contentDescription = null,
-                    containerSize = 50.dp,
-                    iconSize = 28.dp,
-                )
-            },
+            icon = KiyoriActionIcons.mediaDiscovery,
+            tone = KiyoriSemanticTone.ORANGE,
         )
     }
 }

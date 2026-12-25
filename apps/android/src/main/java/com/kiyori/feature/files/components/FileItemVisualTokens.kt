@@ -43,6 +43,8 @@ internal data class FileItemVisualTokens(
     val swipeTrackColor: Color,
     val contentAlpha: Float,
     val cornerRadius: Dp = 12.dp,
+    val unselectedBadgeFill: Color = indicatorRingColor,
+    val unselectedBadgeBorder: Color = indicatorColor,
 )
 
 internal const val FILE_ITEM_DISABLED_ALPHA: Float = 0.45f
@@ -344,6 +346,13 @@ internal fun resolveFileItemVisualTokens(
         else -> 1f
     }
 
+    val unselectedBadgeFill = compositeColorOver(mist.chromeFallbackFill, adjacentSurface).copy(alpha = 0.94f)
+    val unselectedBadgeBorder = ensureWcagContrast(
+        foreground = scheme.onSurfaceVariant,
+        background = unselectedBadgeFill,
+        minRatio = FILE_ITEM_MIN_INDICATOR_CONTRAST,
+    )
+
     return FileItemVisualTokens(
         state = state,
         containerColor = containerColor,
@@ -358,5 +367,7 @@ internal fun resolveFileItemVisualTokens(
         swipeAccentColor = highContrastAccent,
         swipeTrackColor = swipeTrack,
         contentAlpha = contentAlpha,
+        unselectedBadgeFill = unselectedBadgeFill,
+        unselectedBadgeBorder = unselectedBadgeBorder,
     )
 }

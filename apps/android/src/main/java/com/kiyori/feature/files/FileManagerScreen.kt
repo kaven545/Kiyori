@@ -476,9 +476,9 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                // 文件管理器顶栏需要绘制到状态栏物理顶边，内容和底栏各自消费安全区。
-                .kiyoriMistBackdrop(kiyoriMistBackdropColors())
-                .imePadding(),
+                // 文件管理器顶栏需要绘制到状态栏物理顶边，内容和底栏各自消费安全区；
+                // imePadding 局部收口到主内容区，避免搜索/重命名弹起键盘时将底栏和剪贴板栏推到键盘上方。
+                .kiyoriMistBackdrop(kiyoriMistBackdropColors()),
         ) {
             FileManagerPaneScrollEffect(viewModel, FileManagerPane.LEFT, leftListState)
             FileManagerPaneScrollEffect(viewModel, FileManagerPane.RIGHT, rightListState)
@@ -506,8 +506,9 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
                     canNavigateUp = viewModel.canNavigateUp,
                     onNavigateUp = { viewModel.navigateUp() },
                     onRefresh = { viewModel.refreshPane() },
+                    onNavigateToPath = { targetPath -> viewModel.navigateToPath(targetPath) },
                 )
-                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                Box(modifier = Modifier.weight(1f).fillMaxSize().imePadding()) {
                     val draftTargetPane = viewModel.transferDraft?.let { draft ->
                         if (draft.sourcePane == FileManagerPane.LEFT) FileManagerPane.RIGHT else FileManagerPane.LEFT
                     }
@@ -562,6 +563,13 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
                             viewModel.selectFile(file)
                         },
                     )
+                    // 放入主内容容器底部，天然悬于剪贴板栏与操作底栏之上，避免硬编码 56dp 遮挡碰撞。
+                    SnackbarHost(
+                        hostState = feedback.hostState,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
                 }
                 com.kiyori.feature.files.components.FileManagerClipboardBar(
                     count = viewModel.clipboardFiles.size, move = viewModel.isCutOperation,
@@ -584,12 +592,9 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
                     onInvertSelection = viewModel::invertSelection,
                     onCancelSelection = viewModel::clearSelection,
                     onMoreSelection = { showSmartSelectionDrawer = true },
+                    selectedCount = selectedCount,
                 )
             }
-            SnackbarHost(
-                hostState = feedback.hostState,
-                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 56.dp),
-            )
 
         }
     }

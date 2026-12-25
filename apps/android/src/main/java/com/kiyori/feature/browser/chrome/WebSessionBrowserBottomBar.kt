@@ -1,10 +1,19 @@
 package com.kiyori.feature.browser.chrome
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -12,18 +21,34 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.ui.components.KiyoriBottomBarItem
 import com.kiyori.ui.components.KiyoriBottomBarRow
+
+internal fun formatWebSessionWindowCount(count: Int): String =
+    if (count > 99) "99+" else count.coerceAtLeast(0).toString()
+
+internal fun resolveWebSessionWindowCountFontSizeSp(displayCount: String): Float =
+    when {
+        displayCount.length >= 3 -> 7.5f
+        displayCount.length == 2 -> 9f
+        else -> 10.5f
+    }
 
 @Composable
 internal fun WebSessionBrowserBottomBar(
@@ -37,42 +62,58 @@ internal fun WebSessionBrowserBottomBar(
     onToolbox: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val mistColors = kiyoriMistBackdropColors()
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.background,
+        color = mistColors.chromeFallbackFill,
         contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
-        KiyoriBottomBarRow {
-            BrowserBottomBarAction(
-                iconResId = R.drawable.ic_kiyori_browser_bottom_back,
-                contentDescription = stringResource(R.string.web_session_back),
-                enabled = canNavigateBack,
-                onClick = onBack,
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // 0.5dp 顶部发丝线，避免浅色网页与浏览器底栏在视觉上融成一片。
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(KiyoriSurfaceTokens.outlineWidth)
+                        .background(mistColors.chromeHairline),
             )
-            BrowserBottomBarAction(
-                iconResId = R.drawable.ic_kiyori_browser_bottom_forward,
-                contentDescription = stringResource(R.string.web_session_forward),
-                enabled = canGoForward,
-                onClick = onForward,
-            )
-            BrowserBottomBarAction(
-                iconResId = R.drawable.ic_kiyori_browser_bottom_home,
-                contentDescription = stringResource(R.string.kiyori_shell_browser_home),
-                onClick = onHome,
-            )
-            BrowserBottomBarTabAction(
-                count = tabCount,
-                contentDescription =
-                    "${stringResource(R.string.web_session_windows)}，${tabCount.coerceAtLeast(0)}",
-                onClick = onTabs,
-            )
-            BrowserBottomBarAction(
-                iconResId = R.drawable.ic_kiyori_tool_toolbox,
-                contentDescription = stringResource(R.string.web_session_browser_menu_button),
-                onClick = onToolbox,
-            )
+            KiyoriBottomBarRow(
+                windowInsets =
+                    WindowInsets.navigationBars
+                        .union(WindowInsets.displayCutout)
+                        .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+            ) {
+                BrowserBottomBarAction(
+                    iconResId = R.drawable.ic_kiyori_browser_bottom_back,
+                    contentDescription = stringResource(R.string.web_session_back),
+                    enabled = canNavigateBack,
+                    onClick = onBack,
+                )
+                BrowserBottomBarAction(
+                    iconResId = R.drawable.ic_kiyori_browser_bottom_forward,
+                    contentDescription = stringResource(R.string.web_session_forward),
+                    enabled = canGoForward,
+                    onClick = onForward,
+                )
+                BrowserBottomBarAction(
+                    iconResId = R.drawable.ic_kiyori_browser_bottom_home,
+                    contentDescription = stringResource(R.string.kiyori_shell_browser_home),
+                    onClick = onHome,
+                )
+                BrowserBottomBarTabAction(
+                    count = tabCount,
+                    contentDescription =
+                        "${stringResource(R.string.web_session_windows)}，${tabCount.coerceAtLeast(0)}",
+                    onClick = onTabs,
+                )
+                BrowserBottomBarAction(
+                    iconResId = R.drawable.ic_kiyori_tool_toolbox,
+                    contentDescription = stringResource(R.string.web_session_browser_menu_button),
+                    onClick = onToolbox,
+                )
+            }
         }
     }
 }
@@ -122,24 +163,38 @@ internal fun WebSessionBrowserWindowCountIcon(
     count: Int,
     modifier: Modifier = Modifier,
 ) {
-    val displayCount = if (count > 99) "99+" else count.coerceAtLeast(0).toString()
+    val displayCount = formatWebSessionWindowCount(count)
+    val fontSizeSp = resolveWebSessionWindowCountFontSizeSp(displayCount)
     val contentColor = LocalContentColor.current
-    val countShape = RoundedCornerShape(1.75.dp)
+    val currentDensity = LocalDensity.current
+    // 窗口数属于固定 21dp 线框图标符号，钳制局部 fontScale 防止 99+ 或大字号在框内裁切；
+    // 无障碍读屏数值仍由外层按钮 contentDescription 完整播报。
+    val clampedDensity = remember(currentDensity) {
+        Density(
+            density = currentDensity.density,
+            fontScale = currentDensity.fontScale.coerceIn(0.85f, 1.10f),
+        )
+    }
+    val countShape = RoundedCornerShape(4.dp)
     Box(
         modifier =
             modifier
-                .size(20.dp)
+                .size(21.dp)
                 .clip(countShape)
                 .border(1.75.dp, contentColor, countShape),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = displayCount,
-            style = MaterialTheme.typography.labelSmall,
-            fontSize = if (displayCount.length > 2) 7.sp else 9.sp,
-            lineHeight = if (displayCount.length > 2) 7.sp else 9.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-        )
+        CompositionLocalProvider(LocalDensity provides clampedDensity) {
+            Text(
+                text = displayCount,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                ),
+                fontSize = fontSizeSp.sp,
+                lineHeight = (fontSizeSp + 3.5f).sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+        }
     }
 }

@@ -9,20 +9,30 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
@@ -35,20 +45,24 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,7 +71,11 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBrowserTab
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.runtime.browser.browser.BROWSER_TAB_THUMBNAIL_ASPECT_RATIO
@@ -65,6 +83,7 @@ import com.kiyori.runtime.browser.browser.WebSessionIncognitoAvailability
 import com.kiyori.runtime.browser.browser.WebSessionProfile
 import com.kiyori.ui.components.KiyoriBottomBarItem
 import com.kiyori.ui.components.KiyoriBottomBarRow
+import com.kiyori.ui.components.KiyoriPrimaryButton
 import java.net.URI
 import kotlinx.coroutines.delay
 
@@ -110,18 +129,23 @@ internal fun WebSessionBrowserTabOverview(
             fadeOut(KiyoriMotion.fastEffectsSpec(reducedMotion)) +
                 slideOutVertically(KiyoriMotion.fastEffectsSpec(reducedMotion)) { fullHeight -> fullHeight / 30 },
     ) {
+        val mistColors = kiyoriMistBackdropColors()
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background,
             contentColor = MaterialTheme.colorScheme.onBackground,
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.fillMaxSize().kiyoriMistBackdrop(mistColors)) {
                 Row(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .statusBarsPadding()
-                            .padding(horizontal = 18.dp, vertical = 8.dp),
+                            .windowInsetsPadding(
+                                WindowInsets.safeDrawing.only(
+                                    WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
+                                ),
+                            )
+                            .padding(horizontal = 18.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     WindowProfileSelector(
@@ -175,14 +199,22 @@ internal fun WebSessionBrowserTabOverview(
                                     R.string.web_session_no_profile_tabs,
                                     selectedProfile.displayName(),
                                 ),
-                            description = stringResource(R.string.web_session_new_tab),
+                            description = null,
+                            actionLabel = stringResource(R.string.web_session_new_tab),
+                            onAction = onNewTab,
                             modifier = Modifier.weight(1f),
                         )
 
                     else ->
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(columnCount.coerceAtLeast(1)),
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .windowInsetsPadding(
+                                        WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal),
+                                    ),
                             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -201,7 +233,27 @@ internal fun WebSessionBrowserTabOverview(
                         }
                 }
 
-                KiyoriBottomBarRow {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = mistColors.chromeFallbackFill,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(KiyoriSurfaceTokens.outlineWidth)
+                                    .background(mistColors.chromeHairline),
+                        )
+                        KiyoriBottomBarRow(
+                            windowInsets =
+                                WindowInsets.navigationBars
+                                    .union(WindowInsets.displayCutout)
+                                    .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+                        ) {
                     TabOverviewBottomAction(
                         icon = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = stringResource(R.string.web_session_back),
@@ -251,6 +303,8 @@ internal fun WebSessionBrowserTabOverview(
                         isError = true,
                     )
                 }
+                    }
+                }
             }
         }
     }
@@ -268,13 +322,23 @@ private fun WindowProfileSelector(
 ) {
     val tone = resolveWebSessionBrowserProfileTone(profile)
     val colors = tone.resolveColors()
+    val interaction = remember { MutableInteractionSource() }
     Column(
         modifier =
             modifier
-                .clickable(enabled = enabled, role = Role.Tab, onClick = onClick)
-                .padding(top = 4.dp),
+                .heightIn(min = 48.dp)
+                .kiyoriPressScale(interaction, enabled = enabled)
+                .clip(KiyoriUiShapes.control)
+                .clickable(
+                    enabled = enabled,
+                    interactionSource = interaction,
+                    indication = ripple(),
+                    role = Role.Tab,
+                    onClick = onClick,
+                )
+                .padding(top = 4.dp, bottom = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().height(34.dp),
@@ -352,8 +416,10 @@ private fun BrowserTabEmptyState(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     tone: KiyoriSemanticTone,
     title: String,
-    description: String,
+    description: String?,
     modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
 ) {
     val colors = tone.resolveColors()
     Column(
@@ -364,7 +430,7 @@ private fun BrowserTabEmptyState(
         Surface(
             shape = CircleShape,
             color = colors.container,
-            border = BorderStroke(1.dp, colors.icon.copy(alpha = 0.3f)),
+            border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, colors.icon.copy(alpha = 0.30f)),
         ) {
             Icon(
                 imageVector = icon,
@@ -380,13 +446,23 @@ private fun BrowserTabEmptyState(
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 14.dp),
         )
-        Text(
-            text = description,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 6.dp),
-        )
+        if (!description.isNullOrBlank()) {
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+        if (!actionLabel.isNullOrBlank() && onAction != null) {
+            Spacer(modifier = Modifier.height(16.dp))
+            KiyoriPrimaryButton(
+                text = actionLabel,
+                icon = Icons.Outlined.Add,
+                onClick = onAction,
+            )
+        }
     }
 }
 
@@ -399,11 +475,15 @@ private fun BrowserTabOverviewCard(
 ) {
     val profileTone = resolveWebSessionBrowserProfileTone(tab.profile)
     val profileColors = profileTone.resolveColors()
+    val mistColors = kiyoriMistBackdropColors()
+    val cardInteraction = remember { MutableInteractionSource() }
+    val closeInteraction = remember { MutableInteractionSource() }
+    val closeDescription = stringResource(R.string.close)
     val borderColor =
         if (tab.isActive) {
             profileColors.icon
         } else {
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.78f)
+            mistColors.cardHairline
         }
     val thumbnail =
         remember(tab.thumbnail, tab.thumbnailUpdatedAt) {
@@ -411,16 +491,27 @@ private fun BrowserTabOverviewCard(
         }
 
     Surface(
-        modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onSelect),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .kiyoriPressScale(cardInteraction)
+                .clip(KiyoriUiShapes.card)
+                .clickable(
+                    interactionSource = cardInteraction,
+                    indication = ripple(),
+                    role = Role.Button,
+                    onClick = onSelect,
+                ),
         shape = KiyoriUiShapes.card,
         color =
             if (tab.isActive) {
                 profileColors.container.copy(alpha = 0.42f)
             } else {
-                MaterialTheme.colorScheme.surface
+                mistColors.cardFill
             },
-        border = BorderStroke(if (tab.isActive) 2.dp else 1.dp, borderColor),
-        tonalElevation = if (tab.isActive) 1.dp else 0.dp,
+        border = BorderStroke(if (tab.isActive) 1.5.dp else KiyoriSurfaceTokens.outlineWidth, borderColor),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Box(
@@ -455,18 +546,38 @@ private fun BrowserTabOverviewCard(
                         )
                     }
                 }
-                Surface(
-                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(40.dp),
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.68f),
-                    contentColor = Color.White,
+                // 外层保持完整 48dp 无障碍点击区，内层呈现 32dp 圆形关闭徽章避免被裁切。
+                Box(
+                    modifier =
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = closeInteraction,
+                                indication = ripple(bounded = true),
+                                role = Role.Button,
+                                onClick = onClose,
+                            )
+                            .semantics {
+                                contentDescription = closeDescription
+                                role = Role.Button
+                            },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = stringResource(R.string.close),
-                            modifier = Modifier.size(18.dp),
-                        )
+                    Surface(
+                        modifier = Modifier.kiyoriPressScale(closeInteraction).size(32.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.68f),
+                        contentColor = Color.White,
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
                     }
                 }
             }

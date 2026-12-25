@@ -10,6 +10,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -82,9 +83,11 @@ import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.ui.components.kiyoriIconColor
 import com.kiyori.ui.components.kiyoriIconColors
+import com.kiyori.ui.components.settings.KIYORI_SETTINGS_HEADER_COLLAPSE_DISTANCE_DP
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsHeader
 import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import com.kiyori.ui.components.settings.KiyoriSettingsNavigationIcon
+import com.kiyori.ui.components.settings.calculateKiyoriSettingsHeaderCollapseProgress
 import com.kiyori.ui.components.settings.calculateKiyoriSettingsHeaderFrame
 import kotlinx.coroutines.*
 
@@ -403,16 +406,49 @@ internal fun KiyoriFileManagementPage(
                             }) }
                     }
                     else -> {
-                        KiyoriCollapsingSettingsHeader("文件管理", {}, KiyoriSettingsNavigationIcon.BACK,
+                        val homeListState = rememberLazyListState()
+                        val density = androidx.compose.ui.platform.LocalDensity.current
+                        val collapseDistancePx = with(density) {
+                            KIYORI_SETTINGS_HEADER_COLLAPSE_DISTANCE_DP.dp.toPx()
+                        }.coerceAtLeast(1f)
+                        val headerCollapseProgress by remember(homeListState, collapseDistancePx) {
+                            derivedStateOf {
+                                calculateKiyoriSettingsHeaderCollapseProgress(
+                                    firstVisibleItemIndex = homeListState.firstVisibleItemIndex,
+                                    firstVisibleItemScrollOffset = homeListState.firstVisibleItemScrollOffset,
+                                    collapseDistancePx = collapseDistancePx,
+                                )
+                            }
+                        }
+                        val headerVeilAlpha by remember(homeListState, density) {
+                            derivedStateOf {
+                                val veilPx = with(density) { 24.dp.toPx() }.coerceAtLeast(1f)
+                                if (homeListState.firstVisibleItemIndex > 0) 1f
+                                else (homeListState.firstVisibleItemScrollOffset / veilPx).coerceIn(0f, 1f)
+                            }
+                        }
+                        KiyoriCollapsingSettingsHeader(
+                            title = "文件管理",
+                            onBack = {},
+                            navigationIcon = KiyoriSettingsNavigationIcon.BACK,
                             headerAction = {
                                 KiyoriTopBarIconButton(onOpenSettings) {
                                     Icon(Icons.Outlined.Settings, "文件管理器设置",
                                         tint = MaterialTheme.colorScheme.onSurface)
                                 }
-                            }, headerActionWidth = KiyoriTopBarGeometry.action.dp, statusBarHeight = statusBarHeight,
-                            frame = calculateKiyoriSettingsHeaderFrame(1f), navigationIconVisible = false)
-                        LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.weight(1f)) {
+                            },
+                            headerActionWidth = KiyoriTopBarGeometry.action.dp,
+                            statusBarHeight = statusBarHeight,
+                            frame = calculateKiyoriSettingsHeaderFrame(headerCollapseProgress),
+                            navigationIconVisible = false,
+                            veilAlpha = headerVeilAlpha,
+                        )
+                        LazyColumn(
+                            state = homeListState,
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
                             item("file_home_search_capsule") {
                                 KiyoriHubSearchCapsule(
                                     placeholder = "搜索文件",

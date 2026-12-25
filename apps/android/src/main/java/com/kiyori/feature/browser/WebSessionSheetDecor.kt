@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -37,14 +39,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -309,25 +314,45 @@ private fun WebSessionFilterChipContent(
     modifier: Modifier,
 ) {
     val mist = kiyoriMistBackdropColors()
-    Surface(
-        selected = selected,
-        onClick = onClick,
-        modifier = modifier,
-        shape = KiyoriUiShapes.pill,
-        color = if (selected) containerColor else mist.pillFill,
-        border =
-            BorderStroke(
-                KiyoriSurfaceTokens.outlineWidth,
-                if (selected) iconColor.copy(alpha = 0.55f) else mist.pillHairline,
-            ),
+    val interaction = remember { MutableInteractionSource() }
+    // 外层保证 48dp 无障碍垂直触控区，内层呈现紧凑晨雾胶囊与按压缩放反馈。
+    Box(
+        modifier =
+            modifier
+                .heightIn(min = 48.dp)
+                .clip(KiyoriUiShapes.pill)
+                .selectable(
+                    selected = selected,
+                    role = Role.RadioButton,
+                    interactionSource = interaction,
+                    indication = null,
+                    onClick = onClick,
+                ),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) iconColor else MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-        )
+        Surface(
+            modifier =
+                Modifier
+                    .kiyoriPressScale(interaction)
+                    .defaultMinSize(minHeight = 32.dp)
+                    .clip(KiyoriUiShapes.pill)
+                    .indication(interaction, ripple()),
+            shape = KiyoriUiShapes.pill,
+            color = if (selected) containerColor else mist.pillFill,
+            border =
+                BorderStroke(
+                    KiyoriSurfaceTokens.outlineWidth,
+                    if (selected) iconColor.copy(alpha = 0.50f) else mist.pillHairline,
+                ),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (selected) iconColor else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        }
     }
 }
 
@@ -477,13 +502,14 @@ private fun WebSessionItemCardContent(
                     if (onClick != null) {
                         Modifier
                             .kiyoriPressScale(interactionSource, enabled = true)
+                            .clip(shape)
                             .clickable(
                                 interactionSource = interactionSource,
-                                indication = androidx.compose.material3.ripple(),
+                                indication = ripple(),
                                 onClick = onClick,
                             )
                     } else {
-                        Modifier
+                        Modifier.clip(shape)
                     }
                 ),
         shape = shape,

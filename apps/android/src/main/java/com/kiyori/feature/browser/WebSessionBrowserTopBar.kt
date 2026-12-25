@@ -1,18 +1,22 @@
 package com.kiyori.feature.browser
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +26,8 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,12 +35,15 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -51,13 +60,14 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import com.kiyori.ui.common.icons.KiyoriActionIcons
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -71,7 +81,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -86,9 +95,11 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -97,7 +108,11 @@ import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSes
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_TOP_ACTION_SIZE_DP
@@ -151,24 +166,37 @@ internal fun WebSessionBrowserTopBar(
     isIncognito: Boolean = false,
     onStopLoading: (() -> Unit)? = null,
 ) {
+    val mistColors = kiyoriMistBackdropColors()
     val httpsColors = KiyoriSemanticTone.GREEN.resolveColors()
     val loadingBlueColors = KiyoriSemanticTone.BLUE.resolveColors()
     val incognitoColors = KiyoriSemanticTone.PURPLE.resolveColors()
     val reducedMotion = rememberKiyoriReducedMotion()
+    val density = LocalDensity.current
+    val addressBarInteraction = remember { MutableInteractionSource() }
     val animatedProgress by animateFloatAsState(
         targetValue = (loadProgress.coerceAtLeast(if (isLoading) 6 else 0).coerceIn(0, 100) / 100f),
         animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
         label = "browserLoadProgress",
     )
+    // Surface 本身贴顶全宽绘制，安全区与刘海避让放在内部，避免状态栏背后出现底色断层。
     Surface(
-        modifier = modifier.fillMaxWidth().statusBarsPadding(),
-        color = MaterialTheme.colorScheme.background,
-        contentColor = MaterialTheme.colorScheme.onBackground,
+        modifier = modifier.fillMaxWidth(),
+        color = mistColors.chromeFallbackFill,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(
+                            WindowInsets.safeDrawing.only(
+                                WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
+                            ),
+                        ),
+            ) {
                 Row(
                     modifier =
                         Modifier
@@ -185,40 +213,85 @@ internal fun WebSessionBrowserTopBar(
                         contentDescription = stringResource(R.string.web_session_back),
                         onClick = onBack,
                     )
+                    val hasDetectedMediaBadge = showDetectedVideoBadge && detectedVideoCount > 0
+                    val addressBarFill =
+                        if (isIncognito) {
+                            incognitoColors.container.copy(alpha = 0.28f)
+                        } else {
+                            mistColors.sunkenFill
+                        }
+                    val addressBarBorder =
+                        if (isIncognito) {
+                            incognitoColors.icon.copy(alpha = 0.52f)
+                        } else {
+                            mistColors.chromeHairline
+                        }
                     Surface(
                         modifier =
                             Modifier
                                 .weight(1f)
                                 .height(WEB_SESSION_BROWSER_TOP_SEARCH_HEIGHT_DP.dp)
+                                .kiyoriPressScale(addressBarInteraction)
                                 .clip(KiyoriUiShapes.field)
-                                .clickable(role = Role.Button, onClick = onOpenSearch),
+                                .clickable(
+                                    interactionSource = addressBarInteraction,
+                                    indication = ripple(),
+                                    role = Role.Button,
+                                    onClick = onOpenSearch,
+                                ),
                         shape = KiyoriUiShapes.field,
-                        color = if (isIncognito) incognitoColors.container.copy(alpha = 0.22f) else MaterialTheme.colorScheme.background,
-                        border = BorderStroke(
-                            1.dp,
-                            if (isIncognito) incognitoColors.icon.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outline,
-                        ),
+                        color = addressBarFill,
+                        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, addressBarBorder),
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxSize().padding(horizontal = 11.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .padding(
+                                        start = 11.dp,
+                                        end = if (hasDetectedMediaBadge) 0.dp else 11.dp,
+                                    ),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             when {
-                                isIncognito -> Icon(
-                                    imageVector = KiyoriActionIcons.incognito,
-                                    contentDescription = "无痕模式",
-                                    tint = incognitoColors.icon,
-                                    modifier = Modifier.size(18.dp),
-                                )
+                                isIncognito -> {
+                                    val incognitoDesc = stringResource(R.string.web_session_incognito_mode)
+                                    Surface(
+                                        shape = KiyoriUiShapes.pill,
+                                        color = incognitoColors.container,
+                                        border = BorderStroke(
+                                            KiyoriSurfaceTokens.outlineWidth,
+                                            incognitoColors.icon.copy(alpha = 0.34f),
+                                        ),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                imageVector = KiyoriActionIcons.incognito,
+                                                contentDescription = incognitoDesc,
+                                                tint = incognitoColors.icon,
+                                                modifier = Modifier.size(15.dp),
+                                            )
+                                        }
+                                    }
+                                }
                                 currentUrl.startsWith("https://", ignoreCase = true) -> Icon(
                                     imageVector = Icons.Outlined.Lock,
                                     contentDescription = "HTTPS 安全连接",
                                     tint = httpsColors.icon,
                                     modifier = Modifier.size(16.dp),
                                 )
+                                currentUrl.startsWith("http://", ignoreCase = true) -> Icon(
+                                    imageVector = Icons.Filled.Language,
+                                    contentDescription = "HTTP 连接",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp),
+                                )
                                 else -> Icon(
-                                    imageVector = if (currentUrl.startsWith("http://", ignoreCase = true)) Icons.Filled.Language else Icons.Outlined.Search,
+                                    imageVector = Icons.Outlined.Search,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp),
@@ -232,26 +305,66 @@ internal fun WebSessionBrowserTopBar(
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium,
                             )
-                            if (showDetectedVideoBadge && detectedVideoCount > 0) {
+                            if (hasDetectedMediaBadge) {
                                 val detectedVideoColors = WebSessionDetectedMediaBadgeTone.resolveColors()
                                 val badgeText = if (detectedVideoCount > 99) "99+" else detectedVideoCount.toString()
                                 val mediaDescription = stringResource(R.string.web_session_detected_media_count, detectedVideoCount)
+                                val mediaInteraction = remember { MutableInteractionSource() }
+                                val badgeDensity = remember(density) {
+                                    Density(
+                                        density = density.density,
+                                        fontScale = density.fontScale.coerceIn(0.85f, 1.15f),
+                                    )
+                                }
+                                // 外层保持 48dp 触控区贴齐地址栏尾边，内层 26dp 胶囊留白呼吸，避免垂直裁切。
                                 Box(
                                     modifier =
                                         Modifier
                                             .size(48.dp)
-                                            .clickable(role = Role.Button, onClick = onShowDetectedVideos)
-                                            .semantics { contentDescription = mediaDescription },
+                                            .clip(CircleShape)
+                                            .clickable(
+                                                interactionSource = mediaInteraction,
+                                                indication = ripple(bounded = true),
+                                                role = Role.Button,
+                                                onClick = onShowDetectedVideos,
+                                            )
+                                            .semantics {
+                                                contentDescription = mediaDescription
+                                                role = Role.Button
+                                            },
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Box(Modifier.size(28.dp).background(detectedVideoColors.container, CircleShape),
-                                        contentAlignment = Alignment.Center) { Text(
-                                        text = badgeText,
-                                        color = detectedVideoColors.content,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                    ) }
+                                    Surface(
+                                        modifier =
+                                            Modifier
+                                                .kiyoriPressScale(mediaInteraction)
+                                                .height(26.dp)
+                                                .widthIn(min = 26.dp),
+                                        shape = KiyoriUiShapes.pill,
+                                        color = detectedVideoColors.container,
+                                        border = BorderStroke(
+                                            KiyoriSurfaceTokens.outlineWidth,
+                                            detectedVideoColors.icon.copy(alpha = 0.30f),
+                                        ),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier.padding(horizontal = 6.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            CompositionLocalProvider(LocalDensity provides badgeDensity) {
+                                                Text(
+                                                    text = badgeText,
+                                                    color = detectedVideoColors.content,
+                                                    style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelSmall).copy(
+                                                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                                    ),
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             } else {
                                 Icon(
@@ -265,12 +378,21 @@ internal fun WebSessionBrowserTopBar(
                     }
                     // 加载中切为停止，空闲切为刷新；与返回同属浏览器 chrome 中性墨色。
                     val showStop = isLoading && onStopLoading != null
-                    BrowserChromeIconButton(
-                        icon = if (showStop) Icons.Outlined.Close else Icons.Outlined.Refresh,
-                        contentDescription = if (showStop) "停止加载" else stringResource(R.string.web_session_refresh),
-                        onClick = if (showStop) onStopLoading!! else onRefresh,
-                        actionSizeDp = KiyoriSearchGeometry.trailingAction,
-                    )
+                    AnimatedContent(
+                        targetState = showStop,
+                        transitionSpec = {
+                            fadeIn(KiyoriMotion.fastEffectsSpec(reducedMotion)) togetherWith
+                                fadeOut(KiyoriMotion.fastEffectsSpec(reducedMotion))
+                        },
+                        label = "browserRefreshStopAction",
+                    ) { stopping ->
+                        BrowserChromeIconButton(
+                            icon = if (stopping) Icons.Outlined.Close else Icons.Outlined.Refresh,
+                            contentDescription = if (stopping) "停止加载" else stringResource(R.string.web_session_refresh),
+                            onClick = if (stopping) onStopLoading!! else onRefresh,
+                            actionSizeDp = KiyoriSearchGeometry.trailingAction,
+                        )
+                    }
                 }
 
                 if (isSearchEngineQuickSwitchBarVisible && lastSearchQuery.isNotBlank()) {
@@ -281,6 +403,14 @@ internal fun WebSessionBrowserTopBar(
                     )
                 }
             }
+            Box(
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(KiyoriSurfaceTokens.outlineWidth)
+                        .background(mistColors.chromeHairline),
+            )
             if (isLoading && loadProgress in 0..99) {
                 val indicatorColor = if (isIncognito) incognitoColors.icon else loadingBlueColors.icon
                 LinearProgressIndicator(
@@ -288,9 +418,9 @@ internal fun WebSessionBrowserTopBar(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .height(2.5.dp),
+                        .height(2.dp),
                     color = indicatorColor,
-                    trackColor = indicatorColor.copy(alpha = 0.16f),
+                    trackColor = indicatorColor.copy(alpha = 0.14f),
                     strokeCap = StrokeCap.Round,
                 )
             }
@@ -305,14 +435,17 @@ private fun WebSessionSearchEngineQuickSwitchBar(
     onClose: () -> Unit,
 ) {
     val closeDescription = stringResource(R.string.close)
+    val mistColors = kiyoriMistBackdropColors()
+    val closeInteraction = remember { MutableInteractionSource() }
 
     Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 6.dp, bottom = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
             modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             WebSessionSearchEngine.entries.forEach { engine ->
                 WebSessionQuickSearchEngineChip(
@@ -326,25 +459,45 @@ private fun WebSessionSearchEngineQuickSwitchBar(
                 )
             }
         }
-        Spacer(modifier = Modifier.width(6.dp))
+        Spacer(modifier = Modifier.width(2.dp))
+        // 外层保底 48dp 无障碍触控热区，内层保持紧凑圆形视觉关闭钮。
         Box(
             modifier =
                 Modifier
-                    .size(WEB_SESSION_SEARCH_ENGINE_SWITCH_BAR_CLOSE_SIZE_DP.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
-                    .clickable(role = Role.Button, onClick = onClose)
+                    .clickable(
+                        interactionSource = closeInteraction,
+                        indication = null,
+                        role = Role.Button,
+                        onClick = onClose,
+                    )
                     .semantics {
                         contentDescription = closeDescription
                         role = Role.Button
                     },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = Icons.Outlined.Close,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(15.dp),
-            )
+            Surface(
+                modifier =
+                    Modifier
+                        .kiyoriPressScale(closeInteraction)
+                        .size(WEB_SESSION_SEARCH_ENGINE_SWITCH_BAR_CLOSE_SIZE_DP.dp)
+                        .clip(CircleShape)
+                        .indication(closeInteraction, ripple(bounded = true)),
+                shape = CircleShape,
+                color = mistColors.pillFill,
+                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mistColors.pillHairline),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+            }
         }
     }
 }
@@ -355,47 +508,77 @@ private fun WebSessionQuickSearchEngineChip(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    Row(
+    val mistColors = kiyoriMistBackdropColors()
+    val scheme = MaterialTheme.colorScheme
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val interaction = remember { MutableInteractionSource() }
+    val bg by animateColorAsState(
+        targetValue = if (selected) scheme.primaryContainer else mistColors.pillFill,
+        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+        label = "quickEngineChipBg",
+    )
+    val border by animateColorAsState(
+        targetValue = if (selected) scheme.primary.copy(alpha = 0.28f) else mistColors.pillHairline,
+        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+        label = "quickEngineChipBorder",
+    )
+
+    // 外层保底 48dp 垂直触控区，内层保留紧凑晨雾胶囊视觉与按压缩放。
+    Box(
         modifier =
             Modifier
-                .height(WEB_SESSION_SEARCH_ENGINE_SWITCH_BAR_CHIP_HEIGHT_DP.dp)
-                .clip(KiyoriUiShapes.card)
-                .background(
-                    if (selected) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainer
-                    },
+                .heightIn(min = 48.dp)
+                .clip(KiyoriUiShapes.pill)
+                .selectable(
+                    selected = selected,
+                    role = Role.Tab,
+                    interactionSource = interaction,
+                    indication = null,
+                    onClick = onClick,
                 )
-                .clickable(role = Role.Button, onClick = onClick)
-                .padding(horizontal = 8.dp, vertical = 3.dp)
                 .semantics(mergeDescendants = true) {
                     contentDescription = engine.displayName
-                    role = Role.Button
                 },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Image(
-            painter = painterResource(engine.iconResId),
-            contentDescription = null,
+        Surface(
             modifier =
                 Modifier
-                    .size(WEB_SESSION_SEARCH_ENGINE_SWITCH_BAR_ICON_SIZE_DP.dp)
-                    .clip(KiyoriUiShapes.extraSmall),
-        )
-        Text(
-            text = engine.displayName,
-            color =
-                if (selected) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            maxLines = 1,
-        )
+                    .kiyoriPressScale(interaction)
+                    .heightIn(min = WEB_SESSION_SEARCH_ENGINE_SWITCH_BAR_CHIP_HEIGHT_DP.dp)
+                    .clip(KiyoriUiShapes.pill)
+                    .indication(interaction, ripple()),
+            shape = KiyoriUiShapes.pill,
+            color = bg,
+            border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, border),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Image(
+                    painter = painterResource(engine.iconResId),
+                    contentDescription = null,
+                    modifier =
+                        Modifier
+                            .size(WEB_SESSION_SEARCH_ENGINE_SWITCH_BAR_ICON_SIZE_DP.dp)
+                            .clip(KiyoriUiShapes.extraSmall),
+                )
+                Text(
+                    text = engine.displayName,
+                    color =
+                        if (selected) {
+                            scheme.onPrimaryContainer
+                        } else {
+                            scheme.onSurface
+                        },
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
 
@@ -414,11 +597,13 @@ private fun BrowserChromeIconButton(
     Box(
         modifier = modifier
             .size(actionSizeDp.dp)
+            .kiyoriPressScale(interactionSource, enabled = enabled)
             .clip(KiyoriUiShapes.control)
             .alpha(if (enabled) 1f else 0.38f)
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
+                indication = ripple(bounded = true),
                 role = Role.Button,
                 onClick = onClick,
             )
@@ -566,12 +751,22 @@ internal fun WebSessionBrowserSearchScreen(
         }
     }
 
+    val mistColors = kiyoriMistBackdropColors()
     Surface(
         modifier = modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground,
     ) {
-        Box(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(
+                            WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
+                        ),
+                    ),
+        ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 Row(
                     modifier =
@@ -611,8 +806,11 @@ internal fun WebSessionBrowserSearchScreen(
                                     min = inputMinHeight,
                                 ),
                         shape = KiyoriUiShapes.field,
-                        color = MaterialTheme.colorScheme.background,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        color = mistColors.sunkenFill,
+                        border = BorderStroke(
+                            KiyoriSurfaceTokens.outlineWidth,
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.42f),
+                        ),
                     ) {
                         Row(
                             modifier =
@@ -874,11 +1072,13 @@ private fun SearchEnginePanel(
     currentEngine: WebSessionSearchEngine,
     onSelect: (WebSessionSearchEngine) -> Unit,
 ) {
+    val mistColors = kiyoriMistBackdropColors()
     val blueColors = KiyoriSemanticTone.BLUE.resolveColors()
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = KiyoriUiShapes.card,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = mistColors.sheetFallbackFill,
+        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mistColors.sheetHairline),
         shadowElevation = 4.dp,
     ) {
         Column(
@@ -899,12 +1099,17 @@ private fun SearchEnginePanel(
                 ) {
                     row.forEach { engine ->
                         val selected = engine == currentEngine
+                        val cardInteraction = remember { MutableInteractionSource() }
                         Surface(
                             modifier =
                                 Modifier
                                     .weight(1f)
-                                    .height(WEB_SESSION_SEARCH_SCREEN_ENGINE_CARD_HEIGHT_DP.dp)
+                                    .heightIn(min = maxOf(48, WEB_SESSION_SEARCH_SCREEN_ENGINE_CARD_HEIGHT_DP).dp)
+                                    .kiyoriPressScale(cardInteraction)
+                                    .clip(KiyoriUiShapes.field)
                                     .clickable(
+                                        interactionSource = cardInteraction,
+                                        indication = ripple(),
                                         role = Role.Button,
                                         onClick = { onSelect(engine) },
                                     ),
@@ -913,23 +1118,23 @@ private fun SearchEnginePanel(
                                 if (selected) {
                                     blueColors.container
                                 } else {
-                                    MaterialTheme.colorScheme.surface
+                                    mistColors.cardFill
                                 },
                             border =
                                 BorderStroke(
-                                    1.dp,
+                                    KiyoriSurfaceTokens.outlineWidth,
                                     if (selected) {
-                                        blueColors.icon.copy(alpha = 0.28f)
+                                        blueColors.icon.copy(alpha = 0.34f)
                                     } else {
-                                        MaterialTheme.colorScheme.outlineVariant
+                                        mistColors.cardHairline
                                     },
                                 ),
                         ) {
                             Row(
                                 modifier =
                                     Modifier
-                                        .fillMaxSize()
-                                        .padding(horizontal = 8.dp),
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
@@ -1039,13 +1244,20 @@ private fun UrlActionButton(
     onClick: () -> Unit,
 ) {
     val colors = KiyoriSemanticTone.BLUE.resolveColors()
+    val interaction = remember { MutableInteractionSource() }
     Column(
         modifier =
             Modifier
                 .widthIn(min = WEB_SESSION_SEARCH_SCREEN_CURRENT_ACTION_WIDTH_DP.dp)
                 .heightIn(min = 48.dp)
+                .kiyoriPressScale(interaction)
                 .clip(KiyoriUiShapes.control)
-                .clickable(role = Role.Button, onClick = onClick)
+                .clickable(
+                    interactionSource = interaction,
+                    indication = ripple(),
+                    role = Role.Button,
+                    onClick = onClick,
+                )
                 .padding(horizontal = 6.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
