@@ -53,7 +53,7 @@ class MultiApiKeyProvider(
             
             // 筛选出启用的key
             val enabledKeys = config.apiKeyPool.filter { it.isEnabled }
-            AppLogger.d("ApiKeyProvider", "Config ${config.name}: Found ${enabledKeys.size} enabled keys out of ${config.apiKeyPool.size} total keys")
+            AppLogger.d("ApiKeyProvider", "Found ${enabledKeys.size} enabled keys out of ${config.apiKeyPool.size} total keys")
 
             val hasAnyAvailabilityMark = enabledKeys.any { it.availabilityStatus != ApiKeyAvailabilityStatus.UNTESTED }
             val candidateKeys =
@@ -67,7 +67,7 @@ class MultiApiKeyProvider(
                 if (hasAnyAvailabilityMark) {
                     AppLogger.e(
                         "ApiKeyProvider",
-                        "Config ${config.name}: No AVAILABLE keys found in pool. Please test keys or clear availability marks."
+                        "No AVAILABLE keys found in pool. Please test keys or clear availability marks."
                     )
                     throw IllegalStateException(
                         "No AVAILABLE API keys in pool for ${config.name}. Please test keys or clear availability marks."
@@ -77,11 +77,11 @@ class MultiApiKeyProvider(
                 if (config.apiKey.isNotBlank()) {
                     AppLogger.d(
                         "ApiKeyProvider",
-                        "Config ${config.name}: no eligible pool key; using configured single API key"
+                        "no eligible pool key; using configured single API key"
                     )
                     return@withLock config.apiKey
                 }
-                AppLogger.e("ApiKeyProvider", "Config ${config.name}: API key pool is empty or all keys are disabled, and no fallback API key is available")
+                AppLogger.e("ApiKeyProvider", "API key pool is empty or all keys are disabled, and no fallback API key is available")
                 throw IllegalStateException("API key pool for ${config.name} is empty or all keys are disabled, and no fallback API key is available.")
             }
 
@@ -96,7 +96,7 @@ class MultiApiKeyProvider(
             
             AppLogger.d(
                 "ApiKeyProvider",
-                "Config ${config.name}: selectedKeyIndex=${startIndex + 1}/${candidateKeys.size}"
+                "selectedKeyIndex=${startIndex + 1}/${candidateKeys.size}"
             )
 
             if (!isRandomRotation) {

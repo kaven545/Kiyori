@@ -281,9 +281,8 @@ class MCPStarter(private val context: Context) {
                 val bearerToken = pluginInfo.bearerToken
                 val headers = pluginInfo.headers
 
-                val safeEndpoint = com.kiyori.platform.logging.KiyoriLogRedactor.redactUrl(endpoint)
                 val tokenState = if (bearerToken.isNullOrBlank()) "<none>" else "<configured>"
-                AppLogger.d(TAG, "启动远程服务 $pluginId: endpoint=$safeEndpoint, bearerToken=$tokenState, headers=${headers?.keys}")
+                AppLogger.d(TAG, "remote start auth=$tokenState headerCount=${headers?.size ?: 0}")
 
                 if (endpoint == null) {
                     statusCallback(StartStatus.Error("Remote service is missing endpoint: $pluginId"))

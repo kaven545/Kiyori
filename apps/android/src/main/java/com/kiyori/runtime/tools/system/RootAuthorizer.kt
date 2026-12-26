@@ -161,7 +161,7 @@ object RootAuthorizer {
             
             AppLogger.d(TAG, "RootAuthorizer初始化完成")
         } catch (e: Exception) {
-            AppLogger.e(TAG, "RootAuthorizer初始化失败", e)
+            AppLogger.e(TAG, "operation RootAuthorizer failed type=${e.javaClass.simpleName}")
             // 设置默认状态
             _isRooted.value = false
             _hasRootAccess.value = false

@@ -509,7 +509,7 @@ class StandardHttpTools(private val context: Context) {
             cookieList
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            AppLogger.e(TAG, "解析Cookie时出错", e)
+            AppLogger.e(TAG, "operation StandardHttpTools failed type=${e.javaClass.simpleName}")
             null
         }
     }
@@ -613,7 +613,7 @@ class StandardHttpTools(private val context: Context) {
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            AppLogger.e(TAG, "管理Cookie时出错", e)
+            AppLogger.e(TAG, "operation StandardHttpTools failed type=${e.javaClass.simpleName}")
             ToolResult(
                     toolName = tool.name,
                     success = false,

@@ -489,9 +489,6 @@ fun Stream<String>.splitBy(plugins: List<StreamPlugin>): Stream<StreamGroup<Stre
 /** 用于表示没有值的标记对象 */
 private object NoValue
 
-/** Take操作完成时抛出的异常 */
-private class TakeCompletedException : Exception()
-
 /** 超时异常 */
 class TimeoutException(message: String) : Exception(message)
 

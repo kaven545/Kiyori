@@ -87,20 +87,6 @@ internal object ModelListProtocolRoutingPolicy {
 object ModelListFetcher {
     private const val TAG = "ModelListFetcher"
     private const val ANTHROPIC_VERSION = "2023-06-01"
-    private const val API_KEY_LOG_MASK = "API_KEY_HIDDEN"
-    private val SENSITIVE_QUERY_PARAMETER_NAMES =
-            setOf(
-                    "key",
-                    "api_key",
-                    "apikey",
-                    "access_token",
-                    "token",
-                    "authorization",
-                    "auth",
-                    "password",
-                    "secret",
-                    "client_secret"
-            )
     private val KIMI_CODING_MODELS =
             listOf("kimi-for-coding")
 
@@ -121,7 +107,7 @@ object ModelListFetcher {
      * @return 用于获取模型列表的URL
      */
     fun getModelsListUrl(apiEndpoint: String, apiProviderType: ApiProviderType): String {
-        AppLogger.d(TAG, "生成模型列表URL，API端点: ${sanitizeUrlForLog(apiEndpoint)}, 提供商类型: $apiProviderType")
+        AppLogger.d(TAG, "model url start provider=$apiProviderType")
 
         val modelsUrl =
                 when (apiProviderType) {
@@ -185,23 +171,8 @@ object ModelListFetcher {
                     else -> endpointWithListPath(apiEndpoint, "/v1/models") // 默认尝试OpenAI兼容格式
                 }
 
-        AppLogger.d(TAG, "生成的模型列表URL: ${sanitizeUrlForLog(modelsUrl)}")
+        AppLogger.d(TAG, "model url ready")
         return modelsUrl
-    }
-
-    private fun sanitizeUrlForLog(rawUrl: String, apiKey: String = ""): String {
-        var sanitizedUrl = rawUrl
-        if (apiKey.isNotBlank()) {
-            sanitizedUrl = sanitizedUrl.replace(apiKey, API_KEY_LOG_MASK)
-        }
-        SENSITIVE_QUERY_PARAMETER_NAMES.forEach { parameterName ->
-            sanitizedUrl =
-                    Regex("([?&]${Regex.escape(parameterName)}=)([^&#]*)", RegexOption.IGNORE_CASE)
-                            .replace(sanitizedUrl) { matchResult ->
-                                "${matchResult.groupValues[1]}$API_KEY_LOG_MASK"
-                            }
-        }
-        return sanitizedUrl
     }
 
     private fun isKimiCodingEndpoint(apiEndpoint: String): Boolean {
@@ -242,16 +213,16 @@ object ModelListFetcher {
                 // 截取到版本路径之前的部分
                 val pathBeforeVersion = path.substring(0, match.range.first)
                 val finalUrl = "${url.protocol}://${url.authority}$pathBeforeVersion"
-                AppLogger.d(TAG, "从 ${sanitizeUrlForLog(fullUrl)} 提取基本URL: ${sanitizeUrlForLog(finalUrl)} (找到版本路径 ${match.value})")
+                AppLogger.d(TAG, "model base versioned")
                 finalUrl
             } else {
                 // 如果找不到版本路径，则返回原始URL的主机部分，这通常是安全的备选方案
                 val finalUrl = "${url.protocol}://${url.authority}"
-                AppLogger.d(TAG, "从 ${sanitizeUrlForLog(fullUrl)} 提取基本URL: ${sanitizeUrlForLog(finalUrl)} (未找到版本路径)")
+                AppLogger.d(TAG, "model base unversioned")
                 finalUrl
             }
         } catch (e: Exception) {
-            AppLogger.e(TAG, "URL解析错误: $e")
+            AppLogger.e(TAG, "ModelListFetcher failure type=${e.javaClass.simpleName}")
             fullUrl
         }
     }
@@ -315,7 +286,7 @@ object ModelListFetcher {
             endpointResolution: ModelListEndpointResolution,
             configuredModelListEndpoint: String?,
     ): Result<List<ModelOption>> {
-        AppLogger.d(TAG, "开始获取模型列表: 端点=${sanitizeUrlForLog(apiEndpoint, apiKey)}, 提供商=${apiProviderType.name}")
+        AppLogger.d(TAG, "model list start provider=${apiProviderType.name}")
 
         return withContext(Dispatchers.IO) {
             val maxRetries = 2
@@ -353,7 +324,7 @@ object ModelListFetcher {
                             ?: getModelsListUrl(completedEndpoint, requestProviderType)
                     val providerRequiresApiKey =
                             ApiProviderConfigs.requiresApiKey(apiProviderType, completedEndpoint)
-                    AppLogger.d(TAG, "准备发送请求到: ${sanitizeUrlForLog(modelsUrl, apiKey)}, 尝试次数: ${retryCount + 1}/${maxRetries + 1}")
+                    AppLogger.d(TAG, "model list attempt=${retryCount + 1}/${maxRetries + 1}")
 
                     val requestBuilder =
                             Request.Builder()
@@ -371,10 +342,7 @@ object ModelListFetcher {
                                             .newBuilder()
                                             .setQueryParameter("key", apiKey)
                                             .build()
-                            AppLogger.d(
-                                    TAG,
-                                    "添加Google API密钥，完整URL: ${sanitizeUrlForLog(urlWithKey.toString(), apiKey)}"
-                            )
+                            AppLogger.d(TAG, "model auth configured")
                             requestBuilder.url(urlWithKey)
                         }
                         ApiProviderType.OPENROUTER -> {
@@ -420,7 +388,7 @@ object ModelListFetcher {
 
                     val request = requestBuilder.get().build()
 
-                    AppLogger.d(TAG, "发送HTTP请求: ${sanitizeUrlForLog(request.url.toString(), apiKey)}")
+                    AppLogger.d(TAG, "model request dispatch")
                     val response = client.newCall(request).execute()
 
                     if (!response.isSuccessful) {
@@ -428,10 +396,7 @@ object ModelListFetcher {
                         val errorSummary = LlmLogPrivacy.summarizeProviderError(errorBody)
                         val responseCode = response.code
                         response.close()
-                        AppLogger.e(
-                            TAG,
-                            "API请求失败: ${errorSummary.format(responseCode)}"
-                        )
+                        AppLogger.e(TAG, "model failure status=$responseCode chars=${errorBody.length}")
                         return@withContext Result.failure(
                             IOException(
                                 context.getString(
@@ -446,10 +411,7 @@ object ModelListFetcher {
                     val responseBody = response.body.string()
                     response.close()
 
-                    AppLogger.d(
-                            TAG,
-                            "收到响应: ${responseBody.take(200)}${if (responseBody.length > 200) "..." else ""}"
-                    )
+                    AppLogger.d(TAG, "model response chars=${responseBody.length}")
 
                     // 根据提供商类型解析响应
                     val modelOptions =
@@ -487,7 +449,7 @@ object ModelListFetcher {
                                     else -> parseOpenAIModelResponse(context, responseBody) // 默认尝试OpenAI格式
                                 }
                             } catch (e: Exception) {
-                                AppLogger.e(TAG, "解析响应失败: ${e.message}")
+                                AppLogger.e(TAG, "ModelListFetcher failure type=${e.javaClass.simpleName}")
                                 return@withContext Result.failure(e)
                             }
 
@@ -496,7 +458,7 @@ object ModelListFetcher {
                 } catch (e: SocketTimeoutException) {
                     lastException = e
                     retryCount++
-                    AppLogger.e(TAG, "连接超时: ${e.message}", e)
+                    AppLogger.e(TAG, "ModelListFetcher failure type=${e.javaClass.simpleName}")
                     AppLogger.d(TAG, "网络超时，尝试重试 $retryCount/$maxRetries")
 
                     if (retryCount <= maxRetries) {
@@ -508,7 +470,7 @@ object ModelListFetcher {
                 } catch (e: IOException) {
                     lastException = e
                     retryCount++
-                    AppLogger.e(TAG, "IO异常: ${e.message}", e)
+                    AppLogger.e(TAG, "ModelListFetcher failure type=${e.javaClass.simpleName}")
                     AppLogger.d(TAG, "IO异常，尝试重试 $retryCount/$maxRetries")
 
                     if (retryCount <= maxRetries) {
@@ -517,12 +479,12 @@ object ModelListFetcher {
                         delay(delayTime)
                     }
                 } catch (e: UnknownHostException) {
-                    AppLogger.e(TAG, "无法连接到服务器，域名解析失败", e)
+                    AppLogger.e(TAG, "ModelListFetcher failure type=${e.javaClass.simpleName}")
                     return@withContext Result.failure(IOException(context.getString(R.string.modellist_error_cannot_connect), e))
                 } catch (e: Exception) {
                     lastException = e
                     retryCount++
-                    AppLogger.e(TAG, "获取模型列表失败: ${e.message}", e)
+                    AppLogger.e(TAG, "ModelListFetcher failure type=${e.javaClass.simpleName}")
 
                     if (retryCount <= maxRetries) {
                         // 指数退避重试
@@ -569,7 +531,7 @@ object ModelListFetcher {
                 modelList.add(parseOpenAiModelMetadata(id = id, modelObj = modelObj))
             }
         } catch (e: JSONException) {
-            AppLogger.e(TAG, "解析OpenAI格式JSON失败: ${e.message}", e)
+            AppLogger.e(TAG, "ModelListFetcher failure type=${e.javaClass.simpleName}")
             throw e
         }
 
@@ -636,7 +598,7 @@ object ModelListFetcher {
                 modelList.add(parseOpenAiModelMetadata(id = id, modelObj = modelObj))
             }
         } catch (e: JSONException) {
-            AppLogger.e(TAG, "解析Anthropic模型JSON失败: ${e.message}", e)
+            AppLogger.e(TAG, "ModelListFetcher failure type=${e.javaClass.simpleName}")
             throw e
         }
 
@@ -717,7 +679,7 @@ object ModelListFetcher {
                 throw JSONException(context.getString(R.string.modellist_error_missing_models))
             }
         } catch (e: JSONException) {
-            AppLogger.e(TAG, "解析Google模型JSON失败: ${e.message}", e)
+            AppLogger.e(TAG, "ModelListFetcher failure type=${e.javaClass.simpleName}")
             throw e
         }
 

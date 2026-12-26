@@ -37,7 +37,7 @@ internal class QuestionBankVectorKeyVault(context: Context) {
             cipher.updateAAD(KEY_ALIAS.toByteArray(Charsets.UTF_8))
             String(cipher.doFinal(ciphertext), Charsets.UTF_8)
         } catch (e: Exception) {
-            KiyoriLogger.e(TAG, "Failed to decrypt QuestionBank vector API key", e)
+            KiyoriLogger.e(TAG, "operation QuestionBankVectorKeyVault failed type=${e.javaClass.simpleName}")
             ""
         }
     }

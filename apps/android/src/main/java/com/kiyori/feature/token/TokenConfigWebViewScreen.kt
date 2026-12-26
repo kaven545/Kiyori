@@ -112,7 +112,7 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
     val configFlow = remember(urlConfigManager, reloadConfig) {
         urlConfigManager.urlConfigFlow.catch { failure ->
             if (failure is CancellationException) throw failure
-            AppLogger.e("TokenConfigWebView", "Unable to read service website configuration", failure)
+            AppLogger.e("TokenConfigWebView", "TokenConfigWebViewScreen failure type=${failure.javaClass.simpleName}")
             configFailure = "无法读取服务商配置，原配置尚未覆盖。"
         }
     }
@@ -121,7 +121,7 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
     val customConfig by remember(urlConfigManager, reloadConfig) {
         urlConfigManager.customConfigFlow.catch { failure ->
             if (failure is CancellationException) throw failure
-            AppLogger.e("TokenConfigWebView", "Unable to read custom console", failure)
+            AppLogger.e("TokenConfigWebView", "TokenConfigWebViewScreen failure type=${failure.javaClass.simpleName}")
         }
     }.collectAsState(initial = null)
     val isCurrentScreen = LocalIsCurrentScreen.current
@@ -149,7 +149,7 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
                 selectedTabIndex = 0
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) {
-                AppLogger.e("TokenConfigWebView", "Unable to select provider", failure)
+                AppLogger.e("TokenConfigWebView", "TokenConfigWebViewScreen failure type=${failure.javaClass.simpleName}")
                 feedback.show("切换服务商失败，请重试。")
             } finally { saving = false }
         }
@@ -206,7 +206,7 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
                             context.startActivity(intent)
                             return true
                         } catch (e: Exception) {
-                            AppLogger.e("TokenConfigWebView", "Unable to open external application", e)
+                            AppLogger.e("TokenConfigWebView", "TokenConfigWebViewScreen failure type=${e.javaClass.simpleName}")
                             feedback.show(
                                 resources.getString(
                                     R.string.web_session_external_open_failed,
@@ -340,7 +340,7 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
                         try { urlConfigManager.saveUrlConfig(newConfig); showConfigDialog = false }
                         catch (cancelled: CancellationException) { throw cancelled }
                         catch (failure: Exception) {
-                            AppLogger.e("TokenConfigWebView", "Unable to save service website configuration", failure)
+                            AppLogger.e("TokenConfigWebView", "TokenConfigWebViewScreen failure type=${failure.javaClass.simpleName}")
                             saveError = "保存失败，请检查配置后重试。"
                         } finally { saving = false }
                     }
@@ -425,7 +425,7 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
                             if (url != null) {
                                 try { uriHandler.openUri(url) }
                                 catch (failure: Exception) {
-                                    AppLogger.e("TokenConfigWebView", "Unable to open console externally", failure)
+                                    AppLogger.e("TokenConfigWebView", "TokenConfigWebViewScreen failure type=${failure.javaClass.simpleName}")
                                     feedback.show("无法打开外部浏览器")
                                 }
                             }

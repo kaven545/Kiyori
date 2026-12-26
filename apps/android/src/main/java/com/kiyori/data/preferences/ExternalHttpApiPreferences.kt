@@ -270,7 +270,7 @@ class ExternalHttpApiPreferences private constructor(private val context: Contex
             cipher.updateAAD(KEY_ALIAS.toByteArray(Charsets.UTF_8))
             String(cipher.doFinal(ciphertext), Charsets.UTF_8)
         } catch (e: Exception) {
-            AppLogger.e(TAG, "Failed to decrypt bearer token from noBackupFilesDir", e)
+            AppLogger.e(TAG, "operation ExternalHttpApiPreferences failed type=${e.javaClass.simpleName}")
             null
         }
     }

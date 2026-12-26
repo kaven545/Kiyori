@@ -539,7 +539,7 @@ class DeepgramSttProvider(
             raf.write(header)
             raf.close()
         } catch (e: Exception) {
-            AppLogger.e(TAG, "Failed to write WAV header", e)
+            AppLogger.e(TAG, "operation DeepgramSttProvider failed type=${e.javaClass.simpleName}")
         }
     }
 

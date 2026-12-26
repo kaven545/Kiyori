@@ -146,7 +146,7 @@ class MCPDeployer(private val context: Context) {
                             return@withContext true
                         } finally {
                             withContext(NonCancellable) { terminal.closeSession(sessionId) }
-                            AppLogger.d(TAG, "虚拟插件部署完成, 已关闭会話: $sessionId")
+                            AppLogger.d(TAG, "deployment closed")
                         }
                     }
 
@@ -290,7 +290,7 @@ class MCPDeployer(private val context: Context) {
             val pluginShortName = pluginId.split("/").last()
             sessionId = terminal.createSession("deploy-$pluginShortName")
 
-            AppLogger.d(TAG, "为插件 $pluginId 创建独立部署会话: $sessionId")
+            AppLogger.d(TAG, "deployment started")
 
             // 定义插件在 proot 环境中的主目录路径
             val mcpLocalServer = MCPLocalServer.getInstance(context)

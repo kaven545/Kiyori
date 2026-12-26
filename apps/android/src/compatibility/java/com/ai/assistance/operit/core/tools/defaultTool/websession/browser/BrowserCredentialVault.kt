@@ -266,7 +266,7 @@ internal class BrowserCredentialVault private constructor(context: Context) {
                     BrowserCredentialVaultSnapshot(
                         errorMessage = "网站密码保险库无法解锁，请检查设备安全状态",
                     )
-                AppLogger.e(TAG, "Unable to load encrypted browser credential vault", error)
+                AppLogger.e(TAG, "operation BrowserCredentialVault failed type=${error.javaClass.simpleName}")
             }
         }
     }

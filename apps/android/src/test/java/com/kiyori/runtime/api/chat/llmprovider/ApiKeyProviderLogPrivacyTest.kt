@@ -59,13 +59,13 @@ class ApiKeyProviderLogPrivacyTest {
             logger.verify {
                 AppLogger.d(
                     "ApiKeyProvider",
-                    "Config Private config: Found 2 enabled keys out of 2 total keys",
+                    "Found 2 enabled keys out of 2 total keys",
                 )
             }
             logger.verify {
                 AppLogger.d(
                     "ApiKeyProvider",
-                    "Config Private config: selectedKeyIndex=1/2",
+                    "selectedKeyIndex=1/2",
                 )
             }
             logger.verifyNoMoreInteractions()

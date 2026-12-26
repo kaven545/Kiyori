@@ -4603,7 +4603,7 @@ internal fun StandardBrowserSessionTools.parseHeaders(raw: String?): Map<String,
         }
         out
     } catch (e: Exception) {
-        AppLogger.w(EXECUTION_SUPPORT_TAG, "Invalid headers JSON: ${e.message}")
+        AppLogger.w(EXECUTION_SUPPORT_TAG, "operation BrowserPageExecutionSupport failed type=${e.javaClass.simpleName}")
         emptyMap()
     }
 }

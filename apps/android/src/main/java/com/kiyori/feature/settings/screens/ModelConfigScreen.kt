@@ -167,7 +167,7 @@ private fun parseHeaderEntries(headersJson: String): HeaderEntriesState {
             },
         )
     } catch (error: Exception) {
-        AppLogger.e(MODEL_CONFIG_LOG_TAG, "Failed to parse custom headers", error)
+        AppLogger.e(MODEL_CONFIG_LOG_TAG, "operation ModelConfigScreen failed type=${error.javaClass.simpleName}")
         HeaderEntriesState.InvalidPersistedJson
     }
 }

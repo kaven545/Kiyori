@@ -46,7 +46,7 @@ object MCPSharedSession {
             
             // 创建共享会话
             val sessionId = terminal.createSession(SESSION_NAME)
-            AppLogger.d(TAG, "Created shared MCP session: $sessionId")
+            AppLogger.d(TAG, "session created")
             sharedSessionId = sessionId
             
             sessionId
@@ -64,7 +64,7 @@ object MCPSharedSession {
      */
     suspend fun clearSession() {
         mutex.withLock {
-            AppLogger.d(TAG, "Clearing shared session reference: $sharedSessionId")
+            AppLogger.d(TAG, "session cleared")
             sharedSessionId = null
         }
     }

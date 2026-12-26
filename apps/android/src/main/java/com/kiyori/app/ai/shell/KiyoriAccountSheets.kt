@@ -127,30 +127,6 @@ import kotlinx.coroutines.delay
 internal enum class AccountBadgeStyle { SUCCESS, WARNING, ERROR, BRAND, NEUTRAL }
 
 @Composable
-internal fun KiyoriConnectedServicesSectionHeader() {
-    val colors = LocalKiyoriSettingsColors.current
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(
-            text = stringResource(R.string.kiyori_account_connected_services),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.primaryText,
-            modifier = Modifier.semantics { heading() },
-        )
-        Text(
-            text = stringResource(R.string.kiyori_account_connected_services_desc),
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.secondaryText,
-        )
-    }
-}
-
-@Composable
 internal fun AccountStatusPill(
     text: String,
     style: AccountBadgeStyle,

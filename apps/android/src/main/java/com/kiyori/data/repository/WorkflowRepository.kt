@@ -732,10 +732,7 @@ class WorkflowRepository(private val context: Context) {
                         it.triggerConfig["action"]?.equals(action, ignoreCase = true) == true
                 }
             ) {
-                AppLogger.w(
-                    TAG,
-                    "Rejected unauthorized Intent trigger for workflow '${workflow.name}' (action=$action)"
-                )
+                AppLogger.w(TAG, "workflow trigger unauthorized")
             }
         }
 
@@ -744,7 +741,7 @@ class WorkflowRepository(private val context: Context) {
         }
 
         if (!isInternal && !com.kiyori.integration.http.ExternalIntegrationSecurity.externalWorkflowRateLimiter.tryAcquire()) {
-            AppLogger.w(TAG, "Rejected authorized external workflow Intent broadcast: rate limit exceeded (action=$action)")
+            AppLogger.w(TAG, "workflow rate limited")
             return@withContext
         }
 

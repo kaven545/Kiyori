@@ -899,7 +899,7 @@ fun ExternalHttpChatSettingsScreen(onBackPressed: () -> Unit) {
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (error: Exception) {
-                                AppLogger.e("ExternalHttpChatSettings", "Token reset failed", error)
+                                AppLogger.e("ExternalHttpChatSettings", "operation ExternalHttpChatSettingsScreen failed type=${error.javaClass.simpleName}")
                                 resetTokenFailed = true
                             } finally {
                                 resettingToken = false

@@ -84,57 +84,6 @@ internal fun formatCompactTokenCount(tokens: Long): String = when {
     else -> tokens.toString()
 }
 
-/** 顶部分段胶囊切换器（时间窗口 / 维度切换通用） */
-@Composable
-internal fun <T> UsageSegmentedBar(
-    options: List<Pair<T, String>>,
-    selected: T,
-    onSelect: (T) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = KiyoriUiShapes.control,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            options.forEach { (value, label) ->
-                val isSel = value == selected
-                Surface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(KiyoriUiShapes.small)
-                        .selectable(selected = isSel, role = Role.Tab, onClick = { onSelect(value) }),
-                    shape = KiyoriUiShapes.small,
-                    color = if (isSel) MaterialTheme.colorScheme.primary else Color.Transparent,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 40.dp)
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (isSel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
 /** Codex / Antigravity 风格 Hero 费用与核心 KPI 仪表盘 */
 @Composable
 internal fun UsageHeroDashboardCard(

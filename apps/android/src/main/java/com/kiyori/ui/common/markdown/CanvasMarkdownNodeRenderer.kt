@@ -69,48 +69,6 @@ private const val DEFAULT_PARAGRAPH_BREAK_DP = 4f
 
 private const val FALLBACK_MAX_TEXT_CHARS = 20_000
 
-/**
- * 通用性能优化 Modifier：仅在组件进入屏幕可见区域时才进行绘制。
- * 
- * 实现原理：
- * 1.  使用 `onGloballyPositioned` 监听组件的布局位置和大小。
- * 2.  获取 `LocalView.current.getGlobalVisibleRect()` 来确定当前窗口的可见区域。
- * 3.  通过 `layoutCoordinates.boundsInWindow()` 获取组件在窗口中的边界。
- * 4.  比较组件边界和窗口可见边界，判断组件是否应该被渲染。
- * 5.  使用 `drawWithContent`，如果组件不可见，则跳过其内容的绘制阶段，但其空间占用不变。
- *
- * @return 返回一个配置好的 Modifier。
- */
-@Composable
-private fun Modifier.drawOnlyWhenVisible(): Modifier {
-    var isVisible by remember { mutableStateOf(false) }
-    val view = LocalView.current
-
-    return this
-            .onGloballyPositioned { layoutCoordinates ->
-                val windowRect = android.graphics.Rect()
-                // getGlobalVisibleRect 提供了视图在全局坐标系中的可见部分。
-                // 对于根视图，这给了我们应用窗口的可见部分。
-                view.getGlobalVisibleRect(windowRect)
-
-                val componentBounds = layoutCoordinates.boundsInWindow()
-
-                // 检查组件的垂直边界是否与窗口的可见垂直边界重叠。
-                // 这是检查可滚动列表中可见性的一个简单而有效的方法。
-                val newVisibility = componentBounds.top < windowRect.bottom && componentBounds.bottom > windowRect.top
-
-                if (newVisibility != isVisible) {
-                    isVisible = newVisibility
-                }
-            }
-            .drawWithContent {
-                // 仅当可组合项可见时才绘制内容。
-                if (isVisible) {
-                    drawContent()
-                }
-            }
-}
-
 /** 扩展函数：去除字符串首尾的所有空白字符 */
 private fun String.trimAll(): String {
     return this.trim { it.isWhitespace() }

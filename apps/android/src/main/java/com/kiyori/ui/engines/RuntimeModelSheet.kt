@@ -172,63 +172,6 @@ internal fun RuntimeSectionCard(
 }
 
 @Composable
-internal fun RuntimeContextSummaryBar(
-    summaryText: String,
-    activeEngineBadge: String?,
-    trailingActionLabel: String? = null,
-    onTrailingAction: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
-) {
-    val mistColors = kiyoriMistBackdropColors()
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = KiyoriUiShapes.control,
-        color = mistColors.sunkenFill,
-        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mistColors.cardHairline),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = summaryText,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (!activeEngineBadge.isNullOrBlank()) {
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = activeEngineBadge,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                )
-            }
-            if (!trailingActionLabel.isNullOrBlank() && onTrailingAction != null) {
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = trailingActionLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .clip(KiyoriUiShapes.small)
-                        .clickable(onClick = onTrailingAction)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
 internal fun RuntimeWarningBanner(
     text: String,
     isError: Boolean = false,

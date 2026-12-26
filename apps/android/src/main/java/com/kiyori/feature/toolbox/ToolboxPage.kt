@@ -933,24 +933,6 @@ internal fun toolboxColors(tool: ToolboxItem, assignments: Map<String, String>) 
         ?: com.kiyori.ui.components.kiyoriIconColors(tool.icon)
 
 @Composable
-internal fun ToolboxMenuAction(label: String, icon: ImageVector,
-    enabled: Boolean = true, onClick: () -> Unit) {
-    val badgeStyle = com.kiyori.ui.components.resolveIconBadgeStyle(
-        colors = com.kiyori.ui.components.kiyoriIconColors(icon),
-        enabled = enabled,
-    )
-    TextButton(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-        shape = MaterialTheme.shapes.medium, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
-        Surface(shape = MaterialTheme.shapes.small, color = badgeStyle.containerColor, border = badgeStyle.border) {
-            com.kiyori.ui.components.KiyoriFolderIcon(icon, null, Modifier.padding(6.dp).size(20.dp), tint = badgeStyle.iconTint)
-        }
-        Spacer(Modifier.width(12.dp))
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-    }
-}
-
-@Composable
 internal fun ToolboxPreferenceNotice(state: ToolboxPreferenceState) {
     val error = state.error
     if (error != null) {

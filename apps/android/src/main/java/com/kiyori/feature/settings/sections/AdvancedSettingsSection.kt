@@ -165,7 +165,7 @@ fun AdvancedSettingsSection(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                AppLogger.e("AdvancedSettingsSection", "保存 API Key 池失败", e)
+                AppLogger.e("AdvancedSettingsSection", "operation AdvancedSettingsSection failed type=${e.javaClass.simpleName}")
                 showNotification(localizedResources.getString(R.string.save_failed))
             } finally {
                 saving = false

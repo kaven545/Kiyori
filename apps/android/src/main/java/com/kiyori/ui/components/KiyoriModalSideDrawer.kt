@@ -432,10 +432,6 @@ internal fun rememberSeparatingVerticalFoldBoundsPx(): Pair<Int, Int>? {
     return foldBoundsPx
 }
 
-@Composable
-internal fun rememberSeparatingVerticalFoldLeftPx(): Int? =
-    rememberSeparatingVerticalFoldBoundsPx()?.first
-
 private tailrec fun Context.findActivityOrNull(): Activity? =
     when (this) {
         is Activity -> this

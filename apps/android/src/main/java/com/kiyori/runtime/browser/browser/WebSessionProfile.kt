@@ -251,11 +251,11 @@ internal class WebSessionProfileManager {
                 retiredProfile.cookieManager.removeAllCookies {
                     runCatching { retiredProfile.cookieManager.flush() }
                         .onFailure { error ->
-                            AppLogger.w(TAG, "Failed to flush retired incognito cookies", error)
+                            AppLogger.w(TAG, "operation WebSessionProfile failed type=${error.javaClass.simpleName}")
                         }
                 }
             }.onFailure { error ->
-                AppLogger.w(TAG, "Failed to clear retired incognito cookies", error)
+                AppLogger.w(TAG, "operation WebSessionProfile failed type=${error.javaClass.simpleName}")
             }
             runCatching { retiredProfile.webStorage.deleteAllData() }
                 .onFailure { error ->

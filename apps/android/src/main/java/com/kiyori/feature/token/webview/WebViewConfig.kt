@@ -124,7 +124,7 @@ object WebViewConfig {
                                                 view.context.startActivity(intent)
                                                 return true
                                             } catch (e: Exception) {
-                                                AppLogger.e("WebViewConfig", "无法在新窗口打开外部应用: ${e.message}")
+                                                AppLogger.e("WebViewConfig", "WebViewConfig failure type=${e.javaClass.simpleName}")
                                             }
                                             return true
                                         }
@@ -148,7 +148,7 @@ object WebViewConfig {
                         override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
                             AppLogger.d(
                                     "WebViewConsole",
-                                    "${consoleMessage.message()} -- From line ${consoleMessage.lineNumber()} of ${consoleMessage.sourceId()}"
+                                    "level=${consoleMessage.messageLevel()} line=${consoleMessage.lineNumber()}"
                             )
                             return true
                         }
@@ -180,7 +180,7 @@ object WebViewConfig {
                                 message: String?,
                                 result: android.webkit.JsResult?
                         ): Boolean {
-                            AppLogger.d("WebViewJS", "Alert: $message")
+                            AppLogger.d("WebViewJS", "alert")
                             result?.confirm()
                             return true
                         }
@@ -191,7 +191,7 @@ object WebViewConfig {
                                 message: String?,
                                 result: android.webkit.JsResult?
                         ): Boolean {
-                            AppLogger.d("WebViewJS", "Confirm: $message")
+                            AppLogger.d("WebViewJS", "confirm")
                             result?.confirm()
                             return true
                         }
@@ -203,7 +203,7 @@ object WebViewConfig {
                                 defaultValue: String?,
                                 result: android.webkit.JsPromptResult?
                         ): Boolean {
-                            AppLogger.d("WebViewJS", "Prompt: $message, Default: $defaultValue")
+                            AppLogger.d("WebViewJS", "prompt")
                             result?.confirm(defaultValue)
                             return true
                         }

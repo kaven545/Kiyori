@@ -119,17 +119,9 @@ private class LlmNetworkEventListener(
         AppLogger.e("AIHttpTrace", message)
     }
 
-    private fun formatSocketAddress(socketAddress: InetSocketAddress): String {
-        return "${socketAddress.hostString}:${socketAddress.port}"
-    }
-
-    private fun formatAddresses(addresses: List<InetAddress>): String {
-        return addresses.joinToString(",") { it.hostAddress ?: it.hostName }
-    }
-
     private fun describeRequest(request: Request): String {
         val bodyBytes = runCatching { request.body?.contentLength() ?: -1L }.getOrDefault(-1L)
-        return "${request.method} ${request.url.scheme}://${request.url.host}:${request.url.port}${request.url.encodedPath}, bodyBytes=$bodyBytes"
+        return "${request.method} bodyBytes=$bodyBytes"
     }
 
     override fun callStart(call: Call) {
@@ -138,17 +130,17 @@ private class LlmNetworkEventListener(
 
     override fun dnsStart(call: Call, domainName: String) {
         traceContext?.state?.markDnsLookup()
-        log("dnsStart", "host=$domainName")
+        log("dnsStart")
     }
 
     override fun dnsEnd(call: Call, domainName: String, inetAddressList: List<InetAddress>) {
-        log("dnsEnd", "host=$domainName, addresses=${formatAddresses(inetAddressList)}")
+        log("dnsEnd", "addressCount=${inetAddressList.size}")
     }
 
     override fun connectStart(call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy) {
         traceContext?.state?.markConnecting(proxy.type().name,
             if (inetSocketAddress.address is Inet6Address) "IPv6" else if (inetSocketAddress.address is Inet4Address) "IPv4" else null)
-        log("connectStart", "target=${formatSocketAddress(inetSocketAddress)}, proxy=${proxy.type()}")
+        log("connectStart", "proxy=${proxy.type()}")
     }
 
     override fun secureConnectStart(call: Call) {
@@ -170,10 +162,7 @@ private class LlmNetworkEventListener(
         protocol: Protocol?
     ) {
         traceContext?.state?.markProtocol(protocol?.toString())
-        log(
-            "connectEnd",
-            "target=${formatSocketAddress(inetSocketAddress)}, protocol=${protocol ?: "unknown"}"
-        )
+        log("connectEnd", "protocol=${protocol ?: "unknown"}")
     }
 
     override fun connectFailed(
@@ -187,12 +176,11 @@ private class LlmNetworkEventListener(
         logFailure(
             "connectFailed",
             ioe,
-            "target=${formatSocketAddress(inetSocketAddress)}, proxy=${proxy.type()}, protocol=${protocol ?: "unknown"}"
+            "proxy=${proxy.type()}, protocol=${protocol ?: "unknown"}"
         )
     }
 
     override fun connectionAcquired(call: Call, connection: Connection) {
-        val route = runCatching { formatSocketAddress(connection.route().socketAddress) }.getOrDefault("unknown")
         traceContext?.state?.markConnectionAcquired(
             protocolName = connection.protocol().toString(),
             actualProxyType = connection.route().proxy.type().name,
@@ -202,12 +190,11 @@ private class LlmNetworkEventListener(
                 else -> "UNRESOLVED"
             },
         )
-        log("connectionAcquired", "route=$route, protocol=${connection.protocol()}")
+        log("connectionAcquired", "protocol=${connection.protocol()}")
     }
 
     override fun connectionReleased(call: Call, connection: Connection) {
-        val route = runCatching { formatSocketAddress(connection.route().socketAddress) }.getOrDefault("unknown")
-        log("connectionReleased", "route=$route, protocol=${connection.protocol()}")
+        log("connectionReleased", "protocol=${connection.protocol()}")
     }
 
     override fun requestHeadersStart(call: Call) {
@@ -243,7 +230,7 @@ private class LlmNetworkEventListener(
                 .firstNotNullOfOrNull { name -> response.header(name) }
                 ?.let(LlmTransportDiagnostics::redactCorrelationId)
         traceContext?.state?.markResponseHeadersCompleted(response.code, correlationId)
-        log("responseHeadersEnd", "code=${response.code}, message=${response.message}")
+        log("responseHeadersEnd", "code=${response.code}")
     }
 
     override fun responseBodyStart(call: Call) {
@@ -404,7 +391,7 @@ object AIServiceFactory {
             }
             headers
         } catch (e: Exception) {
-            AppLogger.e("AIServiceFactory", "解析自定义请求头失败", e)
+            AppLogger.e("AIServiceFactory", "AIServiceFactory failure type=${e.javaClass.simpleName}")
             emptyMap()
         }
     }

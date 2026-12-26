@@ -15,10 +15,10 @@ class DeepseekJsInterface(
     @JavascriptInterface
     fun onKeysReceived(json: String) {
         try {
-            AppLogger.d(TAG, "Received keys JSON from JavaScript: ${json.take(100)}...")
+            AppLogger.d(TAG, "keys received")
             onKeysReceived.invoke(json)
         } catch (e: Exception) {
-            AppLogger.e(TAG, "Error processing keys in JS interface: ${e.message}", e)
+            AppLogger.e(TAG, "bridge callback failed type=${e.javaClass.simpleName}")
             onError.invoke("Error processing keys: ${e.message}")
         }
     }
@@ -26,10 +26,10 @@ class DeepseekJsInterface(
     @JavascriptInterface
     fun onKeyCreated(key: String) {
         try {
-            AppLogger.d(TAG, "Key created: $key")
+            AppLogger.d(TAG, "key created")
             onKeyCreated.invoke(key)
         } catch (e: Exception) {
-            AppLogger.e(TAG, "Error processing created key: ${e.message}", e)
+            AppLogger.e(TAG, "bridge callback failed type=${e.javaClass.simpleName}")
             onError.invoke("Error processing created key: ${e.message}")
         }
     }
@@ -40,7 +40,7 @@ class DeepseekJsInterface(
             AppLogger.d(TAG, "Key deleted: $success")
             onKeyDeleted.invoke(success)
         } catch (e: Exception) {
-            AppLogger.e(TAG, "Error processing key deletion: ${e.message}", e)
+            AppLogger.e(TAG, "bridge callback failed type=${e.javaClass.simpleName}")
             onError.invoke("Error processing key deletion: ${e.message}")
         }
     }
@@ -48,10 +48,10 @@ class DeepseekJsInterface(
     @JavascriptInterface
     fun onError(error: String) {
         try {
-            AppLogger.e(TAG, "JS Error: $error")
+            AppLogger.e(TAG, "bridge failure")
             onError.invoke(error)
         } catch (e: Exception) {
-            AppLogger.e(TAG, "Error processing JS error: ${e.message}", e)
+            AppLogger.e(TAG, "bridge callback failed type=${e.javaClass.simpleName}")
         }
     }
 }

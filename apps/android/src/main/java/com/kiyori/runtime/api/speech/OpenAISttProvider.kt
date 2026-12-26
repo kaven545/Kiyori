@@ -555,7 +555,7 @@ class OpenAISttProvider(
             raf.write(header)
             raf.close()
         } catch (e: Exception) {
-            AppLogger.e(TAG, "Failed to write WAV header", e)
+            AppLogger.e(TAG, "operation OpenAISttProvider failed type=${e.javaClass.simpleName}")
         }
     }
 

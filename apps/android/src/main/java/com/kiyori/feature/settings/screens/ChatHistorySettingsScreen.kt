@@ -2080,42 +2080,6 @@ private fun ChatHistorySelectableRow(
     }
 }
 
-@Composable
-private fun SectionHeader(
-    title: String,
-    subtitle: String,
-    icon: ImageVector
-    ) {
-        Row(
-                modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-        Surface(
-            shape = KiyoriUiShapes.card,
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-    ) {
-        KiyoriFolderIcon(
-            imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(10.dp)
-            )
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-            Column {
-                Text(
-                    text = title,
-                style = MaterialTheme.typography.titleMedium
-                )
-                Text(
-                text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
-
 /**
  * 无绑定工作区管理卡片
  */

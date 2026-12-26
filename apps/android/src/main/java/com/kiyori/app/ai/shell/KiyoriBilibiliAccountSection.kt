@@ -117,51 +117,6 @@ internal fun KiyoriBilibiliAccountRow(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun KiyoriBilibiliAccountSummaryCard(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val context = LocalContext.current
-    val repository = remember(context) { BilibiliAccountRepository.getInstance(context.applicationContext) }
-    val account by repository.account.collectAsState()
-    val accounts by repository.accounts.collectAsState()
-    var loading by remember { mutableStateOf(true) }
-    var loadFailed by remember { mutableStateOf(false) }
-    LaunchedEffect(repository) {
-        try {
-            repository.load()
-            loadFailed = false
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            loadFailed = true
-        } finally {
-            loading = false
-        }
-    }
-    val current = account
-    val count = accounts.count { it.signedIn && it.account.valid }
-    val status = when {
-        loading -> R.string.kiyori_account_connection_status_loading to AccountBadgeStyle.NEUTRAL
-        loadFailed && current == null -> R.string.kiyori_account_connection_status_failed to AccountBadgeStyle.ERROR
-        current?.valid == true -> R.string.kiyori_account_connection_status_connected to AccountBadgeStyle.SUCCESS
-        current != null -> R.string.kiyori_account_connection_status_reauth to AccountBadgeStyle.WARNING
-        else -> R.string.kiyori_account_connection_status_disconnected to AccountBadgeStyle.NEUTRAL
-    }
-    KiyoriConnectedAccountSummaryCard(
-        title = stringResource(R.string.kiyori_account_service_bilibili),
-        subtitle = stringResource(R.string.kiyori_account_service_bilibili_desc),
-        statusText = if (count > 0) stringResource(R.string.kiyori_account_status_count, count) else stringResource(status.first),
-        statusStyle = status.second,
-        icon = Icons.Outlined.LiveTv,
-        iconTone = KiyoriSemanticTone.PINK,
-        onClick = onClick,
-        modifier = modifier,
-    )
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
 internal fun KiyoriBilibiliAccountSection() {
     val context = LocalContext.current
     val repository = remember(context) { BilibiliAccountRepository.getInstance(context) }

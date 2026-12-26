@@ -1250,22 +1250,6 @@ private fun RootPermissionSection(
     }
 }
 
-// 获取权限级别的描述
-@Composable
-private fun getPermissionLevelDescription(level: AndroidPermissionLevel): String {
-    return when (level) {
-        AndroidPermissionLevel.STANDARD ->
-                stringResource(id = R.string.permission_level_standard_full_desc)
-        AndroidPermissionLevel.ACCESSIBILITY ->
-                stringResource(id = R.string.permission_level_accessibility_full_desc)
-        AndroidPermissionLevel.ADMIN ->
-                stringResource(id = R.string.permission_level_admin_full_desc)
-        AndroidPermissionLevel.DEBUGGER ->
-                stringResource(id = R.string.permission_level_debugger_full_desc)
-        AndroidPermissionLevel.ROOT -> stringResource(id = R.string.permission_level_root_full_desc)
-    }
-}
-
 @Composable
 private fun PermissionLevelVisualDescription(level: AndroidPermissionLevel) {
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {

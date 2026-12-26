@@ -2739,7 +2739,7 @@ class MessageProcessingDelegate(
             state.turnCachedInputTokens = state.service.getCurrentCachedInputTokenCount()
             state.turnProviderUsage = state.service.getCurrentProviderUsageAggregate()
         }.onFailure {
-            AppLogger.w(TAG, "读取本轮 token 统计失败", it)
+            AppLogger.w(TAG, "operation MessageProcessingDelegate failed type=${it.javaClass.simpleName}")
         }
 
         val waitDurationMs =
@@ -3218,7 +3218,7 @@ class MessageProcessingDelegate(
                 turnCachedInputTokens = service.getCurrentCachedInputTokenCount()
                 turnProviderUsage = service.getCurrentProviderUsageAggregate()
             }.onFailure {
-                AppLogger.w(TAG, "读取重新生成 token 统计失败", it)
+                AppLogger.w(TAG, "operation MessageProcessingDelegate failed type=${it.javaClass.simpleName}")
             }
 
             val waitDurationMs =
