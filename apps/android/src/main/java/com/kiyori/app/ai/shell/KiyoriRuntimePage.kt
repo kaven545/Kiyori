@@ -47,7 +47,7 @@ import com.ai.assistance.operit.data.model.getModelList
 import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.ai.assistance.operit.data.preferences.FunctionConfigMapping
 import com.ai.assistance.operit.data.preferences.FunctionalConfigManager
-import com.kiyori.app.ai.components.LocalKiyoriEmbeddedSettingsNavigation
+import com.kiyori.ui.components.settings.LocalKiyoriEmbeddedSettingsNavigation
 import com.kiyori.capability.settings.navigation.KiyoriSettingsAnchor
 import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.design.theme.KiyoriSemanticTone

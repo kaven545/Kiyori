@@ -370,7 +370,7 @@ fun ClassicChatSettingsBar(
 
     // The passed modifier will align this Box within its parent.
     Box(modifier = modifier.padding(end = chatSettingsBarRightMargin.dp)) {
-        val openCodexSettings = com.kiyori.app.ai.navigation.LocalOpenCodexSettings.current
+        val openCodexSettings = com.kiyori.ui.components.navigation.LocalOpenCodexSettings.current
         val codexBadgeColor = if (execution != null && execution.external) {
             when (com.kiyori.capability.engines.CodexPermissionPreset.parse(execution.choice.permissionPreset)) {
                 com.kiyori.capability.engines.CodexPermissionPreset.FULL_ACCESS -> MaterialTheme.colorScheme.error

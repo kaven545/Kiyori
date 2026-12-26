@@ -40,11 +40,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.ActivePrompt
-import com.kiyori.app.ai.components.LocalKiyoriEmbeddedSettingsNavigation
-import com.kiyori.app.ai.shell.KiyoriHubRowDivider
-import com.kiyori.app.ai.shell.KiyoriHubSettingsRow
-import com.kiyori.app.ai.shell.KiyoriHubSettingsSection
-import com.kiyori.app.ai.shell.KiyoriHubSwitchRow
+import com.kiyori.ui.components.settings.LocalKiyoriEmbeddedSettingsNavigation
+import com.kiyori.ui.components.settings.hub.KiyoriHubRowDivider
+import com.kiyori.ui.components.settings.hub.KiyoriHubSettingsRow
+import com.kiyori.ui.components.settings.hub.KiyoriHubSettingsSection
+import com.kiyori.ui.components.settings.hub.KiyoriHubSwitchRow
 import com.kiyori.ui.components.settings.KiyoriSpotFocusScope
 import com.kiyori.ui.components.settings.kiyoriSpotAnchor
 import com.kiyori.capability.settings.navigation.KiyoriSettingsAnchor
@@ -55,7 +55,7 @@ import com.kiyori.data.preferences.DisplayPreferencesManager
 import com.kiyori.data.preferences.VisualAnswerDensity
 import com.kiyori.data.preferences.WaifuPreferences
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
-import com.kiyori.feature.settings.components.KiyoriSettingsChoiceChipsRow
+import com.kiyori.ui.components.settings.workspace.KiyoriSettingsChoiceChipsRow
 import com.kiyori.platform.util.FileUtils
 import com.kiyori.runtime.extensions.plugins.visualanswer.NativeVisualAnswerPlugin
 import com.kiyori.ui.components.KiyoriOutlinedTextField

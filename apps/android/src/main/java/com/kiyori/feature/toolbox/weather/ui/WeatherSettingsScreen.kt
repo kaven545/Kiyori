@@ -61,13 +61,12 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
-import com.kiyori.feature.toolbox.weather.data.WeatherRepository
-import com.kiyori.feature.toolbox.weather.data.provider.QWeatherHostPolicy
 import com.kiyori.feature.toolbox.weather.domain.PressureUnit
 import com.kiyori.feature.toolbox.weather.domain.QWeatherConnectivityResult
 import com.kiyori.feature.toolbox.weather.domain.TemperatureUnit
 import com.kiyori.feature.toolbox.weather.domain.WeatherSourceMode
 import com.kiyori.feature.toolbox.weather.domain.WeatherUnits
+import com.kiyori.feature.toolbox.weather.domain.WeatherWorkspacePort
 import com.kiyori.feature.toolbox.weather.domain.WeatherWorkspaceState
 import com.kiyori.feature.toolbox.weather.domain.WindSpeedUnit
 import com.kiyori.ui.components.KiyoriConfirmDialog
@@ -85,7 +84,7 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WeatherSettingsScreen(
-    repository: WeatherRepository,
+    repository: WeatherWorkspacePort,
     workspaceState: WeatherWorkspaceState,
     onBack: () -> Unit,
 ) {
@@ -105,7 +104,7 @@ internal fun WeatherSettingsScreen(
     var testResult by remember { mutableStateOf<QWeatherConnectivityResult?>(null) }
     var showClearDialog by remember { mutableStateOf(false) }
 
-    val normalizedHost = QWeatherHostPolicy.normalizeAndValidateHost(hostInput)
+    val normalizedHost = repository.normalizeAndValidateHost(hostInput)
     val hostError = hostInput.isNotBlank() && normalizedHost == null
 
     KiyoriSettingsTheme {

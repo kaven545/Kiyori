@@ -64,13 +64,12 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
-import com.kiyori.feature.toolbox.weather.data.WeatherLocationResolver
-import com.kiyori.feature.toolbox.weather.data.WeatherRepository
 import com.kiyori.feature.toolbox.weather.domain.CityWeatherSlotState
 import com.kiyori.feature.toolbox.weather.domain.TemperatureUnit
 import com.kiyori.feature.toolbox.weather.domain.WEATHER_AUTO_LOCATION_ID
 import com.kiyori.feature.toolbox.weather.domain.WeatherLocation
 import com.kiyori.feature.toolbox.weather.domain.WeatherUnits
+import com.kiyori.feature.toolbox.weather.domain.WeatherWorkspacePort
 import com.kiyori.feature.toolbox.weather.domain.WeatherWorkspaceState
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriStatusBarSurface
@@ -86,7 +85,7 @@ import kotlinx.coroutines.delay
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WeatherCityManageScreen(
-    repository: WeatherRepository,
+    repository: WeatherWorkspacePort,
     workspaceState: WeatherWorkspaceState,
     onSelectSlot: (String) -> Unit,
     onRequestLocationPermission: () -> Unit,
@@ -100,7 +99,7 @@ internal fun WeatherCityManageScreen(
     var searching by remember(query) { mutableStateOf(query.isNotEmpty()) }
     var failed by remember(query) { mutableStateOf(false) }
     var searchResults by remember(query) {
-        mutableStateOf(if (query.isBlank()) emptyList() else WeatherLocationResolver.searchOfflineCities(query))
+        mutableStateOf(if (query.isBlank()) emptyList() else repository.searchOfflineCities(query))
     }
     val atCapacity = workspaceState.config.savedCities.size >= WeatherCityPolicy.MAX_SAVED_CITIES
     var addError by remember(query, atCapacity) { mutableStateOf<String?>(null) }
@@ -426,7 +425,7 @@ internal fun WeatherCityManageScreen(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    WeatherLocationResolver.OFFLINE_CITIES.take(18).forEach { preset ->
+                                    repository.offlineCities.take(18).forEach { preset ->
                                         val exists = workspaceState.config.savedCities.any { it.isSamePlaceAs(preset) }
                                         Surface(
                                             enabled = exists || !atCapacity,

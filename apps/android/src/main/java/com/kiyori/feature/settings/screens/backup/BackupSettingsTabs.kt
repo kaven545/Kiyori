@@ -59,9 +59,9 @@ import com.kiyori.data.backup.BackupDirectoryStats
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
-import com.kiyori.feature.settings.components.AssistantInlineBanner
-import com.kiyori.feature.settings.components.AssistantSections
-import com.kiyori.feature.settings.components.AssistantStatusPill
+import com.kiyori.ui.components.settings.workspace.AssistantInlineBanner
+import com.kiyori.ui.components.settings.workspace.AssistantSections
+import com.kiyori.ui.components.settings.workspace.AssistantStatusPill
 import com.kiyori.feature.settings.components.BackupFilesStatisticsCard
 import com.kiyori.feature.settings.components.CharacterCardManagementCard
 import com.kiyori.feature.settings.components.CharacterCardOperation

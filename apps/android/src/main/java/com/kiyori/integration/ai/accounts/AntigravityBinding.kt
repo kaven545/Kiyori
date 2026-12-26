@@ -6,7 +6,12 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
-import com.kiyori.engine.ipc.antigravity.*
+import com.kiyori.engine.ipc.antigravity.AntigravitySessionContract
+import com.kiyori.engine.ipc.antigravity.BIND_ACTION
+import com.kiyori.engine.ipc.antigravity.CHECK_ACTIVITY
+import com.kiyori.engine.ipc.antigravity.COMPONENT
+import com.kiyori.engine.ipc.antigravity.PERMISSION
+import com.kiyori.engine.ipc.antigravity.SERVICE
 
 internal data class AntigravityInstallation(
     val issue: String? = null,

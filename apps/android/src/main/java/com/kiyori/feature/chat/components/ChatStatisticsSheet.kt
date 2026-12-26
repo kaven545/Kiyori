@@ -843,7 +843,7 @@ private fun ExternalEngineStatisticsSheet(
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
     val numberFormat = remember(locale) { NumberFormat.getIntegerInstance(locale) }
-    val openInAppBrowser = com.kiyori.app.ai.navigation.LocalOpenUrlInBrowser.current
+    val openInAppBrowser = com.kiyori.ui.components.navigation.LocalOpenUrlInBrowser.current
     val isAntigravity = engineId == com.kiyori.capability.engines.EngineId.ANTIGRAVITY.value
     val isCodex = engineId == com.kiyori.capability.engines.EngineId.CODEX.value
     val engineTitle = when (engineId) {

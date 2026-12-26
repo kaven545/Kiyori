@@ -19,8 +19,14 @@ import com.kiyori.capability.accounts.IdentityState
 import com.kiyori.capability.accounts.ProviderConnectionOverview
 import com.kiyori.engine.ipc.IAntigravityEvents
 import com.kiyori.engine.ipc.IAntigravityRuntime
-import com.kiyori.engine.ipc.antigravity.*
+import com.kiyori.engine.ipc.antigravity.AntigravityCatalogSnapshot
+import com.kiyori.engine.ipc.antigravity.AntigravityQuota
+import com.kiyori.engine.ipc.antigravity.Check
+import com.kiyori.engine.ipc.antigravity.LoginInput
+import com.kiyori.engine.ipc.antigravity.Operation
+import com.kiyori.engine.ipc.antigravity.Report
 import com.kiyori.engine.ipc.antigravity.Result
+import com.kiyori.engine.ipc.antigravity.Step
 import com.kiyori.platform.engines.HostRuntimeProxyRelay
 import com.kiyori.platform.engines.ProxyRelayObservation
 import com.kiyori.platform.engines.antigravity.AntigravityRuntimeConnector
@@ -166,7 +172,7 @@ internal class AntigravityAccountOwner private constructor(private val app: Cont
 
     data class QuotaSnapshot(
         val registration: String, val epoch: Long,
-        val rows: List<com.kiyori.engine.ipc.antigravity.AntigravityQuota>,
+        val rows: List<AntigravityQuota>,
         val observedAt: java.time.Instant = java.time.Instant.now(),
     )
     // Usage must not close a parked ACP channel or block prompt dispatch on a network read.

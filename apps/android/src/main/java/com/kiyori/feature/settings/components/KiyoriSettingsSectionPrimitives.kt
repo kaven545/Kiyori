@@ -51,8 +51,9 @@ import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.kiyoriMistBackdropColors
-import com.kiyori.ui.components.KiyoriSemanticIconBadge
-import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
+import com.kiyori.ui.components.settings.workspace.KiyoriSettingsChoiceChipsRow as SharedKiyoriSettingsChoiceChipsRow
+import com.kiyori.ui.components.settings.workspace.KiyoriSettingsSectionCard as SharedKiyoriSettingsSectionCard
+import com.kiyori.ui.components.settings.workspace.KiyoriSettingsSectionDivider as SharedKiyoriSettingsSectionDivider
 
 /**
  * 统一到 Mist & Slate 外置分组标题规范的卡片容器：
@@ -68,61 +69,21 @@ internal fun KiyoriSettingsSectionCard(
     footerNote: String = "",
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
-) {
-    val colors = LocalKiyoriSettingsColors.current
-    Column(modifier = modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-        if (title.isNotBlank() || subtitle.isNotBlank() || trailingHeader != null) {
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    if (title.isNotBlank()) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = colors.secondaryText,
-                            modifier = Modifier.semantics { heading() },
-                        )
-                    }
-                    if (subtitle.isNotBlank()) {
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.secondaryText,
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
-                    }
-                }
-                trailingHeader?.invoke()
-            }
-        }
-        KiyoriSettingsGroupCard(modifier = Modifier.fillMaxWidth(), content = content)
-        if (footerNote.isNotBlank()) {
-            Text(
-                text = footerNote,
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.secondaryText,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-            )
-        }
-    }
-}
+) = SharedKiyoriSettingsSectionCard(
+    title = title,
+    subtitle = subtitle,
+    icon = icon,
+    iconTone = iconTone,
+    trailingHeader = trailingHeader,
+    footerNote = footerNote,
+    modifier = modifier,
+    content = content,
+)
 
 @Composable
 internal fun KiyoriSettingsSectionDivider(
     insetStart: Boolean = true,
-) {
-    HorizontalDivider(
-        modifier = if (insetStart) Modifier.padding(start = 16.dp, end = 16.dp) else Modifier,
-        color = kiyoriMistBackdropColors().rowDivider,
-        thickness = KiyoriSurfaceTokens.outlineWidth,
-    )
-}
+) = SharedKiyoriSettingsSectionDivider(insetStart = insetStart)
 
 @Composable
 internal fun KiyoriSettingsRadioRow(
@@ -189,48 +150,15 @@ internal fun <T> KiyoriSettingsChoiceChipsRow(
     onSelect: (T) -> Unit,
     enabled: Boolean = true,
     modifier: Modifier = Modifier,
-) {
-    val colors = LocalKiyoriSettingsColors.current
-    Column(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .alpha(if (enabled) 1f else 0.45f)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Column {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                color = colors.primaryText,
-            )
-            if (description.isNotBlank()) {
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.secondaryText,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-        }
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            options.forEach { (value, label) ->
-                val isSelected = value == selected
-                com.kiyori.ui.components.KiyoriCapsuleChip(
-                    label = label,
-                    selected = isSelected,
-                    enabled = enabled,
-                    onClick = { if (enabled) onSelect(value) },
-                )
-            }
-        }
-    }
-}
+) = SharedKiyoriSettingsChoiceChipsRow(
+    title = title,
+    description = description,
+    options = options,
+    selected = selected,
+    onSelect = onSelect,
+    enabled = enabled,
+    modifier = modifier,
+)
 
 @Composable
 internal fun KiyoriSettingsColorChip(

@@ -63,7 +63,6 @@ import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.applyFontFamilyAndScaleToTypography
-import com.kiyori.feature.chat.components.ChatStyle
 import com.kiyori.feature.chat.components.style.bubble.BubbleImageBackgroundSurface
 import com.kiyori.feature.chat.components.style.bubble.BubbleImageStyleConfig
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
@@ -78,7 +77,7 @@ import kotlin.math.roundToInt
 internal fun StickyChatStylePreviewCard(
     expanded: Boolean,
     onToggleExpanded: () -> Unit,
-    chatStyle: ChatStyle,
+    bubble: Boolean,
     userShowBubble: Boolean,
     aiShowBubble: Boolean,
     userColor: Color,
@@ -139,7 +138,7 @@ internal fun StickyChatStylePreviewCard(
     val styleSummary =
         buildString {
             append(
-                if (chatStyle == ChatStyle.BUBBLE) {
+                if (bubble) {
                     stringResource(R.string.chat_style_bubble)
                 } else {
                     stringResource(R.string.chat_style_cursor)
@@ -233,7 +232,7 @@ internal fun StickyChatStylePreviewCard(
                     modifier = Modifier.fillMaxWidth().padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    if (chatStyle == ChatStyle.CURSOR) {
+                    if (!bubble) {
                         CursorStylePreviewMessages(
                             userShowBubble = userShowBubble,
                             userColor = userColor,

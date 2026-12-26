@@ -403,7 +403,7 @@ class KiyoriSettingsPagesTest {
 
         val settingsUiSource =
             repositoryFile(
-                "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsUi.kt",
+                "apps/android/src/main/java/com/kiyori/ui/components/settings/hub/KiyoriSettingsUi.kt",
             ).readText()
         // 参考图分组行仅在调用者提供图标时显示语义徽标，不能再忽略已有参数。
         assertTrue(settingsUiSource.contains("icon?.let"))

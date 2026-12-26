@@ -30,9 +30,12 @@ import com.ai.assistance.operit.ui.features.packages.market.PublishArtifactType
 import com.kiyori.app.ai.PendingChatDraftHandler
 import com.kiyori.app.ai.navigation.AppRouterGateway
 import com.kiyori.app.ai.shell.AgentSettingsPage
+import com.kiyori.app.ai.shell.AntigravityAccountPage
 import com.kiyori.app.ai.shell.BangumiAccountScreen
 import com.kiyori.app.ai.shell.BilibiliAccountScreen
 import com.kiyori.app.ai.shell.ChatGptAccountDetailPage
+import com.kiyori.app.ai.shell.CodexAccountDetailPage
+import com.kiyori.app.ai.shell.CodexAccountsPage
 import com.kiyori.app.ai.shell.CodexSettingsPage
 import com.kiyori.app.ai.shell.DeepSeekAccountDetailPage
 import com.kiyori.app.ai.shell.DoubaoAccountScreen
@@ -789,7 +792,7 @@ sealed class Screen(
                 onError: (String) -> Unit,
                 onGestureConsumed: (Boolean) -> Unit
         ) {
-            com.kiyori.app.ai.shell.CodexAccountsPage(
+            CodexAccountsPage(
                 onDetail = { navigateTo(CodexAccountDetail(it)) },
                 onSettings = { navigateTo(CodexSettings) },
                 onOpenLegacyChatGpt = { navigateTo(ChatGptAccount) },
@@ -814,7 +817,7 @@ sealed class Screen(
                 onError: (String) -> Unit,
                 onGestureConsumed: (Boolean) -> Unit
         ) {
-            com.kiyori.app.ai.shell.CodexAccountDetailPage(partitionId, onRemoved = onGoBack)
+            CodexAccountDetailPage(partitionId, onRemoved = onGoBack)
         }
     }
 
@@ -835,7 +838,7 @@ sealed class Screen(
                 onError: (String) -> Unit,
                 onGestureConsumed: (Boolean) -> Unit
         ) {
-            com.kiyori.app.ai.shell.AntigravityAccountPage { navigateTo(AntigravityToolConnection) }
+            AntigravityAccountPage { navigateTo(AntigravityToolConnection) }
         }
     }
 
@@ -858,7 +861,7 @@ sealed class Screen(
                 onError: (String) -> Unit,
                 onGestureConsumed: (Boolean) -> Unit
         ) {
-            com.kiyori.app.ai.shell.AntigravityAccountPage(
+            AntigravityAccountPage(
                 initialAnchor = anchor,
                 onTools = { navigateTo(AntigravityToolConnection) },
             )

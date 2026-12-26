@@ -85,8 +85,6 @@ import androidx.compose.ui.zIndex
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriResolvedAppearance
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
-import com.kiyori.feature.toolbox.weather.data.WeatherLocationResolver
-import com.kiyori.feature.toolbox.weather.data.WeatherRepository
 import com.kiyori.feature.toolbox.weather.domain.CityWeatherSlotState
 import com.kiyori.feature.toolbox.weather.domain.WEATHER_AUTO_LOCATION_ID
 import com.kiyori.feature.toolbox.weather.domain.WeatherBundle
@@ -94,7 +92,9 @@ import com.kiyori.feature.toolbox.weather.domain.WeatherCondition
 import com.kiyori.feature.toolbox.weather.domain.WeatherFailureReason
 import com.kiyori.feature.toolbox.weather.domain.WeatherSourceMode
 import com.kiyori.feature.toolbox.weather.domain.WeatherUnits
+import com.kiyori.feature.toolbox.weather.domain.WeatherWorkspacePort
 import com.kiyori.feature.toolbox.weather.domain.WeatherWorkspaceState
+import com.kiyori.integration.ai.weather.weatherWorkspace
 import com.kiyori.platform.window.KiyoriStatusBarAppearanceOverride
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -119,7 +119,7 @@ fun WeatherAppScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val repository = remember(context) { WeatherRepository.getInstance(context.applicationContext) }
+    val repository: WeatherWorkspacePort = remember(context) { weatherWorkspace(context.applicationContext) }
     val workspaceState by repository.workspaceState.collectAsState()
     val scope = rememberCoroutineScope()
     val isDarkTheme = com.kiyori.design.theme.resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
@@ -273,6 +273,7 @@ fun WeatherAppScreen(
                 // 多城市 HorizontalPager
                 if (slots.isEmpty()) {
                     WeatherOnboardingContent(
+                        offlineCities = repository.offlineCities,
                         hasLocationPermission = workspaceState.hasLocationPermission,
                         onRequestPermission = requestLocationPermission,
                         onOpenCityManager = { subpage = WeatherSubpage.CITY_MANAGE },
@@ -295,6 +296,7 @@ fun WeatherAppScreen(
                         WeatherCityPage(
                             slot = slot,
                             workspaceState = workspaceState,
+                            offlineCities = repository.offlineCities,
                             skyPalette = targetSky,
                             onRefresh = { repository.refreshSlot(slot.slotId, force = true) },
                             onRequestPermission = requestLocationPermission,
@@ -427,6 +429,7 @@ private fun WeatherTopBar(
 private fun WeatherCityPage(
     slot: CityWeatherSlotState,
     workspaceState: WeatherWorkspaceState,
+    offlineCities: List<com.kiyori.feature.toolbox.weather.domain.WeatherLocation>,
     skyPalette: WeatherSkyPalette,
     onRefresh: () -> Unit,
     onRequestPermission: () -> Unit,
@@ -471,6 +474,7 @@ private fun WeatherCityPage(
                 )
             } else {
                 WeatherOnboardingContent(
+                    offlineCities = offlineCities,
                     hasLocationPermission = workspaceState.hasLocationPermission,
                     onRequestPermission = onRequestPermission,
                     onOpenCityManager = onOpenCityManager,
@@ -756,6 +760,7 @@ private fun HeroGlassPill(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WeatherOnboardingContent(
+    offlineCities: List<com.kiyori.feature.toolbox.weather.domain.WeatherLocation>,
     hasLocationPermission: Boolean,
     onRequestPermission: () -> Unit,
     onOpenCityManager: () -> Unit,
@@ -825,7 +830,7 @@ private fun WeatherOnboardingContent(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    WeatherLocationResolver.OFFLINE_CITIES.take(8).forEach { preset ->
+                    offlineCities.take(8).forEach { preset ->
                         Surface(
                             onClick = { onQuickAddCity(preset) },
                             shape = KiyoriUiShapes.control,

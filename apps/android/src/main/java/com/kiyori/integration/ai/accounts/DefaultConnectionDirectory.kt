@@ -9,6 +9,7 @@ import com.kiyori.capability.accounts.ConnectionId
 import com.kiyori.capability.accounts.ConnectionProvider
 import com.kiyori.capability.accounts.ProviderConnectionOverview
 import com.kiyori.data.preferences.ModelConfigManager
+import com.kiyori.engine.ipc.antigravity.Operation
 import com.kiyori.platform.accounts.chatgpt.ChatGptCatalogClient
 import com.kiyori.platform.accounts.chatgpt.ChatGptConnectionOwner
 import com.kiyori.platform.accounts.chatgpt.OkHttpChatGptOAuthClient
@@ -50,7 +51,7 @@ class DefaultConnectionDirectory private constructor(
         when (provider) {
             ConnectionProvider.CHATGPT -> chatGptOwner.signOut(connectionId)
             ConnectionProvider.DEEPSEEK -> deepSeekBridge.signOut()
-            ConnectionProvider.ANTIGRAVITY -> antigravityOwner.start(com.kiyori.engine.ipc.antigravity.Operation.LOGOUT)
+            ConnectionProvider.ANTIGRAVITY -> antigravityOwner.start(Operation.LOGOUT)
         }
     }
 
@@ -58,7 +59,7 @@ class DefaultConnectionDirectory private constructor(
         when (provider) {
             ConnectionProvider.CHATGPT -> chatGptOwner.removeFromDevice(connectionId)
             ConnectionProvider.DEEPSEEK -> deepSeekBridge.signOut()
-            ConnectionProvider.ANTIGRAVITY -> antigravityOwner.start(com.kiyori.engine.ipc.antigravity.Operation.LOGOUT)
+            ConnectionProvider.ANTIGRAVITY -> antigravityOwner.start(Operation.LOGOUT)
         }
     }
 

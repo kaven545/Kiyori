@@ -45,10 +45,10 @@ import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.kiyoriGlassCardEdge
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.resolveColors
-import com.kiyori.feature.settings.components.AssistantHeading
-import com.kiyori.feature.settings.components.AssistantNoMatches
-import com.kiyori.feature.settings.components.AssistantSearch
-import com.kiyori.feature.settings.components.AssistantSections
+import com.kiyori.ui.components.settings.workspace.AssistantHeading
+import com.kiyori.ui.components.settings.workspace.AssistantNoMatches
+import com.kiyori.ui.components.settings.workspace.AssistantSearch
+import com.kiyori.ui.components.settings.workspace.AssistantSections
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriLazyListScrollHandle

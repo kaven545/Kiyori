@@ -134,10 +134,16 @@ sealed interface WorkspaceRewindState {
 }
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-class ChatViewModel(
+class ChatViewModel internal constructor(
     private val context: Context,
     private val savedStateHandle: SavedStateHandle,
+    private val draftPort: com.kiyori.capability.chat.DraftPort,
 ) : ViewModel() {
+
+    constructor(
+        context: Context,
+        savedStateHandle: SavedStateHandle,
+    ) : this(context, savedStateHandle, com.kiyori.integration.ai.navigation.DraftBindings)
 
     companion object {
         private const val TAG = "ChatViewModel"
@@ -819,11 +825,18 @@ class ChatViewModel(
     fun createNewChatWithDraft(request: com.kiyori.app.ai.PendingChatDraftRequest) {
         val trimmedDraft = request.text.trim()
         if (trimmedDraft.isBlank()) {
-            com.kiyori.app.ai.PendingChatDraftHandler.clearPendingDraftIfMatches(request.requestId)
+            draftPort.clearPendingDraftIfMatches(request.requestId)
             return
         }
 
-        launchDraftChat(trimmedDraft, request)
+        launchDraftChat(
+            trimmedDraft,
+            com.kiyori.capability.chat.DraftInput(
+                requestId = request.requestId,
+                source = request.source,
+                text = request.text,
+            ),
+        )
     }
 
     internal fun createExecutionBranch(
@@ -872,10 +885,9 @@ class ChatViewModel(
         }
     }
 
-    private fun launchDraftChat(trimmedDraft: String, request: com.kiyori.app.ai.PendingChatDraftRequest?) {
+    private fun launchDraftChat(trimmedDraft: String, request: com.kiyori.capability.chat.DraftInput?) {
         viewModelScope.launch {
-            val pending = com.kiyori.app.ai.PendingChatDraftHandler
-            if (request != null && !pending.claim(request)) return@launch
+            if (request != null && !draftPort.claim(request)) return@launch
             try {
                 showChatHistorySelector(false)
                 val createdChatId = chatHistoryDelegate.createNewChatAndReturnId()
@@ -890,7 +902,7 @@ class ChatViewModel(
                         selection = TextRange(trimmedDraft.length)
                     )
                 )
-                if (request != null) pending.clearPendingDraftIfMatches(request.requestId)
+                if (request != null) draftPort.clearPendingDraftIfMatches(request.requestId)
                 if (chatHistoryDelegate.currentChatId.value != createdChatId) {
                     uiStateDelegate.showToast("已为该内容创建新对话并保留草稿")
                 }
@@ -900,7 +912,7 @@ class ChatViewModel(
                 AppLogger.e(TAG, "createNewChatWithDraft failed", error)
                 uiStateDelegate.showToast(context.getString(R.string.chat_cannot_create_new))
             } finally {
-                if (request != null) pending.release(request.requestId)
+                if (request != null) draftPort.release(request.requestId)
             }
         }
     }

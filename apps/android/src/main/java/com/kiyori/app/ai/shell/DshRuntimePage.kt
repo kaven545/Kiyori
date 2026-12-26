@@ -18,7 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.kiyori.app.ai.components.LocalKiyoriEmbeddedSettingsNavigation
+import com.kiyori.ui.components.settings.LocalKiyoriEmbeddedSettingsNavigation
 import com.kiyori.capability.engines.RuntimeLifecycleState
 import com.kiyori.capability.engines.RuntimeStatusProjection
 import com.kiyori.capability.engines.RuntimeStatusTone

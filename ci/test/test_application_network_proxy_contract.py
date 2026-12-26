@@ -245,7 +245,9 @@ class ApplicationNetworkProxyContractTest(unittest.TestCase):
         self.assertNotIn("ScriptNetworkConfigStore", screen)
 
     def test_selection_sheet_provides_settings_theme_for_extension_long_press(self) -> None:
-        settings_ui = self.read_operit("apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsUi.kt")
+        settings_ui = self.read_operit(
+            "apps/android/src/main/java/com/kiyori/ui/components/settings/hub/KiyoriSettingsUi.kt"
+        )
         self.assertIn("KiyoriSettingsTheme {", settings_ui)
         self.assertIn("KiyoriSettingsSelectionSheetContent(", settings_ui)
 

@@ -64,7 +64,7 @@ import com.ai.assistance.operit.util.streamnative.stripMarkdownInlineCodeDelimit
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
-import com.kiyori.feature.chat.components.visual.LocalCodeBlockVisualRenderer
+import com.kiyori.ui.common.markdown.LocalCodeBlockVisualRenderer
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.markdown.MarkdownNode
 import com.kiyori.platform.util.markdown.MarkdownNodeStable

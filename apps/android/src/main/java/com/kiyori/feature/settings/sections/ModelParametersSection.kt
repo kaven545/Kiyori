@@ -40,7 +40,7 @@ import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.feature.settings.ModelConfigSaveCoordinator
 import com.kiyori.feature.settings.RegisterModelConfigSaveAction
-import com.kiyori.feature.settings.components.AssistantSections
+import com.kiyori.ui.components.settings.workspace.AssistantSections
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.chat.resolveUiModelCapabilityProfile
 import com.kiyori.ui.components.KiyoriAlertDialog

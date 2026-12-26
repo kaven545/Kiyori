@@ -23,7 +23,7 @@ class KiyoriSettingsLayoutRegressionTest {
     fun promptTabsCannotClaimTheWholeContentViewport() {
         val prompts = source("feature/settings/screens/ModelPromptsSettingsScreen.kt")
         assertTrue(prompts.contains("AssistantSections("))
-        val tab = source("feature/settings/components/AssistantWorkspace.kt")
+        val tab = source("ui/components/settings/workspace/AssistantWorkspace.kt")
             .substringAfter("internal fun AssistantSections(").substringBefore("\n@Composable")
         assertTrue(tab.contains(".selectableGroup()"))
         assertTrue(tab.contains("Role.Tab"))

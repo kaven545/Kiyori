@@ -1,6 +1,6 @@
 package com.kiyori.feature.github
 
-import com.kiyori.app.ai.navigation.rememberBrowserChoice
+import com.kiyori.ui.components.accounts.rememberBrowserChoice
 
 import android.annotation.SuppressLint
 import android.net.Uri

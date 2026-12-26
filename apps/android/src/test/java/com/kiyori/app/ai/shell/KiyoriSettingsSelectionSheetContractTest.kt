@@ -9,7 +9,7 @@ class KiyoriSettingsSelectionSheetContractTest {
     fun selectionOptionsUseASeparateScrollableRegion() {
         val source =
             repositoryFile(
-                "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsUi.kt"
+                "apps/android/src/main/java/com/kiyori/ui/components/settings/hub/KiyoriSettingsUi.kt"
             ).readText()
 
         assertTrue(source.contains("Column(modifier = Modifier.fillMaxWidth().fillMaxHeight())"))
@@ -22,7 +22,7 @@ class KiyoriSettingsSelectionSheetContractTest {
     fun selectionSheetOwnsItsSettingsThemeBoundary() {
         val source =
             repositoryFile(
-                "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsUi.kt"
+                "apps/android/src/main/java/com/kiyori/ui/components/settings/hub/KiyoriSettingsUi.kt"
             ).readText()
 
         assertTrue(source.contains("KiyoriSettingsTheme {"))

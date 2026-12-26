@@ -57,7 +57,7 @@ import com.ai.assistance.operit.R
 import com.kiyori.data.preferences.SttPostProcessPreferences
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.feature.settings.components.AssistantInlineBanner
+import com.kiyori.ui.components.settings.workspace.AssistantInlineBanner
 import com.kiyori.platform.accounts.doubao.DoubaoAccountRepository
 import com.kiyori.runtime.api.speech.OfficialSttPresets
 import com.kiyori.runtime.api.speech.SpeechServiceFactory.SpeechServiceType

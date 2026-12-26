@@ -82,8 +82,8 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.feature.settings.ModelConfigSaveCoordinator
 import com.kiyori.feature.settings.RegisterModelConfigSaveAction
-import com.kiyori.feature.settings.components.AssistantScopeBanner
-import com.kiyori.feature.settings.components.AssistantSections
+import com.kiyori.ui.components.settings.workspace.AssistantScopeBanner
+import com.kiyori.ui.components.settings.workspace.AssistantSections
 import com.kiyori.feature.settings.rememberModelConfigSaveCoordinator
 import com.kiyori.feature.settings.sections.ModelConfigInputPolicy
 import com.kiyori.platform.util.AppLogger

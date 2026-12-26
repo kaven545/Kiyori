@@ -30,8 +30,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.ActivePrompt
-import com.kiyori.app.ai.shell.KiyoriHubSettingsRow
-import com.kiyori.app.ai.shell.KiyoriHubSettingsSection
+import com.kiyori.ui.components.settings.hub.KiyoriHubSettingsRow
+import com.kiyori.ui.components.settings.hub.KiyoriHubSettingsSection
 import com.kiyori.ui.components.settings.KiyoriSpotFocusScope
 import com.kiyori.ui.components.settings.kiyoriSpotAnchor
 import com.kiyori.capability.settings.navigation.KiyoriSettingsAnchor
@@ -43,8 +43,8 @@ import com.kiyori.data.preferences.ToolCollapseMode
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.kiyoriMistBackdropColors
-import com.kiyori.feature.settings.components.AssistantSections
-import com.kiyori.feature.settings.components.KiyoriSettingsChoiceChipsRow
+import com.kiyori.ui.components.settings.workspace.AssistantSections
+import com.kiyori.ui.components.settings.workspace.KiyoriSettingsChoiceChipsRow
 import com.kiyori.feature.settings.screens.theme.ThemeSettingsBackgroundTab
 import com.kiyori.feature.settings.screens.theme.ThemeSettingsChatTab
 import com.kiyori.feature.settings.screens.theme.ThemeSettingsFontTab

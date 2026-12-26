@@ -71,8 +71,8 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.kiyoriGlassCardEdge
 import com.kiyori.design.theme.kiyoriMistBackdropColors
-import com.kiyori.feature.settings.components.AssistantSections
-import com.kiyori.feature.settings.components.AssistantStatusPill
+import com.kiyori.ui.components.settings.workspace.AssistantSections
+import com.kiyori.ui.components.settings.workspace.AssistantStatusPill
 import com.kiyori.feature.settings.components.rememberMarkdownSyntaxOutputTransformation
 import com.kiyori.ui.common.copyPlainTextToClipboard
 import com.kiyori.ui.common.displays.MarkdownTextComposable

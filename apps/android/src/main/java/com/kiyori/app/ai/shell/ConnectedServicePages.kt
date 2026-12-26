@@ -1,8 +1,8 @@
 package com.kiyori.app.ai.shell
 
-import com.kiyori.app.ai.navigation.AccountSite
-import com.kiyori.app.ai.navigation.LocalAccountWeb
-import com.kiyori.app.ai.navigation.rememberBrowserChoice
+import com.kiyori.ui.components.accounts.AccountSite
+import com.kiyori.ui.components.accounts.LocalAccountWeb
+import com.kiyori.ui.components.accounts.rememberBrowserChoice
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -49,7 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ai.assistance.operit.BuildConfig
 import com.ai.assistance.operit.R
-import com.kiyori.app.ai.components.LocalKiyoriEmbeddedSettingsNavigation
+import com.kiyori.ui.components.settings.LocalKiyoriEmbeddedSettingsNavigation
 import com.kiyori.capability.accounts.AttemptState
 import com.kiyori.capability.accounts.ChatGptEligibilityMode
 import com.kiyori.capability.accounts.ConnectionId

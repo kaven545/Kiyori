@@ -45,8 +45,8 @@ import com.kiyori.data.preferences.PromptTagManager
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
-import com.kiyori.feature.settings.components.AssistantHeading
-import com.kiyori.feature.settings.components.AssistantInlineBanner
+import com.kiyori.ui.components.settings.workspace.AssistantHeading
+import com.kiyori.ui.components.settings.workspace.AssistantInlineBanner
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.ChatMarkupRegex
 import com.kiyori.platform.util.stream.Stream

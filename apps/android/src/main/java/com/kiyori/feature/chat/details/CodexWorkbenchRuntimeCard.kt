@@ -78,7 +78,7 @@ internal fun CodexWorkbenchRuntimeCard(
     val proposals by assembly.patchProposalRepository.allProposals.collectAsState()
     val liveRun = activities[chatId]
     val compactionState = compactions[chatId]
-    val openCodexSettings = com.kiyori.app.ai.navigation.LocalOpenCodexSettings.current
+    val openCodexSettings = com.kiyori.ui.components.navigation.LocalOpenCodexSettings.current
     val proxySummary = remember(context) { HostCodexProxyRelay.currentProxySummary(context) }
 
     val snapshot by produceState<CodexWorkbenchSnapshot?>(null, chatId, liveRun?.lastEventAtMillis) {

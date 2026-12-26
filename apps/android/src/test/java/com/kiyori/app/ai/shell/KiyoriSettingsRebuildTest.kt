@@ -445,7 +445,7 @@ class KiyoriSettingsRebuildTest {
             assertTrue("$relPath must host KiyoriSpotFocusScope", src.contains("KiyoriSpotFocusScope("))
         }
         val spotModifierSources = anchoredScreenSources.filterNot { it.endsWith("SubagentSettingsScreen.kt") } +
-            "feature/chat/components/SubagentSettingsSheet.kt"
+            "integration/ai/settings/SubagentSettingsContent.kt"
         spotModifierSources.forEach { relPath ->
             val src = source(relPath)
             assertTrue("$relPath must apply Modifier.kiyoriSpotAnchor", src.contains("kiyoriSpotAnchor("))
@@ -468,7 +468,7 @@ class KiyoriSettingsRebuildTest {
         assertTrue(enginePanelSource.contains("KiyoriEngineBrandIcon("))
         assertFalse(enginePanelSource.contains("Icons.Outlined.RocketLaunch"))
 
-        val settingsUiSource = source("app/ai/shell/KiyoriSettingsUi.kt")
+        val settingsUiSource = source("ui/components/settings/hub/KiyoriSettingsUi.kt")
         assertTrue(settingsUiSource.contains("KiyoriSwitch("))
         assertFalse(settingsUiSource.contains("SwitchDefaults"))
     }

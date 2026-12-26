@@ -88,23 +88,12 @@ import com.kiyori.ui.common.gestures.ownAiContentInteractiveSurface
 import com.kiyori.ui.common.gestures.rememberAiContentHorizontalGestureOwner
 
 /**
- * Injectable code-block visual renderer capability.
- * Only provided by AI chat message surfaces; generic Markdown outside AI chat keeps null
- * so arbitrary user/documentation Markdown never activates `kiyori-viz`.
+ * Legacy aliases forwarding to the single `com.kiyori.ui.common.markdown` visual slot.
  */
-fun interface CodeBlockVisualRenderer {
-    @Composable
-    fun Render(
-        index: Int,
-        language: String,
-        rawJson: String,
-        isClosed: Boolean,
-        enableDialogs: Boolean,
-        modifier: Modifier,
-    )
-}
+typealias CodeBlockVisualRenderer = com.kiyori.ui.common.markdown.CodeBlockVisualRenderer
 
-val LocalCodeBlockVisualRenderer = compositionLocalOf<CodeBlockVisualRenderer?> { null }
+val LocalCodeBlockVisualRenderer
+    get() = com.kiyori.ui.common.markdown.LocalCodeBlockVisualRenderer
 
 @Composable
 fun rememberAiChatVisualBlockRenderer(visualAnswersEnabled: Boolean, streaming: Boolean): CodeBlockVisualRenderer {

@@ -55,18 +55,18 @@ data class SandboxFileExportReceipt(
  */
 class RuntimeSandboxStorageRepository(
     context: Context,
-) {
+) : SandboxOverviewReader {
     private val appContext = context.applicationContext
     private val codexConnector = RuntimeConnector(appContext)
     private val antigravityConnector = AntigravityRuntimeConnector(appContext)
 
-    suspend fun inspectAll(): List<RuntimeSandboxOverview> = coroutineScope {
+    override suspend fun inspectAll(): List<RuntimeSandboxOverview> = coroutineScope {
         val codex = async(Dispatchers.IO) { inspect(EngineId.CODEX) }
         val antigravity = async(Dispatchers.IO) { inspect(EngineId.ANTIGRAVITY) }
         listOf(codex.await(), antigravity.await())
     }
 
-    suspend fun inspect(engineId: EngineId): RuntimeSandboxOverview = withContext(Dispatchers.IO) {
+    override suspend fun inspect(engineId: EngineId): RuntimeSandboxOverview = withContext(Dispatchers.IO) {
         val profile = RuntimeProfiles.forEngine(engineId)
         when (engineId) {
             EngineId.CODEX -> inspectCodex(profile.displayName)

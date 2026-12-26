@@ -23,10 +23,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.kiyori.app.ai.components.LocalKiyoriEmbeddedSettingsNavigation
-import com.kiyori.app.ai.navigation.LocalAntigravityOpenedFromChat
-import com.kiyori.app.ai.navigation.LoginBrowserPicker
-import com.kiyori.app.ai.navigation.copyLoginSecret
+import com.kiyori.ui.components.settings.LocalKiyoriEmbeddedSettingsNavigation
+import com.kiyori.ui.components.navigation.LocalAntigravityOpenedFromChat
+import com.kiyori.ui.components.accounts.LoginBrowserPicker
+import com.kiyori.ui.components.accounts.copyLoginSecret
 import com.kiyori.capability.engines.EngineId
 import com.kiyori.capability.settings.navigation.KiyoriSettingsAnchor
 import com.kiyori.design.theme.KiyoriSemanticTone

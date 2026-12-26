@@ -37,10 +37,10 @@ import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.kiyoriMistBackdropColors
-import com.kiyori.feature.settings.components.AssistantHeading
-import com.kiyori.feature.settings.components.AssistantInlineBanner
-import com.kiyori.feature.settings.components.AssistantSections
-import com.kiyori.feature.settings.components.AssistantStatusPill
+import com.kiyori.ui.components.settings.workspace.AssistantHeading
+import com.kiyori.ui.components.settings.workspace.AssistantInlineBanner
+import com.kiyori.ui.components.settings.workspace.AssistantSections
+import com.kiyori.ui.components.settings.workspace.AssistantStatusPill
 import com.kiyori.platform.storage.ArtifactPathRules
 import com.kiyori.platform.storage.KiyoriArtifactStoragePolicy
 import com.kiyori.platform.util.AppLogger

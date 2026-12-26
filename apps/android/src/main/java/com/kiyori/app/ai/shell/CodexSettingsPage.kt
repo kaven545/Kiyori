@@ -58,7 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ai.assistance.operit.R
-import com.kiyori.app.ai.components.LocalKiyoriEmbeddedSettingsNavigation
+import com.kiyori.ui.components.settings.LocalKiyoriEmbeddedSettingsNavigation
 import com.kiyori.capability.engines.CodexImageSourceMode
 import com.kiyori.capability.engines.CodexPermissionPreset
 import com.kiyori.capability.engines.RuntimeInstallState

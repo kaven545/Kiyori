@@ -53,7 +53,7 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalAiMarkdownTextLayoutSettings
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.platform.util.AppLogger
-import com.kiyori.feature.chat.components.visual.LocalCodeBlockVisualRenderer
+import com.kiyori.ui.common.markdown.LocalCodeBlockVisualRenderer
 import com.kiyori.runtime.extensions.plugins.visualanswer.VisualAnswerTextExtractor
 import com.kiyori.platform.util.markdown.MarkdownNodeStable
 import com.kiyori.platform.util.markdown.MarkdownProcessorType

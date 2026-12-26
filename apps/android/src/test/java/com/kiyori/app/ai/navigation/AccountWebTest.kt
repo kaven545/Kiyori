@@ -1,6 +1,9 @@
 package com.kiyori.app.ai.navigation
 
 import android.app.Application
+import com.kiyori.ui.components.accounts.AccountSite
+import com.kiyori.ui.components.accounts.LoginBrowser
+import com.kiyori.ui.components.accounts.loginBrowsers
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith

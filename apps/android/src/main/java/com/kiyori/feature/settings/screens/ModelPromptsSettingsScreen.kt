@@ -79,9 +79,9 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
-import com.kiyori.feature.settings.components.AssistantNoMatches
-import com.kiyori.feature.settings.components.AssistantSearch
-import com.kiyori.feature.settings.components.AssistantSections
+import com.kiyori.ui.components.settings.workspace.AssistantNoMatches
+import com.kiyori.ui.components.settings.workspace.AssistantSearch
+import com.kiyori.ui.components.settings.workspace.AssistantSections
 import com.kiyori.feature.settings.components.CharacterCardDialog
 import com.kiyori.feature.settings.components.CompactAvatarPicker
 import com.kiyori.feature.settings.components.CompactTextFieldWithExpand

@@ -9066,6 +9066,157 @@ class KiyoriPathsTest {
             )
             self.assertEqual(resolve_phase(root, "auto", m01_commit), "m03")
 
+    def test_a1_weather_narrow_roles_reject_reverse_and_data_escapes(self) -> None:
+        real_ownership = (
+            Path(__file__).resolve().parents[2]
+            / "config/architecture/package-ownership.toml"
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cases = [
+                (
+                    "apps/android/src/main/java/com/kiyori/feature/toolbox/weather/domain/WeatherDomainProbe.kt",
+                    "package com.kiyori.feature.toolbox.weather.domain\n"
+                    "import com.kiyori.feature.toolbox.weather.ui.WeatherAppScreen\n",
+                ),
+                (
+                    "apps/android/src/main/java/com/kiyori/feature/toolbox/weather/data/provider/QWeatherProvider.kt",
+                    "package com.kiyori.feature.toolbox.weather.data.provider\n"
+                    "import com.kiyori.feature.toolbox.weather.data.WeatherRepository\n",
+                ),
+                (
+                    "apps/android/src/main/java/com/kiyori/feature/toolbox/weather/data/WeatherHttpClient.kt",
+                    "package com.kiyori.feature.toolbox.weather.data\n"
+                    "import com.kiyori.feature.toolbox.weather.data.provider.QWeatherProvider\n",
+                ),
+                (
+                    "apps/android/src/main/java/com/kiyori/feature/toolbox/weather/ui/WeatherSettingsScreen.kt",
+                    "package com.kiyori.feature.toolbox.weather.ui\n"
+                    "import com.kiyori.feature.toolbox.weather.data.WeatherRepository\n",
+                ),
+            ]
+            for rel_path, content in cases:
+                target = root / rel_path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(content, encoding="utf-8")
+            errors: list[str] = []
+            check_ownership(root, real_ownership, errors)
+            for rel_path, _ in cases:
+                self.assertTrue(
+                    any(rel_path in err for err in errors),
+                    f"Expected boundary violation for {rel_path}, got: {errors}",
+                )
+
+    def test_a3_chat_narrow_roles_reject_panel_and_draft_handler_escapes(self) -> None:
+        real_ownership = (
+            Path(__file__).resolve().parents[2]
+            / "config/architecture/package-ownership.toml"
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cases = [
+                (
+                    "apps/android/src/main/java/com/kiyori/feature/chat/viewmodel/ChatViewModel.kt",
+                    "package com.kiyori.feature.chat.viewmodel\n"
+                    "import com.kiyori.feature.chat.components.style.input.common.PendingMessageQueuePanel\n",
+                ),
+                (
+                    "apps/android/src/main/java/com/kiyori/feature/chat/viewmodel/ChatViewModel.kt",
+                    "package com.kiyori.feature.chat.viewmodel\n"
+                    "import com.kiyori.app.ai.PendingChatDraftHandler\n",
+                ),
+                (
+                    "apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/common/PendingQueueItemStatus.kt",
+                    "package com.kiyori.feature.chat.components.style.input.common\n"
+                    "import androidx.compose.runtime.Composable\n",
+                ),
+                (
+                    "apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/common/EngineSlashCommands.kt",
+                    "package com.kiyori.feature.chat.components.style.input.common\n"
+                    "import com.kiyori.feature.chat.components.style.input.common.PendingMessageQueuePanel\n",
+                ),
+            ]
+            for rel_path, content in cases:
+                target = root / rel_path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(content, encoding="utf-8")
+                errors: list[str] = []
+                check_ownership(root, real_ownership, errors)
+                self.assertTrue(
+                    any(rel_path in err for err in errors),
+                    f"Expected boundary violation for {rel_path} ({content!r}), got: {errors}",
+                )
+
+    def test_a4_aiscreens_and_chat_draft_port_reject_unregistered_escapes(self) -> None:
+        real_ownership = (
+            Path(__file__).resolve().parents[2]
+            / "config/architecture/package-ownership.toml"
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cases = [
+                (
+                    "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
+                    "package com.kiyori.app.ai.screens\n"
+                    "import com.kiyori.app.ai.shell.UnregisteredShellPage\n",
+                ),
+                (
+                    "apps/android/src/main/java/com/kiyori/capability/chat/DraftPort.kt",
+                    "package com.kiyori.capability.chat\n"
+                    "import com.kiyori.app.ai.PendingChatDraftHandler\n",
+                ),
+            ]
+            for rel_path, content in cases:
+                target = root / rel_path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(content, encoding="utf-8")
+                errors: list[str] = []
+                check_ownership(root, real_ownership, errors)
+                self.assertTrue(
+                    any(rel_path in err for err in errors),
+                    f"Expected boundary violation for {rel_path}, got: {errors}",
+                )
+
+    def test_a5i_and_a5u_reject_unregistered_ipc_and_ui_escapes(self) -> None:
+        real_ownership = (
+            Path(__file__).resolve().parents[2]
+            / "config/architecture/package-ownership.toml"
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cases = [
+                (
+                    "apps/android/src/main/java/com/kiyori/integration/ai/engines/ModelDirectory.kt",
+                    "package com.kiyori.integration.ai.engines\n"
+                    "import com.kiyori.engine.ipc.IAntigravityRuntime\n",
+                ),
+                (
+                    "apps/android/src/main/java/com/kiyori/integration/ai/engines/UnrelatedIntegrationProbe.kt",
+                    "package com.kiyori.integration.ai.engines\n"
+                    "import com.kiyori.engine.ipc.IAntigravityRuntime\n",
+                ),
+                (
+                    "apps/android/src/main/java/com/kiyori/feature/scanner/KiyoriCodeScannerPage.kt",
+                    "package com.kiyori.feature.scanner\n"
+                    "import com.kiyori.ui.components.UnregisteredControl\n",
+                ),
+                (
+                    "apps/android/src/main/java/com/kiyori/integration/reading/KiyoriReaderChrome.kt",
+                    "package com.kiyori.integration.reading\n"
+                    "import com.kiyori.data.preferences.UserPreferencesManager\n",
+                ),
+            ]
+            for rel_path, content in cases:
+                target = root / rel_path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(content, encoding="utf-8")
+                errors: list[str] = []
+                check_ownership(root, real_ownership, errors)
+                self.assertTrue(
+                    any(rel_path in err for err in errors),
+                    f"Expected boundary violation for {rel_path}, got: {errors}",
+                )
+
 
 if __name__ == "__main__":
     unittest.main()

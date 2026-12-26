@@ -43,8 +43,8 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.api.chat.AIForegroundService
 import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.ai.assistance.operit.data.preferences.WakeWordPreferences
-import com.kiyori.app.ai.components.LocalKiyoriEmbeddedSettingsNavigation
-import com.kiyori.app.ai.components.LocalOpenKiyoriGlobalSettingsSearch
+import com.kiyori.ui.components.settings.LocalKiyoriEmbeddedSettingsNavigation
+import com.kiyori.ui.components.settings.LocalOpenKiyoriGlobalSettingsSearch
 import com.kiyori.capability.settings.navigation.KiyoriSettingsAnchor
 import com.kiyori.capability.settings.navigation.KiyoriSettingsDetail
 import com.kiyori.data.preferences.DisplayPreferencesManager
@@ -54,7 +54,7 @@ import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.feature.permissions.PermissionLevel
 import com.kiyori.feature.permissions.ToolPermissionSystem
-import com.kiyori.feature.settings.components.AssistantSearch
+import com.kiyori.ui.components.settings.workspace.AssistantSearch
 import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 

@@ -70,10 +70,10 @@ import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
-import com.kiyori.feature.settings.components.AssistantInlineBanner
-import com.kiyori.feature.settings.components.AssistantStatusPill
-import com.kiyori.feature.settings.components.KiyoriSettingsSectionCard
-import com.kiyori.feature.settings.components.KiyoriSettingsSectionDivider
+import com.kiyori.ui.components.settings.workspace.AssistantInlineBanner
+import com.kiyori.ui.components.settings.workspace.AssistantStatusPill
+import com.kiyori.ui.components.settings.workspace.KiyoriSettingsSectionCard
+import com.kiyori.ui.components.settings.workspace.KiyoriSettingsSectionDivider
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField

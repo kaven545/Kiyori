@@ -31,7 +31,7 @@ class KiyoriSettingsDesignContractTest {
 
     @Test
     fun `shell settings and hub primitives delegate to canonical settings kit`() {
-        val settingsUi = source("app/ai/shell/KiyoriSettingsUi.kt")
+        val settingsUi = source("ui/components/settings/hub/KiyoriSettingsUi.kt")
         val legacyGroupBlock = settingsUi.substringAfter("internal fun KiyoriSettingsGroupSection(")
             .substringBefore("internal fun KiyoriSettingsRow(")
         assertTrue(legacyGroupBlock.contains("KiyoriSettingsSection("))

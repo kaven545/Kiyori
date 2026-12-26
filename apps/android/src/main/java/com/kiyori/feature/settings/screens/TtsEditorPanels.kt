@@ -25,7 +25,7 @@ import com.ai.assistance.operit.data.preferences.SpeechServiceProfilesPreference
 import com.ai.assistance.operit.data.preferences.SpeechServicesPreferences
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.feature.settings.components.AssistantInlineBanner
+import com.kiyori.ui.components.settings.workspace.AssistantInlineBanner
 import com.kiyori.runtime.api.voice.*
 import com.kiyori.runtime.api.voice.VoiceServiceFactory.VoiceServiceType
 import com.kiyori.ui.components.LocalIsCurrentScreen

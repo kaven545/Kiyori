@@ -15,7 +15,6 @@ import com.kiyori.data.preferences.ThemePreferenceSnapshot
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.design.theme.getTextColorForBackground
 import com.kiyori.design.theme.resolveKiyoriColorScheme
-import com.kiyori.feature.chat.components.ChatStyle
 
 /** Only apply portable presentation fields. Never dereference paths or avatar/network URIs in a preset. */
 @Composable
@@ -47,7 +46,7 @@ internal fun ThemeSnapshotPreview(snapshot: ThemePreferenceSnapshot, modifier: M
         StickyChatStylePreviewCard(
             expanded = expanded,
             onToggleExpanded = { expanded = !expanded },
-            chatStyle = if (bubble) ChatStyle.BUBBLE else ChatStyle.CURSOR,
+            bubble = bubble,
             userShowBubble = snapshot.bubbleUserShowBubble,
             aiShowBubble = snapshot.bubbleAiShowBubble,
             userColor = user,

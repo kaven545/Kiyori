@@ -49,7 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.assistant.viewmodel.AssistantConfigViewModel
-import com.kiyori.feature.settings.components.AssistantSections
+import com.kiyori.ui.components.settings.workspace.AssistantSections
 import com.kiyori.runtime.avatar.common.control.AvatarController
 import com.kiyori.runtime.avatar.common.control.AvatarSettingKeys
 import com.kiyori.runtime.avatar.common.model.AvatarType

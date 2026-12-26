@@ -15,7 +15,7 @@ import com.ai.assistance.operit.R
 import com.kiyori.ui.components.settings.KiyoriSpotFocusScope
 import com.kiyori.capability.settings.navigation.KiyoriSettingsAnchor
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
-import com.kiyori.feature.chat.components.SubagentSettingsContent
+import com.kiyori.integration.ai.settings.SubagentSettingsContent
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 
 /**

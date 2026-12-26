@@ -45,10 +45,10 @@ import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
-import com.kiyori.feature.settings.components.AssistantHeading
-import com.kiyori.feature.settings.components.AssistantInlineBanner
-import com.kiyori.feature.settings.components.AssistantNoMatches
-import com.kiyori.feature.settings.components.AssistantSearch
+import com.kiyori.ui.components.settings.workspace.AssistantHeading
+import com.kiyori.ui.components.settings.workspace.AssistantInlineBanner
+import com.kiyori.ui.components.settings.workspace.AssistantNoMatches
+import com.kiyori.ui.components.settings.workspace.AssistantSearch
 import com.kiyori.feature.settings.components.ExpandableStatusText
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.ImagePoolManager

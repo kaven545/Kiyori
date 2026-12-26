@@ -52,11 +52,11 @@ import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.feature.settings.DebouncedModelConfigAutoSaveEffect
 import com.kiyori.feature.settings.ModelConfigSaveCoordinator
 import com.kiyori.feature.settings.RegisterModelConfigSaveAction
-import com.kiyori.feature.settings.components.AssistantHeading
-import com.kiyori.feature.settings.components.AssistantNoMatches
-import com.kiyori.feature.settings.components.AssistantSearch
-import com.kiyori.feature.settings.components.AssistantSections
-import com.kiyori.feature.settings.components.AssistantStatusPill
+import com.kiyori.ui.components.settings.workspace.AssistantHeading
+import com.kiyori.ui.components.settings.workspace.AssistantNoMatches
+import com.kiyori.ui.components.settings.workspace.AssistantSearch
+import com.kiyori.ui.components.settings.workspace.AssistantSections
+import com.kiyori.ui.components.settings.workspace.AssistantStatusPill
 import com.kiyori.feature.settings.components.ExpandableStatusText
 import com.kiyori.feature.settings.components.ModelSettingsActionContentSpacing
 import com.kiyori.feature.settings.components.ModelSettingsActionHeight

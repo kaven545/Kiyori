@@ -32,12 +32,12 @@ import androidx.core.app.NotificationManagerCompat
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.api.chat.AIForegroundService
 import com.ai.assistance.operit.data.preferences.ApiPreferences
-import com.kiyori.app.ai.components.LocalKiyoriEmbeddedSettingsNavigation
-import com.kiyori.app.ai.components.LocalOpenKiyoriSystemPermissions
-import com.kiyori.app.ai.shell.KiyoriHubRowDivider
-import com.kiyori.app.ai.shell.KiyoriHubSettingsRow
-import com.kiyori.app.ai.shell.KiyoriHubSettingsSection
-import com.kiyori.app.ai.shell.KiyoriHubSwitchRow
+import com.kiyori.ui.components.settings.LocalKiyoriEmbeddedSettingsNavigation
+import com.kiyori.ui.components.settings.LocalOpenKiyoriSystemPermissions
+import com.kiyori.ui.components.settings.hub.KiyoriHubRowDivider
+import com.kiyori.ui.components.settings.hub.KiyoriHubSettingsRow
+import com.kiyori.ui.components.settings.hub.KiyoriHubSettingsSection
+import com.kiyori.ui.components.settings.hub.KiyoriHubSwitchRow
 import com.kiyori.ui.components.settings.KiyoriSpotFocusScope
 import com.kiyori.ui.components.settings.kiyoriSpotAnchor
 import com.kiyori.capability.settings.navigation.KiyoriSettingsAnchor
@@ -45,7 +45,7 @@ import com.kiyori.data.preferences.DisplayPreferencesManager
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.feature.settings.components.AssistantInlineBanner
+import com.kiyori.ui.components.settings.workspace.AssistantInlineBanner
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import com.kiyori.ui.components.settings.KiyoriSettingsSliderRow
 import kotlin.math.roundToInt

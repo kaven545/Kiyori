@@ -88,9 +88,9 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.resolveColors
-import com.kiyori.feature.settings.components.AssistantInlineBanner
-import com.kiyori.feature.settings.components.AssistantScopeBanner
-import com.kiyori.feature.settings.components.AssistantSections
+import com.kiyori.ui.components.settings.workspace.AssistantInlineBanner
+import com.kiyori.ui.components.settings.workspace.AssistantScopeBanner
+import com.kiyori.ui.components.settings.workspace.AssistantSections
 import com.kiyori.integration.http.ExternalChatHttpNetworkInfo
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.components.KiyoriAlertDialog

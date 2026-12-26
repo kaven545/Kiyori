@@ -12,7 +12,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ai.assistance.operit.R
-import com.kiyori.app.ai.components.LocalKiyoriEmbeddedSettingsNavigation
+import com.kiyori.ui.components.settings.LocalKiyoriEmbeddedSettingsNavigation
 import com.kiyori.capability.engines.EngineId
 import com.kiyori.capability.engines.RuntimeStatusProjection
 import com.kiyori.capability.engines.RuntimeStatusTone

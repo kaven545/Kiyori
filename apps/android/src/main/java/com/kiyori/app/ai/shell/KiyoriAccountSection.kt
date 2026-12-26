@@ -3,8 +3,8 @@ package com.kiyori.app.ai.shell
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import com.kiyori.app.ai.navigation.AccountSite
-import com.kiyori.app.ai.navigation.LocalAccountWeb
+import com.kiyori.ui.components.accounts.AccountSite
+import com.kiyori.ui.components.accounts.LocalAccountWeb
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background

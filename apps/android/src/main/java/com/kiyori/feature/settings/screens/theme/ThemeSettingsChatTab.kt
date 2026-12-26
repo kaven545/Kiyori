@@ -1113,7 +1113,7 @@ internal fun ThemeSettingsChatTab(
         StickyChatStylePreviewCard(
             expanded = previewExpanded,
             onToggleExpanded = { previewExpanded = !previewExpanded },
-            chatStyle = previewChatStyle,
+            bubble = previewChatStyle == ChatStyle.BUBBLE,
             userShowBubble = bubbleUserShowBubbleInput,
             aiShowBubble = bubbleAiShowBubbleInput,
             userColor = previewUserBubbleColor,

@@ -1,8 +1,8 @@
 package com.kiyori.app.ai.shell
 
-import com.kiyori.app.ai.navigation.LocalAccountWeb
-import com.kiyori.app.ai.navigation.AccountSite
-import com.kiyori.app.ai.navigation.DeviceCodeActions
+import com.kiyori.ui.components.accounts.LocalAccountWeb
+import com.kiyori.ui.components.accounts.AccountSite
+import com.kiyori.ui.components.accounts.DeviceCodeActions
 
 import android.os.SystemClock
 import androidx.compose.foundation.background
@@ -57,17 +57,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ai.assistance.operit.R
-import com.kiyori.app.ai.components.LocalKiyoriEmbeddedSettingsNavigation
+import com.kiyori.ui.components.settings.LocalKiyoriEmbeddedSettingsNavigation
 import com.kiyori.capability.engines.RuntimeInstallState
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
-import com.kiyori.feature.chat.components.ChatStatisticsFormatter
 import com.kiyori.integration.ai.accounts.DefaultConnectionDirectory
 import com.kiyori.integration.ai.accounts.ManagedCodexOverview
 import com.kiyori.integration.ai.engines.EngineAssembly
 import com.kiyori.platform.engines.ManagedCodexConnectionRecord
 import com.kiyori.runtime.engines.codex.CodexRateLimitSnapshot
+import com.kiyori.ui.chat.QuotaLabels
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import java.text.DateFormat
 import java.util.Date
@@ -100,8 +100,8 @@ private fun formatCodexQuotaLine(limits: CodexRateLimitSnapshot): String {
         limits.secondary?.let { it to false },
     ).mapNotNull { (window, isPrimary) ->
         val used = window.usedPercent?.takeIf { it in 0.0..100.0 } ?: return@mapNotNull null
-        val label = ChatStatisticsFormatter.formatQuotaWindowTitle(window.windowDurationMins, isPrimary)
-        val remaining = ChatStatisticsFormatter.formatQuotaPercent((100.0 - used).coerceIn(0.0, 100.0))
+        val label = QuotaLabels.formatQuotaWindowTitle(window.windowDurationMins, isPrimary)
+        val remaining = QuotaLabels.formatQuotaPercent((100.0 - used).coerceIn(0.0, 100.0))
         "$label 剩 $remaining"
     }
     val credits = when {

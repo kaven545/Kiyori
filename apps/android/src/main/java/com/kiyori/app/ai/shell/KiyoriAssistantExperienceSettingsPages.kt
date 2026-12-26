@@ -79,9 +79,9 @@ import com.kiyori.feature.assistant.components.AvatarConfigSection
 import com.kiyori.feature.assistant.components.AvatarPreviewSection
 import com.kiyori.feature.assistant.components.VoiceAutoAttachGrid
 import com.kiyori.feature.assistant.viewmodel.AssistantConfigViewModel
-import com.kiyori.feature.settings.components.AssistantHeading
-import com.kiyori.feature.settings.components.AssistantSections
-import com.kiyori.feature.settings.components.AssistantStatusPill
+import com.kiyori.ui.components.settings.workspace.AssistantHeading
+import com.kiyori.ui.components.settings.workspace.AssistantSections
+import com.kiyori.ui.components.settings.workspace.AssistantStatusPill
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.api.speech.PersonalWakeEnrollment
 import com.kiyori.runtime.avatar.impl.factory.AvatarControllerFactoryImpl

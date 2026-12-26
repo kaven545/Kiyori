@@ -107,17 +107,16 @@ val LocalSetScreenSoftInputMode = compositionLocalOf<(Int?) -> Unit> { {} }
 val LocalSetUseScreenImePadding = compositionLocalOf<(Boolean) -> Unit> { {} }
 val LocalKiyoriOpenAiDrawer = compositionLocalOf<(() -> Unit)?> { null }
 val LocalKiyoriAiDrawerOpen = compositionLocalOf { false }
-internal data class KiyoriEmbeddedSettingsNavigation(
-    val icon: KiyoriSettingsNavigationIcon,
-    val onClick: () -> Unit,
-)
-internal val LocalKiyoriEmbeddedSettingsNavigation =
-    compositionLocalOf<KiyoriEmbeddedSettingsNavigation> {
-        error("Kiyori embedded settings navigation is not available")
-    }
-internal val LocalOpenKiyoriNetworkProxy = compositionLocalOf<() -> Unit> { {} }
-internal val LocalOpenKiyoriSystemPermissions = compositionLocalOf<() -> Unit> { {} }
-internal val LocalOpenKiyoriGlobalSettingsSearch = compositionLocalOf<(String) -> Unit> { {} }
+internal typealias KiyoriEmbeddedSettingsNavigation =
+    com.kiyori.ui.components.settings.KiyoriEmbeddedSettingsNavigation
+internal val LocalKiyoriEmbeddedSettingsNavigation
+    get() = com.kiyori.ui.components.settings.LocalKiyoriEmbeddedSettingsNavigation
+internal val LocalOpenKiyoriNetworkProxy
+    get() = com.kiyori.ui.components.settings.LocalOpenKiyoriNetworkProxy
+internal val LocalOpenKiyoriSystemPermissions
+    get() = com.kiyori.ui.components.settings.LocalOpenKiyoriSystemPermissions
+internal val LocalOpenKiyoriGlobalSettingsSearch
+    get() = com.kiyori.ui.components.settings.LocalOpenKiyoriGlobalSettingsSearch
 
 private tailrec fun Context.findActivity(): Activity? =
     when (this) {

@@ -259,7 +259,7 @@ private fun AntigravityUnifiedModelPanel(
     val configured by EngineAssembly.getInstance(context)
         .bindingRepository.antigravityPreset.collectAsStateWithLifecycle()
     val defaults = com.kiyori.integration.ai.engines.AntigravityConnectionPlugin.forAccount(configured, overview)
-    val openAntigravityAccount = com.kiyori.app.ai.navigation.LocalOpenAntigravityAccount.current
+    val openAntigravityAccount = com.kiyori.ui.components.navigation.LocalOpenAntigravityAccount.current
     var installCheckTick by remember { mutableIntStateOf(0) }
     val installed = remember(context, overview.checkedAtMillis, overview.sessionServiceSupported, installCheckTick) {
         owner.connector.inspectInstallation()
@@ -663,8 +663,8 @@ private fun CodexUnifiedModelPanel(
     val managedRec = managedOverview.directory.find(accountId)?.takeIf { it.authorized }
     val hasManagedSource = managedRec != null
     val switchIdentity = pinnedId != null && pinnedId != managedRec?.partitionId
-    val openAccounts = com.kiyori.app.ai.navigation.LocalOpenCodexAccounts.current
-    val openCodexSettings = com.kiyori.app.ai.navigation.LocalOpenCodexSettings.current
+    val openAccounts = com.kiyori.ui.components.navigation.LocalOpenCodexAccounts.current
+    val openCodexSettings = com.kiyori.ui.components.navigation.LocalOpenCodexSettings.current
     val caption = managedRec?.let { listOfNotNull(it.title, it.workspaceName).joinToString(" · ") }
     var refreshTick by remember { mutableIntStateOf(0) }
 

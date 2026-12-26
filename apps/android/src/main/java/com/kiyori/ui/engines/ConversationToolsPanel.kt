@@ -36,7 +36,6 @@ import com.kiyori.capability.engines.PendingRequestRef
 import com.kiyori.data.engines.WritebackResult
 import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.feature.chat.components.engine.EngineApprovalSheet
 import com.kiyori.integration.ai.engines.EngineAssembly
 import com.kiyori.integration.ai.engines.ToolDecisionChoice
 import com.kiyori.platform.engines.CodexImageGeneration

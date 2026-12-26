@@ -12,16 +12,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import com.kiyori.app.ai.components.KiyoriEmbeddedSettingsNavigation
-import com.kiyori.app.ai.components.LocalKiyoriEmbeddedSettingsNavigation
-import com.kiyori.ui.components.settings.KiyoriSettingsNavigationIcon
-import com.kiyori.app.ai.shell.KiyoriAppearanceSettingsAction
-import com.kiyori.app.ai.shell.KiyoriAppearanceSettingsPage
 import com.kiyori.app.theme.KiyoriTheme
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.feature.settings.screens.GlobalFontSettingsScreen
 import com.kiyori.feature.settings.screens.LanguageSettingsScreen
+import com.kiyori.integration.ai.settings.WebAppearanceEntry
 import com.kiyori.platform.util.LocaleUtils
+import com.kiyori.ui.components.settings.KiyoriEmbeddedSettingsNavigation
+import com.kiyori.ui.components.settings.KiyoriSettingsNavigationIcon
+import com.kiyori.ui.components.settings.LocalKiyoriEmbeddedSettingsNavigation
 import com.webtoapp.embedded.WebToAppDesign
 
 private enum class WebToAppAppearanceRoute {
@@ -51,17 +50,9 @@ class WebToAppAppearanceActivity : ComponentActivity() {
                                         onClick = ::finish,
                                     ),
                             ) {
-                                KiyoriAppearanceSettingsPage(
-                                    showChatAppearanceLink = false,
-                                    onAction = { action ->
-                                        when (action) {
-                                            KiyoriAppearanceSettingsAction.OPEN_GLOBAL_FONT ->
-                                                route = WebToAppAppearanceRoute.GLOBAL_FONT
-                                            KiyoriAppearanceSettingsAction.OPEN_LANGUAGE ->
-                                                route = WebToAppAppearanceRoute.LANGUAGE
-                                            KiyoriAppearanceSettingsAction.OPEN_CHAT_APPEARANCE -> Unit
-                                        }
-                                    },
+                                WebAppearanceEntry(
+                                    onOpenGlobalFont = { route = WebToAppAppearanceRoute.GLOBAL_FONT },
+                                    onOpenLanguage = { route = WebToAppAppearanceRoute.LANGUAGE },
                                 )
                             }
                         }

@@ -42,13 +42,6 @@ import com.ai.assistance.operit.data.model.ChatMessage
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 
-enum class PendingQueueItemStatus {
-    QUEUED,
-    SUBMITTING,
-    REJECTED,
-    UNCONFIRMED,
-}
-
 data class PendingQueueMessageItem(
     val id: Long,
     val text: String,

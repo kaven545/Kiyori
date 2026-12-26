@@ -39,6 +39,7 @@ allowed_import_roots = [
   "com.webtoapp", "com.kiyori.design.theme", "com.kiyori.ui.components", "com.kiyori.platform.window",
   "com.kiyori.app.theme.KiyoriTheme", "com.kiyori.feature.settings.screens.ThemeSettingsScreen",
   "com.kiyori.feature.toolbox.screens.htmlpackager.HtmlPackagerScreen",
+  "com.kiyori.integration.ai.settings.WebAppearanceEntry",
   "com.kiyori.integration.imagegeneration.KiyoriImageGenerationAppearance",
   "com.ai.assistance.operit.R",
 ]
@@ -112,7 +113,10 @@ path = "apps/android/src/main/java/com/kiyori/feature/camera/PhotoCameraChrome.k
 owner = "kiyori-photo-workbench"
 sync_zone = "C"
 phase = "android-photo"
-allowed_import_roots = ["com.kiyori.feature.camera"]
+allowed_import_roots = [
+  "com.kiyori.design.theme.KiyoriSurfaceTokens",
+  "com.kiyori.feature.camera",
+]
 forbidden_import_roots = []
 forbid_inherited_runtime = false
 
@@ -223,7 +227,13 @@ path = "apps/android/src/main/java/com/kiyori/integration/reading/KiyoriReaderCh
 owner = "kiyori-reader-integration"
 sync_zone = "C"
 phase = "reader"
-allowed_import_roots = ["io.legado.app.embedded.ReaderChrome", "com.kiyori.ui.components"]
+allowed_import_roots = [
+  "com.kiyori.design.theme.KiyoriMistBackdropColors",
+  "com.kiyori.design.theme.KiyoriResolvedAppearance",
+  "com.kiyori.design.theme.ToolAppearanceBridge",
+  "com.kiyori.ui.components",
+  "io.legado.app.embedded.ReaderChrome",
+]
 forbidden_import_roots = ["com.kiyori.app", "com.kiyori.feature", "com.kiyori.data", "com.kiyori.runtime"]
 forbid_inherited_runtime = false
 
@@ -2627,4 +2637,998 @@ allowed_import_roots = [
   "com.kiyori.ui.components.LocalIsCurrentScreen",
 ]
 forbidden_import_roots = []
+forbid_inherited_runtime = false
+
+# ==================== A1: 天气能力契约、装配与同域单向边界 ====================
+
+[[ownership]]
+id = "kiyori-capability-weather"
+path = "apps/android/src/main/java/com/kiyori/capability/weather/**"
+owner = "kiyori-weather-contracts"
+sync_zone = "C"
+phase = "current"
+allowed_import_roots = [
+  "com.kiyori.capability.weather",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.data",
+  "com.kiyori.feature",
+  "com.kiyori.integration",
+  "com.kiyori.runtime",
+]
+forbid_inherited_runtime = true
+
+[[ownership]]
+id = "kiyori-integration-weather"
+path = "apps/android/src/main/java/com/kiyori/integration/ai/weather/**"
+owner = "kiyori-operit-integration"
+sync_zone = "C"
+phase = "current"
+allowed_import_roots = [
+  "com.kiyori.capability.weather",
+  "com.kiyori.feature.toolbox.weather.data",
+  "com.kiyori.feature.toolbox.weather.domain",
+  "com.kiyori.integration.ai.weather",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature.toolbox.weather.ui",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "a1-weather-domain"
+path = "apps/android/src/main/java/com/kiyori/feature/toolbox/weather/domain/**"
+owner = "weather-domain"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.kiyori.feature.toolbox.weather.domain",
+]
+forbidden_import_roots = [
+  "android",
+  "androidx",
+  "com.kiyori.app",
+  "com.kiyori.data",
+  "com.kiyori.feature.toolbox.weather.data",
+  "com.kiyori.feature.toolbox.weather.ui",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbid_inherited_runtime = true
+
+[[ownership]]
+id = "a1-weather-data-weatherhttpclient"
+path = "apps/android/src/main/java/com/kiyori/feature/toolbox/weather/data/WeatherHttpClient.kt"
+owner = "weather-data"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.kiyori.platform.network.KiyoriNetworkModule",
+  "com.kiyori.platform.network.applyKiyoriNetworkProxy",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.data",
+  "com.kiyori.feature.toolbox.weather.data.provider",
+  "com.kiyori.feature.toolbox.weather.ui",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "a1-weather-data-provider-weatherprovider"
+path = "apps/android/src/main/java/com/kiyori/feature/toolbox/weather/data/provider/WeatherProvider.kt"
+owner = "weather-provider"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.kiyori.feature.toolbox.weather.domain",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.data",
+  "com.kiyori.feature.toolbox.weather.data.WeatherRepository",
+  "com.kiyori.feature.toolbox.weather.ui",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "a1-weather-data-provider-metnorwayprovider"
+path = "apps/android/src/main/java/com/kiyori/feature/toolbox/weather/data/provider/MetNorwayProvider.kt"
+owner = "weather-provider"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.kiyori.feature.toolbox.weather.data.WeatherHttpClient",
+  "com.kiyori.feature.toolbox.weather.domain",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.data",
+  "com.kiyori.feature.toolbox.weather.data.WeatherRepository",
+  "com.kiyori.feature.toolbox.weather.ui",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "a1-weather-data-provider-openmeteoprovider"
+path = "apps/android/src/main/java/com/kiyori/feature/toolbox/weather/data/provider/OpenMeteoProvider.kt"
+owner = "weather-provider"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.kiyori.feature.toolbox.weather.data.WeatherHttpClient",
+  "com.kiyori.feature.toolbox.weather.data.weatherResult",
+  "com.kiyori.feature.toolbox.weather.domain",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.data",
+  "com.kiyori.feature.toolbox.weather.data.WeatherRepository",
+  "com.kiyori.feature.toolbox.weather.ui",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "a1-weather-data-provider-qweatherprovider"
+path = "apps/android/src/main/java/com/kiyori/feature/toolbox/weather/data/provider/QWeatherProvider.kt"
+owner = "weather-provider"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.kiyori.feature.toolbox.weather.data.WeatherHttpClient",
+  "com.kiyori.feature.toolbox.weather.data.weatherResult",
+  "com.kiyori.feature.toolbox.weather.domain",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.data",
+  "com.kiyori.feature.toolbox.weather.data.WeatherRepository",
+  "com.kiyori.feature.toolbox.weather.ui",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "a1-weather-data-weathercachepolicy"
+path = "apps/android/src/main/java/com/kiyori/feature/toolbox/weather/data/WeatherCachePolicy.kt"
+owner = "weather-data"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.kiyori.feature.toolbox.weather.data.provider.MetNorwayProvider",
+  "com.kiyori.feature.toolbox.weather.data.provider.OpenMeteoProvider",
+  "com.kiyori.feature.toolbox.weather.data.provider.QWeatherProvider",
+  "com.kiyori.feature.toolbox.weather.domain",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.data",
+  "com.kiyori.feature.toolbox.weather.ui",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "a1-weather-data-weathercachestore"
+path = "apps/android/src/main/java/com/kiyori/feature/toolbox/weather/data/WeatherCacheStore.kt"
+owner = "weather-data"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.kiyori.feature.toolbox.weather.data.provider.doubleOrNull",
+  "com.kiyori.feature.toolbox.weather.data.provider.intOrNull",
+  "com.kiyori.feature.toolbox.weather.data.provider.stringOrNull",
+  "com.kiyori.feature.toolbox.weather.domain",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.data",
+  "com.kiyori.feature.toolbox.weather.ui",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "a1-weather-data-weatherconfigstore"
+path = "apps/android/src/main/java/com/kiyori/feature/toolbox/weather/data/WeatherConfigStore.kt"
+owner = "weather-data"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.kiyori.data.preferences.EnvPreferences",
+  "com.kiyori.feature.toolbox.weather.data.provider.QWeatherHostPolicy",
+  "com.kiyori.feature.toolbox.weather.data.provider.doubleOrNull",
+  "com.kiyori.feature.toolbox.weather.data.provider.stringOrNull",
+  "com.kiyori.feature.toolbox.weather.domain",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature.toolbox.weather.ui",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "a1-weather-data-weatherlocationresolver"
+path = "apps/android/src/main/java/com/kiyori/feature/toolbox/weather/data/WeatherLocationResolver.kt"
+owner = "weather-data"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.kiyori.feature.toolbox.weather.data.provider.QWeatherProvider",
+  "com.kiyori.feature.toolbox.weather.data.provider.doubleOrNull",
+  "com.kiyori.feature.toolbox.weather.data.provider.stringOrNull",
+  "com.kiyori.feature.toolbox.weather.domain",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.data",
+  "com.kiyori.feature.toolbox.weather.ui",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "a1-weather-data-weatherrepository"
+path = "apps/android/src/main/java/com/kiyori/feature/toolbox/weather/data/WeatherRepository.kt"
+owner = "weather-data"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.kiyori.feature.toolbox.weather.data.provider.MetNorwayProvider",
+  "com.kiyori.feature.toolbox.weather.data.provider.OpenMeteoProvider",
+  "com.kiyori.feature.toolbox.weather.data.provider.QWeatherProvider",
+  "com.kiyori.feature.toolbox.weather.data.provider.WeatherProviderException",
+  "com.kiyori.feature.toolbox.weather.domain",
+  "com.kiyori.platform.util.AppLogger",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.data",
+  "com.kiyori.feature.toolbox.weather.ui",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "a1-weather-ui-weatherappscreen"
+path = "apps/android/src/main/java/com/kiyori/feature/toolbox/weather/ui/WeatherAppScreen.kt"
+owner = "weather-presentation"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.kiyori.design.theme.KiyoriUiShapes",
+  "com.kiyori.design.theme.LocalKiyoriResolvedAppearance",
+  "com.kiyori.design.theme.rememberKiyoriReducedMotion",
+  "com.kiyori.design.theme.resolveKiyoriIsDarkSurface",
+  "com.kiyori.feature.toolbox.weather.domain",
+  "com.kiyori.integration.ai.weather.weatherWorkspace",
+  "com.kiyori.platform.window.KiyoriStatusBarAppearanceOverride",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.data",
+  "com.kiyori.feature.toolbox.weather.data",
+  "com.kiyori.runtime",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "a1-weather-ui-weathercharts"
+path = "apps/android/src/main/java/com/kiyori/feature/toolbox/weather/ui/WeatherCharts.kt"
+owner = "weather-presentation"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.kiyori.design.theme.KiyoriUiShapes",
+  "com.kiyori.feature.toolbox.weather.domain",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.data",
+  "com.kiyori.feature.toolbox.weather.data",
+  "com.kiyori.runtime",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "a1-weather-ui-weathercitymanagescreen"
+path = "apps/android/src/main/java/com/kiyori/feature/toolbox/weather/ui/WeatherCityManageScreen.kt"
+owner = "weather-presentation"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.kiyori.design.theme.KiyoriSettingsTheme",
+  "com.kiyori.design.theme.KiyoriSurfaceTokens",
+  "com.kiyori.design.theme.KiyoriTextStyles",
+  "com.kiyori.design.theme.KiyoriUiShapes",
+  "com.kiyori.design.theme.LocalKiyoriSettingsColors",
+  "com.kiyori.design.theme.kiyoriMistBackdrop",
+  "com.kiyori.design.theme.kiyoriMistBackdropColors",
+  "com.kiyori.feature.toolbox.weather.domain",
+  "com.kiyori.ui.components.KiyoriOutlinedTextField",
+  "com.kiyori.ui.components.KiyoriStatusBarSurface",
+  "com.kiyori.ui.components.KiyoriSwitch",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.data",
+  "com.kiyori.feature.toolbox.weather.data",
+  "com.kiyori.runtime",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "a1-weather-ui-weatherconditionart"
+path = "apps/android/src/main/java/com/kiyori/feature/toolbox/weather/ui/WeatherConditionArt.kt"
+owner = "weather-presentation"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.kiyori.design.theme.rememberKiyoriReducedMotion",
+  "com.kiyori.feature.toolbox.weather.domain.WeatherCondition",
+  "com.kiyori.feature.toolbox.weather.domain.WeatherVisualCategory",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.data",
+  "com.kiyori.feature.toolbox.weather.data",
+  "com.kiyori.runtime",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "a1-weather-ui-weatherdetailcards"
+path = "apps/android/src/main/java/com/kiyori/feature/toolbox/weather/ui/WeatherDetailCards.kt"
+owner = "weather-presentation"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.kiyori.design.theme.KiyoriUiShapes",
+  "com.kiyori.design.theme.resolveKiyoriIsDarkSurface",
+  "com.kiyori.feature.toolbox.weather.domain",
+  "com.kiyori.ui.components.KiyoriAlertDialog",
+  "com.kiyori.ui.components.KiyoriDialogConfirmButton",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.data",
+  "com.kiyori.feature.toolbox.weather.data",
+  "com.kiyori.runtime",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "a1-weather-ui-weathersettingsscreen"
+path = "apps/android/src/main/java/com/kiyori/feature/toolbox/weather/ui/WeatherSettingsScreen.kt"
+owner = "weather-presentation"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.kiyori.design.theme.KiyoriSettingsTheme",
+  "com.kiyori.design.theme.KiyoriSurfaceTokens",
+  "com.kiyori.design.theme.KiyoriUiShapes",
+  "com.kiyori.design.theme.LocalKiyoriSettingsColors",
+  "com.kiyori.design.theme.kiyoriMistBackdrop",
+  "com.kiyori.design.theme.kiyoriMistBackdropColors",
+  "com.kiyori.feature.toolbox.weather.domain",
+  "com.kiyori.ui.components.KiyoriConfirmDialog",
+  "com.kiyori.ui.components.KiyoriOutlinedTextField",
+  "com.kiyori.ui.components.KiyoriStatusBarSurface",
+  "com.kiyori.ui.components.settings.KiyoriSettingsGroupCard",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.data",
+  "com.kiyori.feature.toolbox.weather.data",
+  "com.kiyori.runtime",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "a1-weather-ui-weathertheme"
+path = "apps/android/src/main/java/com/kiyori/feature/toolbox/weather/ui/WeatherTheme.kt"
+owner = "weather-presentation"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.kiyori.feature.toolbox.weather.domain.AlertSeverity",
+  "com.kiyori.feature.toolbox.weather.domain.WeatherCondition",
+  "com.kiyori.feature.toolbox.weather.domain.WeatherVisualCategory",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.data",
+  "com.kiyori.feature.toolbox.weather.data",
+  "com.kiyori.runtime",
+]
+forbid_inherited_runtime = false
+
+# ==================== A3: 聊天域纯合同、呈现叶与编排边界 ====================
+
+[[ownership]]
+id = "a3-chat-pendingqueueitemstatus"
+path = "apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/common/PendingQueueItemStatus.kt"
+owner = "chat-contracts"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.kiyori.feature.chat.components.style.input.common.PendingQueueItemStatus",
+]
+forbidden_import_roots = [
+  "android",
+  "androidx",
+  "com.kiyori.app",
+  "com.kiyori.data",
+  "com.kiyori.feature",
+  "com.kiyori.integration",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbid_inherited_runtime = true
+
+[[ownership]]
+id = "a3-chat-engineslashcommands"
+path = "apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/common/EngineSlashCommands.kt"
+owner = "chat-contracts"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.kiyori.capability.engines.EngineId",
+  "com.kiyori.feature.chat.components.style.input.common.EngineSlashCommands",
+]
+forbidden_import_roots = [
+  "android",
+  "androidx",
+  "com.kiyori.app",
+  "com.kiyori.data",
+  "com.kiyori.feature",
+  "com.kiyori.integration",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbid_inherited_runtime = true
+
+[[ownership]]
+id = "a3-chat-composerfollowup"
+path = "apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/common/ComposerFollowUp.kt"
+owner = "chat-orchestration"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit.data.model.AttachmentInfo",
+  "com.kiyori.capability.engines.EngineRunPhase",
+  "com.kiyori.integration.ai.engines.EngineAssembly",
+  "com.kiyori.platform.services.core.ConversationSubmitCoordinator",
+  "com.kiyori.platform.services.core.FollowUpSubmitResult",
+  "com.kiyori.platform.services.core.FrozenFollowUpDraft",
+  "com.kiyori.platform.services.core.InTurnFollowUpAction",
+  "com.kiyori.ui.engines.ConversationExecution",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "a3-chat-sharedcomposercomponents"
+path = "apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/common/KiyoriSharedComposerComponents.kt"
+owner = "chat-presentation"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.design",
+  "com.kiyori.feature.chat.components.AttachmentChip",
+  "com.kiyori.feature.chat.components.SimpleLinearProgressIndicator",
+  "com.kiyori.feature.chat.components.cleanMessageContentForReplyPreview",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.data",
+  "com.kiyori.integration",
+  "com.kiyori.runtime",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "a3-chat-chatarea"
+path = "apps/android/src/main/java/com/kiyori/feature/chat/components/ChatArea.kt"
+owner = "chat-presentation"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.feature.chat.components.visual.LocalMessageOccurrence",
+  "com.kiyori.feature.chat.components.visual.LocalVisualInteractionStart",
+  "com.kiyori.feature.chat.components.visual.LocalVisualSessions",
+  "com.kiyori.feature.chat.components.visual.VisualAnswerSessions",
+  "com.kiyori.platform",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "a3-chat-customxmlrenderer"
+path = "apps/android/src/main/java/com/kiyori/feature/chat/components/part/CustomXmlRenderer.kt"
+owner = "chat-presentation"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.design",
+  "com.kiyori.feature.chat.components.visual.VisualSandboxWebViewCard",
+  "com.kiyori.platform",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "a3-chat-thinktoolsxmlnodegrouper"
+path = "apps/android/src/main/java/com/kiyori/feature/chat/components/part/ThinkToolsXmlNodeGrouper.kt"
+owner = "chat-presentation"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.feature.chat.components.visual.LocalMessageOccurrence",
+  "com.kiyori.platform",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "a3-chat-bubbleaimessage"
+path = "apps/android/src/main/java/com/kiyori/feature/chat/components/style/bubble/BubbleAiMessageComposable.kt"
+owner = "chat-presentation"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.feature.chat.components.LocalChatMessageDisplayConfig",
+  "com.kiyori.feature.chat.components.openChatLinkSafely",
+  "com.kiyori.feature.chat.components.part.rememberChatTraceGrouper",
+  "com.kiyori.feature.chat.components.rememberChatMessageDisplayConfig",
+  "com.kiyori.feature.chat.components.visual.rememberAiChatVisualBlockRenderer",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "a3-chat-cursoraimessage"
+path = "apps/android/src/main/java/com/kiyori/feature/chat/components/style/cursor/AiMessageComposable.kt"
+owner = "chat-presentation"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.design",
+  "com.kiyori.feature.chat.components.LocalChatMessageDisplayConfig",
+  "com.kiyori.feature.chat.components.openChatLinkSafely",
+  "com.kiyori.feature.chat.components.part.rememberChatTraceGrouper",
+  "com.kiyori.feature.chat.components.rememberChatMessageDisplayConfig",
+  "com.kiyori.feature.chat.components.visual.rememberAiChatVisualBlockRenderer",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "a3-chat-agentchatinputsection"
+path = "apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/agent/AgentChatInputSection.kt"
+owner = "chat-presentation"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.feature.chat.components.ChatInputProgressPresentation",
+  "com.kiyori.feature.chat.components.resolveChatInputProgressPresentation",
+  "com.kiyori.feature.chat.components.style.input.common.KiyoriComposerActionButton",
+  "com.kiyori.feature.chat.components.style.input.common.KiyoriComposerAttachmentStrip",
+  "com.kiyori.feature.chat.components.style.input.common.KiyoriComposerMetrics",
+  "com.kiyori.feature.chat.components.style.input.common.KiyoriComposerPrimaryMode",
+  "com.kiyori.feature.chat.components.style.input.common.KiyoriComposerPrimarySendButton",
+  "com.kiyori.feature.chat.components.style.input.common.KiyoriComposerReplyBanner",
+  "com.kiyori.feature.chat.components.style.input.common.KiyoriComposerSendOptionsMenu",
+  "com.kiyori.feature.chat.components.style.input.common.KiyoriComposerStatusBanner",
+  "com.kiyori.feature.chat.components.style.input.common.KiyoriComposerStopButton",
+  "com.kiyori.feature.chat.components.style.input.common.KiyoriComposerSurface",
+  "com.kiyori.feature.chat.components.style.input.common.KiyoriComposerTextFieldZone",
+  "com.kiyori.feature.chat.components.style.input.common.dispatchComposerInTurnFollowUp",
+  "com.kiyori.feature.chat.components.style.input.common.resolveKiyoriComposerMaxLines",
+  "com.kiyori.feature.chat.components.style.input.common.resolveKiyoriComposerPrimaryMode",
+  "com.kiyori.feature.chat.components.style.input.common.shouldShowKiyoriComposerFullscreenButton",
+  "com.kiyori.platform",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "a3-chat-classicchatinputsection"
+path = "apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/classic/ClassicChatInputSection.kt"
+owner = "chat-presentation"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.design",
+  "com.kiyori.feature.chat.components.ChatInputProgressPresentation",
+  "com.kiyori.feature.chat.components.resolveChatInputProgressPresentation",
+  "com.kiyori.feature.chat.components.style.input.common.KiyoriComposerActionButton",
+  "com.kiyori.feature.chat.components.style.input.common.KiyoriComposerAttachmentStrip",
+  "com.kiyori.feature.chat.components.style.input.common.KiyoriComposerMetrics",
+  "com.kiyori.feature.chat.components.style.input.common.KiyoriComposerPrimaryMode",
+  "com.kiyori.feature.chat.components.style.input.common.KiyoriComposerPrimarySendButton",
+  "com.kiyori.feature.chat.components.style.input.common.KiyoriComposerReplyBanner",
+  "com.kiyori.feature.chat.components.style.input.common.KiyoriComposerSendOptionsMenu",
+  "com.kiyori.feature.chat.components.style.input.common.KiyoriComposerStatusBanner",
+  "com.kiyori.feature.chat.components.style.input.common.KiyoriComposerStopButton",
+  "com.kiyori.feature.chat.components.style.input.common.KiyoriComposerSurface",
+  "com.kiyori.feature.chat.components.style.input.common.KiyoriComposerTextFieldZone",
+  "com.kiyori.feature.chat.components.style.input.common.dispatchComposerInTurnFollowUp",
+  "com.kiyori.feature.chat.components.style.input.common.resolveKiyoriComposerMaxLines",
+  "com.kiyori.feature.chat.components.style.input.common.resolveKiyoriComposerPrimaryMode",
+  "com.kiyori.feature.chat.components.style.input.common.shouldShowKiyoriComposerFullscreenButton",
+  "com.kiyori.platform",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "a3-chat-aichatscreen"
+path = "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt"
+owner = "chat-presentation"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.feature.chat.components.part.ChatTraceDrawerHostProvider",
+  "com.kiyori.feature.chat.components.part.LocalChatTraceDrawerHost",
+  "com.kiyori.feature.chat.components.part.rememberChatTraceDrawerHostState",
+  "com.kiyori.feature.chat.components.style.input.common.EngineSlashActionKind",
+  "com.kiyori.feature.chat.components.style.input.common.EngineSlashCommands",
+  "com.kiyori.feature.chat.components.style.input.common.PendingQueueItemStatus",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "a3-chat-chatviewmodel"
+path = "apps/android/src/main/java/com/kiyori/feature/chat/viewmodel/ChatViewModel.kt"
+owner = "chat-viewmodel"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai.PendingChatDraftRequest",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.feature.chat.components.style.input.common.PendingQueueItemStatus",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.runtime",
+]
+forbidden_import_roots = [
+  "com.kiyori.app.ai.PendingChatDraftHandler",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "a3-chat-pendingmessagequeuestore"
+path = "apps/android/src/main/java/com/kiyori/feature/chat/viewmodel/PendingMessageQueueStore.kt"
+owner = "chat-viewmodel"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.capability",
+  "com.kiyori.feature.chat.components.style.input.common.PendingQueueItemStatus",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.ui",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "a3-chat-workspacefileselector"
+path = "apps/android/src/main/java/com/kiyori/feature/chat/webview/WorkspaceFileSelector.kt"
+owner = "chat-presentation"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.feature.chat.components.style.input.common.EngineSlashCommand",
+  "com.kiyori.feature.chat.components.style.input.common.EngineSlashCommands",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+]
+forbid_inherited_runtime = false
+
+# ==================== A4: 聊天草稿能力端口与 AiScreens 精确页面装配 ====================
+
+[[ownership]]
+id = "kiyori-capability-chat"
+path = "apps/android/src/main/java/com/kiyori/capability/chat/**"
+owner = "kiyori-chat-contracts"
+sync_zone = "C"
+phase = "current"
+allowed_import_roots = [
+  "com.kiyori.capability.chat",
+]
+forbidden_import_roots = [
+  "android",
+  "androidx",
+  "com.kiyori.app",
+  "com.kiyori.data",
+  "com.kiyori.feature",
+  "com.kiyori.integration",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbid_inherited_runtime = true
+
+[[ownership]]
+id = "a4-app-ai-screens-aiscreens"
+path = "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt"
+owner = "ai-screen-assembly"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai.shell.AgentSettingsPage",
+  "com.kiyori.app.ai.shell.AntigravityAccountPage",
+  "com.kiyori.app.ai.shell.ChatGptAccountDetailPage",
+  "com.kiyori.app.ai.shell.CodexAccountDetailPage",
+  "com.kiyori.app.ai.shell.CodexAccountsPage",
+  "com.kiyori.app.ai.shell.CodexSettingsPage",
+  "com.kiyori.app.ai.shell.DeepSeekAccountDetailPage",
+  "com.kiyori.app.ai.shell.DshRuntimePage",
+  "com.kiyori.app.ai.shell.EngineManagementPage",
+  "com.kiyori.app.ai.shell.KiyoriRuntimePage",
+  "com.kiyori.app.ai.shell.KiyoriTerminalSettingsHost",
+  "com.kiyori.app.ai.shell.KiyoriTerminalSetupHost",
+  "com.kiyori.capability",
+  "com.kiyori.integration",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+# ==================== A5i: IPC 精确合同装配边界 ====================
+
+[[ownership]]
+id = "a5i-integration-ai-accounts-antigravityaccountowner"
+path = "apps/android/src/main/java/com/kiyori/integration/ai/accounts/AntigravityAccountOwner.kt"
+owner = "kiyori-operit-integration"
+sync_zone = "C"
+phase = "m04b"
+allowed_import_roots = [
+  "com.kiyori.capability.accounts",
+  "com.kiyori.engine.ipc.IAntigravityEvents",
+  "com.kiyori.engine.ipc.IAntigravityRuntime",
+  "com.kiyori.engine.ipc.antigravity.AntigravityCatalogSnapshot",
+  "com.kiyori.engine.ipc.antigravity.AntigravityQuota",
+  "com.kiyori.engine.ipc.antigravity.Check",
+  "com.kiyori.engine.ipc.antigravity.LoginInput",
+  "com.kiyori.engine.ipc.antigravity.Operation",
+  "com.kiyori.engine.ipc.antigravity.Report",
+  "com.kiyori.engine.ipc.antigravity.Result",
+  "com.kiyori.engine.ipc.antigravity.Step",
+  "com.kiyori.platform.engines",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+  "com.kiyori.ui",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "a5i-integration-ai-accounts-antigravitybinding"
+path = "apps/android/src/main/java/com/kiyori/integration/ai/accounts/AntigravityBinding.kt"
+owner = "kiyori-operit-integration"
+sync_zone = "C"
+phase = "m04b"
+allowed_import_roots = [
+  "com.kiyori.engine.ipc.antigravity.AntigravitySessionContract",
+  "com.kiyori.engine.ipc.antigravity.BIND_ACTION",
+  "com.kiyori.engine.ipc.antigravity.CHECK_ACTIVITY",
+  "com.kiyori.engine.ipc.antigravity.COMPONENT",
+  "com.kiyori.engine.ipc.antigravity.PERMISSION",
+  "com.kiyori.engine.ipc.antigravity.SERVICE",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+  "com.kiyori.ui",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "a5i-integration-ai-accounts-defaultconnectiondirectory"
+path = "apps/android/src/main/java/com/kiyori/integration/ai/accounts/DefaultConnectionDirectory.kt"
+owner = "kiyori-operit-integration"
+sync_zone = "C"
+phase = "m04b"
+allowed_import_roots = [
+  "com.ai.assistance.operit.BuildConfig",
+  "com.kiyori.capability.accounts",
+  "com.kiyori.data.preferences.ModelConfigManager",
+  "com.kiyori.engine.ipc.antigravity.Operation",
+  "com.kiyori.platform.accounts",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+  "com.kiyori.ui",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "a5i-integration-ai-engines-modeldirectory"
+path = "apps/android/src/main/java/com/kiyori/integration/ai/engines/ModelDirectory.kt"
+owner = "kiyori-operit-integration"
+sync_zone = "C"
+phase = "m04b"
+allowed_import_roots = [
+  "com.kiyori.capability.accounts",
+  "com.kiyori.capability.engines",
+  "com.kiyori.engine.ipc.antigravity.AntigravityCatalogSnapshot",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+  "com.kiyori.ui",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "a5i-integration-ai-engines-runtimesandboxstoragerepository"
+path = "apps/android/src/main/java/com/kiyori/integration/ai/engines/RuntimeSandboxStorageRepository.kt"
+owner = "kiyori-operit-integration"
+sync_zone = "C"
+phase = "m04b"
+allowed_import_roots = [
+  "com.kiyori.capability.engines",
+  "com.kiyori.engine.ipc.SandboxCleanupResult",
+  "com.kiyori.engine.ipc.SandboxDirListing",
+  "com.kiyori.engine.ipc.SandboxFilesystemContract",
+  "com.kiyori.engine.ipc.SandboxFsOpResult",
+  "com.kiyori.engine.ipc.SandboxPathStat",
+  "com.kiyori.engine.ipc.SandboxStorageContract",
+  "com.kiyori.engine.ipc.SandboxStorageSnapshot",
+  "com.kiyori.platform.engines",
+  "com.kiyori.platform.storage.KiyoriArtifactStoragePolicy",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+  "com.kiyori.ui",
+]
+forbid_inherited_runtime = false
+
+# ==================== A5u: 共享外观与控件精确文件边界 ====================
+
+[[ownership]]
+id = "a5u-feature-anime-animescreen"
+path = "apps/android/src/main/java/com/kiyori/feature/anime/AnimeScreen.kt"
+owner = "kiyori-anime"
+sync_zone = "C"
+phase = "kazumi-anime"
+allowed_import_roots = [
+  "com.kiyori.design.theme.KiyoriSurfaceTokens",
+  "com.kiyori.design.theme.KiyoriUiShapes",
+  "com.kiyori.design.theme.LocalLiquidGlassBackdrop",
+  "com.kiyori.design.theme.kiyoriMistBackdrop",
+  "com.kiyori.design.theme.kiyoriMistBackdropColors",
+  "com.kiyori.design.theme.kiyoriSurfaceColors",
+  "com.kiyori.design.theme.kiyoriTopBarIconPrimary",
+  "com.kiyori.design.theme.rememberKiyoriSolidLayerBackdrop",
+  "com.kiyori.design.theme.rememberShouldRenderRealtimeLiquidGlass",
+  "com.kiyori.feature.anime",
+  "com.kiyori.platform",
+  "com.kiyori.runtime",
+  "com.kiyori.ui.components",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.data",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "a5u-feature-scanner-kiyoricodescannerpage"
+path = "apps/android/src/main/java/com/kiyori/feature/scanner/KiyoriCodeScannerPage.kt"
+owner = "kiyori-code-scanner"
+sync_zone = "C"
+phase = "settings-search-scanner"
+allowed_import_roots = [
+  "com.kiyori.feature.scanner",
+  "com.kiyori.platform.logging",
+  "com.kiyori.runtime.browser.browser.WebSessionHistoryStore",
+  "com.kiyori.runtime.browser.browser.WebSessionSearchEngine",
+  "com.kiyori.ui.components.KiyoriSlider",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.data",
+  "com.kiyori.integration",
+]
 forbid_inherited_runtime = false

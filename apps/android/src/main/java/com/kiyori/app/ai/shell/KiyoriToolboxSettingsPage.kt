@@ -67,7 +67,7 @@ import com.kiyori.data.preferences.ToolboxViewMode
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
-import com.kiyori.feature.settings.components.AssistantStatusPill
+import com.kiyori.ui.components.settings.workspace.AssistantStatusPill
 import com.kiyori.feature.toolbox.ToolboxAiDrawerShortcutsEditor
 import com.kiyori.feature.toolbox.ToolboxFavoritesEditor
 import com.kiyori.feature.toolbox.ToolboxGroupManager

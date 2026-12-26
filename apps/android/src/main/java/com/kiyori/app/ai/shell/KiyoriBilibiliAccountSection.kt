@@ -1,7 +1,7 @@
 package com.kiyori.app.ai.shell
 
-import com.kiyori.app.ai.navigation.LocalAccountWeb
-import com.kiyori.app.ai.navigation.AccountSite
+import com.kiyori.ui.components.accounts.LocalAccountWeb
+import com.kiyori.ui.components.accounts.AccountSite
 
 import android.content.ActivityNotFoundException
 import android.content.Intent

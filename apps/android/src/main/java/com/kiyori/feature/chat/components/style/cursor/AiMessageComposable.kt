@@ -37,7 +37,7 @@ import com.kiyori.feature.chat.components.ChatMessageHeightMemory
 import com.kiyori.feature.chat.components.LinkPreviewDialog
 import com.kiyori.feature.chat.components.LocalChatMessageDisplayConfig
 import com.kiyori.feature.chat.components.rememberChatMessageDisplayConfig
-import com.kiyori.feature.chat.components.visual.LocalCodeBlockVisualRenderer
+import com.kiyori.ui.common.markdown.LocalCodeBlockVisualRenderer
 import com.kiyori.feature.chat.components.visual.rememberAiChatVisualBlockRenderer
 import com.kiyori.feature.chat.components.part.CustomXmlRenderer
 import com.kiyori.feature.chat.components.part.rememberChatTraceGrouper

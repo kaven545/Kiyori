@@ -1,7 +1,7 @@
 package com.kiyori.integration.ai
 
-import com.kiyori.app.ai.navigation.LocalAccountWeb
-import com.kiyori.app.ai.navigation.AccountSite
+import com.kiyori.ui.components.accounts.LocalAccountWeb
+import com.kiyori.ui.components.accounts.AccountSite
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons

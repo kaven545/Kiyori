@@ -634,421 +634,421 @@
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.app.ai.PendingChatDraftHandler",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.app.ai.components.LocalKiyoriOpenFileManager.current",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.app.ai.navigation.AppRouterGateway",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriAccountConnectionsSettingsPage",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriAppearanceSettingsAction",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriAppearanceSettingsPage",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriAvatarSettingsPage",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriDataSettingsAction",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriDataSettingsPage",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriVoiceWakeupSettingsPage",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.about.screens.AboutScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.agreement.screens.KiyoriLegalDocumentsScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.bilibili.BiliTab.BANGUMI",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.bilibili.BiliTab.MINE",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.chat.screens.AIChatScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.demo.screens.ShizukuDemoScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.extensions.market.MarketStatsType",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.extensions.market.PluginCreationIntent",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.extensions.screens.ArtifactPublishScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.extensions.screens.MarketHomeTab",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.extensions.screens.PackageManagerScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.extensions.screens.RepoMarketPublishScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.extensions.screens.UnifiedMarketAuthorScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.extensions.screens.UnifiedMarketCategoryScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.extensions.screens.UnifiedMarketDetailEntryScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.extensions.screens.UnifiedMarketManageScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.extensions.screens.UnifiedMarketNotificationsScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.extensions.screens.UnifiedMarketScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.extensions.screens.marketCategoryLabel",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.extensions.screens.toArtifactPublishClusterContext",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.help.screens.HelpScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.knowledge.screens.MemoryScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.settings.screens.ArtifactStorageSettingsScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.settings.screens.ChatBackupSettingsScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.settings.screens.ChatHistorySettingsScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.settings.screens.ContextSummarySettingsScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.settings.screens.CustomEmojiManagementScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.settings.screens.ExternalHttpChatSettingsScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.settings.screens.FunctionalConfigScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.settings.screens.GitHubAccountScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.settings.screens.LanguageSettingsScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.settings.screens.LayoutAdjustmentSettingsScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.settings.screens.MnnModelDownloadScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.settings.screens.ModelConfigScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.settings.screens.ModelPromptsSettingsScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.settings.screens.PersonaCardGenerationScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.settings.screens.SpeechServicesSettingsScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.settings.screens.TagMarketScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.settings.screens.TokenUsageStatisticsScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.settings.screens.ToolPermissionSettingsScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.settings.screens.UserPreferencesSettingsScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.settings.screens.WaifuModeSettingsScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.token.TokenConfigWebViewScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.toolbox.screens.AppPermissionsToolScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.toolbox.screens.DefaultAssistantGuideToolScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.toolbox.screens.FileManagerToolScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.toolbox.screens.LogcatToolScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.toolbox.screens.ProcessLimitRemoverToolScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.toolbox.screens.ShellExecutorToolScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.toolbox.screens.StreamMarkdownDemoScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.toolbox.screens.TerminalToolScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.toolbox.screens.UIDebuggerToolScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.FFmpegToolboxScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.toolbox.screens.htmlpackager.HtmlPackagerScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.toolbox.screens.speechtotext.SpeechToTextToolScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.toolbox.screens.sqlviewer.SqlViewerToolScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.toolbox.screens.texttospeech.TextToSpeechToolScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.toolbox.screens.tooltester.ToolTesterScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.workflows.screens.WorkflowDetailScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.workflows.screens.WorkflowListScreen",
       "count": 1
@@ -1816,19 +1816,19 @@
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-chatarea",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/ChatArea.kt",
       "import": "com.kiyori.feature.chat.components.style.bubble.BubbleImageStyleConfig",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-chatarea",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/ChatArea.kt",
       "import": "com.kiyori.feature.chat.components.style.bubble.BubbleStyleChatMessage",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-chatarea",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/ChatArea.kt",
       "import": "com.kiyori.feature.chat.components.style.cursor.CursorStyleChatMessage",
       "count": 1
@@ -2308,25 +2308,25 @@
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-bubbleaimessage",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/style/bubble/BubbleAiMessageComposable.kt",
       "import": "com.kiyori.feature.chat.components.ChatMessageHeightMemory",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-bubbleaimessage",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/style/bubble/BubbleAiMessageComposable.kt",
       "import": "com.kiyori.feature.chat.components.LinkPreviewDialog",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-bubbleaimessage",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/style/bubble/BubbleAiMessageComposable.kt",
       "import": "com.kiyori.feature.chat.components.part.CustomXmlRenderer",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-bubbleaimessage",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/style/bubble/BubbleAiMessageComposable.kt",
       "import": "com.kiyori.feature.chat.components.rememberRevisableTextStream",
       "count": 1
@@ -2362,25 +2362,25 @@
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-cursoraimessage",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/style/cursor/AiMessageComposable.kt",
       "import": "com.kiyori.feature.chat.components.ChatMessageHeightMemory",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-cursoraimessage",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/style/cursor/AiMessageComposable.kt",
       "import": "com.kiyori.feature.chat.components.LinkPreviewDialog",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-cursoraimessage",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/style/cursor/AiMessageComposable.kt",
       "import": "com.kiyori.feature.chat.components.part.CustomXmlRenderer",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-cursoraimessage",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/style/cursor/AiMessageComposable.kt",
       "import": "com.kiyori.feature.chat.components.rememberRevisableTextStream",
       "count": 1
@@ -2410,151 +2410,151 @@
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-agentchatinputsection",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/agent/AgentChatInputSection.kt",
       "import": "com.kiyori.feature.chat.components.AttachmentSelectorPopupPanel",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-agentchatinputsection",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/agent/AgentChatInputSection.kt",
       "import": "com.kiyori.feature.chat.components.FullscreenInputDialog",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-agentchatinputsection",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/agent/AgentChatInputSection.kt",
       "import": "com.kiyori.feature.chat.components.style.input.common.CharacterCardMemoryBindingSwitchConfirmDialog",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-agentchatinputsection",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/agent/AgentChatInputSection.kt",
       "import": "com.kiyori.feature.chat.components.style.input.common.CharacterCardModelBindingSwitchConfirmDialog",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-agentchatinputsection",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/agent/AgentChatInputSection.kt",
       "import": "com.kiyori.feature.chat.components.style.input.common.InputMenuToggleDefinition",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-agentchatinputsection",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/agent/AgentChatInputSection.kt",
       "import": "com.kiyori.feature.chat.components.style.input.common.InputMenuToggleHookParams",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-agentchatinputsection",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/agent/AgentChatInputSection.kt",
       "import": "com.kiyori.feature.chat.components.style.input.common.InputMenuTogglePluginRegistry",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-agentchatinputsection",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/agent/AgentChatInputSection.kt",
       "import": "com.kiyori.feature.chat.components.style.input.common.InputMenuToggleSlots",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-agentchatinputsection",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/agent/AgentChatInputSection.kt",
       "import": "com.kiyori.feature.chat.components.style.input.common.PendingMessageQueuePanel",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-agentchatinputsection",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/agent/AgentChatInputSection.kt",
       "import": "com.kiyori.feature.chat.components.style.input.common.PendingQueueMessageItem",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-agentchatinputsection",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/agent/AgentChatInputSection.kt",
       "import": "com.kiyori.feature.chat.components.style.input.common.ToolPromptManagerDialog",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-agentchatinputsection",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/agent/AgentChatInputSection.kt",
       "import": "com.kiyori.feature.chat.components.style.input.common.handleChatEnterKey",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-agentchatinputsection",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/agent/AgentChatInputSection.kt",
       "import": "com.kiyori.feature.chat.components.style.input.common.rememberMentionVisualTransformation",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-agentchatinputsection",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/agent/AgentChatInputSection.kt",
       "import": "com.kiyori.feature.chat.components.style.input.common.thinkingQualityLabelRes",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-agentchatinputsection",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/agent/AgentChatInputSection.kt",
       "import": "com.kiyori.feature.chat.viewmodel.ChatViewModel",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-agentchatinputsection",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/agent/AgentChatInputSection.kt",
       "import": "com.kiyori.feature.floating.FloatingMode",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-agentchatinputsection",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/agent/AgentChatInputSection.kt",
       "import": "com.kiyori.feature.permissions.PermissionLevel",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-classicchatinputsection",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/classic/ClassicChatInputSection.kt",
       "import": "com.kiyori.feature.chat.components.AttachmentSelectorPanel",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-classicchatinputsection",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/classic/ClassicChatInputSection.kt",
       "import": "com.kiyori.feature.chat.components.FullscreenInputDialog",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-classicchatinputsection",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/classic/ClassicChatInputSection.kt",
       "import": "com.kiyori.feature.chat.components.style.input.common.PendingMessageQueuePanel",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-classicchatinputsection",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/classic/ClassicChatInputSection.kt",
       "import": "com.kiyori.feature.chat.components.style.input.common.PendingQueueMessageItem",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-classicchatinputsection",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/classic/ClassicChatInputSection.kt",
       "import": "com.kiyori.feature.chat.components.style.input.common.handleChatEnterKey",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-classicchatinputsection",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/classic/ClassicChatInputSection.kt",
       "import": "com.kiyori.feature.chat.components.style.input.common.rememberMentionVisualTransformation",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-classicchatinputsection",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/classic/ClassicChatInputSection.kt",
       "import": "com.kiyori.feature.chat.viewmodel.ChatViewModel",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-classicchatinputsection",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/classic/ClassicChatInputSection.kt",
       "import": "com.kiyori.feature.floating.FloatingMode",
       "count": 1
@@ -2620,265 +2620,265 @@
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.app.ai.AiHomeQuickAction",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.app.ai.PendingAiHomeActionHandler",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.app.ai.PendingChatDraftHandler",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.app.ai.SharedFileHandler",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.app.ai.components.LocalKiyoriAiHostSystemBackEnabled",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.app.ai.components.LocalKiyoriOpenFileManager.current",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.app.ai.components.LocalSetScreenSoftInputMode",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.app.ai.components.LocalSetUseScreenImePadding",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.app.ai.navigation.LocalOpenBrowser",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.app.ai.navigation.LocalTopBarActions",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.feature.chat.components.",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.feature.chat.components.AndroidExportDialog",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.feature.chat.components.CharacterSelectorPanel",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.feature.chat.components.CharacterSelectorTarget",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.feature.chat.components.ChatHistorySelectorPanel",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.feature.chat.components.ChatScreenContent",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.feature.chat.components.ChatStyle",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.feature.chat.components.ChatToastHost",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.feature.chat.components.ExportCompleteDialog",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.feature.chat.components.ExportPlatformDialog",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.feature.chat.components.ExportProgressDialog",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.feature.chat.components.MemoryFolderSelectionDialog",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.feature.chat.components.SharedIncomingContentHandler",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.feature.chat.components.WindowsExportDialog",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.feature.chat.components.exportAndroidApp",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.feature.chat.components.exportWindowsApp",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.feature.chat.components.extractLongClipboardPaste",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.feature.chat.components.style.bubble.BubbleImageStyleConfig",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.feature.chat.components.style.input.agent.AgentChatInputSection",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.feature.chat.components.style.input.classic.ClassicChatInputSection",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.feature.chat.components.style.input.classic.ClassicChatSettingsBar",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.feature.chat.components.style.input.common.ChatInputEvents",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.feature.chat.components.style.input.common.ChatInputHookContext",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.feature.chat.components.style.input.common.ChatInputHookRegistry",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.feature.chat.components.style.input.common.ChatInputSubmitActions",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.feature.chat.components.style.input.common.PendingQueueMessageItem",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.feature.chat.components.style.input.common.launchPendingQueueSubmission",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.feature.chat.details.ConversationDetailsScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.feature.chat.viewmodel.ChatHistoryDisplayMode",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.feature.chat.viewmodel.ChatViewModel",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.feature.chat.viewmodel.PendingMessageQueueState",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.feature.chat.webview.MentionSuggestionPanel",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.feature.chat.webview.computer.ComputerScreen",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-aichatscreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.feature.chat.webview.workspace.WorkspaceScreen",
       "count": 1
@@ -2902,109 +2902,109 @@
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-chatviewmodel",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/viewmodel/ChatViewModel.kt",
       "import": "com.kiyori.feature.chat.components.CharacterSelectorTarget",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-chatviewmodel",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/viewmodel/ChatViewModel.kt",
       "import": "com.kiyori.feature.chat.components.ChatStyle",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-chatviewmodel",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/viewmodel/ChatViewModel.kt",
       "import": "com.kiyori.feature.chat.components.style.input.common.PendingQueueMessageItem",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-chatviewmodel",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/viewmodel/ChatViewModel.kt",
       "import": "com.kiyori.feature.chat.util.MessageImageGenerator",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-chatviewmodel",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/viewmodel/ChatViewModel.kt",
       "import": "com.kiyori.feature.chat.util.findMentionTokenEndingAtCursor",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-chatviewmodel",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/viewmodel/ChatViewModel.kt",
       "import": "com.kiyori.feature.chat.util.findMentionTokens",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-chatviewmodel",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/viewmodel/ChatViewModel.kt",
       "import": "com.kiyori.feature.chat.util.isMentionContinuation",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-chatviewmodel",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/viewmodel/ChatViewModel.kt",
       "import": "com.kiyori.feature.chat.webview.workspace.LoadedWorkspaceConfiguration",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-chatviewmodel",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/viewmodel/ChatViewModel.kt",
       "import": "com.kiyori.feature.chat.webview.workspace.WorkspaceCommandExecutionState",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-chatviewmodel",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/viewmodel/ChatViewModel.kt",
       "import": "com.kiyori.feature.chat.webview.workspace.WorkspaceEditorState",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-chatviewmodel",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/viewmodel/ChatViewModel.kt",
       "import": "com.kiyori.feature.chat.webview.workspace.WorkspacePreviewRefreshBus",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-chatviewmodel",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/viewmodel/ChatViewModel.kt",
       "import": "com.kiyori.feature.chat.webview.workspace.WorkspacePreviewRefreshEvent",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-chatviewmodel",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/viewmodel/ChatViewModel.kt",
       "import": "com.kiyori.feature.chat.webview.workspace.toWorkspaceCommandOutputEntries",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-chatviewmodel",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/viewmodel/ChatViewModel.kt",
       "import": "com.kiyori.feature.chat.webview.workspace.workspaceShellCommand",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-chatviewmodel",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/viewmodel/ChatViewModel.kt",
       "import": "com.kiyori.feature.floating.FloatingMode",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-chatviewmodel",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/viewmodel/ChatViewModel.kt",
       "import": "com.kiyori.feature.floating.ui.pet.AvatarEmotionManager",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-chatviewmodel",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/viewmodel/ChatViewModel.kt",
       "import": "com.kiyori.feature.permissions.PermissionLevel",
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-chatviewmodel",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/viewmodel/ChatViewModel.kt",
       "import": "com.kiyori.feature.permissions.ToolPermissionSystem",
       "count": 1
@@ -3016,7 +3016,7 @@
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-pendingmessagequeuestore",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/viewmodel/PendingMessageQueueStore.kt",
       "import": "com.kiyori.feature.chat.components.style.input.common.PendingQueueMessageItem",
       "count": 1
@@ -3028,7 +3028,7 @@
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-workspacefileselector",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/webview/WorkspaceFileSelector.kt",
       "import": "com.kiyori.feature.chat.viewmodel.ChatViewModel",
       "count": 1
@@ -7630,7 +7630,7 @@
       "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
     },
     {
-      "owner": "kiyori-anime",
+      "owner": "a5u-feature-anime-animescreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/anime/AnimeScreen.kt",
       "import": "com.kiyori.design.theme.KiyoriMotion",
       "count": 1,
@@ -7638,7 +7638,7 @@
       "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
     },
     {
-      "owner": "kiyori-anime",
+      "owner": "a5u-feature-anime-animescreen",
       "path": "apps/android/src/main/java/com/kiyori/feature/anime/AnimeScreen.kt",
       "import": "com.kiyori.design.theme.rememberKiyoriReducedMotion",
       "count": 1,
@@ -7678,7 +7678,7 @@
       "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
     },
     {
-      "owner": "kiyori-code-scanner",
+      "owner": "a5u-feature-scanner-kiyoricodescannerpage",
       "path": "apps/android/src/main/java/com/kiyori/feature/scanner/KiyoriCodeScannerPage.kt",
       "import": "com.kiyori.design.theme.KiyoriUiShapes",
       "count": 1,
@@ -7686,7 +7686,7 @@
       "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
     },
     {
-      "owner": "kiyori-code-scanner",
+      "owner": "a5u-feature-scanner-kiyoricodescannerpage",
       "path": "apps/android/src/main/java/com/kiyori/feature/scanner/KiyoriCodeScannerPage.kt",
       "import": "com.kiyori.ui.components.rememberKiyoriSnackbarFeedback",
       "count": 1,
@@ -8542,7 +8542,7 @@
       "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriNetworkProxySettingsPage",
       "count": 1,
@@ -8550,7 +8550,7 @@
       "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.toolbox.screens.questionbank.ui.QuestionBankScreen",
       "count": 1,
@@ -8654,7 +8654,7 @@
       "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-chatarea",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/ChatArea.kt",
       "import": "com.kiyori.app.ai.components.LocalKiyoriAiHostSystemBackEnabled",
       "count": 1,
@@ -8662,7 +8662,7 @@
       "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-chatarea",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/ChatArea.kt",
       "import": "com.kiyori.app.ai.navigation.LocalSearchWebText",
       "count": 1,
@@ -8670,7 +8670,7 @@
       "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-chatarea",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/ChatArea.kt",
       "import": "com.kiyori.feature.browser.BrowserSelectedTextTranslationDialog",
       "count": 1,
@@ -8718,7 +8718,7 @@
       "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-chatviewmodel",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/viewmodel/ChatViewModel.kt",
       "import": "com.kiyori.feature.chat.components.appendQuotedSelectionToInput",
       "count": 1,
@@ -9289,14 +9289,6 @@
       "owner": "operit-ui--com-kiyori-feature-settings",
       "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsInterfaceTab.kt",
       "import": "com.kiyori.feature.settings.components.KiyoriSettingsSectionDivider",
-      "count": 1,
-      "reviewed": "2026-12-11",
-      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsPreviewComponents.kt",
-      "import": "com.kiyori.feature.chat.components.ChatStyle",
       "count": 1,
       "reviewed": "2026-12-11",
       "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
@@ -10662,7 +10654,7 @@
       "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-customxmlrenderer",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/part/CustomXmlRenderer.kt",
       "import": "com.kiyori.feature.chat.components.SubagentToolResultCard",
       "count": 1,
@@ -10686,7 +10678,7 @@
       "reason": "对话详情工作台复用同领域子智能体设置抽屉，设置仍归 ApiPreferences。"
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.app.ai.shell.BangumiAccountScreen",
       "count": 1,
@@ -10694,7 +10686,7 @@
       "reason": "账号详情、授权与安全页面由同一应用壳路由分发。"
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.app.ai.shell.BilibiliAccountScreen",
       "count": 1,
@@ -10702,7 +10694,7 @@
       "reason": "账号详情、授权与安全页面由同一应用壳路由分发。"
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.app.ai.shell.DoubaoAccountScreen",
       "count": 1,
@@ -10710,7 +10702,7 @@
       "reason": "账号详情、授权与安全页面由同一应用壳路由分发。"
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriAccountAccessPage",
       "count": 1,
@@ -10718,7 +10710,7 @@
       "reason": "账号详情、授权与安全页面由同一应用壳路由分发。"
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriAccountCenterAction",
       "count": 1,
@@ -10726,7 +10718,7 @@
       "reason": "账号详情、授权与安全页面由同一应用壳路由分发。"
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriAccountDetailPage",
       "count": 1,
@@ -10734,7 +10726,7 @@
       "reason": "账号详情、授权与安全页面由同一应用壳路由分发。"
     },
     {
-      "owner": "operit-ui--com-kiyori-app-ai",
+      "owner": "a4-app-ai-screens-aiscreens",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriAccountSecurityPage",
       "count": 1,
@@ -10750,7 +10742,7 @@
       "reason": "账号页读取宿主提供的嵌入导航状态。"
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-chat",
+      "owner": "a3-chat-agentchatinputsection",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/agent/AgentChatInputSection.kt",
       "import": "com.kiyori.feature.chat.components.style.input.common.resolveThinkingTierOptions",
       "count": 1,

@@ -64,9 +64,9 @@ internal fun ToolRegistrationContext.registerSystemAndUiTools() {
                     val request = access.request(components.split(',').filter { it.isNotBlank() }.toSet(), category)
                     val data = if (operation == "environment_open") {
                         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
-                            com.kiyori.app.ai.navigation.AppRouterGateway.navigate(
-                                "native.environment_setup", mapOf("category" to request.category,
-                                    "components" to request.components.joinToString(","))
+                            com.kiyori.integration.ai.navigation.openEnvironmentSetup(
+                                category = request.category,
+                                components = request.components.joinToString(","),
                             )
                         }
                         org.json.JSONObject().put("executed", false).put("confirmation_required", true)

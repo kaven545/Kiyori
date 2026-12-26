@@ -31,8 +31,8 @@ import com.kiyori.data.preferences.ToolboxVisibilityChange
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
-import com.kiyori.feature.settings.components.AssistantNoMatches
-import com.kiyori.feature.settings.components.AssistantStatusPill
+import com.kiyori.ui.components.settings.workspace.AssistantNoMatches
+import com.kiyori.ui.components.settings.workspace.AssistantStatusPill
 import com.kiyori.ui.components.KiyoriFilterStrip
 import com.kiyori.ui.components.KiyoriGlassCard
 import com.kiyori.ui.components.KiyoriHeroStatData

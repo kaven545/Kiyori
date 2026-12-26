@@ -16,15 +16,20 @@ val LocalTopBarActions =
 val LocalOpenBrowser = compositionLocalOf<() -> Unit> { {} }
 
 /** Requests that the Kiyori host open a specific URL in the shared browser runtime (which uses built-in proxy). */
-val LocalOpenUrlInBrowser = compositionLocalOf<((String) -> Unit)?> { null }
+val LocalOpenUrlInBrowser
+    get() = com.kiyori.ui.components.navigation.LocalOpenUrlInBrowser
 
 /** Requests that the Kiyori host navigate to the dedicated Codex configuration page. */
-internal val LocalOpenCodexAccounts = compositionLocalOf<(() -> Unit)?> { null }
-val LocalOpenCodexSettings = compositionLocalOf<(() -> Unit)?> { null }
+internal val LocalOpenCodexAccounts
+    get() = com.kiyori.ui.components.navigation.LocalOpenCodexAccounts
+val LocalOpenCodexSettings
+    get() = com.kiyori.ui.components.navigation.LocalOpenCodexSettings
 
 /** Requests that the Kiyori host navigate to the Antigravity account page from chat model picker. */
-internal val LocalOpenAntigravityAccount = compositionLocalOf<(() -> Unit)?> { null }
-internal val LocalAntigravityOpenedFromChat = compositionLocalOf { false }
+internal val LocalOpenAntigravityAccount
+    get() = com.kiyori.ui.components.navigation.LocalOpenAntigravityAccount
+internal val LocalAntigravityOpenedFromChat
+    get() = com.kiyori.ui.components.navigation.LocalAntigravityOpenedFromChat
 
 /** Requests that the Kiyori host search selected text in the shared browser runtime. */
 val LocalSearchWebText = compositionLocalOf<((String) -> Unit)?> { null }

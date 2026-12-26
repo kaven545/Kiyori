@@ -39,7 +39,7 @@ class KiyoriBottomDrawerMigrationContractTest {
                 "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imageprocessing/EditorToolPanels.kt",
                 "apps/android/src/main/java/com/kiyori/feature/browser/WebSessionHistorySheet.kt",
                 "apps/android/src/main/java/com/kiyori/feature/browser/WebSessionWebElementOverlays.kt",
-                "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsUi.kt",
+                "apps/android/src/main/java/com/kiyori/ui/components/settings/hub/KiyoriSettingsUi.kt",
             )
         requiredConsumers.forEach { relativePath ->
             assertTrue(
