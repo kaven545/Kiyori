@@ -16,8 +16,10 @@ import com.materialkolor.PaletteStyle
 import io.legado.app.domain.model.settings.AppUiConfiguration
 import io.legado.app.domain.model.settings.customColors
 import io.legado.app.embedded.LocalReaderDesign
+import io.legado.app.embedded.LocalReaderFrame
 import io.legado.app.embedded.LocalReaderMistTokens
 import io.legado.app.embedded.ReaderDesignOwner
+import io.legado.app.embedded.ReaderFrame
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -31,30 +33,54 @@ fun AppTheme(
     // 只投影界面配置，不写回阅读偏好；正文、书源、护眼和字体设置仍由阅读 owner 管理。
     val hostDesign = LocalReaderDesign.current
     val hostAppearance = ReaderDesignOwner.appearance
-    val useHostLiquidGlass = hostDesign != null &&
-        (hostAppearance?.let { it.liquidGlassEnabled && !it.reduceTransparency } ?: true) &&
-        android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU
-    val presentation = remember(configuration, hostDesign, useHostLiquidGlass) {
-        if (hostDesign == null) configuration else configuration.copy(
-            appShell = configuration.appShell.copy(composeEngine = "material", useFloatingBottomBar = false),
-            theme = configuration.theme.copy(
-                enableBlur = false, enableProgressiveBlur = false,
-                topBarOpacity = 100, bottomBarOpacity = 100,
-                topBarButtonStyle = if (useHostLiquidGlass) "liquid" else "plain",
-                useFlexibleTopAppBar = false,
-                backgroundImageLight = null, backgroundImageDark = null,
-                enableContainerBackgroundImage = false, enableDeepPersonalization = false,
-                overrideBaseCardBorder = false, overrideBaseCardCornerRadius = false,
-                disableSplicedColumnGroupCornerRadius = false,
-            ),
-        )
+    val isPreview = LocalInspectionMode.current
+    val systemDark = if (isPreview) darkTheme else isSystemInDarkTheme()
+    val effectiveDark = if (hostDesign != null && hostAppearance != null) {
+        hostAppearance.resolveDarkTheme(systemDark)
+    } else {
+        darkTheme
     }
-    CompositionLocalProvider(LocalAppUiConfiguration provides presentation) {
-        if (LocalInspectionMode.current) {
-            AppThemePreview(darkTheme, applyBackground, content)
-        } else {
-            AppThemeActual(presentation, darkTheme, applyBackground, content)
+
+    val renderWithFrame: @Composable (ReaderFrame?) -> Unit = { frame ->
+        val useHostLiquidGlass = when {
+            frame != null -> frame.realtime
+            hostDesign != null ->
+                (hostAppearance?.let { it.liquidGlassEnabled && !it.reduceTransparency } ?: true) &&
+                    android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU
+            else -> false
         }
+        val presentation = remember(configuration, hostDesign, useHostLiquidGlass) {
+            if (hostDesign == null) configuration else configuration.copy(
+                appShell = configuration.appShell.copy(composeEngine = "material", useFloatingBottomBar = false),
+                theme = configuration.theme.copy(
+                    enableBlur = false, enableProgressiveBlur = false,
+                    topBarOpacity = 100, bottomBarOpacity = 100,
+                    topBarButtonStyle = if (useHostLiquidGlass) "liquid" else "plain",
+                    useFlexibleTopAppBar = false,
+                    backgroundImageLight = null, backgroundImageDark = null,
+                    enableContainerBackgroundImage = false, enableDeepPersonalization = false,
+                    overrideBaseCardBorder = false, overrideBaseCardCornerRadius = false,
+                    disableSplicedColumnGroupCornerRadius = false,
+                ),
+            )
+        }
+        CompositionLocalProvider(
+            LocalReaderFrame provides frame,
+            LocalAppUiConfiguration provides presentation,
+        ) {
+            if (isPreview) {
+                AppThemePreview(darkTheme, frame, applyBackground, content)
+            } else {
+                AppThemeActual(presentation, darkTheme, frame, applyBackground, content)
+            }
+        }
+    }
+
+    val chrome = hostDesign?.chrome
+    if (chrome != null) {
+        chrome.ProvideFrame(effectiveDark, hostAppearance, renderWithFrame)
+    } else {
+        renderWithFrame(null)
     }
 }
 
@@ -62,6 +88,7 @@ fun AppTheme(
 @Composable
 private fun AppThemePreview(
     darkTheme: Boolean,
+    readerFrame: ReaderFrame?,
     applyBackground: Boolean,
     content: @Composable () -> Unit
 ) {
@@ -72,15 +99,16 @@ private fun AppThemePreview(
     } else {
         darkTheme
     }
-    val colorScheme = remember(hostDesign, hostAppearance, effectiveDarkTheme) {
-        hostDesign?.resolveColorScheme(effectiveDarkTheme, hostAppearance)
+    val colorScheme = remember(readerFrame, hostDesign, hostAppearance, effectiveDarkTheme) {
+        readerFrame?.colors
+            ?: hostDesign?.resolveColorScheme(effectiveDarkTheme, hostAppearance)
             ?: if (effectiveDarkTheme) darkColorScheme() else lightColorScheme()
     }
-    val mistTokens = remember(hostDesign, hostAppearance, effectiveDarkTheme) {
-        hostDesign?.resolveMistTokens(effectiveDarkTheme, hostAppearance)
+    val mistTokens = remember(readerFrame, hostDesign, hostAppearance, effectiveDarkTheme) {
+        readerFrame?.mist ?: hostDesign?.resolveMistTokens(effectiveDarkTheme, hostAppearance)
     }
-    val hostShapes = remember(hostDesign, hostAppearance) {
-        hostDesign?.resolveShapes(hostAppearance)
+    val hostShapes = remember(readerFrame, hostDesign, hostAppearance) {
+        readerFrame?.shapes ?: hostDesign?.resolveShapes(hostAppearance)
     }
     val themeColors = LegadoThemeMode(
         colorScheme = colorScheme,
@@ -95,21 +123,13 @@ private fun AppThemePreview(
         LocalLegadoThemeColors provides themeColors,
         LocalReaderMistTokens provides mistTokens,
     ) {
-        val render: @Composable () -> Unit = {
-            MaterialThemeWrapper(
-                themeColors = themeColors,
-                customFontFamily = null,
-                applyBackground = applyBackground,
-                shapes = hostShapes,
-                content = content
-            )
-        }
-        val chrome = hostDesign?.chrome
-        if (chrome != null) {
-            chrome.ProvideHostAppearance(effectiveDarkTheme, hostAppearance, render)
-        } else {
-            render()
-        }
+        MaterialThemeWrapper(
+            themeColors = themeColors,
+            customFontFamily = null,
+            applyBackground = applyBackground,
+            shapes = hostShapes,
+            content = content
+        )
     }
 }
 
@@ -118,6 +138,7 @@ private fun AppThemePreview(
 private fun AppThemeActual(
     configuration: AppUiConfiguration,
     darkTheme: Boolean,
+    readerFrame: ReaderFrame?,
     applyBackground: Boolean,
     content: @Composable () -> Unit
 ) {
@@ -163,9 +184,11 @@ private fun AppThemeActual(
     val colorScheme = remember(
         context, appThemeMode, effectiveDarkTheme, isPureBlack, customPrimary, customNightPrimary,
         enableDeepPersonalization, customColors,
-        paletteStyleValue, materialVersion, customContrast, hostDesign, hostAppearance,
+        paletteStyleValue, materialVersion, customContrast, readerFrame, hostDesign, hostAppearance,
     ) {
-        if (hostDesign != null) {
+        if (readerFrame != null) {
+            readerFrame.colors
+        } else if (hostDesign != null) {
             hostDesign.resolveColorScheme(effectiveDarkTheme, hostAppearance)
         } else if (appThemeMode == AppThemeMode.Custom &&
             enableDeepPersonalization &&
@@ -229,42 +252,34 @@ private fun AppThemeActual(
         )
     }
 
-    val mistTokens = remember(hostDesign, hostAppearance, effectiveDarkTheme) {
-        hostDesign?.resolveMistTokens(effectiveDarkTheme, hostAppearance)
+    val mistTokens = remember(readerFrame, hostDesign, hostAppearance, effectiveDarkTheme) {
+        readerFrame?.mist ?: hostDesign?.resolveMistTokens(effectiveDarkTheme, hostAppearance)
     }
-    val hostShapes = remember(hostDesign, hostAppearance) {
-        hostDesign?.resolveShapes(hostAppearance)
+    val hostShapes = remember(readerFrame, hostDesign, hostAppearance) {
+        readerFrame?.shapes ?: hostDesign?.resolveShapes(hostAppearance)
     }
 
-    // 7. 提供主题数据并根据引擎渲染（嵌入 Kiyori 时同步注入宿主完整解析外观，确保阅读设置图标与底栏实时响应全局样式与色彩策略）
+    // 7. 提供主题数据并根据引擎渲染（外层 ProvideFrame 已注入宿主完整解析外观与实时玻璃门控，避免重复包裹）
     CompositionLocalProvider(
         LocalLegadoThemeColors provides themeColors,
         LocalReaderMistTokens provides mistTokens,
         LocalDensity provides appDensity,
     ) {
-        val render: @Composable () -> Unit = {
-            if (ThemeResolver.isMiuixEngine(themeColors.composeEngine)) {
-                MiuixThemeWrapper(
-                    themeColors = themeColors,
-                    customFontFamily = customFontFamily,
-                    applyBackground = applyBackground,
-                    content = content
-                )
-            } else {
-                MaterialThemeWrapper(
-                    themeColors = themeColors,
-                    customFontFamily = customFontFamily,
-                    applyBackground = applyBackground,
-                    shapes = hostShapes,
-                    content = content
-                )
-            }
-        }
-        val chrome = hostDesign?.chrome
-        if (chrome != null) {
-            chrome.ProvideHostAppearance(effectiveDarkTheme, hostAppearance, render)
+        if (ThemeResolver.isMiuixEngine(themeColors.composeEngine)) {
+            MiuixThemeWrapper(
+                themeColors = themeColors,
+                customFontFamily = customFontFamily,
+                applyBackground = applyBackground,
+                content = content
+            )
         } else {
-            render()
+            MaterialThemeWrapper(
+                themeColors = themeColors,
+                customFontFamily = customFontFamily,
+                applyBackground = applyBackground,
+                shapes = hostShapes,
+                content = content
+            )
         }
     }
 }

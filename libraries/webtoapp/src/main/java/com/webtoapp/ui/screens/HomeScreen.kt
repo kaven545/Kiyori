@@ -33,6 +33,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.automirrored.outlined.ViewList
@@ -49,7 +50,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -73,13 +76,21 @@ import com.webtoapp.data.model.AppCategory
 import com.webtoapp.data.model.AppType
 import com.webtoapp.data.model.WebApp
 import android.text.format.Formatter
+import com.webtoapp.R
 import com.webtoapp.embedded.AppStudioArtifacts
 import com.webtoapp.embedded.AppStudioOperations
 import com.webtoapp.embedded.BuildSessionPhase
 import com.webtoapp.embedded.BuildSessionSnapshot
+import com.webtoapp.embedded.HomeBatch
+import com.webtoapp.embedded.LocalStudioOverlayBottomPaddingDp
 import com.webtoapp.embedded.LocalWebToAppReducedMotion
+import com.webtoapp.embedded.LocalWtaScaffoldConsumeInsets
+import com.webtoapp.embedded.StudioQuickActionItem
+import com.webtoapp.embedded.StudioResponsiveQuickActions
+import com.webtoapp.embedded.StudioToolRow
 import com.webtoapp.embedded.WebToAppBuildSessionManager
 import com.webtoapp.embedded.WebToAppDesign
+import com.webtoapp.embedded.studioString
 import com.webtoapp.ui.components.AppIconImage
 import com.webtoapp.ui.components.CategoryEditorDialog
 import com.webtoapp.ui.components.CategoryTabRow
@@ -166,13 +177,17 @@ fun HomeScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val reducedMotion = LocalWebToAppReducedMotion.current
 
-    val apps by viewModel.filteredSummaries.collectAsStateWithLifecycle()
-    val allSummaries by viewModel.webAppSummaries.collectAsStateWithLifecycle()
+    val homeBatch by viewModel.home.collectAsStateWithLifecycle()
+    val readyBatch = homeBatch as? HomeBatch.Ready
+    val allSummaries = readyBatch?.all.orEmpty()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val appListSort by viewModel.appListSort.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val selectedCategoryId by viewModel.selectedCategoryId.collectAsStateWithLifecycle()
+    val density = LocalDensity.current
+    var overlayHeightDp by remember { mutableStateOf(0.dp) }
+    var bottomBarHeightDp by remember { mutableStateOf(0.dp) }
     val buildSessions by WebToAppBuildSessionManager.sessions.collectAsStateWithLifecycle()
     val activeBuildSessions = remember(buildSessions) {
         buildSessions.values.filter { it.isActive }
@@ -366,6 +381,9 @@ fun HomeScreen(
         }
     }
 
+    CompositionLocalProvider(
+        LocalWtaScaffoldConsumeInsets provides WebToAppDesign.isInstalled,
+    ) {
     WtaScreen(
         title = when (activeTab) {
             WorkbenchTab.PROJECTS -> "应用工坊"
@@ -439,32 +457,33 @@ fun HomeScreen(
             }
         },
         floatingActionButton = {
-            if (activeTab == WorkbenchTab.PROJECTS) {
-                if (WebToAppDesign.isInstalled) {
-                    WebToAppDesign.ExtendedFab(
-                        icon = Icons.Default.Add,
-                        label = "新建项目",
-                        onClick = { showCreateDrawer = true },
-                        modifier = Modifier.padding(bottom = 80.dp),
-                    )
-                } else {
-                    ExtendedFloatingActionButton(
-                        modifier = Modifier.padding(bottom = 0.dp),
-                        onClick = { showCreateDrawer = true },
-                        icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                        text = { Text("新建项目", style = MaterialTheme.typography.labelLarge) },
-                        shape = RoundedCornerShape(WtaRadius.Card),
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        elevation = FloatingActionButtonDefaults.elevation(
-                            defaultElevation = 2.dp,
-                            pressedElevation = 4.dp,
-                        ),
-                    )
-                }
+            if (activeTab == WorkbenchTab.PROJECTS && !WebToAppDesign.isInstalled) {
+                ExtendedFloatingActionButton(
+                    modifier = Modifier.padding(bottom = 0.dp),
+                    onClick = { showCreateDrawer = true },
+                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                    text = { Text("新建项目", style = MaterialTheme.typography.labelLarge) },
+                    shape = RoundedCornerShape(WtaRadius.Card),
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    elevation = FloatingActionButtonDefaults.elevation(
+                        defaultElevation = 2.dp,
+                        pressedElevation = 4.dp,
+                    ),
+                )
             }
         },
     ) { _ ->
+        val projectsOverlayPadding = if (WebToAppDesign.isInstalled && overlayHeightDp > 0.dp) {
+            overlayHeightDp + 16.dp
+        } else {
+            96.dp
+        }
+        val barOverlayPadding = if (WebToAppDesign.isInstalled && bottomBarHeightDp > 0.dp) {
+            bottomBarHeightDp + 16.dp
+        } else {
+            96.dp
+        }
         WebToAppDesign.FloatingBackdropBox(
             modifier = Modifier.fillMaxSize(),
             content = {
@@ -477,9 +496,12 @@ fun HomeScreen(
                 ) { pageIdx ->
                 when (WorkbenchTab.entries[pageIdx]) {
                     WorkbenchTab.PROJECTS -> {
+                        CompositionLocalProvider(
+                            LocalStudioOverlayBottomPaddingDp provides projectsOverlayPadding,
+                        ) {
                         ProjectsTabContent(
-                            apps = apps,
-                            totalAppCount = allSummaries.size,
+                            homeBatch = homeBatch,
+                            onRetryHome = viewModel::retryHome,
                             searchQuery = searchQuery,
                             isSearchActive = isSearchActive,
                             onSearchQueryChange = viewModel::search,
@@ -517,9 +539,13 @@ fun HomeScreen(
                                 isSearchActive = false
                             },
                         )
+                        }
                     }
 
                     WorkbenchTab.TOOLS -> {
+                        CompositionLocalProvider(
+                            LocalStudioOverlayBottomPaddingDp provides barOverlayPadding,
+                        ) {
                         ToolsTabContent(
                             onOpenAiChat = { WebToAppDesign.openAiChat(context = context) },
                             onOpenWindowsExport = { WebToAppDesign.openWindowsExport(context = context) },
@@ -541,9 +567,13 @@ fun HomeScreen(
                             onOpenLinuxEnvironment = onOpenLinuxEnvironment,
                             onOpenPortManager = onOpenPortManager,
                         )
+                        }
                     }
 
                     WorkbenchTab.SETTINGS -> {
+                        CompositionLocalProvider(
+                            LocalStudioOverlayBottomPaddingDp provides barOverlayPadding,
+                        ) {
                         SettingsTabContent(
                             homeViewMode = homeViewMode,
                             onToggleViewMode = { next ->
@@ -573,60 +603,89 @@ fun HomeScreen(
                             onOpenPermissions = { WebToAppDesign.openPermissions(context) },
                             onOpenLicenses = { WebToAppDesign.openOpenSourceLicenses(context) },
                         )
+                        }
                     }
                 }
                 }
             },
             overlay = {
                 if (WebToAppDesign.isInstalled) {
-                    WebToAppDesign.BottomBar(
-                        modifier = Modifier.align(Alignment.BottomCenter),
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .onSizeChanged { size ->
+                                overlayHeightDp = with(density) { size.height.toDp() }
+                            },
                     ) {
-                        with(WebToAppDesign) {
-                            BottomBarItem(
-                                selected = activeTab == WorkbenchTab.PROJECTS,
-                                onClick = {
-                                    currentTabName = WorkbenchTab.PROJECTS.name
-                                    scope.launch { tabPagerState.animateScrollToPage(WorkbenchTab.PROJECTS.ordinal) }
+                        if (activeTab == WorkbenchTab.PROJECTS) {
+                            WebToAppDesign.ExtendedFab(
+                                icon = Icons.Default.Add,
+                                label = "新建项目",
+                                onClick = { showCreateDrawer = true },
+                                modifier = Modifier
+                                    .align(Alignment.End)
+                                    .padding(end = 16.dp, bottom = 12.dp),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onSizeChanged { size ->
+                                    bottomBarHeightDp = with(density) { size.height.toDp() }
                                 },
-                                label = WorkbenchTab.PROJECTS.label,
+                        ) {
+                            WebToAppDesign.BottomBar(
+                                modifier = Modifier.align(Alignment.BottomCenter),
                             ) {
-                                Icon(
-                                    imageVector = if (activeTab == WorkbenchTab.PROJECTS) Icons.Rounded.GridView else Icons.Outlined.GridView,
-                                    contentDescription = null,
-                                )
-                            }
-                            BottomBarItem(
-                                selected = activeTab == WorkbenchTab.TOOLS,
-                                onClick = {
-                                    currentTabName = WorkbenchTab.TOOLS.name
-                                    scope.launch { tabPagerState.animateScrollToPage(WorkbenchTab.TOOLS.ordinal) }
-                                },
-                                label = WorkbenchTab.TOOLS.label,
-                            ) {
-                                Icon(
-                                    imageVector = if (activeTab == WorkbenchTab.TOOLS) Icons.Rounded.Handyman else Icons.Outlined.Handyman,
-                                    contentDescription = null,
-                                )
-                            }
-                            BottomBarItem(
-                                selected = activeTab == WorkbenchTab.SETTINGS,
-                                onClick = {
-                                    currentTabName = WorkbenchTab.SETTINGS.name
-                                    scope.launch { tabPagerState.animateScrollToPage(WorkbenchTab.SETTINGS.ordinal) }
-                                },
-                                label = WorkbenchTab.SETTINGS.label,
-                            ) {
-                                Icon(
-                                    imageVector = if (activeTab == WorkbenchTab.SETTINGS) Icons.Rounded.Settings else Icons.Outlined.Settings,
-                                    contentDescription = null,
-                                )
+                                with(WebToAppDesign) {
+                                    BottomBarItem(
+                                        selected = activeTab == WorkbenchTab.PROJECTS,
+                                        onClick = {
+                                            currentTabName = WorkbenchTab.PROJECTS.name
+                                            scope.launch { tabPagerState.animateScrollToPage(WorkbenchTab.PROJECTS.ordinal) }
+                                        },
+                                        label = WorkbenchTab.PROJECTS.label,
+                                    ) {
+                                        Icon(
+                                            imageVector = if (activeTab == WorkbenchTab.PROJECTS) Icons.Rounded.GridView else Icons.Outlined.GridView,
+                                            contentDescription = null,
+                                        )
+                                    }
+                                    BottomBarItem(
+                                        selected = activeTab == WorkbenchTab.TOOLS,
+                                        onClick = {
+                                            currentTabName = WorkbenchTab.TOOLS.name
+                                            scope.launch { tabPagerState.animateScrollToPage(WorkbenchTab.TOOLS.ordinal) }
+                                        },
+                                        label = WorkbenchTab.TOOLS.label,
+                                    ) {
+                                        Icon(
+                                            imageVector = if (activeTab == WorkbenchTab.TOOLS) Icons.Rounded.Handyman else Icons.Outlined.Handyman,
+                                            contentDescription = null,
+                                        )
+                                    }
+                                    BottomBarItem(
+                                        selected = activeTab == WorkbenchTab.SETTINGS,
+                                        onClick = {
+                                            currentTabName = WorkbenchTab.SETTINGS.name
+                                            scope.launch { tabPagerState.animateScrollToPage(WorkbenchTab.SETTINGS.ordinal) }
+                                        },
+                                        label = WorkbenchTab.SETTINGS.label,
+                                    ) {
+                                        Icon(
+                                            imageVector = if (activeTab == WorkbenchTab.SETTINGS) Icons.Rounded.Settings else Icons.Outlined.Settings,
+                                            contentDescription = null,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
             },
         )
+    }
     }
 
     // 新建项目底部抽屉（复用 KiyoriModalBottomDrawer）
@@ -1002,8 +1061,8 @@ fun HomeScreen(
 
 @Composable
 private fun ProjectsTabContent(
-    apps: List<WebAppSummary>,
-    totalAppCount: Int,
+    homeBatch: HomeBatch,
+    onRetryHome: () -> Unit,
     searchQuery: String,
     isSearchActive: Boolean,
     onSearchQueryChange: (String) -> Unit,
@@ -1031,6 +1090,10 @@ private fun ProjectsTabContent(
     onOpenAiCreate: () -> Unit,
     onClearFilters: () -> Unit,
 ) {
+    val overlayBottomPadding = LocalStudioOverlayBottomPaddingDp.current
+    val readyBatch = homeBatch as? HomeBatch.Ready
+    val totalAppCount = readyBatch?.all?.size ?: 0
+    val apps = readyBatch?.visible.orEmpty()
     Column(modifier = Modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = isSearchActive,
@@ -1102,7 +1165,7 @@ private fun ProjectsTabContent(
                                 )
                             }
                         }
-                        Icon(Icons.Outlined.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -1131,48 +1194,110 @@ private fun ProjectsTabContent(
             )
         }
 
-        if (apps.isEmpty()) {
-            ProjectsEmptyState(
-                hasAnyProjects = totalAppCount > 0,
-                onCreate = onOpenCreate,
-                onQuickCreateWeb = onQuickCreateWeb,
-                onQuickCreateHtml = onQuickCreateHtml,
-                onQuickCreateFrontend = onQuickCreateFrontend,
-                onOpenAi = onOpenAiCreate,
-                onClearFilters = onClearFilters,
-            )
-        } else if (homeViewMode == ThemeManager.HomeViewMode.GRID) {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 160.dp),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                gridItems(apps, key = { it.id }) { summary ->
-                    ProjectGridCard(
-                        summary = summary,
-                        buildSession = buildSessions[summary.id],
-                        onPreview = { onPreviewApp(summary) },
-                        onBuild = { onBuildApk(summary.id) },
-                        onMore = { onMoreActions(summary) },
-                    )
+        when (homeBatch) {
+            HomeBatch.Loading -> {
+                Box(
+                    modifier = Modifier.fillMaxSize().padding(bottom = overlayBottomPadding),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator()
                 }
             }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                items(apps, key = { it.id }) { summary ->
-                    ProjectListCard(
-                        summary = summary,
-                        buildSession = buildSessions[summary.id],
-                        onPreview = { onPreviewApp(summary) },
-                        onBuild = { onBuildApk(summary.id) },
-                        onMore = { onMoreActions(summary) },
+
+            is HomeBatch.Failed -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 24.dp)
+                        .padding(bottom = overlayBottomPadding),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.ErrorOutline,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(36.dp),
                     )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = studioString(R.string.wta_studio_load_failed, homeBatch.stage),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    FilledTonalButton(
+                        onClick = onRetryHome,
+                        shape = RoundedCornerShape(WtaRadius.Control),
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text(studioString(R.string.wta_studio_retry))
+                    }
+                }
+            }
+
+            is HomeBatch.Ready -> {
+                val isFiltering = searchQuery != homeBatch.query
+                if (isFiltering && apps.isEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(bottom = overlayBottomPadding),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = studioString(R.string.wta_studio_filtering),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else if (apps.isEmpty()) {
+                    ProjectsEmptyState(
+                        hasAnyProjects = totalAppCount > 0,
+                        onCreate = onOpenCreate,
+                        onQuickCreateWeb = onQuickCreateWeb,
+                        onQuickCreateHtml = onQuickCreateHtml,
+                        onQuickCreateFrontend = onQuickCreateFrontend,
+                        onOpenAi = onOpenAiCreate,
+                        onClearFilters = onClearFilters,
+                    )
+                } else if (homeViewMode == ThemeManager.HomeViewMode.GRID) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(minSize = 160.dp),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = overlayBottomPadding),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        gridItems(apps, key = { it.id }) { summary ->
+                            ProjectGridCard(
+                                summary = summary,
+                                buildSession = buildSessions[summary.id],
+                                onPreview = { onPreviewApp(summary) },
+                                onBuild = { onBuildApk(summary.id) },
+                                onMore = { onMoreActions(summary) },
+                            )
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = overlayBottomPadding),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        items(apps, key = { it.id }) { summary ->
+                            ProjectListCard(
+                                summary = summary,
+                                buildSession = buildSessions[summary.id],
+                                onPreview = { onPreviewApp(summary) },
+                                onBuild = { onBuildApk(summary.id) },
+                                onMore = { onMoreActions(summary) },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1562,9 +1687,10 @@ private fun ToolsTabContent(
     onOpenLinuxEnvironment: () -> Unit,
     onOpenPortManager: () -> Unit,
 ) {
+    val overlayBottomPadding = LocalStudioOverlayBottomPaddingDp.current
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 14.dp, end = 16.dp, bottom = overlayBottomPadding),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
@@ -1706,9 +1832,10 @@ private fun SettingsTabContent(
     onOpenPermissions: () -> Unit,
     onOpenLicenses: () -> Unit,
 ) {
+    val overlayBottomPadding = LocalStudioOverlayBottomPaddingDp.current
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 14.dp, end = 16.dp, bottom = overlayBottomPadding),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
@@ -1837,7 +1964,7 @@ private fun CreateProjectDrawerContent(
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
                     )
                 }
-                Icon(Icons.Outlined.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, modifier = Modifier.size(18.dp))
             }
         }
 
@@ -2022,16 +2149,15 @@ private fun ProjectActionsDrawerContent(
             }
         }
 
-        // 顶部四大高频操作
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            QuickActionButton(Icons.Outlined.PlayArrow, "预览", onPreview, Modifier.weight(1f))
-            QuickActionButton(Icons.Outlined.Build, "打包 APK", onBuildApk, Modifier.weight(1f))
-            QuickActionButton(Icons.Outlined.Edit, "编辑", onEditCore, Modifier.weight(1f))
-            QuickActionButton(Icons.Outlined.AutoAwesome, "AI 协助", onOpenAiAssist, Modifier.weight(1f))
-        }
+        // 顶部四大高频操作：按实测文案宽度在 4 列 / 2×2 / 单列间自适应，避免窄屏或放大字号截断。
+        StudioResponsiveQuickActions(
+            items = listOf(
+                StudioQuickActionItem(Icons.Outlined.PlayArrow, "预览", onPreview),
+                StudioQuickActionItem(Icons.Outlined.Build, "打包 APK", onBuildApk),
+                StudioQuickActionItem(Icons.Outlined.Edit, "编辑", onEditCore),
+                StudioQuickActionItem(Icons.Outlined.AutoAwesome, "AI 协助", onOpenAiAssist),
+            ),
+        )
 
         HorizontalDivider(
             modifier = Modifier.padding(vertical = 4.dp),
@@ -2052,30 +2178,6 @@ private fun ProjectActionsDrawerContent(
         DrawerActionRow(Icons.Outlined.FolderOpen, "移动到分类", onMoveCategory)
         DrawerActionRow(Icons.Outlined.CleaningServices, "清理运行缓存", onClearCache)
         DrawerActionRow(Icons.Outlined.DeleteOutline, "删除项目", onDelete, destructive = true)
-    }
-}
-
-@Composable
-private fun QuickActionButton(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier.heightIn(min = 64.dp),
-        shape = RoundedCornerShape(WtaRadius.Control),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
-            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
     }
 }
 
@@ -2138,35 +2240,12 @@ private fun KiyoriToolRow(
     subtitle: String,
     onClick: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        WebToAppDesign.SettingsIconBadge(icon)
-        Column(
-            modifier = Modifier.weight(1f).padding(horizontal = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Icon(
-            imageVector = Icons.Outlined.ChevronRight,
-            contentDescription = null,
-            modifier = Modifier.size(18.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
+    StudioToolRow(
+        icon = icon,
+        title = title,
+        subtitle = subtitle,
+        onClick = onClick,
+    )
 }
 
 @Composable

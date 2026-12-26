@@ -99,15 +99,16 @@ internal class App(private val application: Application) : ContextWrapper(appCtx
     private val readGateway get() = get<ReadSettingsGateway>()
 
     fun initialize() {
-        // 首行初始化设置快照层：同步预加载 DataStore（触发 SP 迁移），
+        // 首行初始化设置快照层：单飞预加载 DataStore（触发 SP 迁移），
         // 之后所有 getPref* 门面读取均为纯内存查找，须先于一切主题/配置读取
         AppConfigStore.init(this)
-        // 一次性迁移：把旧版语言偏好写入 AppCompat per-app locales，之后交由
-        // autoStoreLocales 持久化。不能每次启动都执行——API 33+ 上会覆盖用户在
-        // 系统设置里选择的应用语言，API <33 上此时 AppCompat 存储尚未加载、
-        // getApplicationLocales() 恒为空，isEmpty 守卫会形同虚设
-        val legacyLanguage = if (!LocalConfig.appLocaleMigrated) {
-            LocalConfig.appLocaleMigrated = true
+        finishInitialization()
+    }
+
+    internal fun finishInitialization() {
+        // 一次性迁移：仅在读取与迁移实际完成后写标记，避免首读或迁移失败时永久跳过。
+        val needsLocaleMigration = !LocalConfig.appLocaleMigrated
+        val legacyLanguage = if (needsLocaleMigration) {
             AppConfigStore.getString(PreferKey.language) ?: "auto"
         } else null
         startKoin {
@@ -140,6 +141,7 @@ internal class App(private val application: Application) : ContextWrapper(appCtx
         )
         if (legacyLanguage != null) {
             get<AppLocaleGateway>().migrateLegacyLanguage(legacyLanguage)
+            LocalConfig.appLocaleMigrated = true
         }
         io.legado.app.embedded.ReaderLocale.applyToProcessResources()
         applyDayNightInit(this)

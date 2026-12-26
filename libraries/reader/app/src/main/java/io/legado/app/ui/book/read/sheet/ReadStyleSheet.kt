@@ -4,16 +4,21 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
 import io.legado.app.data.repository.ReadPreferences
@@ -23,7 +28,9 @@ import io.legado.app.ui.book.read.ReadBookIntent
 import io.legado.app.ui.book.read.ReadBookSheet
 import io.legado.app.ui.book.read.ReadBookStyleConfig
 import io.legado.app.ui.book.read.ReadSheetConfigUiState
+import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.tabRow.CardTabRow
+import io.legado.app.ui.widget.components.tabRow.LocalCardTabHeight
 
 /**
  * 阅读控制中心抽屉（底栏最右设置按钮）：
@@ -67,21 +74,44 @@ fun ReadStyleContent(
     Column(
         modifier = modifier.fillMaxWidth(),
     ) {
-        CardTabRow(
-            tabTitles = tabTitles,
-            selectedTabIndex = selectedTab,
-            onTabSelected = { index ->
-                if (index == 2 && sheetConfig == null) {
-                    onOpenInformationConfig()
-                } else if (index == 3 && sheetConfig == null) {
-                    onOpenMoreConfig()
-                } else {
-                    selectedTab = index
-                    onPageChanged(index)
-                }
-            },
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 6.dp),
-        )
+        val selectTab: (Int) -> Unit = { index ->
+            if (index == 2 && sheetConfig == null) {
+                onOpenInformationConfig()
+            } else if (index == 3 && sheetConfig == null) {
+                onOpenMoreConfig()
+            } else {
+                selectedTab = index
+                onPageChanged(index)
+            }
+        }
+        val textMeasurer = rememberTextMeasurer()
+        val tabTextStyle = LegadoTheme.typography.labelMediumEmphasized.copy(fontWeight = FontWeight.SemiBold)
+        val density = LocalDensity.current
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 6.dp),
+        ) {
+            val availablePx = with(density) { maxWidth.roundToPx() }
+            val minSlotPx = with(density) { 48.dp.roundToPx() }
+            val sidePx = with(density) { 6.dp.roundToPx() }
+            val gapPx = with(density) { 4.dp.roundToPx() }
+            val trackPaddingPx = with(density) { 3.dp.roundToPx() }
+            val widestPx = tabTitles.maxOfOrNull { title ->
+                textMeasurer.measure(text = title, style = tabTextStyle, maxLines = 1).size.width
+            } ?: 0
+            val overflow = tabTitles.size * maxOf(minSlotPx, widestPx + 2 * sidePx) +
+                (tabTitles.size - 1).coerceAtLeast(0) * gapPx +
+                2 * trackPaddingPx > availablePx
+            CompositionLocalProvider(LocalCardTabHeight provides 48.dp) {
+                CardTabRow(
+                    tabTitles = tabTitles,
+                    selectedTabIndex = selectedTab,
+                    onTabSelected = selectTab,
+                    scrollable = overflow,
+                )
+            }
+        }
 
         AnimatedContent(
             targetState = selectedTab,

@@ -153,6 +153,101 @@ class ReaderAppearanceAndLocaleSyncTest {
         assertEquals("BR", ptBr.country)
     }
 
+    @Test
+    fun glassDefaultsAndHighRangeRoundTrip() {
+        val defaultsIntent = Intent("com.kiyori.action.APPEARANCE_CHANGED").apply {
+            putExtra("kiyori.appearance.revision", 1L)
+        }
+        ReaderDesignOwner.accept(defaultsIntent)
+        val defaults = assertNotNullAndReturn(ReaderDesignOwner.appearance)
+        assertEquals(42, defaults.liquidGlassOpacityPercent)
+        assertEquals(18f, defaults.liquidGlassBlurDp, 0.001f)
+        assertEquals(16f, defaults.liquidGlassRefractionHeightDp, 0.001f)
+        assertEquals(20f, defaults.liquidGlassRefractionAmountDp, 0.001f)
+
+        listOf(0 to 0, 60 to 60, 61 to 61, 70 to 70, 71 to 70, -5 to 0).forEachIndexed { idx, (raw, expected) ->
+            val intent = Intent("com.kiyori.action.APPEARANCE_CHANGED").apply {
+                putExtra("kiyori.appearance.revision", (idx + 2).toLong())
+                putExtra("kiyori.appearance.liquidGlassOpacity", raw)
+            }
+            ReaderDesignOwner.accept(intent)
+            assertEquals(expected, assertNotNullAndReturn(ReaderDesignOwner.appearance).liquidGlassOpacityPercent)
+        }
+
+        // Same-revision content change must update floats and clamp to bounds.
+        val sameRevBounds = Intent("com.kiyori.action.APPEARANCE_CHANGED").apply {
+            putExtra("kiyori.appearance.revision", 7L)
+            putExtra("kiyori.appearance.liquidGlassOpacity", 66)
+            putExtra("kiyori.appearance.liquidGlassBlur", 30f)
+            putExtra("kiyori.appearance.liquidGlassRefractionHeight", 40f)
+            putExtra("kiyori.appearance.liquidGlassRefractionAmount", 60f)
+        }
+        ReaderDesignOwner.accept(sameRevBounds)
+        val clampedHigh = assertNotNullAndReturn(ReaderDesignOwner.appearance)
+        assertEquals(66, clampedHigh.liquidGlassOpacityPercent)
+        assertEquals(24f, clampedHigh.liquidGlassBlurDp, 0.001f)
+        assertEquals(32f, clampedHigh.liquidGlassRefractionHeightDp, 0.001f)
+        assertEquals(48f, clampedHigh.liquidGlassRefractionAmountDp, 0.001f)
+
+        val negativeFloats = Intent("com.kiyori.action.APPEARANCE_CHANGED").apply {
+            putExtra("kiyori.appearance.revision", 8L)
+            putExtra("kiyori.appearance.liquidGlassBlur", -2f)
+            putExtra("kiyori.appearance.liquidGlassRefractionHeight", -3f)
+            putExtra("kiyori.appearance.liquidGlassRefractionAmount", -4f)
+        }
+        ReaderDesignOwner.accept(negativeFloats)
+        val clampedLow = assertNotNullAndReturn(ReaderDesignOwner.appearance)
+        assertEquals(0f, clampedLow.liquidGlassBlurDp, 0.001f)
+        assertEquals(0f, clampedLow.liquidGlassRefractionHeightDp, 0.001f)
+        assertEquals(0f, clampedLow.liquidGlassRefractionAmountDp, 0.001f)
+    }
+
+    @Test
+    fun allGlassFieldsAndThreeRevisionSourcesStayEquivalent() {
+        val fullIntent = Intent("com.kiyori.action.APPEARANCE_CHANGED").apply {
+            putExtra("kiyori.appearance.revision", 5L)
+            putExtra("kiyori.appearance.liquidGlassEnabled", false)
+            putExtra("kiyori.appearance.liquidGlassPresetId", "crystal_clear")
+            putExtra("kiyori.appearance.liquidGlassOpacity", 65)
+            putExtra("kiyori.appearance.liquidGlassBlur", 22f)
+            putExtra("kiyori.appearance.liquidGlassRefractionHeight", 28f)
+            putExtra("kiyori.appearance.liquidGlassRefractionAmount", 36f)
+            putExtra("kiyori.appearance.liquidGlassDepth", false)
+            putExtra("kiyori.appearance.liquidGlassDispersion", false)
+            putExtra("kiyori.appearance.liquidGlassPowerSave", false)
+            putExtra("kiyori.appearance.custom", true)
+            putExtra("kiyori.appearance.fontType", "file")
+            putExtra("kiyori.appearance.fontPath", "/fonts/custom.ttf")
+            putExtra("kiyori.appearance.customFontFingerprint", "100:200")
+        }
+        val accepted = assertNotNullAndReturn(ReaderDesign.acceptHostAppearance(fullIntent))
+        assertEquals(5L, accepted.revision)
+        assertFalse(accepted.liquidGlassEnabled)
+        assertEquals("crystal_clear", accepted.liquidGlassPresetId)
+        assertEquals(65, accepted.liquidGlassOpacityPercent)
+        assertEquals(22f, accepted.liquidGlassBlurDp, 0.001f)
+        assertEquals(28f, accepted.liquidGlassRefractionHeightDp, 0.001f)
+        assertEquals(36f, accepted.liquidGlassRefractionAmountDp, 0.001f)
+        assertFalse(accepted.liquidGlassDepthEffect)
+        assertFalse(accepted.liquidGlassChromaticAberration)
+        assertFalse(accepted.liquidGlassReduceInPowerSave)
+        assertEquals("100:200", accepted.customFontFingerprint)
+
+        // 负数 revision 与更低 revision（含 0）均被拒绝
+        ReaderDesign.acceptHostAppearance(Intent("com.kiyori.action.APPEARANCE_CHANGED").putExtra("kiyori.appearance.revision", -2L))
+        ReaderDesign.acceptHostAppearance(Intent("com.kiyori.action.APPEARANCE_CHANGED").putExtra("kiyori.appearance.revision", 0L))
+        ReaderDesign.acceptHostAppearance(Intent("com.kiyori.action.APPEARANCE_CHANGED").putExtra("kiyori.appearance.revision", 4L))
+        assertEquals(5L, assertNotNullAndReturn(ReaderDesign.currentHostAppearance()).revision)
+
+        // 同 revision 仅换字体指纹仍准入
+        val sameRevFontUpdate = Intent(fullIntent).apply {
+            putExtra("kiyori.appearance.customFontFingerprint", "100:300")
+        }
+        val updated = assertNotNullAndReturn(ReaderDesign.acceptHostAppearance(sameRevFontUpdate))
+        assertEquals(5L, updated.revision)
+        assertEquals("100:300", updated.customFontFingerprint)
+    }
+
     private fun <T> assertNotNullAndReturn(value: T?): T {
         assertNotNull(value)
         return value!!

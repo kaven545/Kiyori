@@ -1,0 +1,21 @@
+<resources>
+    <string name="wta_studio_search">Search</string>
+    <string name="wta_studio_clear_search">Clear search</string>
+    <string name="wta_studio_loading_projects">Loading projects…</string>
+    <string name="wta_studio_load_failed">Could not load projects (%1$s)</string>
+    <string name="wta_studio_retry">Retry</string>
+    <string name="wta_studio_filtering">Filtering…</string>
+    <string name="wta_studio_show_field">Show %1$s</string>
+    <string name="wta_studio_hide_field">Hide %1$s</string>
+    <string name="wta_studio_build_cancelling">Cancelling safely…</string>
+    <string name="wta_studio_build_cancel">Cancel build</string>
+    <string name="wta_studio_build_aab">AAB</string>
+    <string name="wta_studio_build_open">Open</string>
+    <string name="wta_studio_build_install_apk">Install APK</string>
+    <string name="wta_studio_build_rebuild_apk">Rebuild APK</string>
+    <string name="wta_studio_build_start_apk">Build APK</string>
+    <string name="wta_studio_build_installed_badge">%1$s · Installed</string>
+    <string name="wta_studio_build_signing_per_app">Per-app signing</string>
+    <string name="wta_studio_build_signing_shared">Shared signing</string>
+    <string name="wta_studio_reorder_conflict">Project list changed. Please refresh and try again.</string>
+</resources>

@@ -3,6 +3,8 @@ package com.kiyori.integration.imagegeneration
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import androidx.annotation.StringRes
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -17,7 +19,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontWeight
@@ -27,7 +31,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
 import com.abrah.nightmare.MainView
+import com.abrah.nightmare.R as NightmareR
 import com.abrah.nightmare.embedded.ImageGenerationChrome
+import com.abrah.nightmare.embedded.NightmareContext
+import com.abrah.nightmare.embedded.NightmareLocales
 import com.abrah.nightmare.ui.ShellLoad
 import com.kiyori.design.theme.KIYORI_DRAWER_HEADER_TOP_SPACING_DP
 import com.kiyori.design.theme.KiyoriSemanticTone
@@ -60,11 +67,23 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.semantics.contentDescription
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
+import com.kiyori.ui.components.settings.KiyoriSettingsNavRow
+import com.kiyori.ui.components.settings.KiyoriSettingsRowDivider
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.foundation.clickable
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.repeatOnLifecycle
+
+@Composable
+private fun generationText(@StringRes id: Int, vararg args: Any): String {
+    val base = LocalContext.current
+    val config = LocalConfiguration.current
+    val confirmedTags = NightmareLocales.rememberConfirmedTags()
+    return remember(base, config, confirmedTags, id, args.contentHashCode()) {
+        val localized = NightmareContext.wrap(base)
+        if (args.isEmpty()) localized.getString(id) else localized.getString(id, *args)
+    }
+}
 
 private class NavigationOverlay { var dismiss: (() -> Unit)? = null }
 private val LocalNavigationOverlay = staticCompositionLocalOf<NavigationOverlay?> { null }
@@ -81,100 +100,130 @@ private object NightmareNoOpHapticFeedback : androidx.compose.ui.hapticfeedback.
 /** 纯呈现适配，严格复用 AI 侧抽屉与浏览器底抽屉，不创建宿主业务 owner。 */
 internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
     @Composable override fun Theme(intent: android.content.Intent?, content: @Composable () -> Unit) {
+        val inheritedFrame = com.kiyori.design.theme.LocalToolAppearanceFrame.current
+        if (inheritedFrame != null) {
+            RenderGenerationFrame(frame = inheritedFrame, content = content)
+            return
+        }
         val context = LocalContext.current
         val activity = remember(context) { context.activity() }
-        val initialSnapshot = remember(intent, activity.intent) {
-            com.kiyori.design.theme.KiyoriCrossProcessAppearanceSnapshot.fromIntent(intent ?: activity.intent)
-                ?: com.kiyori.design.theme.KiyoriCrossProcessAppearanceSnapshot()
+        val coordinator = com.kiyori.design.theme.ToolAppearanceCoordinator.ProcessInstance
+        val sourceIntent = intent ?: activity.intent
+        val launchIdentity = remember(sourceIntent) { sourceIntent?.let(System::identityHashCode) }
+        DisposableEffect(context.applicationContext) {
+            coordinator.acquireBroadcastReceiver(context)
+            onDispose { coordinator.releaseBroadcastReceiver() }
         }
-        val snapshotState = remember { mutableStateOf(initialSnapshot) }
-        LaunchedEffect(initialSnapshot) {
-            if (com.kiyori.design.theme.KiyoriCrossProcessAppearance.shouldAcceptRevision(
-                    snapshotState.value.revision,
-                    initialSnapshot.revision,
-                )
-            ) {
-                snapshotState.value = initialSnapshot
+        SideEffect {
+            coordinator.acceptIntent(sourceIntent, launchIdentity = launchIdentity)
+        }
+        val admittedSnapshot by coordinator.snapshot.collectAsState()
+        val effectiveSnapshot = admittedSnapshot
+            ?: remember(sourceIntent) {
+                com.kiyori.design.theme.KiyoriCrossProcessAppearanceSnapshot.fromIntent(sourceIntent)
+                    ?: com.kiyori.design.theme.KiyoriCrossProcessAppearanceSnapshot()
             }
+        val dark = effectiveSnapshot.toGlobalAppearanceConfig().resolveDarkTheme(isSystemInDarkTheme())
+        val requestKey = remember(effectiveSnapshot, dark) {
+            com.kiyori.design.theme.ToolAppearanceKey(
+                snapshot = effectiveSnapshot,
+                dark = dark,
+                resourcesEpoch = 0L,
+            )
         }
-        DisposableEffect(context) {
-            val receiver = object : android.content.BroadcastReceiver() {
-                override fun onReceive(ctx: Context?, broadcast: android.content.Intent?) {
-                    val incoming = com.kiyori.design.theme.KiyoriCrossProcessAppearanceSnapshot.fromIntent(broadcast)
-                        ?: return
-                    if (com.kiyori.design.theme.KiyoriCrossProcessAppearance.shouldAcceptRevision(
-                            snapshotState.value.revision,
-                            incoming.revision,
-                        )
+        LaunchedEffect(requestKey) {
+            coordinator.request(requestKey)
+        }
+        val state by coordinator.state.collectAsState()
+        val readyFrame = (state as? com.kiyori.design.theme.ToolAppearanceState.Ready)
+            ?.frame
+            ?.takeIf { it.key == requestKey }
+        when {
+            readyFrame != null -> {
+                RenderGenerationFrame(frame = readyFrame, content = content)
+            }
+            coordinator.isPureMemoryKey(requestKey) -> {
+                // 纯内存快速路径：同步计算，零组合磁盘 IO，避免首帧闪烁。
+                SideEffect { coordinator.request(requestKey) }
+                val fallbackResolved = remember(requestKey) {
+                    val cfg = effectiveSnapshot.toGlobalAppearanceConfig()
+                    val builtIn = cfg.activeThemePackId?.let(com.kiyori.design.theme.KiyoriThemePack::builtInById)
+                    com.kiyori.design.theme.resolveKiyoriAppearance(cfg, dark, builtIn)
+                }
+                val fallbackFrame = remember(requestKey, fallbackResolved) {
+                    com.kiyori.design.theme.ToolAppearanceFrame(
+                        key = requestKey,
+                        resolved = fallbackResolved,
+                        typography = com.kiyori.design.theme.KiyoriTypography,
+                    )
+                }
+                RenderGenerationFrame(frame = fallbackFrame, content = content)
+            }
+            state is com.kiyori.design.theme.ToolAppearanceState.Failed &&
+                (state as com.kiyori.design.theme.ToolAppearanceState.Failed).key == requestKey -> {
+                val failed = state as com.kiyori.design.theme.ToolAppearanceState.Failed
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = if (dark) Color(0xFF121212) else Color(0xFFF6F7FC),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
                     ) {
-                        snapshotState.value = incoming
+                        Text(
+                            text = failed.code,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (dark) Color.White else Color(0xFF1E232E),
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            OutlinedButton(onClick = { activity.finish() }) {
+                                Text(generationText(com.abrah.nightmare.R.string.kiyori_gen_log_export_close))
+                            }
+                            Button(onClick = { coordinator.request(requestKey, revalidate = true) }) {
+                                Text(generationText(com.abrah.nightmare.R.string.kiyori_gen_startup_retry))
+                            }
+                        }
                     }
                 }
             }
-            androidx.core.content.ContextCompat.registerReceiver(
-                context.applicationContext,
-                receiver,
-                android.content.IntentFilter(com.kiyori.design.theme.KiyoriCrossProcessAppearanceSnapshot.ACTION_APPEARANCE_CHANGED),
-                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
-            )
-            onDispose { runCatching { context.applicationContext.unregisterReceiver(receiver) } }
-        }
-        val snapshot = snapshotState.value
-        val config = remember(snapshot) { snapshot.toGlobalAppearanceConfig() }
-        val dark = config.resolveDarkTheme(isSystemInDarkTheme())
-        val packLibrary = remember(context) { com.kiyori.design.theme.KiyoriThemePackLibrary.getInstance(context) }
-        val targetPackId = config.activeThemePackId
-        val fastPathPack = remember(targetPackId, snapshot.themePackFingerprint, config.revision, packLibrary) {
-            targetPackId?.let(packLibrary::resolveCachedById)
-        }
-        val asyncActivePack by produceState<com.kiyori.design.theme.KiyoriThemePack?>(
-            initialValue = fastPathPack,
-            key1 = targetPackId,
-            key2 = snapshot.themePackFingerprint,
-            key3 = config.revision,
-        ) {
-            value = fastPathPack
-            if (targetPackId != null && com.kiyori.design.theme.KiyoriThemePack.isUserThemeId(targetPackId)) {
-                val resolvedPack = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    packLibrary.resolveByIdWithFingerprint(targetPackId, snapshot.themePackFingerprint)
-                }
-                if (resolvedPack != value) {
-                    value = resolvedPack
+            else -> {
+                val previous = (state as? com.kiyori.design.theme.ToolAppearanceState.Loading)?.previous
+                    ?: coordinator.currentReadyFrame()
+                if (previous != null) {
+                    Box(Modifier.fillMaxSize()) {
+                        RenderGenerationFrame(frame = previous, content = content)
+                        Surface(
+                            modifier = Modifier.fillMaxSize().clickable(
+                                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                indication = null,
+                                onClick = {},
+                            ),
+                            color = (if (dark) Color(0xFF121212) else Color(0xFFF6F7FC)).copy(alpha = 0.72f),
+                        ) {}
+                    }
+                } else {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = if (dark) Color(0xFF121212) else Color(0xFFF6F7FC),
+                    ) {}
                 }
             }
         }
-        val activePack = when {
-            targetPackId == null -> null
-            !com.kiyori.design.theme.KiyoriThemePack.isUserThemeId(targetPackId) -> fastPathPack
-            asyncActivePack?.id == targetPackId -> asyncActivePack
-            else -> fastPathPack
-        }
-        val resolved = remember(config, dark, activePack) {
-            com.kiyori.design.theme.resolveKiyoriAppearance(config, dark, activePack)
-        }
-        val typography = remember(
-            snapshot,
-            activePack?.id,
-            activePack?.assetRevision,
-            activePack?.folderPath,
-            activePack?.typography,
-        ) {
-            val fontSpec = com.kiyori.design.theme.resolveEffectiveFontSpec(
-                useCustomFont = snapshot.useCustomFont,
-                fontType = snapshot.fontType,
-                systemFontName = snapshot.systemFontName,
-                customFontPath = snapshot.customFontPath,
-                activePack = activePack,
-            )
-            createCustomTypography(
-                context,
-                useCustomFont = fontSpec.useCustomFont,
-                fontType = fontSpec.fontType,
-                systemFontName = fontSpec.systemFontName,
-                customFontPath = fontSpec.customFontPath,
-                fontScale = snapshot.fontScale,
-            )
-        }
+    }
+
+    @Composable
+    private fun RenderGenerationFrame(
+        frame: com.kiyori.design.theme.ToolAppearanceFrame,
+        content: @Composable () -> Unit,
+    ) {
+        val context = LocalContext.current
+        val resolved = frame.resolved
+        val config = resolved.config
+        val snapshot = frame.key.snapshot
+        val dark = frame.key.dark
+        val typography = frame.typography
         val colors = resolved.colorScheme
         val navigation = LocalNavigationOverlay.current ?: remember { NavigationOverlay() }
         val systemReducedMotion = remember(context) { com.kiyori.design.theme.KiyoriMotion.isSystemReducedMotion(context) }
@@ -189,6 +238,7 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
                 )
                 CompositionLocalProvider(
                     LocalNavigationOverlay provides navigation,
+                    com.kiyori.design.theme.LocalToolAppearanceFrame provides frame,
                     com.kiyori.design.theme.LocalKiyoriResolvedAppearance provides resolved,
                     androidx.compose.ui.platform.LocalHapticFeedback provides effectiveHapticFeedback,
                 ) {
@@ -245,23 +295,33 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
         }
         LaunchedEffect(open) { if (open) focus.clearFocus(force = true) }
         fun go(action: () -> Unit) { onClose(); action() }
+        val drawerTitle = generationText(NightmareR.string.kiyori_gen_title)
+        val quickActionLabels = listOf(
+            generationText(NightmareR.string.kiyori_gen_nav_models),
+            generationText(NightmareR.string.kiyori_gen_nav_workflows),
+            generationText(NightmareR.string.kiyori_gen_nav_results),
+        )
+        val currentWorkflowLabel = generationText(NightmareR.string.kiyori_gen_drawer_current_workflow)
+        val unsavedLabel = generationText(NightmareR.string.kiyori_gen_drawer_unsaved)
+        val dismissErrorLabel = generationText(NightmareR.string.kiyori_gen_drawer_dismiss_error)
+        val savedWorkflowsLabel = generationText(NightmareR.string.kiyori_gen_drawer_saved_workflows)
+        val closeHintLabel = generationText(NightmareR.string.kiyori_gen_drawer_close_hint)
         KiyoriModalSideDrawer(open, onClose) {
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(
                 WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)).padding(end = 8.dp)) {
                 LazyColumn(Modifier.weight(1f)) {
                     item {
                         Spacer(Modifier.height(KIYORI_DRAWER_HEADER_TOP_SPACING_DP.dp))
-                        KiyoriDrawerTitle(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), "图片生成")
+                        KiyoriDrawerTitle(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), drawerTitle)
                         Spacer(Modifier.height(14.dp))
                         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             val icons = listOf(Icons.Outlined.ViewInAr, Icons.Outlined.AccountTree, Icons.Outlined.Collections)
-                            val labels = listOf("模型", "工作流", "作品")
                             val tones = listOf(KiyoriSemanticTone.BLUE, KiyoriSemanticTone.ORANGE, KiyoriSemanticTone.PINK)
                             val counts = listOf(modelCount, flowCount, resultCount)
                             val actions = listOf(onModels, onFlows, onResults)
                             icons.forEachIndexed { index, icon ->
                                 val action = actions[index]
-                                KiyoriDrawerQuickAction(icon, tones[index], toneIsAuthoritative = true, label = labels[index],
+                                KiyoriDrawerQuickAction(icon, tones[index], toneIsAuthoritative = true, label = quickActionLabels[index],
                                     badgeText = counts[index]?.toString() ?: "…",
                                     selected = currentView == listOf(MainView.MODELS, MainView.FLOWS, MainView.RESULTS)[index], enabled = open,
                                     onClick = { go(action) }, modifier = Modifier.weight(1f))
@@ -269,10 +329,10 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
                         }
                         Spacer(Modifier.height(14.dp))
                         KiyoriDrawerNavigationRow(Icons.Outlined.AutoAwesome, KiyoriSemanticTone.BLUE,
-                            toneIsAuthoritative = true, label = "图片生成", selected = currentView?.isCanvas == true,
+                            toneIsAuthoritative = true, label = drawerTitle, selected = currentView?.isCanvas == true,
                             enabled = open, onClick = { go(onHome) })
                         Spacer(Modifier.height(14.dp))
-                        Section("当前工作流")
+                        Section(currentWorkflowLabel)
                         Text(flowName, Modifier.padding(horizontal = 28.dp, vertical = 6.dp),
                             style = MaterialTheme.typography.bodyMedium)
                         if (flowDirty) {
@@ -288,7 +348,7 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     Icon(Icons.Outlined.Edit, null, Modifier.size(14.dp))
-                                    Text("有未保存的修改", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
+                                    Text(unsavedLabel, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
                                 }
                             }
                         }
@@ -316,14 +376,14 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
                                             modifier = Modifier.heightIn(min = 48.dp),
                                             shape = KiyoriUiShapes.control,
                                             colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer),
-                                        ) { Text("关闭提示") }
+                                        ) { Text(dismissErrorLabel) }
                                     }
                                 }
                             }
                         }
                     }
                     if (workflows.isNotEmpty()) {
-                        item { Spacer(Modifier.height(14.dp)); Section("已保存工作流") }
+                        item { Spacer(Modifier.height(14.dp)); Section(savedWorkflowsLabel) }
                         items(workflows, key = { it }) { name ->
                             KiyoriDrawerNavigationRow(Icons.Outlined.AccountTree, KiyoriSemanticTone.ORANGE,
                                 toneIsAuthoritative = true, label = name, selected = name == flowName,
@@ -333,7 +393,7 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
                     }
                     item { Spacer(Modifier.height(16.dp)) }
                 }
-                KiyoriDrawerFooter(open, "关闭图片生成并返回来源页面", onClose,
+                KiyoriDrawerFooter(open, closeHintLabel, onClose,
                     { context.activity().finish() }, { go(onSettings) })
             }
         }
@@ -348,11 +408,12 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
     @Composable override fun SearchField(value: String, onValueChange: (String) -> Unit,
         modifier: Modifier, placeholder: String) {
         val focus = androidx.compose.ui.platform.LocalFocusManager.current
+        val clearSearchLabel = generationText(NightmareR.string.kiyori_gen_search_clear)
         KiyoriSearchField(value, onValueChange, modifier.semantics { contentDescription = placeholder },
             placeholder = placeholder,
             leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(20.dp)) },
             trailingIcon = if (value.isNotEmpty()) { {
-                IconButton({ onValueChange("") }) { Icon(Icons.Outlined.Close, "清除搜索", Modifier.size(20.dp)) }
+                IconButton({ onValueChange("") }) { Icon(Icons.Outlined.Close, clearSearchLabel, Modifier.size(20.dp)) }
             } } else null,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }))
@@ -361,6 +422,7 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
     /** 首页和三个管理页共用导航槽、文字基线与动作槽；采用透明晨雾铬层。 */
     @Composable override fun TopBar(title: String, onMenu: () -> Unit, modifier: Modifier,
         actions: @Composable () -> Unit) {
+        val openDrawerLabel = generationText(NightmareR.string.kiyori_gen_open_drawer)
         KiyoriCompactTopBar(
             title = title,
             modifier = modifier,
@@ -368,7 +430,7 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
             navigationSlot = {
                 KiyoriGlassIconButton(
                     icon = Icons.Outlined.Menu,
-                    contentDescription = "打开左抽屉",
+                    contentDescription = openDrawerLabel,
                     onClick = onMenu,
                     modifier = Modifier.onGloballyPositioned { coordinates ->
                         val p = coordinates.positionOnScreen()
@@ -516,50 +578,52 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
         androidx.activity.compose.BackHandler(enabled = index != null, onBack = closeCategory)
         if (index == null) {
             val ctx = LocalContext.current
-            var proxySummary by remember { mutableStateOf("正在读取 Kiyori 网络路由…") }
+            val preferencesTitle = generationText(NightmareR.string.kiyori_gen_settings_preferences)
+            val descriptions = listOf(
+                generationText(NightmareR.string.kiyori_gen_settings_desc_appearance),
+                generationText(NightmareR.string.kiyori_gen_settings_desc_prompts),
+                generationText(NightmareR.string.kiyori_gen_settings_desc_models),
+                generationText(NightmareR.string.kiyori_gen_settings_desc_performance),
+                generationText(NightmareR.string.kiyori_gen_settings_desc_advanced),
+            )
+            val networkRoutingTitle = generationText(NightmareR.string.kiyori_gen_settings_network_routing)
+            val proxyChainTitle = generationText(NightmareR.string.kiyori_gen_settings_proxy_chain)
+            val proxyLoadingText = generationText(NightmareR.string.kiyori_gen_settings_proxy_loading)
+            var rawProxySummary by remember { mutableStateOf<String?>(null) }
             LaunchedEffect(ctx) {
-                proxySummary = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                rawProxySummary = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     com.abrah.nightmare.embedded.NightmareProxyBridge.statusSummary(ctx)
                 }
             }
+            // 外部宿主代理状态文本来自主进程，显式标注来源，不冒充模块全量翻译。
+            val proxyDisplayText = rawProxySummary?.let {
+                generationText(NightmareR.string.kiyori_gen_settings_proxy_source, it)
+            } ?: proxyLoadingText
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("图片生成偏好", style = MaterialTheme.typography.labelMedium,
+                Text(preferencesTitle, style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
                 KiyoriSettingsGroupCard {
                     val icons = listOf(Icons.Outlined.Palette, Icons.Outlined.Translate, Icons.Outlined.ViewInAr,
                         Icons.Outlined.Speed, Icons.Outlined.Tune)
-                    val descriptions = listOf(
-                        "独立语言与默认视图（主题由界面定制全局接管）",
-                        "提示词补全、词典与自动翻译",
-                        "存储位置、下载源与 LoRA 扩展",
-                        "内存管理、生成加速与完成提醒",
-                        "本地 API 与临时文件清理",
-                    )
                     labels.forEachIndexed { i, label ->
                         if (i > 0) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(start = 62.dp, end = 16.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                            )
+                            KiyoriSettingsRowDivider(hasLeadingIcon = true)
                         }
                         val slot = when (keys[i]) {
                             "APPEARANCE" -> 0; "PROMPTS" -> 1; "MODELS" -> 2; "PERFORMANCE" -> 3; "ADVANCED" -> 4
                             else -> if (labels.size == 4 && i == 3) 4 else i.coerceAtMost(4)
                         }
-                        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { selected = keys[i] }
-                            .padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            KiyoriSettingsIconBadge(icons[slot])
-                            Column(Modifier.weight(1f).padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                                Text(descriptions[slot], style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+                        KiyoriSettingsNavRow(
+                            title = label,
+                            subtitle = descriptions[slot],
+                            icon = icons[slot],
+                            tinted = true,
+                            onClick = { selected = keys[i] },
+                        )
                     }
                 }
-                Text("网络与下载路由", style = MaterialTheme.typography.labelMedium,
+                Text(networkRoutingTitle, style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
                 KiyoriSettingsGroupCard {
                     Row(
@@ -569,8 +633,8 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
                     ) {
                         KiyoriSettingsIconBadge(Icons.Outlined.Language)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("内置代理链路", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                            Text(proxySummary, style = MaterialTheme.typography.bodySmall,
+                            Text(proxyChainTitle, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Text(proxyDisplayText, style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -582,8 +646,12 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
                 modifier = Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp),
                 shape = KiyoriUiShapes.control,
             ) {
-                Icon(Icons.Outlined.ChevronLeft, null, Modifier.size(18.dp))
-                Text("全部设置 · ${labels[index]}", style = MaterialTheme.typography.labelLarge)
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    generationText(NightmareR.string.kiyori_gen_settings_all_with_category, labels[index]),
+                    style = MaterialTheme.typography.labelLarge,
+                )
             }
             Box(Modifier.weight(1f)) { categoryState.SaveableStateProvider(keys[index]) { content(index) } }
         }
@@ -591,35 +659,50 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
 
     @Composable override fun Device(caps: com.abrah.nightmare.DeviceProbe.Caps, load: ShellLoad?,
         onDismiss: () -> Unit, capabilities: @Composable () -> Unit) {
+        val deviceTitle = generationText(NightmareR.string.kiyori_gen_device_info)
+        val closeDeviceLabel = generationText(NightmareR.string.kiyori_gen_device_close)
+        val samplingHint = generationText(NightmareR.string.kiyori_gen_device_sampling_hint)
+        val currentModelLabel = generationText(NightmareR.string.kiyori_gen_device_current_model)
+        val unselectedLabel = generationText(NightmareR.string.kiyori_gen_device_unselected)
+        val unreadLabel = generationText(NightmareR.string.kiyori_gen_device_unread)
+        val loadStateLabel = generationText(NightmareR.string.kiyori_gen_device_load_state)
+        val loadStateValue = when (load?.state) {
+            com.abrah.nightmare.ui.LoadState.IDLE -> generationText(NightmareR.string.kiyori_gen_device_load_idle)
+            com.abrah.nightmare.ui.LoadState.LOADING -> generationText(NightmareR.string.kiyori_gen_device_load_loading)
+            com.abrah.nightmare.ui.LoadState.LOADED -> generationText(NightmareR.string.kiyori_gen_device_load_loaded)
+            com.abrah.nightmare.ui.LoadState.NONE -> generationText(NightmareR.string.kiyori_gen_device_load_none)
+            null -> unreadLabel
+        }
+        val chipTempLabels = listOf(
+            generationText(NightmareR.string.kiyori_gen_device_temp_cpu),
+            generationText(NightmareR.string.kiyori_gen_device_temp_gpu),
+            generationText(NightmareR.string.kiyori_gen_device_temp_npu),
+        )
+        val systemResourcesTitle = generationText(NightmareR.string.kiyori_gen_device_system_resources)
+        val npuCompatTitle = generationText(NightmareR.string.kiyori_gen_device_npu_compat)
         KiyoriModalBottomDrawer(onDismissRequest = onDismiss) { dismiss ->
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("设备信息", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-                IconButton(onClick = dismiss) { Icon(Icons.Outlined.Close, "关闭设备信息") }
+                Text(deviceTitle, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                IconButton(onClick = dismiss) { Icon(Icons.Outlined.Close, closeDeviceLabel) }
             }
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("前台每 2 秒更新 · 关闭后停止采样", style = MaterialTheme.typography.bodySmall,
+                Text(samplingHint, style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 KiyoriSettingsGroupCard {
-                    Metric("当前模型", load?.model?.ifBlank { "未选择" } ?: "尚未读取")
-                    MetricDivider()
-                    Metric("加载状态", when (load?.state) {
-                        com.abrah.nightmare.ui.LoadState.IDLE -> "空闲"
-                        com.abrah.nightmare.ui.LoadState.LOADING -> "加载中"
-                        com.abrah.nightmare.ui.LoadState.LOADED -> "已加载"
-                        com.abrah.nightmare.ui.LoadState.NONE -> "未加载"
-                        null -> "尚未读取"
-                    })
+                    Metric(currentModelLabel, load?.model?.ifBlank { unselectedLabel } ?: unreadLabel)
+                    KiyoriSettingsRowDivider(hasLeadingIcon = false)
+                    Metric(loadStateLabel, loadStateValue)
                     load?.chip?.let { values ->
-                        listOf("CPU 温度", "GPU 温度", "NPU 温度").zip(values).forEach { (label, value) ->
-                            MetricDivider()
+                        chipTempLabels.zip(values).forEach { (label, value) ->
+                            KiyoriSettingsRowDivider(hasLeadingIcon = false)
                             Metric(label, "$value °C")
                         }
                     }
                 }
-                Text("系统与资源", style = MaterialTheme.typography.titleSmall)
+                Text(systemResourcesTitle, style = MaterialTheme.typography.titleSmall)
                 DeviceMetrics()
-                Text("NPU 与模型兼容性", style = MaterialTheme.typography.titleSmall)
+                Text(npuCompatTitle, style = MaterialTheme.typography.titleSmall)
                 KiyoriSettingsGroupCard {
                     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
                         capabilities()
@@ -638,6 +721,8 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
     @Composable override fun Sheet(onDismiss: () -> Unit, overlay: @Composable () -> Unit,
         onMenu: (() -> Unit)?, content: @Composable ColumnScope.() -> Unit) {
         val navigation = checkNotNull(LocalNavigationOverlay.current)
+        val openNavLabel = generationText(NightmareR.string.kiyori_gen_open_nav)
+        val closeSheetLabel = generationText(NightmareR.string.kiyori_gen_close_sheet)
         KiyoriModalBottomDrawer(onDismissRequest = onDismiss, overlay = overlay,
             confirmDismiss = {
                 // Dialog 的 Back 先走窗口回调；不能先卸载面板才关掉其上的侧导航。
@@ -645,9 +730,9 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
                 if (closeNavigation != null) { closeNavigation(); false } else true
             }) { dismiss ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (onMenu != null) IconButton(onClick = onMenu) { Icon(Icons.Outlined.Menu, "打开图片生成导航") }
+                if (onMenu != null) IconButton(onClick = onMenu) { Icon(Icons.Outlined.Menu, openNavLabel) }
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick = dismiss) { Icon(Icons.Outlined.Close, "关闭当前面板") }
+                IconButton(onClick = dismiss) { Icon(Icons.Outlined.Close, closeSheetLabel) }
             }
             Column(Modifier.fillMaxWidth().weight(1f), content = content)
         }
@@ -671,14 +756,6 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
 }
 
 @Composable
-private fun MetricDivider() {
-    HorizontalDivider(
-        modifier = Modifier.padding(horizontal = 16.dp),
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-    )
-}
-
-@Composable
 private fun Metric(label: String, value: String) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
@@ -690,18 +767,25 @@ private fun Metric(label: String, value: String) {
 
 @Composable
 private fun DeviceMetrics() {
-    val context = LocalContext.current.applicationContext
+    val baseContext = LocalContext.current
+    val config = LocalConfiguration.current
+    val confirmedTags = NightmareLocales.rememberConfirmedTags()
+    val localizedContext = remember(baseContext, config, confirmedTags) {
+        NightmareContext.wrap(baseContext.applicationContext ?: baseContext)
+    }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     var metrics by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
-    LaunchedEffect(context, lifecycle) {
+    LaunchedEffect(localizedContext, lifecycle, confirmedTags) {
         observeDeviceMetrics(lifecycle,
-            read = { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { readDeviceMetrics(context) } },
+            read = { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { readDeviceMetrics(localizedContext) } },
             publish = { metrics = it })
     }
+    val statsLabel = generationText(NightmareR.string.kiyori_gen_device_stats)
+    val readingLabel = generationText(NightmareR.string.kiyori_gen_device_reading)
     KiyoriSettingsGroupCard {
-        if (metrics.isEmpty()) Metric("设备统计", "正在读取…")
+        if (metrics.isEmpty()) Metric(statsLabel, readingLabel)
         metrics.forEachIndexed { index, (label, value) ->
-            if (index > 0) MetricDivider()
+            if (index > 0) KiyoriSettingsRowDivider(hasLeadingIcon = false)
             Metric(label, value)
         }
     }
@@ -719,51 +803,77 @@ internal suspend fun observeDeviceMetrics(lifecycle: androidx.lifecycle.Lifecycl
 
 /** 只读取公开系统接口；PSS 明确限定当前 UI 进程，不能冒充独立推理后端的总占用。 */
 internal fun readDeviceMetrics(context: Context): List<Pair<String, String>> {
-    fun bytes(value: Long) = android.text.format.Formatter.formatFileSize(context, value)
+    val localized = NightmareContext.wrap(context)
+    val unavailable = localized.getString(NightmareR.string.kiyori_gen_device_unavailable)
+    fun str(@StringRes id: Int, vararg args: Any): String =
+        if (args.isEmpty()) localized.getString(id) else localized.getString(id, *args)
+    fun bytes(value: Long) = android.text.format.Formatter.formatFileSize(localized, value)
     fun read(label: String, block: () -> String): Pair<String, String> = label to try { block() }
         catch (error: RuntimeException) {
             android.util.Log.w("ImageGenerationDevice", "Metric unavailable: $label (${error.javaClass.simpleName})")
-            "系统未提供"
+            unavailable
         }
     val battery = context.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+    val lowMemorySuffix = str(NightmareR.string.kiyori_gen_device_metric_low_memory)
+    val unknownPercent = str(NightmareR.string.kiyori_gen_device_battery_unknown)
+    val pluggedText = str(NightmareR.string.kiyori_gen_device_battery_plugged)
+    val unpluggedText = str(NightmareR.string.kiyori_gen_device_battery_unplugged)
     return listOf(
-        "设备" to "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}",
-        "系统" to "Android ${android.os.Build.VERSION.RELEASE} · API ${android.os.Build.VERSION.SDK_INT}",
-        read("系统可用 / 总内存") {
+        str(NightmareR.string.kiyori_gen_device_metric_device) to "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}",
+        str(NightmareR.string.kiyori_gen_device_metric_system) to "Android ${android.os.Build.VERSION.RELEASE} · API ${android.os.Build.VERSION.SDK_INT}",
+        read(str(NightmareR.string.kiyori_gen_device_metric_memory)) {
             val info = android.app.ActivityManager.MemoryInfo()
             context.getSystemService(android.app.ActivityManager::class.java).getMemoryInfo(info)
-            if (info.totalMem <= 0) "系统未提供" else
-                "${bytes(info.availMem)} / ${bytes(info.totalMem)}" + if (info.lowMemory) " · 内存紧张" else ""
+            if (info.totalMem <= 0) unavailable else
+                "${bytes(info.availMem)} / ${bytes(info.totalMem)}" + if (info.lowMemory) " · $lowMemorySuffix" else ""
         },
-        read("图片生成界面进程 PSS") { android.os.Debug.getPss().takeIf { it > 0 }?.let { bytes(it * 1024L) } ?: "系统未提供" },
-        read("Java 堆使用 / 上限") {
+        read(str(NightmareR.string.kiyori_gen_device_metric_pss)) {
+            android.os.Debug.getPss().takeIf { it > 0 }?.let { bytes(it * 1024L) } ?: unavailable
+        },
+        read(str(NightmareR.string.kiyori_gen_device_metric_java_heap)) {
             val runtime = Runtime.getRuntime()
             "${bytes(runtime.totalMemory() - runtime.freeMemory())} / ${bytes(runtime.maxMemory())}"
         },
-        read("当前进程 Native 堆") { bytes(android.os.Debug.getNativeHeapAllocatedSize()) },
-        read("应用分区可用 / 总空间") {
+        read(str(NightmareR.string.kiyori_gen_device_metric_native_heap)) { bytes(android.os.Debug.getNativeHeapAllocatedSize()) },
+        read(str(NightmareR.string.kiyori_gen_device_metric_storage)) {
             val stats = android.os.StatFs(context.filesDir.absolutePath)
-            if (stats.totalBytes <= 0) "系统未提供" else "${bytes(stats.availableBytes)} / ${bytes(stats.totalBytes)}"
+            if (stats.totalBytes <= 0) unavailable else "${bytes(stats.availableBytes)} / ${bytes(stats.totalBytes)}"
         },
-        "电量 / 充电状态" to (battery?.let {
+        str(NightmareR.string.kiyori_gen_device_metric_battery) to (battery?.let {
             val level = it.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1)
             val scale = it.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1)
-            val percent = if (level >= 0 && scale > 0) "${level * 100 / scale}%" else "未知"
+            val percent = if (level >= 0 && scale > 0) "${level * 100 / scale}%" else unknownPercent
             val plugged = it.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) != 0
-            "$percent · ${if (plugged) "已接电源" else "使用电池"}"
-        } ?: "系统未提供"),
-        "电池温度" to (battery?.takeIf { it.hasExtra(android.os.BatteryManager.EXTRA_TEMPERATURE) }
-            ?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, 0)?.let { "${it / 10.0} °C" } ?: "系统未提供"),
-        "电池电压" to (battery?.getIntExtra(android.os.BatteryManager.EXTRA_VOLTAGE, -1)
-            ?.takeIf { it > 0 }?.let { "$it mV" } ?: "系统未提供"),
-        read("系统温控级别") {
-            if (android.os.Build.VERSION.SDK_INT < 29) "系统未提供" else when (context.getSystemService(android.os.PowerManager::class.java).currentThermalStatus) {
-                0 -> "正常"; 1 -> "轻度"; 2 -> "中度"; 3 -> "严重"; 4 -> "临界"; 5 -> "紧急"; 6 -> "即将关机"; else -> "系统未提供"
+            "$percent · ${if (plugged) pluggedText else unpluggedText}"
+        } ?: unavailable),
+        str(NightmareR.string.kiyori_gen_device_metric_battery_temp) to (battery?.takeIf { it.hasExtra(android.os.BatteryManager.EXTRA_TEMPERATURE) }
+            ?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, 0)?.let { "${it / 10.0} °C" } ?: unavailable),
+        str(NightmareR.string.kiyori_gen_device_metric_battery_voltage) to (battery?.getIntExtra(android.os.BatteryManager.EXTRA_VOLTAGE, -1)
+            ?.takeIf { it > 0 }?.let { "$it mV" } ?: unavailable),
+        read(str(NightmareR.string.kiyori_gen_device_metric_thermal)) {
+            if (android.os.Build.VERSION.SDK_INT < 29) unavailable else when (context.getSystemService(android.os.PowerManager::class.java).currentThermalStatus) {
+                0 -> str(NightmareR.string.kiyori_gen_device_thermal_none)
+                1 -> str(NightmareR.string.kiyori_gen_device_thermal_light)
+                2 -> str(NightmareR.string.kiyori_gen_device_thermal_moderate)
+                3 -> str(NightmareR.string.kiyori_gen_device_thermal_severe)
+                4 -> str(NightmareR.string.kiyori_gen_device_thermal_critical)
+                5 -> str(NightmareR.string.kiyori_gen_device_thermal_emergency)
+                6 -> str(NightmareR.string.kiyori_gen_device_thermal_shutdown)
+                else -> unavailable
             }
         },
-        read("省电模式") { if (context.getSystemService(android.os.PowerManager::class.java).isPowerSaveMode) "开启" else "关闭" },
-        "可用处理器" to "${Runtime.getRuntime().availableProcessors()} 核",
-        "系统运行时长" to android.text.format.DateUtils.formatElapsedTime(android.os.SystemClock.elapsedRealtime() / 1000),
+        read(str(NightmareR.string.kiyori_gen_device_metric_power_save)) {
+            if (context.getSystemService(android.os.PowerManager::class.java).isPowerSaveMode) {
+                str(NightmareR.string.kiyori_gen_device_on)
+            } else {
+                str(NightmareR.string.kiyori_gen_device_off)
+            }
+        },
+        str(NightmareR.string.kiyori_gen_device_metric_cores) to str(
+            NightmareR.string.kiyori_gen_device_cores_count,
+            Runtime.getRuntime().availableProcessors(),
+        ),
+        str(NightmareR.string.kiyori_gen_device_metric_uptime) to android.text.format.DateUtils.formatElapsedTime(android.os.SystemClock.elapsedRealtime() / 1000),
     )
 }
 

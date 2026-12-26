@@ -211,7 +211,6 @@ fun ReadBookRouteScreen(
         endTime = state.eyeProtection.endTime,
     )
     val effectsReady = remember(viewModel) { CompletableDeferred<Unit>() }
-    val menuBackdrop = rememberLayerBackdrop()
     val menuHazeState = remember { HazeState() }
     val useMenuHazeSource = state.menuConfig.readMenuTopBarBlurMode == ReadMenuBlurMode.Haze ||
             state.menuConfig.readMenuBottomBarBlurMode == ReadMenuBlurMode.Haze ||
@@ -556,6 +555,21 @@ fun ReadBookRouteScreen(
         if (featureOverlayRequested) featureOverlaysInitialized = true
     }
 
+    val hostAppearance = io.legado.app.embedded.ReaderDesignOwner.appearance
+    val readerFrame = io.legado.app.embedded.LocalReaderFrame.current
+    val castLiquidGlassAllowed = readerFrame?.realtime
+        ?: (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+            hostAppearance?.liquidGlassEnabled != false &&
+            hostAppearance?.reduceTransparency != true)
+    val shouldCaptureCastBackdrop = shouldCaptureReadBookCastBackdrop(
+        isTopRoute = isTopRoute,
+        activeSheet = state.activeSheet,
+        bottomBarBlurMode = state.menuConfig.readMenuBottomBarBlurMode,
+        effectsAllowed = castLiquidGlassAllowed,
+    )
+    val menuBackdrop = if (shouldCaptureCastBackdrop) rememberLayerBackdrop() else null
+    val captureBackdropModifier = if (menuBackdrop != null) Modifier.layerBackdrop(menuBackdrop) else Modifier
+
     val firstFrameStartedAtNanos = remember(controller) {
         val requestedStart = controller.activity.intent.getLongExtra(
             EXTRA_FIRST_FRAME_STARTED_AT_NANOS,
@@ -731,7 +745,7 @@ fun ReadBookRouteScreen(
                             Modifier
                         }
                     )
-                    .layerBackdrop(menuBackdrop),
+                    .then(captureBackdropModifier),
                 onPreviousPage = { controller.completeComposePageTurn(PageDirection.PREV) },
                 onNextPage = { controller.completeComposePageTurn(PageDirection.NEXT) },
                     onPageBoundaryReached = controller::showComposePageBoundary,
@@ -838,7 +852,7 @@ fun ReadBookRouteScreen(
                     }
                 },
                 onBrightnessPreview = host::previewBrightness,
-                backdrop = menuBackdrop,
+                backdrop = null,
                 hazeState = if (useMenuHazeSource) menuHazeState else null,
                 seekState = viewModel.seekState,
                 onOpenTextSelectMenuConfig = {
@@ -1189,4 +1203,18 @@ internal fun rememberReadStyleFilePickers(
             else -> error("Unsupported read style file picker: $effect")
         }
     }
+}
+
+/** 仅当朗读角色分配或背景音乐悬浮卡片在前台以液态玻璃呈现时才挂载正文采样层。 */
+internal fun shouldCaptureReadBookCastBackdrop(
+    isTopRoute: Boolean,
+    activeSheet: ReadBookSheet?,
+    bottomBarBlurMode: Int,
+    effectsAllowed: Boolean,
+): Boolean {
+    val needsCastCard = isTopRoute &&
+        (activeSheet is ReadBookSheet.RoleCast || activeSheet is ReadBookSheet.BgmScene)
+    return needsCastCard &&
+        bottomBarBlurMode == ReadMenuBlurMode.LiquidGlass &&
+        effectsAllowed
 }

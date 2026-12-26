@@ -29,8 +29,10 @@ import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -854,6 +856,33 @@ fun SearchScreen(
 private fun qualityKey(book: SearchBook): String = "${book.origin}:${book.bookUrl}"
 
 @Composable
+private fun QualityField(
+    value: String,
+    label: String,
+    hint: String,
+    onValueChange: (String) -> Unit,
+) {
+    val mist = io.legado.app.embedded.LocalReaderMistTokens.current
+    val scheme = MaterialTheme.colorScheme
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(label) },
+        supportingText = { Text(hint) },
+        singleLine = true,
+        shape = MaterialTheme.shapes.small,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = mist?.sunkenFill ?: scheme.surfaceContainerLowest,
+            unfocusedContainerColor = mist?.sunkenFill ?: scheme.surfaceContainerLowest,
+            unfocusedBorderColor = mist?.cardHairline ?: scheme.outlineVariant,
+            focusedBorderColor = scheme.primary,
+            errorBorderColor = scheme.error,
+        ),
+    )
+}
+
+@Composable
 private fun ContentQualitySheet(
     state: ContentQualityUiState,
     resultCount: Int,
@@ -877,29 +906,23 @@ private fun ContentQualitySheet(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            TextField(
+            QualityField(
                 value = state.chapterSpec,
+                label = stringResource(R.string.content_quality_chapters),
+                hint = stringResource(R.string.content_quality_chapters_summary),
                 onValueChange = { onIntent(SearchIntent.UpdateContentQualityChapterSpec(it)) },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.content_quality_chapters)) },
-                supportingText = { Text(stringResource(R.string.content_quality_chapters_summary)) },
-                singleLine = true,
             )
-            TextField(
+            QualityField(
                 value = state.keywords,
+                label = stringResource(R.string.content_quality_keywords),
+                hint = stringResource(R.string.content_quality_keywords_summary),
                 onValueChange = { onIntent(SearchIntent.UpdateContentQualityKeywords(it)) },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.content_quality_keywords)) },
-                supportingText = { Text(stringResource(R.string.content_quality_keywords_summary)) },
-                singleLine = true,
             )
-            TextField(
+            QualityField(
                 value = state.skipHeadChars,
+                label = stringResource(R.string.content_quality_skip_chars),
+                hint = stringResource(R.string.content_quality_skip_chars_summary),
                 onValueChange = { onIntent(SearchIntent.UpdateContentQualitySkipHeadChars(it)) },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.content_quality_skip_chars)) },
-                supportingText = { Text(stringResource(R.string.content_quality_skip_chars_summary)) },
-                singleLine = true,
             )
 
             AppText(

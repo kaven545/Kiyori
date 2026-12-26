@@ -22,6 +22,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -42,6 +43,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.text.AppText
+
+/** 默认保持紧凑 32dp 最小高度，允许特定调用方（如阅读样式四标签）按需放宽至 48dp 交互槽而不改变共享签名。 */
+internal val LocalCardTabHeight = compositionLocalOf { 32.dp }
 
 /**
  * 紧凑型分段选项卡：统一缩窄垂直高度（最小 34dp，大字体时随文字自然增高不裁切），
@@ -149,7 +153,7 @@ fun CardTabRow(
                     } else {
                         Modifier.weight(1f)
                     })
-                        .heightIn(min = 32.dp)
+                        .heightIn(min = LocalCardTabHeight.current)
                         .clip(itemShape)
                         .background(containerColor, itemShape)
                         .then(borderModifier)

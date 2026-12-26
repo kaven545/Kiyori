@@ -1,0 +1,21 @@
+<resources>
+    <string name="wta_studio_search">Поиск</string>
+    <string name="wta_studio_clear_search">Очистить поиск</string>
+    <string name="wta_studio_loading_projects">Загрузка проектов…</string>
+    <string name="wta_studio_load_failed">Не удалось загрузить проекты (%1$s)</string>
+    <string name="wta_studio_retry">Повторить</string>
+    <string name="wta_studio_filtering">Фильтрация…</string>
+    <string name="wta_studio_show_field">Показать: %1$s</string>
+    <string name="wta_studio_hide_field">Скрыть: %1$s</string>
+    <string name="wta_studio_build_cancelling">Безопасная отмена…</string>
+    <string name="wta_studio_build_cancel">Отменить сборку</string>
+    <string name="wta_studio_build_aab">AAB</string>
+    <string name="wta_studio_build_open">Открыть</string>
+    <string name="wta_studio_build_install_apk">Установить APK</string>
+    <string name="wta_studio_build_rebuild_apk">Пересобрать APK</string>
+    <string name="wta_studio_build_start_apk">Собрать APK</string>
+    <string name="wta_studio_build_installed_badge">%1$s · Установлено</string>
+    <string name="wta_studio_build_signing_per_app">Отдельная подпись</string>
+    <string name="wta_studio_build_signing_shared">Общая подпись</string>
+    <string name="wta_studio_reorder_conflict">Список проектов изменился. Обновите и повторите попытку.</string>
+</resources>

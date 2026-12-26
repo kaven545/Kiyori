@@ -233,9 +233,11 @@ internal fun ReaderSettingsPage(
         val veilAlpha by remember(scrollState, veilDistancePx) {
             derivedStateOf { (scrollState.value / veilDistancePx).coerceIn(0f, 1f) }
         }
+        val readerFrame = io.legado.app.embedded.LocalReaderFrame.current
         val hostAppearance = io.legado.app.embedded.ReaderDesignOwner.appearance
-        val captureGlass = (hostAppearance?.let { it.liquidGlassEnabled && !it.reduceTransparency } ?: true) &&
-            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU
+        val captureGlass = readerFrame?.realtime
+            ?: ((hostAppearance?.let { it.liquidGlassEnabled && !it.reduceTransparency } ?: true) &&
+                android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU)
         val readerBg = LegadoTheme.colorScheme.background
         val headerBackdrop = if (captureGlass) rememberLayerBackdrop { drawRect(readerBg); drawContent() } else null
         Box(Modifier.fillMaxSize()) {
@@ -341,9 +343,11 @@ internal fun ReaderSettingsLazyPage(
                 else (listState.firstVisibleItemScrollOffset / veilDistancePx).coerceIn(0f, 1f)
             }
         }
+        val readerFrame = io.legado.app.embedded.LocalReaderFrame.current
         val hostAppearance = io.legado.app.embedded.ReaderDesignOwner.appearance
-        val captureGlass = (hostAppearance?.let { it.liquidGlassEnabled && !it.reduceTransparency } ?: true) &&
-            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU
+        val captureGlass = readerFrame?.realtime
+            ?: ((hostAppearance?.let { it.liquidGlassEnabled && !it.reduceTransparency } ?: true) &&
+                android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU)
         val readerBg = LegadoTheme.colorScheme.background
         val headerBackdrop = if (captureGlass) rememberLayerBackdrop { drawRect(readerBg); drawContent() } else null
         Box(Modifier.fillMaxSize()) {

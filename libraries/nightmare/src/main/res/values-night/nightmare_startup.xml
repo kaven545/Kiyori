@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- 与 Kiyori 深色主画布一致，避免夜间冷启动首窗闪白。 -->
+    <color name="nightmare_surface">#121212</color>
+
+    <style name="nightmare_Theme.Nightmare" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/nightmare_surface</item>
+        <item name="android:statusBarColor">@color/nightmare_surface</item>
+        <item name="android:navigationBarColor">@color/nightmare_surface</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="s">@color/nightmare_surface</item>
+    </style>
+</resources>

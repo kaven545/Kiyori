@@ -1,0 +1,21 @@
+<resources>
+    <string name="wta_studio_search">Buscar</string>
+    <string name="wta_studio_clear_search">Borrar búsqueda</string>
+    <string name="wta_studio_loading_projects">Cargando proyectos…</string>
+    <string name="wta_studio_load_failed">No se pudieron cargar los proyectos (%1$s)</string>
+    <string name="wta_studio_retry">Reintentar</string>
+    <string name="wta_studio_filtering">Filtrando…</string>
+    <string name="wta_studio_show_field">Mostrar %1$s</string>
+    <string name="wta_studio_hide_field">Ocultar %1$s</string>
+    <string name="wta_studio_build_cancelling">Cancelando de forma segura…</string>
+    <string name="wta_studio_build_cancel">Cancelar compilación</string>
+    <string name="wta_studio_build_aab">AAB</string>
+    <string name="wta_studio_build_open">Abrir</string>
+    <string name="wta_studio_build_install_apk">Instalar APK</string>
+    <string name="wta_studio_build_rebuild_apk">Recompilar APK</string>
+    <string name="wta_studio_build_start_apk">Compilar APK</string>
+    <string name="wta_studio_build_installed_badge">%1$s · Instalado</string>
+    <string name="wta_studio_build_signing_per_app">Firma por app</string>
+    <string name="wta_studio_build_signing_shared">Firma compartida</string>
+    <string name="wta_studio_reorder_conflict">La lista de proyectos cambió. Actualiza e inténtalo de nuevo.</string>
+</resources>

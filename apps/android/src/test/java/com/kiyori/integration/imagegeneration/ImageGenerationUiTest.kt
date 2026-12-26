@@ -50,13 +50,22 @@ import com.abrah.nightmare.Prefs
 @LooperMode(LooperMode.Mode.PAUSED)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ImageGenerationUiTest {
+    @org.junit.Before
+    @org.junit.After
+    fun clearModuleLocale() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        kotlinx.coroutines.runBlocking {
+            com.abrah.nightmare.embedded.NightmareLocales(app).save(android.os.LocaleList.getEmptyLocaleList())
+        }
+    }
+
     @Test fun unsavedAndIdle() = drawerScenario("未保存的长工作流名称", true, LoadState.IDLE)
     @Test fun savedAndLoaded() = drawerScenario("Portrait with LoRA", false, LoadState.LOADED)
 
     private fun drawerScenario(flow: String, dirty: Boolean, state: LoadState) {
         for (dark in listOf(false, true)) for (font in listOf(1f, 2f)) {
             val actions = mutableListOf<String>()
-            render(360, font, dark, height = 1100) {
+            render(360, font, dark, height = 1100, locale = "zh-rCN") {
                 KiyoriImageGenerationChrome.Drawer(true, { actions += "dismiss" },
                     { actions += "models" }, { actions += "flows" }, { actions += "results" },
                     flow, dirty, 2, 3, 17, { actions += "settings" },
@@ -93,7 +102,7 @@ class ImageGenerationUiTest {
 
     @Test fun settingsPagesUseTheHostThemeAndKeepAllFunctionalGroups() {
         for (page in 0..4) for (dark in listOf(false, true)) {
-            render(360, dark = dark, height = 1100) {
+            render(360, dark = dark, height = 1100, locale = "zh-rCN") {
                 SettingsScreen(theme = Prefs.Theme.SYSTEM, onTheme = {}, initialPage = page,
                     lowRam = Prefs.LowRam(sdxl = true, anima = true, animaSeqDit = false), batteryUnrestricted = false)
             }.use { rendered ->

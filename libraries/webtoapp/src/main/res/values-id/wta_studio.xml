@@ -1,0 +1,21 @@
+<resources>
+    <string name="wta_studio_search">Cari</string>
+    <string name="wta_studio_clear_search">Hapus pencarian</string>
+    <string name="wta_studio_loading_projects">Memuat proyek…</string>
+    <string name="wta_studio_load_failed">Tidak dapat memuat proyek (%1$s)</string>
+    <string name="wta_studio_retry">Coba lagi</string>
+    <string name="wta_studio_filtering">Memfilter…</string>
+    <string name="wta_studio_show_field">Tampilkan %1$s</string>
+    <string name="wta_studio_hide_field">Sembunyikan %1$s</string>
+    <string name="wta_studio_build_cancelling">Membatalkan dengan aman…</string>
+    <string name="wta_studio_build_cancel">Batalkan build</string>
+    <string name="wta_studio_build_aab">AAB</string>
+    <string name="wta_studio_build_open">Buka</string>
+    <string name="wta_studio_build_install_apk">Pasang APK</string>
+    <string name="wta_studio_build_rebuild_apk">Bangun ulang APK</string>
+    <string name="wta_studio_build_start_apk">Bangun APK</string>
+    <string name="wta_studio_build_installed_badge">%1$s · Terpasang</string>
+    <string name="wta_studio_build_signing_per_app">Tanda tangan per aplikasi</string>
+    <string name="wta_studio_build_signing_shared">Tanda tangan bersama</string>
+    <string name="wta_studio_reorder_conflict">Daftar proyek berubah. Muat ulang lalu coba lagi.</string>
+</resources>

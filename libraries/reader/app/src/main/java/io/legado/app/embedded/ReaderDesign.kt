@@ -11,6 +11,7 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -174,8 +175,25 @@ class ReaderDesign(
     }
 }
 
+/** 宿主整帧投影：仅携带 Material 主题值、阅读晨雾令牌与实时液态玻璃门控，不泄露宿主内部类型。 */
+@Immutable
+data class ReaderFrame(
+    val colors: ColorScheme,
+    val shapes: Shapes,
+    val typography: Typography,
+    val mist: ReaderMistTokens,
+    val realtime: Boolean,
+)
+
 /** 宿主无状态 UI 插槽；阅读仍持有导航、弹层与配置，库不反向依赖宿主模块。 */
 interface ReaderChrome {
+    @Composable fun ProvideFrame(
+        dark: Boolean,
+        appearance: ReaderHostAppearance?,
+        content: @Composable (ReaderFrame?) -> Unit,
+    ) {
+        ProvideHostAppearance(dark, appearance) { content(null) }
+    }
     @Composable fun ProvideHostAppearance(
         darkTheme: Boolean,
         appearance: ReaderHostAppearance?,
@@ -260,6 +278,7 @@ internal object ReaderDesignOwner {
         if (!shouldAcceptRevision(currentRevision, incomingRevision)) {
             return
         }
+        val defaults = ReaderHostAppearance()
         val nextAppearance = ReaderHostAppearance(
             revision = incomingRevision,
             useSystemTheme = intent.getBooleanExtra("kiyori.appearance.system", false),
@@ -285,15 +304,15 @@ internal object ReaderDesignOwner {
             featureIconStyle = intent.getStringExtra("kiyori.appearance.featureIconStyle") ?: "soft_tinted",
             featureIconColorMode = intent.getStringExtra("kiyori.appearance.featureIconColorMode") ?: "semantic_multi",
             topBarIconTintMode = intent.getStringExtra("kiyori.appearance.topBarIconTintMode") ?: "theme_tinted",
-            liquidGlassEnabled = intent.getBooleanExtra("kiyori.appearance.liquidGlassEnabled", true),
-            liquidGlassPresetId = intent.getStringExtra("kiyori.appearance.liquidGlassPresetId") ?: "mist_frost",
-            liquidGlassOpacityPercent = intent.getIntExtra("kiyori.appearance.liquidGlassOpacity", 22).coerceIn(0, 60),
-            liquidGlassBlurDp = intent.getFloatExtra("kiyori.appearance.liquidGlassBlur", 14f).coerceIn(0f, 24f),
-            liquidGlassRefractionHeightDp = intent.getFloatExtra("kiyori.appearance.liquidGlassRefractionHeight", 20f).coerceIn(0f, 32f),
-            liquidGlassRefractionAmountDp = intent.getFloatExtra("kiyori.appearance.liquidGlassRefractionAmount", 26f).coerceIn(0f, 48f),
-            liquidGlassDepthEffect = intent.getBooleanExtra("kiyori.appearance.liquidGlassDepth", true),
-            liquidGlassChromaticAberration = intent.getBooleanExtra("kiyori.appearance.liquidGlassDispersion", true),
-            liquidGlassReduceInPowerSave = intent.getBooleanExtra("kiyori.appearance.liquidGlassPowerSave", true),
+            liquidGlassEnabled = intent.getBooleanExtra("kiyori.appearance.liquidGlassEnabled", defaults.liquidGlassEnabled),
+            liquidGlassPresetId = intent.getStringExtra("kiyori.appearance.liquidGlassPresetId") ?: defaults.liquidGlassPresetId,
+            liquidGlassOpacityPercent = intent.getIntExtra("kiyori.appearance.liquidGlassOpacity", defaults.liquidGlassOpacityPercent).coerceIn(0, 70),
+            liquidGlassBlurDp = intent.getFloatExtra("kiyori.appearance.liquidGlassBlur", defaults.liquidGlassBlurDp).coerceIn(0f, 24f),
+            liquidGlassRefractionHeightDp = intent.getFloatExtra("kiyori.appearance.liquidGlassRefractionHeight", defaults.liquidGlassRefractionHeightDp).coerceIn(0f, 32f),
+            liquidGlassRefractionAmountDp = intent.getFloatExtra("kiyori.appearance.liquidGlassRefractionAmount", defaults.liquidGlassRefractionAmountDp).coerceIn(0f, 48f),
+            liquidGlassDepthEffect = intent.getBooleanExtra("kiyori.appearance.liquidGlassDepth", defaults.liquidGlassDepthEffect),
+            liquidGlassChromaticAberration = intent.getBooleanExtra("kiyori.appearance.liquidGlassDispersion", defaults.liquidGlassChromaticAberration),
+            liquidGlassReduceInPowerSave = intent.getBooleanExtra("kiyori.appearance.liquidGlassPowerSave", defaults.liquidGlassReduceInPowerSave),
             compactDensity = intent.getBooleanExtra("kiyori.appearance.compactDensity", false),
             themePackFingerprint = intent.getStringExtra("kiyori.appearance.themePackFingerprint"),
             customFontFingerprint = intent.getStringExtra("kiyori.appearance.customFontFingerprint"),
@@ -315,6 +334,9 @@ internal val LocalReaderDesign = staticCompositionLocalOf { ReaderDesignOwner.de
 
 /** 仅在嵌入模式下提供非空晨雾玻璃令牌；独立运行模式下为 null。 */
 internal val LocalReaderMistTokens = staticCompositionLocalOf<ReaderMistTokens?> { null }
+
+/** 宿主按单一异步校验帧注入的当前完整主题与实时玻璃决策；无宿主/旧替身回退为 null。 */
+internal val LocalReaderFrame = compositionLocalOf<ReaderFrame?> { null }
 
 /** 仅在“我的”入口使用设置首页图标，不改变正文工具图标。 */
 internal val LocalReaderSettingsIcons = staticCompositionLocalOf { false }

@@ -38,8 +38,13 @@ def adapt_values(path: Path, text: str) -> str:
     elif path.name == "colors.xml":
         text = text.replace("#0D0914", "#FFFFFF")
     elif path.name == "themes.xml":
+        text = once(text, "<resources>", '<resources xmlns:tools="http://schemas.android.com/tools">')
         text = text.replace('parent="android:Theme.Material.NoActionBar"',
                             'parent="android:Theme.Material.Light.NoActionBar"')
+        text = once(text,
+                    '        <item name="android:navigationBarColor">@color/surface</item>',
+                    '        <item name="android:navigationBarColor">@color/surface</item>\n'
+                    '        <item name="android:windowSplashScreenBackground" tools:targetApi="s">@color/surface</item>')
     return text
 
 
@@ -105,8 +110,12 @@ def adapt(path: Path, text: str) -> str:
                     '    var saveRequest by remember { androidx.compose.runtime.mutableIntStateOf(0) }\n'
                     '    LaunchedEffect(drawerOpen) { if (drawerOpen) vm.refreshDrawerSummaries() }')
         # A new singleTop intent must refresh presentation without rebuilding the runtime.
-        text = once(text, "    private var pendingNonce by mutableIntStateOf(0)",
-                    "    private var pendingNonce by mutableIntStateOf(0)\n"
+        text = once(text,
+                    "    private var pending by mutableStateOf<String?>(null)\n"
+                    "    private var pendingNonce by mutableIntStateOf(0)",
+                    "    private val pendingOps: com.abrah.nightmare.embedded.PendingOpViewModel by lazy(LazyThreadSafetyMode.NONE) {\n"
+                    "        androidx.lifecycle.ViewModelProvider(this)[com.abrah.nightmare.embedded.PendingOpViewModel::class.java]\n"
+                    "    }\n"
                     "    private var hostIntent by mutableStateOf<Intent?>(null)")
         text = once(text, "        super.onCreate(savedInstanceState)",
                     "        super.onCreate(savedInstanceState)\n        hostIntent = intent")
@@ -116,31 +125,49 @@ def adapt(path: Path, text: str) -> str:
         initialization = text[start:end]
         initialization = once(initialization, "        enableEdgeToEdge()\n", "")
         initialization = once(initialization, "        if (savedInstanceState == null) takeOp(intent)\n", "")
-        initialization = re.sub(r"\bthis\b", "this@MainActivity", initialization)
-        text = text[:start] + "        enableEdgeToEdge()\n" + text[end:]
-        text = once(text, "        setContent {\n", """        val chrome = com.abrah.nightmare.embedded.ImageGenerationDesign.requireChrome()
+        initialization = once(initialization, "        val appCtx = applicationContext", "        val appCtx = app.applicationContext")
+        initialization = re.sub(r"\bthis\b", "app", initialization)
+        initialization += "        com.abrah.nightmare.embedded.NightmareLocales.preload(app)\n"
+        text = text[:start] + "        enableEdgeToEdge()\n        if (savedInstanceState == null) takeOp(intent)\n" + text[end:]
+        text = once(text, "        setContent {\n", """        val app = application
+        val chrome = com.abrah.nightmare.embedded.ImageGenerationDesign.requireChrome()
         setContent {
             // 观察新 Intent，让返回宿主改外观后的再次进入及时应用最新快照。
             chrome.Theme(intent = hostIntent) {
                 com.abrah.nightmare.embedded.ImageGenerationStartup(
                     initialize = {
-                        prepareImageGeneration()
-                        if (savedInstanceState == null) takeOp(intent)
+                        val prev = com.abrah.nightmare.embedded.GenerationPreparation.currentEpoch()
+                        com.abrah.nightmare.embedded.GenerationPreparation.retryFailed(prev)
+                        com.abrah.nightmare.embedded.GenerationPreparation.await(app, ::prepareImageGeneration)
                     },
                 ) {
 """
         )
         marker = "    /**\n     * ⚠ Required, not belt-and-braces."
-        text = once(text, marker, """    // 先让宿主首帧可见，再按原顺序在 IO 线程准备目录和偏好。
-    // NODE_TYPES / ViewModel 必须等待全部初始化完成，不能让异步刷新污染新工作流默认值。
-    private suspend fun prepareImageGeneration() = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-""" + initialization + "    }\n\n" + marker)
-        text = once(text, "            }\n        }\n    }\n\n    // 先让宿主首帧", "            }\n                }\n            }\n        }\n    }\n\n    // 先让宿主首帧")
+        text = once(text, "            }\n        }\n    }\n\n" + marker,
+                    "            }\n                }\n            }\n        }\n    }\n\n" + marker)
+        text = once(text, "@Composable\nfun HarnessScreen(", """// 先让宿主首帧可见，再按原顺序在 IO 线程准备目录和偏好；顶层函数不持有 MainActivity 引用。
+// NODE_TYPES / ViewModel 必须等待全部初始化完成，不能让异步刷新污染新工作流默认值。
+private suspend fun prepareImageGeneration(app: android.app.Application) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+""" + initialization + "}\n\n@Composable\nfun HarnessScreen(")
+        text = once(text,
+                    '        pending = op + (intent.getStringExtra(OpService.EXTRA_ARG)?.let { "\x00$it" } ?: "")\n'
+                    '        pendingNonce++',
+                    '        pendingOps.enqueue(op + (intent.getStringExtra(OpService.EXTRA_ARG)?.let { "\\u0000$it" } ?: ""))')
+        text = once(text,
+                    "HarnessScreen(op = pending, nonce = pendingNonce, vm = vm)",
+                    "HarnessScreen(op = pendingOps.pending, nonce = pendingOps.nonce, vm = vm, consumeOp = pendingOps::takeIfCurrent)")
+        text = once(text,
+                    "fun HarnessScreen(\n    op: String? = null,\n    nonce: Int = 0,\n    vm: HarnessViewModel = viewModel(),\n)",
+                    "fun HarnessScreen(\n    op: String? = null,\n    nonce: Int = 0,\n    vm: HarnessViewModel = viewModel(),\n    consumeOp: (Int) -> String? = { op },\n)")
+        text = once(text,
+                    "    LaunchedEffect(nonce) { if (nonce > 0 && op != null) vm.runOp(op) }",
+                    "    LaunchedEffect(nonce) { if (nonce > 0) consumeOp(nonce)?.let(vm::runOp) }")
         dark_start = text.index("            val dark = when (vm.theme)")
         dark_end = text.index("            // ⚠⚠ The bar ICONS", dark_start)
         text = text[:dark_start] + "            val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f\n" + text[dark_end:]
         text = once(text, "import android.content.Intent", "import androidx.compose.ui.graphics.luminance\nimport android.content.Intent")
-        text = once(text, '        "Nightmare",\n', '        "图片生成",\n')
+        text = once(text, '        "Nightmare",\n', '        stringResource(R.string.kiyori_gen_title),\n')
         text = once(text, """    ) {
         Text(
             version,
@@ -165,7 +192,7 @@ def adapt(path: Path, text: str) -> str:
     elif name == "LibraryScreen.kt":
         start = text.index('    // ⚠⚠⚠ **The wordmark SHRINKS')
         end = text.index('/**\n * ⭐ A **pill**', start)
-        text = text[:start] + """    Text("图片生成", modifier = modifier, style = MaterialTheme.typography.titleMedium,
+        text = text[:start] + """    Text(androidx.compose.ui.res.stringResource(R.string.kiyori_gen_title), modifier = modifier, style = MaterialTheme.typography.titleMedium,
         color = MaterialTheme.colorScheme.onSurface, maxLines = 1,
         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
 }
@@ -272,7 +299,12 @@ def adapt(path: Path, text: str) -> str:
 def adapt_reliability(path: Path, text: str) -> str:
     """修复内置进程与设置的宿主边界；固定来源不回写。"""
     name = path.name
-    if name == "CrashReport.kt":
+    if name == "HarnessViewModel.kt":
+        # 退出诊断已前移至 IO 启动准备单飞票据，ViewModel 构造只从内存读取，不再阻塞主线程。
+        text = once(text,
+                    '        crashReport = runCatching { CrashReport.pending(app) }.getOrNull()',
+                    '        crashReport = com.abrah.nightmare.embedded.GenerationPreparation.peek()')
+    elif name == "CrashReport.kt":
         text = once(text, 'am.getHistoricalProcessExitReasons(context.packageName, 0, 8)',
                     'am.getHistoricalProcessExitReasons(context.packageName, 0, 0)')
         text = once(text, 'it.timestamp > lastShown && worthReporting(it, doing)',
@@ -292,6 +324,49 @@ def adapt_reliability(path: Path, text: str) -> str:
         anchor = '                // ⭐ The views (2026-10-08):'
         text = once(text, anchor, '                AppLanguageCard()\n' + anchor)
         text = once(text, '    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) return\n', '')
+        text = once(text,
+                    "    val current = remember { manager.applicationLocales.toLanguageTags().substringBefore('-') }",
+                    """    val langScope = androidx.compose.runtime.rememberCoroutineScope()
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val confirmedTags = com.abrah.nightmare.embedded.NightmareLocales.rememberConfirmedTags()
+    val current = remember(confirmedTags, manager) { manager.applicationLocales.toLanguageTags().substringBefore('-') }
+    var languageSaveError by remember { mutableStateOf(false) }
+    androidx.compose.runtime.DisposableEffect(context, lifecycleOwner) {
+        val dispose = com.abrah.nightmare.embedded.NightmareLocales.observeOwner(context, lifecycleOwner)
+        onDispose { dispose() }
+    }""")
+        text = once(text,
+                    """            val pick = {
+                manager.applicationLocales =
+                    if (tag.isEmpty()) android.os.LocaleList.getEmptyLocaleList() else android.os.LocaleList.forLanguageTags(tag)
+            }""",
+                    """            val pick: () -> Unit = {
+                val target = if (tag.isEmpty()) android.os.LocaleList.getEmptyLocaleList() else android.os.LocaleList.forLanguageTags(tag)
+                languageSaveError = false
+                langScope.launch {
+                    if (manager.save(target).isFailure) {
+                        languageSaveError = true
+                    }
+                }
+            }""")
+        text = once(text,
+                    """                Text(name ?: stringResource(R.string.language_system), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+}""",
+                    """                Text(name ?: stringResource(R.string.language_system), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        if (languageSaveError) {
+            Text(
+                stringResource(R.string.kiyori_gen_language_save_failed),
+                style = NoteTextStyle,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+    }
+}""")
         text = once(text, '            Row(Modifier.fillMaxWidth().clickable(onClick = pick), verticalAlignment = Alignment.CenterVertically) {',
                     '''            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
                 .selectable(selected = current == tag, role = androidx.compose.ui.semantics.Role.RadioButton, onClick = pick),
@@ -477,7 +552,7 @@ internal fun Modifier.viewerViewport(
         text = once(text, "    var explaining by remember { mutableStateOf(false) }\n", "")
         text = once(text, "IconButton(onClick = { explaining = true })", "IconButton(onClick = onDeviceInfo)")
         text = once(text, "Icons.Outlined.Info, contentDescription = stringResource(R.string.views_info_cd)",
-                    'Icons.Outlined.Memory, contentDescription = "设备信息"')
+                    'Icons.Outlined.Memory, contentDescription = stringResource(R.string.kiyori_gen_device_info)')
         text = once(text, "modifier = Modifier.size(28.dp)", "modifier = Modifier.size(22.dp)")
         text = once(text, "    if (explaining) ViewsInfoDialog { explaining = false }\n", "")
         start = text.index('/** ⭐ The ⓘ beside the views:')
@@ -503,7 +578,7 @@ internal fun Modifier.viewerViewport(
         start = text.index("            if (modelLabel.isNotBlank()) Text(")
         end = text.index("            Text(\n                modelLabel,", start)
         text = text[:start] + text[end:]
-        text = once(text, '.padding(start = 4.dp),\n        ) {\n            Text(\n                modelLabel,', '.heightIn(min = 48.dp).padding(start = 4.dp),\n            verticalArrangement = Arrangement.Center,\n        ) {\n            Text(\n                modelLabel.ifBlank { "选择模型" },')
+        text = once(text, '.padding(start = 4.dp),\n        ) {\n            Text(\n                modelLabel,', '.heightIn(min = 48.dp).padding(start = 4.dp),\n            verticalArrangement = Arrangement.Center,\n        ) {\n            Text(\n                modelLabel.ifBlank { stringResource(R.string.kiyori_gen_select_model) },')
     elif name == "DeviceSheet.kt":
         text = once(text, "fun DeviceSheet(caps: DeviceProbe.Caps, onDismiss: () -> Unit)",
                     "fun DeviceSheet(caps: DeviceProbe.Caps, onDismiss: () -> Unit, load: ShellLoad? = null)")
@@ -680,7 +755,7 @@ def adapt_workspace_navigation(path: Path, text: str) -> str:
         text = once(text, "            onOpenLogs = onOpenLogs,", "            onOpenLogs = onOpenLogs,\n            logSelected = logContent != null,")
         start = text.index("        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {", text.index("private fun TopBar("))
         end = text.index("        // ⭐ Only on the three views:", start)
-        text = text[:start] + f"""        {embedded}.ImageGenerationDesign.requireChrome().TopBar("图片生成", onMenu) {{
+        text = text[:start] + f"""        {embedded}.ImageGenerationDesign.requireChrome().TopBar(stringResource(R.string.kiyori_gen_title), onMenu) {{
             IconButton(onClick = onSave) {{
                 Icon(Icons.Outlined.Save, stringResource(R.string.canvas_cd_save_flow),
                     tint = MaterialTheme.studio.success, modifier = Modifier.size(22.dp))
@@ -745,7 +820,7 @@ def adapt_refinements(path: Path, text: str) -> str:
         end = text.index("        IconButton(onClick = onDeviceInfo)", start)
         text = text[:start] + """        Box(Modifier.weight(1f)) {
             if (modelPicker != null) modelPicker() else TextButton(onClick = onModels) {
-                Text(modelLabel.ifBlank { "选择模型" }, style = MaterialTheme.typography.labelLarge,
+                Text(modelLabel.ifBlank { stringResource(R.string.kiyori_gen_select_model) }, style = MaterialTheme.typography.labelLarge,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }

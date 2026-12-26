@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import android.os.PowerManager
+import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -16,11 +17,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.compositionLocalOf
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
@@ -47,44 +50,160 @@ val LocalLiquidGlassBackdrop = compositionLocalOf<Backdrop?> { null }
 
 private const val LiquidGlassMinApi = Build.VERSION_CODES.TIRAMISU
 
-fun isLiquidGlassSupported(): Boolean = Build.VERSION.SDK_INT >= LiquidGlassMinApi
+internal interface LiquidGlassPowerSource {
+    fun isPowerSaveMode(): Boolean
+    fun register(onChanged: (Boolean) -> Unit): Boolean
+    fun unregister()
+}
 
-/** 实时监听 Android 省电模式，供液态玻璃「省电模式降低效果」动态降级实时模糊与折射。 */
-@Composable
-fun rememberIsPowerSaveMode(): Boolean {
-    val context = LocalContext.current
-    val powerManager = remember(context) {
-        runCatching { context.getSystemService(Context.POWER_SERVICE) as? PowerManager }.getOrNull()
-    }
-    var isPowerSave by remember(powerManager) {
-        mutableStateOf(runCatching { powerManager?.isPowerSaveMode == true }.getOrDefault(false))
-    }
-    DisposableEffect(context, powerManager) {
-        if (powerManager == null) {
-            onDispose {}
-        } else {
-            val receiver = object : BroadcastReceiver() {
-                override fun onReceive(ctx: Context?, intent: Intent?) {
-                    isPowerSave = runCatching { powerManager.isPowerSaveMode }.getOrDefault(false)
-                }
+private class AndroidLiquidGlassPowerSource(
+    private val appContext: Context,
+) : LiquidGlassPowerSource {
+    private val powerManager: PowerManager? =
+        runCatching { appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager }.getOrNull()
+    private var receiver: BroadcastReceiver? = null
+
+    override fun isPowerSaveMode(): Boolean =
+        runCatching { powerManager?.isPowerSaveMode == true }.getOrDefault(false)
+
+    override fun register(onChanged: (Boolean) -> Unit): Boolean {
+        if (powerManager == null) return false
+        val br = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                onChanged(isPowerSaveMode())
             }
-            val registered = runCatching {
-                ContextCompat.registerReceiver(
-                    context.applicationContext,
-                    receiver,
-                    IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),
-                    ContextCompat.RECEIVER_NOT_EXPORTED,
-                )
-                true
-            }.getOrDefault(false)
-            onDispose {
-                if (registered) {
-                    runCatching { context.applicationContext.unregisterReceiver(receiver) }
+        }
+        return runCatching {
+            ContextCompat.registerReceiver(
+                appContext,
+                br,
+                IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+            receiver = br
+            true
+        }.onFailure { err ->
+            Log.w("LiquidGlass", "Power save receiver register failed: type=${err.javaClass.simpleName}")
+        }.getOrDefault(false)
+    }
+
+    override fun unregister() {
+        val br = receiver ?: return
+        receiver = null
+        runCatching { appContext.unregisterReceiver(br) }
+            .onFailure { err ->
+                Log.w("LiquidGlass", "Power save receiver unregister failed: type=${err.javaClass.simpleName}")
+            }
+    }
+}
+
+/**
+ * 进程级引用计数省电模式观察者（XA2 + B08 共用唯一 owner）：
+ * - 仅持 `applicationContext`；0→1 注册并立即重读真实功耗态，1→0 注销且仅在注册成功时执行；
+ * - 单调 `generation` 使注销后晚到的旧回调自动失效；
+ * - 生产端与消费端共用同一真相源。
+ */
+internal object LiquidGlassPowerSaveObserver {
+    private val lock = Any()
+    private var subscriberCount = 0
+    private var generation = 0L
+    private var activeSource: LiquidGlassPowerSource? = null
+    private var activeRegistered = false
+
+    @Volatile
+    internal var apiLevelProvider: () -> Int = { Build.VERSION.SDK_INT }
+
+    @Volatile
+    internal var sourceFactoryForTest: ((Context) -> LiquidGlassPowerSource)? = null
+
+    private val _isPowerSave = MutableStateFlow(false)
+    val isPowerSave: StateFlow<Boolean> = _isPowerSave.asStateFlow()
+
+    fun acquire(context: Context): Long {
+        val appCtx = context.applicationContext ?: context
+        synchronized(lock) {
+            subscriberCount += 1
+            if (subscriberCount == 1) {
+                val gen = ++generation
+                val source = sourceFactoryForTest?.invoke(appCtx) ?: AndroidLiquidGlassPowerSource(appCtx)
+                activeSource = source
+                // 冷订阅首值取真实 PowerManager 状态
+                _isPowerSave.value = source.isPowerSaveMode()
+                val registered = source.register { next ->
+                    synchronized(lock) {
+                        if (generation == gen && subscriberCount > 0) {
+                            _isPowerSave.value = next
+                        }
+                    }
+                }
+                activeRegistered = registered
+                // 0→1 注册后立即重读，闭合注册前瞬间切换窗口
+                _isPowerSave.value = source.isPowerSaveMode()
+            }
+            return generation
+        }
+    }
+
+    fun release() {
+        synchronized(lock) {
+            if (subscriberCount <= 0) return
+            subscriberCount -= 1
+            if (subscriberCount == 0) {
+                generation += 1
+                val source = activeSource
+                val shouldUnregister = activeRegistered
+                activeSource = null
+                activeRegistered = false
+                if (source != null && shouldUnregister) {
+                    source.unregister()
                 }
             }
         }
     }
-    return isPowerSave
+
+    internal fun subscriberCountForTest(): Int = synchronized(lock) { subscriberCount }
+
+    internal fun resetForTest() {
+        synchronized(lock) {
+            generation += 1
+            val source = activeSource
+            val shouldUnregister = activeRegistered
+            activeSource = null
+            activeRegistered = false
+            subscriberCount = 0
+            if (source != null && shouldUnregister) {
+                source.unregister()
+            }
+            sourceFactoryForTest = null
+            apiLevelProvider = { Build.VERSION.SDK_INT }
+            _isPowerSave.value = false
+        }
+    }
+}
+
+fun isLiquidGlassSupported(): Boolean =
+    LiquidGlassPowerSaveObserver.apiLevelProvider() >= LiquidGlassMinApi
+
+internal fun evaluateRealtimeLiquidGlass(
+    glassConfig: KiyoriLiquidGlassConfig,
+    reduceTransparency: Boolean,
+    isPowerSave: Boolean,
+    apiLevel: Int = LiquidGlassPowerSaveObserver.apiLevelProvider(),
+): Boolean {
+    if (!glassConfig.enabled || reduceTransparency || apiLevel < LiquidGlassMinApi) return false
+    return !(glassConfig.reduceInPowerSave && isPowerSave)
+}
+
+/** 实时监听 Android 省电模式，进程内按引用计数共享唯一广播接收器。 */
+@Composable
+fun rememberIsPowerSaveMode(): Boolean {
+    val context = LocalContext.current
+    DisposableEffect(context.applicationContext) {
+        LiquidGlassPowerSaveObserver.acquire(context)
+        onDispose { LiquidGlassPowerSaveObserver.release() }
+    }
+    val powerSave by LiquidGlassPowerSaveObserver.isPowerSave.collectAsState()
+    return powerSave
 }
 
 /** 当前是否应激活实时 AGSL 模糊与折射（未降透明、开关开启、硬件支持且未受省电模式限制）。 */
@@ -94,9 +213,12 @@ fun rememberShouldRenderRealtimeLiquidGlass(
         ?: KiyoriLiquidGlassConfig(),
 ): Boolean {
     val reduceTransparency = LocalKiyoriResolvedAppearance.current?.config?.reduceTransparency == true
-    if (!glassConfig.enabled || reduceTransparency || !isLiquidGlassSupported()) return false
     val powerSave = rememberIsPowerSaveMode()
-    return !(glassConfig.reduceInPowerSave && powerSave)
+    return evaluateRealtimeLiquidGlass(
+        glassConfig = glassConfig,
+        reduceTransparency = reduceTransparency,
+        isPowerSave = powerSave,
+    )
 }
 
 /**
@@ -169,8 +291,7 @@ fun Modifier.kiyoriFloatingLiquidGlass(
     if (!normalized.enabled || reduceTransparency) {
         return this
     }
-    val isPowerSave = rememberIsPowerSaveMode()
-    val realtimeEnabled = isLiquidGlassSupported() && !(normalized.reduceInPowerSave && isPowerSave)
+    val realtimeEnabled = rememberShouldRenderRealtimeLiquidGlass(normalized)
     val backdrop = if (realtimeEnabled) backdropOverride ?: LocalLiquidGlassBackdrop.current else null
     val isLightGlass = containerColor.luminance() >= 0.5f
     val opacityFraction = (normalized.opacityPercent / 100f).coerceIn(0f, 0.72f)

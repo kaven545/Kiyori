@@ -67,7 +67,7 @@ import com.kiyori.platform.util.NetworkUtils
 import com.kiyori.runtime.extensions.toolpkg.PackageManager
 import com.kiyori.runtime.tools.AIToolHandler
 import com.kiyori.ui.components.KiyoriCapsuleChip
-import com.kiyori.ui.components.KiyoriTopBarActions
+import com.kiyori.ui.components.KiyoriCompactTopBar
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -258,8 +258,9 @@ private fun ReaderHostAiChatContent(
     var topBarActions by remember { mutableStateOf<@Composable RowScope.() -> Unit>({}) }
     val reducedMotion = rememberKiyoriReducedMotion()
     val mist = kiyoriMistBackdropColors()
-    val barBg = mist.chromeFill
     val barFg = MaterialTheme.colorScheme.onSurface
+    val chatHostTitle = customChatTitle?.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.kiyori_ai_settings_title)
 
     CompositionLocalProvider(
         LocalAppNavigationModel provides navigationModel,
@@ -269,56 +270,48 @@ private fun ReaderHostAiChatContent(
     ) {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
-                Column {
-                    TopAppBar(
-                        windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-                        title = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                KiyoriCompactTopBar(
+                    title = chatHostTitle,
+                    containerColor = mist.chromeFill,
+                    showBottomHairline = true,
+                    windowInsets = WindowInsets.safeDrawing.only(
+                        WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
+                    ),
+                    navigationSlot = {
+                        IconButton(onClick = { isAiDrawerOpen = true }) {
+                            Icon(
+                                imageVector = Icons.Default.Menu,
+                                contentDescription = stringResource(id = R.string.menu),
+                                tint = barFg,
+                                modifier = Modifier.size(KiyoriSearchGeometry.icon.dp),
+                            )
+                        }
+                    },
+                    titleContent = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = chatHostTitle,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = barFg,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false).semantics { heading() },
+                            )
+                            if (currentChatTitle.isNotBlank()) {
                                 Text(
-                                    text = customChatTitle?.takeIf { it.isNotBlank() }
-                                        ?: stringResource(R.string.kiyori_ai_settings_title),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = barFg,
+                                    text = " - $currentChatTitle",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = barFg.copy(alpha = 0.8f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false).semantics { heading() },
-                                )
-                                if (currentChatTitle.isNotBlank()) {
-                                    Text(
-                                        text = " - $currentChatTitle",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = barFg.copy(alpha = 0.8f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.widthIn(max = 180.dp),
-                                    )
-                                }
-                            }
-                        },
-                        navigationIcon = {
-                            IconButton(onClick = { isAiDrawerOpen = true }) {
-                                Icon(
-                                    imageVector = Icons.Default.Menu,
-                                    contentDescription = stringResource(id = R.string.menu),
-                                    tint = barFg,
-                                    modifier = Modifier.size(KiyoriSearchGeometry.icon.dp),
+                                    modifier = Modifier.widthIn(max = 180.dp),
                                 )
                             }
-                        },
-                        actions = {
-                            KiyoriTopBarActions { topBarActions() }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = barBg,
-                            scrolledContainerColor = barBg,
-                            titleContentColor = barFg,
-                            navigationIconContentColor = barFg,
-                            actionIconContentColor = barFg,
-                        ),
-                    )
-                    HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
-                }
+                        }
+                    },
+                    actions = { topBarActions() },
+                )
 
                 AnimatedVisibility(
                     visible = showContextBanner && hasReadingContext,

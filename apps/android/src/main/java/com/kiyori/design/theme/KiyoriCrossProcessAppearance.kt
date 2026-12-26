@@ -1,8 +1,35 @@
 package com.kiyori.design.theme
 
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Bundle
+import androidx.annotation.MainThread
+import androidx.compose.material3.Typography
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.core.content.ContextCompat
+import com.kyant.backdrop.Backdrop
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicLong
@@ -431,6 +458,702 @@ object KiyoriCrossProcessAppearance {
             lastContentFingerprint = null
             hydratedFromDisk = false
             broadcastSinkForTest = null
+        }
+    }
+}
+
+/**
+ * 隔离工具进程的外观快照准入守卫：
+ * - 拒绝负数 revision 与旧 revision；
+ * - 接受 0→0 内容变更、更高 revision 以及同 revision 下的任意内容变化（含仅换字体或同 ID 主题包替换）；
+ * - 相同内容去重，避免重复触发解析与刷新。
+ */
+internal fun acceptToolSnapshot(
+    old: KiyoriCrossProcessAppearanceSnapshot?,
+    next: KiyoriCrossProcessAppearanceSnapshot,
+): Boolean =
+    next.revision >= 0L &&
+        KiyoriCrossProcessAppearance.shouldAcceptRevision(old?.revision, next.revision) &&
+        old != next
+
+internal data class ToolAppearanceKey(
+    val snapshot: KiyoriCrossProcessAppearanceSnapshot,
+    val dark: Boolean,
+    val resourcesEpoch: Long = 0L,
+)
+
+internal data class ToolAppearanceFrame(
+    val key: ToolAppearanceKey,
+    val resolved: KiyoriResolvedAppearance,
+    val typography: Typography,
+    val resolvedPackFingerprint: String? = null,
+)
+
+internal sealed interface ToolAppearanceState {
+    data object Idle : ToolAppearanceState
+    data class Loading(
+        val key: ToolAppearanceKey,
+        val previous: ToolAppearanceFrame? = null,
+    ) : ToolAppearanceState
+
+    data class Ready(val frame: ToolAppearanceFrame) : ToolAppearanceState
+    data class Failed(
+        val key: ToolAppearanceKey,
+        val code: String,
+        val previous: ToolAppearanceFrame? = null,
+    ) : ToolAppearanceState
+}
+
+/** 最外层宿主主题提供的当前整帧外观，供嵌套 Theme 复用同一 frame 与广播接收器。 */
+internal val LocalToolAppearanceFrame = compositionLocalOf<ToolAppearanceFrame?> { null }
+
+/**
+ * 进程级唯一的工具外观修订仲裁与异步整帧发布器（服务 `:reader` / `:webtoapp` / `:nightmare`）：
+ * - 所有 Intent 与广播准入收口到单一 Main owner，避免多个 LaunchedEffect 竞争；
+ * - 无选包或内置包且无文件字体走纯内存快速路径，组合线程磁盘 IO 次数恒为零；
+ * - 用户主题包或外部文件字体在单一 IO 窗口内持共享锁校验并构建完整 [ToolAppearanceFrame]，
+ *   经 `serial` + `key` 双重门控防 A→B→A 乱序晚发布；
+ * - 进程级引用计数广播接收器保证多窗口/嵌套 Theme 仅注册一个接收器，销毁归零时配对注销。
+ */
+internal class ToolAppearanceCoordinator(
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+    private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val frameAssembler: (suspend (ToolAppearanceKey) -> Result<ToolAppearanceFrame>)? = null,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + mainDispatcher)
+    private var serial: Long = 0L
+    private var currentKey: ToolAppearanceKey? = null
+    private var work: Job? = null
+    private var lastReadyFrame: ToolAppearanceFrame? = null
+    private var lastConsumedLaunchIdentity: Int? = null
+    private val frameCache = LinkedHashMap<ToolAppearanceKey, ToolAppearanceFrame>(4, 0.75f, true)
+
+    private val _snapshot = MutableStateFlow<KiyoriCrossProcessAppearanceSnapshot?>(null)
+    val snapshot: StateFlow<KiyoriCrossProcessAppearanceSnapshot?> = _snapshot.asStateFlow()
+
+    private val _state = MutableStateFlow<ToolAppearanceState>(ToolAppearanceState.Idle)
+    val state: StateFlow<ToolAppearanceState> = _state.asStateFlow()
+
+    private var receiverRefCount = 0
+    private var activeReceiver: BroadcastReceiver? = null
+    private var registeredAppContext: Context? = null
+    private val broadcastListeners = LinkedHashSet<(Intent, KiyoriCrossProcessAppearanceSnapshot) -> Unit>()
+
+    @Volatile
+    private var packReaderProvider: (() -> KiyoriReadOnlyThemePackReader?)? = null
+
+    @Volatile
+    private var appContextRef: Context? = null
+
+    fun installHostPackReader(
+        appContext: Context,
+        readerProvider: () -> KiyoriReadOnlyThemePackReader?,
+    ) {
+        this.appContextRef = appContext.applicationContext ?: appContext
+        this.packReaderProvider = readerProvider
+    }
+
+    /** 记录或仲裁来自 Activity 启动 Intent / onNewIntent 的快照；重复重组不会用旧初始 Intent 覆盖更新后的广播。 */
+    @MainThread
+    fun acceptIntent(intent: Intent?, launchIdentity: Int? = null): Boolean {
+        if (launchIdentity != null && launchIdentity == lastConsumedLaunchIdentity) {
+            return false
+        }
+        val incoming = KiyoriCrossProcessAppearanceSnapshot.fromIntent(intent) ?: return false
+        if (launchIdentity != null) {
+            lastConsumedLaunchIdentity = launchIdentity
+        }
+        return acceptSnapshot(incoming)
+    }
+
+    @MainThread
+    fun acceptSnapshot(incoming: KiyoriCrossProcessAppearanceSnapshot): Boolean {
+        val current = _snapshot.value
+        if (!acceptToolSnapshot(current, incoming)) {
+            return false
+        }
+        _snapshot.value = incoming
+        return true
+    }
+
+    @MainThread
+    fun acquireBroadcastReceiver(
+        context: Context,
+        onAdmittedBroadcast: ((Intent, KiyoriCrossProcessAppearanceSnapshot) -> Unit)? = null,
+    ) {
+        if (onAdmittedBroadcast != null) {
+            broadcastListeners.add(onAdmittedBroadcast)
+        }
+        receiverRefCount += 1
+        if (receiverRefCount == 1) {
+            val appCtx = context.applicationContext ?: context
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(ctx: Context?, broadcast: Intent?) {
+                    if (broadcast?.action != KiyoriCrossProcessAppearanceSnapshot.ACTION_APPEARANCE_CHANGED) return
+                    val incoming = KiyoriCrossProcessAppearanceSnapshot.fromIntent(broadcast) ?: return
+                    if (acceptSnapshot(incoming)) {
+                        broadcastListeners.toList().forEach { listener ->
+                            runCatching { listener(broadcast, incoming) }
+                        }
+                    }
+                }
+            }
+            val registered = runCatching {
+                ContextCompat.registerReceiver(
+                    appCtx,
+                    receiver,
+                    IntentFilter(KiyoriCrossProcessAppearanceSnapshot.ACTION_APPEARANCE_CHANGED),
+                    ContextCompat.RECEIVER_NOT_EXPORTED,
+                )
+                true
+            }.getOrDefault(false)
+            if (registered) {
+                activeReceiver = receiver
+                registeredAppContext = appCtx
+            }
+        }
+    }
+
+    @MainThread
+    fun releaseBroadcastReceiver(
+        onAdmittedBroadcast: ((Intent, KiyoriCrossProcessAppearanceSnapshot) -> Unit)? = null,
+    ) {
+        if (onAdmittedBroadcast != null) {
+            broadcastListeners.remove(onAdmittedBroadcast)
+        }
+        if (receiverRefCount <= 0) return
+        receiverRefCount -= 1
+        if (receiverRefCount == 0) {
+            val receiver = activeReceiver
+            val appCtx = registeredAppContext
+            activeReceiver = null
+            registeredAppContext = null
+            if (receiver != null && appCtx != null) {
+                runCatching { appCtx.unregisterReceiver(receiver) }
+            }
+        }
+    }
+
+    fun currentReadyFrame(): ToolAppearanceFrame? =
+        (_state.value as? ToolAppearanceState.Ready)?.frame ?: lastReadyFrame
+
+    /** 仅用于同步只读查询已发布的外观结果；绝不触发磁盘 IO。 */
+    fun currentPublishedAppearanceOrDefault(dark: Boolean): KiyoriResolvedAppearance {
+        val ready = currentReadyFrame()
+        if (ready != null && ready.key.dark == dark) {
+            return ready.resolved
+        }
+        val snap = _snapshot.value
+        val cfg = snap?.toGlobalAppearanceConfig() ?: KiyoriGlobalAppearanceConfig(darkTheme = dark)
+        val builtIn = cfg.activeThemePackId?.let(KiyoriThemePack::builtInById)
+        return resolveKiyoriAppearance(cfg, dark, builtIn)
+    }
+
+    fun isPureMemoryKey(key: ToolAppearanceKey): Boolean {
+        val packId = key.snapshot.activeThemePackId
+        val needsDiskPack = !packId.isNullOrBlank() && KiyoriThemePack.builtInById(packId) == null
+        val needsDiskFont = key.snapshot.useCustomFont &&
+            key.snapshot.fontType == "file" &&
+            !key.snapshot.customFontPath.isNullOrBlank()
+        return !needsDiskPack && !needsDiskFont
+    }
+
+    @MainThread
+    fun request(key: ToolAppearanceKey, revalidate: Boolean = false) {
+        if (!revalidate && currentKey == key && _state.value is ToolAppearanceState.Ready) {
+            return
+        }
+        if (!revalidate && currentKey == key && _state.value is ToolAppearanceState.Loading) {
+            return
+        }
+        currentKey = key
+        val ticket = ++serial
+        work?.cancel()
+        work = null
+
+        if (frameAssembler == null && isPureMemoryKey(key)) {
+            val frame = assemblePureMemoryFrame(key)
+            publishReady(ticket, key, frame)
+            return
+        }
+
+        if (!revalidate && frameAssembler == null) {
+            val cached = frameCache[key]
+            if (cached != null) {
+                val packId = key.snapshot.activeThemePackId
+                val stillValid = packId.isNullOrBlank() || KiyoriThemePack.builtInById(packId) != null
+                if (stillValid) {
+                    publishReady(ticket, key, cached)
+                    return
+                }
+            }
+        }
+
+        _state.value = ToolAppearanceState.Loading(key = key, previous = lastReadyFrame)
+        work = scope.launch {
+            try {
+                val result = if (frameAssembler != null) {
+                    withContext(ioDispatcher) { frameAssembler.invoke(key) }
+                } else {
+                    assembleFromDisk(key)
+                }
+                ensureActive()
+                if (ticket == serial && key == currentKey) {
+                    result.onSuccess { frame ->
+                        publishReady(ticket, key, frame)
+                    }.onFailure { err ->
+                        val code = safeErrorCode(err)
+                        _state.value = ToolAppearanceState.Failed(
+                            key = key,
+                            code = code,
+                            previous = lastReadyFrame,
+                        )
+                    }
+                }
+            } catch (c: CancellationException) {
+                throw c
+            } catch (e: Exception) {
+                if (ticket == serial && key == currentKey) {
+                    _state.value = ToolAppearanceState.Failed(
+                        key = key,
+                        code = safeErrorCode(e),
+                        previous = lastReadyFrame,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun publishReady(ticket: Long, key: ToolAppearanceKey, frame: ToolAppearanceFrame) {
+        if (ticket != serial || key != currentKey) return
+        lastReadyFrame = frame
+        frameCache[key] = frame
+        while (frameCache.size > 4) {
+            val oldest = frameCache.keys.firstOrNull() ?: break
+            frameCache.remove(oldest)
+        }
+        _state.value = ToolAppearanceState.Ready(frame)
+    }
+
+    private fun assemblePureMemoryFrame(key: ToolAppearanceKey): ToolAppearanceFrame {
+        val cfg = key.snapshot.toGlobalAppearanceConfig()
+        val builtIn = cfg.activeThemePackId?.let(KiyoriThemePack::builtInById)
+        val resolved = resolveKiyoriAppearance(cfg, key.dark, builtIn)
+        val fontSpec = resolveEffectiveFontSpec(
+            useCustomFont = key.snapshot.useCustomFont,
+            fontType = key.snapshot.fontType,
+            systemFontName = key.snapshot.systemFontName,
+            customFontPath = null,
+            activePack = builtIn,
+        )
+        val typography = createTypographyMemoryOnly(fontSpec, key.snapshot.fontScale)
+        return ToolAppearanceFrame(
+            key = key,
+            resolved = resolved,
+            typography = typography,
+            resolvedPackFingerprint = builtIn?.let { "builtin:${it.id}" },
+        )
+    }
+
+    private suspend fun assembleFromDisk(key: ToolAppearanceKey): Result<ToolAppearanceFrame> {
+        val snap = key.snapshot
+        val cfg = snap.toGlobalAppearanceConfig()
+        val packId = cfg.activeThemePackId
+        val appCtx = appContextRef
+
+        val loadedPackAndTypography = withContext(ioDispatcher) {
+            var pack: KiyoriThemePack? = null
+            var verifiedFingerprint: String? = null
+            var lockedTypography: Typography? = null
+
+            if (!packId.isNullOrBlank()) {
+                val builtIn = KiyoriThemePack.builtInById(packId)
+                if (builtIn != null) {
+                    pack = builtIn
+                    verifiedFingerprint = "builtin:${builtIn.id}"
+                } else {
+                    val reader = packReaderProvider?.invoke()
+                        ?: return@withContext Result.failure<Triple<KiyoriThemePack?, String?, Typography?>>(
+                            IllegalStateException("theme-root-unavailable"),
+                        )
+                    val readResult = reader.readVerifiedWithLock(
+                        id = packId,
+                        expectedFingerprint = snap.themePackFingerprint,
+                    ) { verifiedPack, _ ->
+                        // 在共享锁窗口内构建主题包附带字体，防止解锁后再碰文件产生替换竞态。
+                        val spec = resolveEffectiveFontSpec(
+                            useCustomFont = snap.useCustomFont,
+                            fontType = snap.fontType,
+                            systemFontName = snap.systemFontName,
+                            customFontPath = snap.customFontPath,
+                            activePack = verifiedPack,
+                        )
+                        if (appCtx != null && spec.useCustomFont && spec.fontType == "file" &&
+                            !spec.customFontPath.isNullOrBlank() &&
+                            spec.customFontPath != snap.customFontPath
+                        ) {
+                            lockedTypography = createCustomTypography(
+                                context = appCtx,
+                                useCustomFont = spec.useCustomFont,
+                                fontType = spec.fontType,
+                                systemFontName = spec.systemFontName,
+                                customFontPath = spec.customFontPath,
+                                fontScale = snap.fontScale,
+                            )
+                        }
+                    }
+                    when (readResult) {
+                        is ToolThemePackReadResult.Verified -> {
+                            pack = readResult.pack
+                            verifiedFingerprint = readResult.contentFingerprint
+                        }
+                        is ToolThemePackReadResult.Missing ->
+                            return@withContext Result.failure(IllegalStateException("pack-missing"))
+                        is ToolThemePackReadResult.Busy ->
+                            return@withContext Result.failure(IllegalStateException("pack-busy"))
+                        is ToolThemePackReadResult.Invalid ->
+                            return@withContext Result.failure(IllegalStateException(readResult.code))
+                    }
+                }
+            }
+
+            if (lockedTypography == null) {
+                val fontSpec = resolveEffectiveFontSpec(
+                    useCustomFont = snap.useCustomFont,
+                    fontType = snap.fontType,
+                    systemFontName = snap.systemFontName,
+                    customFontPath = snap.customFontPath,
+                    activePack = pack,
+                )
+                if (fontSpec.useCustomFont && fontSpec.fontType == "file" && !fontSpec.customFontPath.isNullOrBlank()) {
+                    val rawPath = fontSpec.customFontPath
+                    val fontFile = if (rawPath.startsWith("file://")) {
+                        runCatching { File(java.net.URI(rawPath)) }.getOrNull()
+                    } else {
+                        File(rawPath)
+                    }
+                    if (fontFile == null || !fontFile.isFile) {
+                        return@withContext Result.failure(IllegalStateException("font-missing"))
+                    }
+                    val expectedMeta = snap.customFontFingerprint
+                    if (!expectedMeta.isNullOrBlank() && fontSpec.customFontPath == snap.customFontPath) {
+                        val actualMeta = "${fontFile.length()}:${fontFile.lastModified()}"
+                        if (actualMeta != expectedMeta) {
+                            return@withContext Result.failure(IllegalStateException("font-changed"))
+                        }
+                    }
+                    lockedTypography = if (appCtx != null) {
+                        createCustomTypography(
+                            context = appCtx,
+                            useCustomFont = true,
+                            fontType = fontSpec.fontType,
+                            systemFontName = fontSpec.systemFontName,
+                            customFontPath = rawPath,
+                            fontScale = snap.fontScale,
+                        )
+                    } else {
+                        createTypographyMemoryOnly(fontSpec, snap.fontScale)
+                    }
+                } else {
+                    lockedTypography = createTypographyMemoryOnly(fontSpec, snap.fontScale)
+                }
+            }
+            Result.success(Triple(pack, verifiedFingerprint, lockedTypography))
+        }
+
+        val (pack, fingerprint, typography) = loadedPackAndTypography.getOrElse { return Result.failure(it) }
+        val resolved = withContext(defaultDispatcher) {
+            resolveKiyoriAppearance(cfg, key.dark, pack)
+        }
+        return Result.success(
+            ToolAppearanceFrame(
+                key = key,
+                resolved = resolved,
+                typography = typography ?: KiyoriTypography,
+                resolvedPackFingerprint = fingerprint,
+            ),
+        )
+    }
+
+    private fun createTypographyMemoryOnly(
+        fontSpec: KiyoriEffectiveFontSpec,
+        fontScale: Float,
+    ): Typography {
+        if (!fontSpec.useCustomFont && fontScale == 1.0f) return KiyoriTypography
+        val family = if (fontSpec.useCustomFont && fontSpec.fontType == "system") {
+            getSystemFontFamily(fontSpec.systemFontName)
+        } else {
+            androidx.compose.ui.text.font.FontFamily.Default
+        }
+        val base = applyFontFamilyToTypography(KiyoriTypography, family)
+        if (fontScale == 1.0f) return base
+        fun androidx.compose.ui.text.TextStyle.scale() =
+            copy(fontSize = fontSize * fontScale, lineHeight = lineHeight * fontScale)
+        return Typography(
+            displayLarge = base.displayLarge.scale(),
+            displayMedium = base.displayMedium.scale(),
+            displaySmall = base.displaySmall.scale(),
+            headlineLarge = base.headlineLarge.scale(),
+            headlineMedium = base.headlineMedium.scale(),
+            headlineSmall = base.headlineSmall.scale(),
+            titleLarge = base.titleLarge.scale(),
+            titleMedium = base.titleMedium.scale(),
+            titleSmall = base.titleSmall.scale(),
+            bodyLarge = base.bodyLarge.scale(),
+            bodyMedium = base.bodyMedium.scale(),
+            bodySmall = base.bodySmall.scale(),
+            labelLarge = base.labelLarge.scale(),
+            labelMedium = base.labelMedium.scale(),
+            labelSmall = base.labelSmall.scale(),
+        )
+    }
+
+    private fun safeErrorCode(err: Throwable): String {
+        val msg = err.message.orEmpty()
+        return when {
+            msg in setOf(
+                "pack-missing",
+                "pack-busy",
+                "fingerprint-mismatch",
+                "font-missing",
+                "font-changed",
+                "theme-root-unavailable",
+                "invalid-id",
+            ) -> msg
+            err is KiyoriThemePackValidationException -> err.code
+            else -> err.javaClass.simpleName.ifBlank { "appearance-error" }
+        }
+    }
+
+    internal fun resetForTest() {
+        work?.cancel()
+        work = null
+        serial = 0L
+        currentKey = null
+        lastReadyFrame = null
+        lastConsumedLaunchIdentity = null
+        frameCache.clear()
+        _snapshot.value = null
+        _state.value = ToolAppearanceState.Idle
+        broadcastListeners.clear()
+        val receiver = activeReceiver
+        val appCtx = registeredAppContext
+        activeReceiver = null
+        registeredAppContext = null
+        receiverRefCount = 0
+        if (receiver != null && appCtx != null) {
+            runCatching { appCtx.unregisterReceiver(receiver) }
+        }
+    }
+
+    internal fun close() {
+        resetForTest()
+        scope.cancel()
+    }
+
+    companion object {
+        val ProcessInstance: ToolAppearanceCoordinator = ToolAppearanceCoordinator()
+    }
+}
+
+/**
+ * 纯 `com.kiyori.design.theme` 侧跨进程外观组合桥接门面：
+ * 供隔离进程 Chrome 统一消费 [ToolAppearanceCoordinator] 与 [LocalLiquidGlassBackdrop]，
+ * 无需在接线层散落引入大量 `design.theme` 内部符号，亦不向设计层引入任何业务/子模块依赖。
+ */
+internal object ToolAppearanceBridge {
+    fun createDefaultSnapshot(darkTheme: Boolean): KiyoriCrossProcessAppearanceSnapshot =
+        KiyoriCrossProcessAppearanceSnapshot(darkTheme = darkTheme)
+
+    fun createSnapshot(
+        revision: Long,
+        useSystemTheme: Boolean,
+        darkTheme: Boolean,
+        amoledPureBlack: Boolean,
+        useCustomFont: Boolean,
+        fontType: String,
+        systemFontName: String,
+        customFontPath: String?,
+        fontScale: Float,
+        statusBarHidden: Boolean,
+        languageCode: String,
+        accentSource: String,
+        accentPresetId: String,
+        customAccentArgb: Int,
+        wallpaperAccentArgb: Int,
+        activeThemePackId: String?,
+        surfacePreset: String,
+        cornerScale: Float,
+        reduceTransparency: Boolean,
+        reduceMotion: Boolean,
+        hapticsEnabled: Boolean,
+        featureIconStyle: String,
+        featureIconColorMode: String,
+        topBarIconTintMode: String,
+        liquidGlassEnabled: Boolean,
+        liquidGlassPresetId: String,
+        liquidGlassOpacityPercent: Int,
+        liquidGlassBlurDp: Float,
+        liquidGlassRefractionHeightDp: Float,
+        liquidGlassRefractionAmountDp: Float,
+        liquidGlassDepthEffect: Boolean,
+        liquidGlassChromaticAberration: Boolean,
+        liquidGlassReduceInPowerSave: Boolean,
+        compactDensity: Boolean,
+        themePackFingerprint: String?,
+        customFontFingerprint: String?,
+    ): KiyoriCrossProcessAppearanceSnapshot =
+        KiyoriCrossProcessAppearanceSnapshot(
+            revision = revision,
+            useSystemTheme = useSystemTheme,
+            darkTheme = darkTheme,
+            amoledPureBlack = amoledPureBlack,
+            useCustomFont = useCustomFont,
+            fontType = fontType,
+            systemFontName = systemFontName,
+            customFontPath = customFontPath,
+            fontScale = fontScale,
+            statusBarHidden = statusBarHidden,
+            languageCode = languageCode,
+            accentSource = accentSource,
+            accentPresetId = accentPresetId,
+            customAccentArgb = customAccentArgb,
+            wallpaperAccentArgb = wallpaperAccentArgb,
+            activeThemePackId = activeThemePackId,
+            surfacePreset = surfacePreset,
+            cornerScale = cornerScale,
+            reduceTransparency = reduceTransparency,
+            reduceMotion = reduceMotion,
+            hapticsEnabled = hapticsEnabled,
+            featureIconStyle = featureIconStyle,
+            featureIconColorMode = featureIconColorMode,
+            topBarIconTintMode = topBarIconTintMode,
+            liquidGlassEnabled = liquidGlassEnabled,
+            liquidGlassPresetId = liquidGlassPresetId,
+            liquidGlassOpacityPercent = liquidGlassOpacityPercent,
+            liquidGlassBlurDp = liquidGlassBlurDp,
+            liquidGlassRefractionHeightDp = liquidGlassRefractionHeightDp,
+            liquidGlassRefractionAmountDp = liquidGlassRefractionAmountDp,
+            liquidGlassDepthEffect = liquidGlassDepthEffect,
+            liquidGlassChromaticAberration = liquidGlassChromaticAberration,
+            liquidGlassReduceInPowerSave = liquidGlassReduceInPowerSave,
+            compactDensity = compactDensity,
+            themePackFingerprint = themePackFingerprint,
+            customFontFingerprint = customFontFingerprint,
+        )
+
+    fun currentReadyMist(): Pair<Boolean, KiyoriMistBackdropColors>? {
+        val ready = ToolAppearanceCoordinator.ProcessInstance.currentReadyFrame() ?: return null
+        return ready.key.dark to ready.resolved.mistBackdropColors
+    }
+
+    fun resolveDefaultMist(isDark: Boolean): KiyoriMistBackdropColors =
+        resolveKiyoriMistBackdropColors(isDark)
+
+    @Composable
+    fun ProvideResolvedAppearance(
+        resolved: KiyoriResolvedAppearance,
+        content: @Composable () -> Unit,
+    ) {
+        CompositionLocalProvider(
+            LocalKiyoriResolvedAppearance provides resolved,
+            content = content,
+        )
+    }
+
+    @Composable
+    fun ProvideBackdrop(
+        backdrop: Backdrop?,
+        content: @Composable () -> Unit,
+    ) {
+        CompositionLocalProvider(
+            LocalLiquidGlassBackdrop provides backdrop,
+            content = content,
+        )
+    }
+
+    @Composable
+    fun ProvideFrame(
+        snapshot: KiyoriCrossProcessAppearanceSnapshot,
+        dark: Boolean,
+        allowInherited: Boolean,
+        onActivePalette: (Boolean, KiyoriMistBackdropColors) -> Unit,
+        onFailed: @Composable (code: String, retry: () -> Unit) -> Unit,
+        onLoading: @Composable (previous: (@Composable () -> Unit)?) -> Unit,
+        content: @Composable (frame: ToolAppearanceFrame, realtimeLiquidGlass: Boolean) -> Unit,
+    ) {
+        val inherited = LocalToolAppearanceFrame.current
+        if (allowInherited && inherited != null && inherited.key.dark == dark) {
+            RenderProvidedFrame(inherited, onActivePalette, content)
+            return
+        }
+        val coordinator = ToolAppearanceCoordinator.ProcessInstance
+        val requestKey = remember(snapshot, dark) {
+            ToolAppearanceKey(snapshot = snapshot, dark = dark, resourcesEpoch = 0L)
+        }
+        LaunchedEffect(requestKey) {
+            coordinator.acceptSnapshot(snapshot)
+            coordinator.request(requestKey)
+        }
+        val state by coordinator.state.collectAsState()
+        val readyFrame = (state as? ToolAppearanceState.Ready)
+            ?.frame
+            ?.takeIf { it.key == requestKey }
+        when {
+            readyFrame != null -> {
+                RenderProvidedFrame(readyFrame, onActivePalette, content)
+            }
+            coordinator.isPureMemoryKey(requestKey) -> {
+                SideEffect {
+                    coordinator.acceptSnapshot(snapshot)
+                    coordinator.request(requestKey)
+                }
+                val fastFrame = remember(requestKey) {
+                    val cfg = snapshot.toGlobalAppearanceConfig()
+                    val builtIn = cfg.activeThemePackId?.let(KiyoriThemePack::builtInById)
+                    ToolAppearanceFrame(
+                        key = requestKey,
+                        resolved = resolveKiyoriAppearance(cfg, dark, builtIn),
+                        typography = KiyoriTypography,
+                    )
+                }
+                RenderProvidedFrame(fastFrame, onActivePalette, content)
+            }
+            state is ToolAppearanceState.Failed && (state as ToolAppearanceState.Failed).key == requestKey -> {
+                val failed = state as ToolAppearanceState.Failed
+                onFailed(failed.code) { coordinator.request(requestKey, revalidate = true) }
+            }
+            else -> {
+                val previous = (state as? ToolAppearanceState.Loading)?.previous
+                    ?: coordinator.currentReadyFrame()
+                if (previous != null) {
+                    onLoading {
+                        RenderProvidedFrame(previous, onActivePalette, content)
+                    }
+                } else {
+                    onLoading(null)
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun RenderProvidedFrame(
+        frame: ToolAppearanceFrame,
+        onActivePalette: (Boolean, KiyoriMistBackdropColors) -> Unit,
+        content: @Composable (frame: ToolAppearanceFrame, realtimeLiquidGlass: Boolean) -> Unit,
+    ) {
+        val resolved = frame.resolved
+        SideEffect {
+            onActivePalette(frame.key.dark, resolved.mistBackdropColors)
+        }
+        CompositionLocalProvider(
+            LocalToolAppearanceFrame provides frame,
+            LocalKiyoriResolvedAppearance provides resolved,
+        ) {
+            val realtime = rememberShouldRenderRealtimeLiquidGlass(resolved.config.liquidGlass)
+            content(frame, realtime)
         }
     }
 }

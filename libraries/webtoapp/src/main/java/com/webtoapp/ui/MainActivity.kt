@@ -5,26 +5,35 @@ import android.os.Bundle
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import com.webtoapp.R
 import com.webtoapp.WebToAppApplication
 import com.webtoapp.core.agent.mcp.HostMcpController
 import com.webtoapp.core.agent.permission.ChoiceRequest
 import com.webtoapp.core.agent.permission.PermissionRequest
-import com.webtoapp.core.i18n.HostLanguage
 import com.webtoapp.core.i18n.InitializeLanguage
-import com.webtoapp.core.i18n.LanguageManager
 import com.webtoapp.core.logging.AppLogger
 import com.webtoapp.core.onboarding.OnboardingPrefs
+import com.webtoapp.embedded.StudioStartupLanguage
 import com.webtoapp.embedded.WebToAppComponentActivity
 import com.webtoapp.embedded.WebToAppDesign
+import com.webtoapp.embedded.studioString
 import com.webtoapp.ui.agent.components.ChoiceBottomSheet
 import com.webtoapp.ui.agent.components.PermissionDialog
 import com.webtoapp.ui.components.FirstLaunchLanguageScreen
@@ -50,12 +59,23 @@ class MainActivity : WebToAppComponentActivity() {
 
     private val requestedInitialRoute = mutableStateOf<String?>(null)
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        WebToAppDesign.accept(intent)
+    private fun acceptEntry(entryIntent: Intent?) {
+        val admittedTag = WebToAppDesign.acceptAdmittedLanguageTag(entryIntent)
         if (WebToAppDesign.isInstalled) {
-            HostLanguage.apply(this, WebToAppDesign.resolveHostAppLanguage())
-            requestedInitialRoute.value = intent?.getStringExtra(WebToAppDesign.EXTRA_INITIAL_ROUTE)
+            if (admittedTag != null) {
+                StudioStartupLanguage.acceptHost(
+                    application,
+                    WebToAppDesign.resolveHostAppLanguage(admittedTag),
+                )
+            }
+            entryIntent?.getStringExtra(WebToAppDesign.EXTRA_INITIAL_ROUTE)?.takeIf { it.isNotBlank() }?.let {
+                requestedInitialRoute.value = it
+            }
         }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        acceptEntry(intent)
         super.onCreate(savedInstanceState)
         AppLogger.lifecycle("MainActivity", "onCreate", "savedInstanceState=${savedInstanceState != null}")
 
@@ -94,17 +114,10 @@ class MainActivity : WebToAppComponentActivity() {
         setContent {
             val embedded = WebToAppDesign.isInstalled
             val context = LocalContext.current
+            val embeddedLanguageReady by StudioStartupLanguage.ready.collectAsState()
+            val embeddedLanguageError by StudioStartupLanguage.readError.collectAsState()
 
-            if (embedded) {
-                val hostLanguage = WebToAppDesign.resolveHostAppLanguage()
-                LaunchedEffect(hostLanguage) {
-                    HostLanguage.apply(context, hostLanguage)
-                    runCatching { LanguageManager.getInstance(context).setLanguage(hostLanguage) }
-                    runCatching { OnboardingPrefs.getInstance(context).setCompleted(true) }
-                }
-            }
-
-            val hasSelectedLanguage = if (embedded) true else InitializeLanguage()
+            val hasSelectedLanguage = if (embedded) embeddedLanguageReady != null else InitializeLanguage()
             val themeRevealState = rememberThemeRevealState()
 
             WebToAppTheme { isDarkTheme ->
@@ -131,7 +144,11 @@ class MainActivity : WebToAppComponentActivity() {
                     else onboardingPrefs.completedFlow.map<Boolean, Boolean?> { it }
                 }.collectAsState(initial = if (embedded) true else null)
                 val onboardingScope = rememberCoroutineScope()
-                val startupReady = embedded || (hasSelectedLanguage == true && onboardingCompleted == true)
+                val startupReady = if (embedded) {
+                    embeddedLanguageReady != null
+                } else {
+                    hasSelectedLanguage == true && onboardingCompleted == true
+                }
                 val initialRoute by requestedInitialRoute
 
                 CompositionLocalProvider(LocalThemeRevealState provides themeRevealState) {
@@ -141,6 +158,28 @@ class MainActivity : WebToAppComponentActivity() {
                             color = MaterialTheme.colorScheme.background,
                         ) {
                             when {
+                                embedded && !startupReady -> {
+                                    // 无语言快照冷启动时等待 IO 首读完成，避免渲染错误语言或默认中文。
+                                    Column(
+                                        modifier = Modifier.fillMaxSize().padding(24.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+                                    ) {
+                                        val err = embeddedLanguageError
+                                        if (err != null) {
+                                            Text(
+                                                text = studioString(R.string.wta_studio_load_failed, err),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.error,
+                                            )
+                                            FilledTonalButton(onClick = { StudioStartupLanguage.begin(application) }) {
+                                                Text(studioString(R.string.wta_studio_retry))
+                                            }
+                                        } else {
+                                            CircularProgressIndicator()
+                                        }
+                                    }
+                                }
                                 !embedded && hasSelectedLanguage == false -> FirstLaunchLanguageScreen()
                                 !embedded && hasSelectedLanguage == true && onboardingCompleted == false -> {
                                     com.webtoapp.ui.components.OnboardingScreen(
@@ -194,13 +233,7 @@ class MainActivity : WebToAppComponentActivity() {
     }
 
     override fun onNewIntent(intent: Intent) {
-        WebToAppDesign.accept(intent)
-        if (WebToAppDesign.isInstalled) {
-            HostLanguage.apply(this, WebToAppDesign.resolveHostAppLanguage())
-            intent.getStringExtra(WebToAppDesign.EXTRA_INITIAL_ROUTE)?.takeIf { it.isNotBlank() }?.let {
-                requestedInitialRoute.value = it
-            }
-        }
+        acceptEntry(intent)
         super.onNewIntent(intent)
         setIntent(intent)
 

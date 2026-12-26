@@ -33,6 +33,15 @@ import java.io.File
 class ImageGenerationNavigationTest {
     @get:Rule val rule = createComposeRule()
 
+    @org.junit.Before
+    @org.junit.After
+    fun clearModuleLocale() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        kotlinx.coroutines.runBlocking {
+            com.abrah.nightmare.embedded.NightmareLocales(app).save(android.os.LocaleList.getEmptyLocaleList())
+        }
+    }
+
     @Test fun allThreeManagementPagesOpenTheSameDrawerAndHomeKeepsWorkbenchIdentity() {
         ImageGenerationDesign.install(KiyoriImageGenerationChrome)
         var current by mutableStateOf(MainView.NODES)

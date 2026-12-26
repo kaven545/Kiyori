@@ -35,15 +35,23 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class)
+@Config(sdk = [35], application = Application::class, qualifiers = "zh-rCN")
 @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 class ImageGenerationOverlayTest {
     @get:Rule val rule = createComposeRule()
     @org.junit.Before fun installHostChrome() {
         com.abrah.nightmare.embedded.ImageGenerationDesign.install(KiyoriImageGenerationChrome)
+        clearModuleLocale()
     }
 
-    @Test @Config(qualifiers = "w360dp-h800dp-mdpi")
+    @org.junit.After fun clearModuleLocale() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        kotlinx.coroutines.runBlocking {
+            com.abrah.nightmare.embedded.NightmareLocales(app).save(android.os.LocaleList.getEmptyLocaleList())
+        }
+    }
+
+    @Test @Config(qualifiers = "zh-rCN-w360dp-h800dp-mdpi")
     fun deviceDrawerShowsItsContentAndHasAnAnimatedClose() {
         var open by mutableStateOf(true)
         var appearance by mutableStateOf(Intent().putExtra("kiyori.appearance.dark", false))
@@ -194,13 +202,16 @@ class ImageGenerationOverlayTest {
     }
 
     @Test fun deviceReadingsDistinguishUnavailableBatteryDataFromZeroAndChipTemperature() {
-        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val context = com.abrah.nightmare.embedded.NightmareContext.wrap(org.robolectric.RuntimeEnvironment.getApplication())
         val rows = readDeviceMetrics(context).toMap()
-        assertTrue(rows.containsKey("系统可用 / 总内存"))
-        assertTrue(rows.containsKey("图片生成界面进程 PSS"))
-        assertEquals("系统未提供", rows["电池温度"])
-        assertFalse(rows.containsKey("CPU 温度"))
-        assertTrue(rows.containsKey("系统温控级别"))
+        assertTrue(rows.containsKey(context.getString(com.abrah.nightmare.R.string.kiyori_gen_device_metric_memory)))
+        assertTrue(rows.containsKey(context.getString(com.abrah.nightmare.R.string.kiyori_gen_device_metric_pss)))
+        assertEquals(
+            context.getString(com.abrah.nightmare.R.string.kiyori_gen_device_unavailable),
+            rows[context.getString(com.abrah.nightmare.R.string.kiyori_gen_device_metric_battery_temp)],
+        )
+        assertFalse(rows.containsKey(context.getString(com.abrah.nightmare.R.string.kiyori_gen_device_temp_cpu)))
+        assertTrue(rows.containsKey(context.getString(com.abrah.nightmare.R.string.kiyori_gen_device_metric_thermal)))
     }
 
     @Test fun dialogBackClosesNavigationBeforeDismissingItsUnderlyingSheet() {

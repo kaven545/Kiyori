@@ -58,6 +58,7 @@ import com.webtoapp.data.repository.WebAppRepository
 import com.webtoapp.embedded.AppStudioArtifacts
 import com.webtoapp.embedded.AppStudioOperations
 import com.webtoapp.embedded.BuildSessionPhase
+import com.webtoapp.embedded.StudioBuildBottomBar
 import com.webtoapp.embedded.WebToAppBuildSessionManager
 import com.webtoapp.embedded.WebToAppDesign
 import com.webtoapp.ui.components.AppIconImage
@@ -466,87 +467,27 @@ private fun BuildApkContent(
             }
         },
         bottomBar = {
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 0.dp,
-            ) {
-                Column(Modifier.fillMaxWidth()) {
-                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        if (isBuilding) {
-                            OutlinedButton(
-                                onClick = { WebToAppBuildSessionManager.cancelBuild(webApp.id) },
-                                enabled = !isCancelling,
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                                shape = RoundedCornerShape(WtaRadius.Control),
-                            ) {
-                                Icon(Icons.Outlined.Close, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(if (isCancelling) "正在安全取消…" else "取消构建")
-                            }
-                        } else {
-                            OutlinedButton(
-                                onClick = onExportAab,
-                                modifier = Modifier.heightIn(min = 48.dp),
-                                shape = RoundedCornerShape(WtaRadius.Control),
-                                contentPadding = PaddingValues(horizontal = 14.dp),
-                            ) {
-                                Text("AAB", maxLines = 1)
-                            }
-                            if (targetInstalled) {
-                                OutlinedButton(
-                                    onClick = {
-                                        if (!ApkBuilder.launchInstalledPackage(context, resolvedPackageName)) {
-                                            Toast.makeText(context, Strings.launchInstalledAppFailed, Toast.LENGTH_SHORT).show()
-                                        }
-                                    },
-                                    modifier = Modifier.heightIn(min = 48.dp),
-                                    shape = RoundedCornerShape(WtaRadius.Control),
-                                    contentPadding = PaddingValues(horizontal = 14.dp),
-                                ) {
-                                    Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("打开", maxLines = 1)
-                                }
-                            }
-                            Button(
-                                onClick = {
-                                    if (builtApk != null) {
-                                        requestInstall(builtApk)
-                                    } else {
-                                        triggerBuild()
-                                    }
-                                },
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                shape = RoundedCornerShape(WtaRadius.Control),
-                            ) {
-                                Icon(
-                                    imageVector = if (builtApk != null) Icons.Outlined.GetApp else Icons.Outlined.Build,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = when {
-                                        builtApk != null -> "安装 APK"
-                                        session?.phase == BuildSessionPhase.FAILED -> "重新构建 APK"
-                                        else -> "开始构建 APK"
-                                    },
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
+            StudioBuildBottomBar(
+                isBuilding = isBuilding,
+                isCancelling = isCancelling,
+                hasBuiltApk = builtApk != null,
+                isFailed = session?.phase == BuildSessionPhase.FAILED,
+                targetInstalled = targetInstalled,
+                onCancelBuild = { WebToAppBuildSessionManager.cancelBuild(webApp.id) },
+                onExportAab = onExportAab,
+                onOpenInstalled = {
+                    if (!ApkBuilder.launchInstalledPackage(context, resolvedPackageName)) {
+                        Toast.makeText(context, Strings.launchInstalledAppFailed, Toast.LENGTH_SHORT).show()
                     }
-                }
-            }
+                },
+                onPrimaryAction = {
+                    if (builtApk != null) {
+                        requestInstall(builtApk)
+                    } else {
+                        triggerBuild()
+                    }
+                },
+            )
         },
     ) { _ ->
         LazyColumn(

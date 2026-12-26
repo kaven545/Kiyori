@@ -53,9 +53,13 @@ import com.kiyori.ui.components.KiyoriFloatingCapsuleBottomBarItem
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.KiyoriSettingsIconBadge
+import com.kiyori.ui.components.KiyoriSwitchImpl
 import com.kiyori.ui.components.KiyoriTopBarActions
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
+import com.kiyori.ui.components.settings.KiyoriSettingsNavRow
+import com.webtoapp.R as WtaR
+import com.webtoapp.embedded.StudioStartupLanguage
 import com.webtoapp.embedded.WebToAppChrome
 import com.webtoapp.embedded.WebToAppDesign
 import java.io.File
@@ -79,99 +83,129 @@ internal object KiyoriWebToAppChrome : WebToAppChrome {
         appearance: Intent?,
         content: @Composable (isDark: Boolean, reducedMotion: Boolean, hapticsEnabled: Boolean) -> Unit,
     ) {
-        val context = LocalContext.current
-        val initialSnapshot = remember(appearance) {
-            com.kiyori.design.theme.KiyoriCrossProcessAppearanceSnapshot.fromIntent(appearance)
-                ?: com.kiyori.design.theme.KiyoriCrossProcessAppearanceSnapshot(useSystemTheme = true)
+        val inheritedFrame = com.kiyori.design.theme.LocalToolAppearanceFrame.current
+        if (inheritedFrame != null) {
+            RenderStudioFrame(frame = inheritedFrame, content = content)
+            return
         }
-        val snapshotState = remember { mutableStateOf(initialSnapshot) }
-        LaunchedEffect(initialSnapshot) {
-            if (com.kiyori.design.theme.KiyoriCrossProcessAppearance.shouldAcceptRevision(
-                    snapshotState.value.revision,
-                    initialSnapshot.revision,
-                )
-            ) {
-                snapshotState.value = initialSnapshot
+        val context = LocalContext.current
+        val coordinator = com.kiyori.design.theme.ToolAppearanceCoordinator.ProcessInstance
+        val launchIdentity = remember(appearance) { appearance?.let(System::identityHashCode) }
+        val onBroadcast = remember(context.applicationContext) {
+            { broadcastIntent: Intent, incoming: com.kiyori.design.theme.KiyoriCrossProcessAppearanceSnapshot ->
+                WebToAppDesign.accept(broadcastIntent)
+                val app = context.applicationContext as? android.app.Application
+                if (app != null && incoming.languageCode.isNotBlank()) {
+                    StudioStartupLanguage.acceptHost(
+                        app,
+                        WebToAppDesign.resolveHostAppLanguage(incoming.languageCode),
+                    )
+                }
+                Unit
             }
         }
-        DisposableEffect(context) {
-            val receiver = object : android.content.BroadcastReceiver() {
-                override fun onReceive(ctx: Context?, broadcast: Intent?) {
-                    val incoming = com.kiyori.design.theme.KiyoriCrossProcessAppearanceSnapshot.fromIntent(broadcast)
-                        ?: return
-                    if (com.kiyori.design.theme.KiyoriCrossProcessAppearance.shouldAcceptRevision(
-                            snapshotState.value.revision,
-                            incoming.revision,
-                        )
+        DisposableEffect(context.applicationContext, onBroadcast) {
+            coordinator.acquireBroadcastReceiver(context, onAdmittedBroadcast = onBroadcast)
+            onDispose { coordinator.releaseBroadcastReceiver(onAdmittedBroadcast = onBroadcast) }
+        }
+        SideEffect {
+            coordinator.acceptIntent(appearance, launchIdentity = launchIdentity)
+        }
+        val admittedSnapshot by coordinator.snapshot.collectAsState()
+        val effectiveSnapshot = admittedSnapshot
+            ?: remember(appearance) {
+                com.kiyori.design.theme.KiyoriCrossProcessAppearanceSnapshot.fromIntent(appearance)
+                    ?: com.kiyori.design.theme.KiyoriCrossProcessAppearanceSnapshot(useSystemTheme = true)
+            }
+        val dark = effectiveSnapshot.toGlobalAppearanceConfig().resolveDarkTheme(isSystemInDarkTheme())
+        val requestKey = remember(effectiveSnapshot, dark) {
+            com.kiyori.design.theme.ToolAppearanceKey(
+                snapshot = effectiveSnapshot,
+                dark = dark,
+                resourcesEpoch = 0L,
+            )
+        }
+        LaunchedEffect(requestKey) {
+            coordinator.request(requestKey)
+        }
+        val state by coordinator.state.collectAsState()
+        val readyFrame = (state as? com.kiyori.design.theme.ToolAppearanceState.Ready)
+            ?.frame
+            ?.takeIf { it.key == requestKey }
+        when {
+            readyFrame != null -> {
+                RenderStudioFrame(frame = readyFrame, content = content)
+            }
+            coordinator.isPureMemoryKey(requestKey) -> {
+                SideEffect { coordinator.request(requestKey) }
+                val fallbackResolved = remember(requestKey) {
+                    val cfg = effectiveSnapshot.toGlobalAppearanceConfig()
+                    val builtIn = cfg.activeThemePackId?.let(com.kiyori.design.theme.KiyoriThemePack::builtInById)
+                    com.kiyori.design.theme.resolveKiyoriAppearance(cfg, dark, builtIn)
+                }
+                val fallbackFrame = remember(requestKey, fallbackResolved) {
+                    com.kiyori.design.theme.ToolAppearanceFrame(
+                        key = requestKey,
+                        resolved = fallbackResolved,
+                        typography = com.kiyori.design.theme.KiyoriTypography,
+                    )
+                }
+                RenderStudioFrame(frame = fallbackFrame, content = content)
+            }
+            state is com.kiyori.design.theme.ToolAppearanceState.Failed &&
+                (state as com.kiyori.design.theme.ToolAppearanceState.Failed).key == requestKey -> {
+                val failed = state as com.kiyori.design.theme.ToolAppearanceState.Failed
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = if (dark) Color(0xFF121212) else Color(0xFFF6F7FC),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        snapshotState.value = incoming
+                        androidx.compose.material3.Text(
+                            text = failed.code,
+                            color = if (dark) Color.White else Color(0xFF1E232E),
+                        )
+                        androidx.compose.material3.Button(
+                            onClick = { coordinator.request(requestKey, revalidate = true) },
+                        ) {
+                            androidx.compose.material3.Text(
+                                StudioStartupLanguage.studioString(context, WtaR.string.wta_studio_retry),
+                            )
+                        }
                     }
                 }
             }
-            androidx.core.content.ContextCompat.registerReceiver(
-                context.applicationContext,
-                receiver,
-                android.content.IntentFilter(com.kiyori.design.theme.KiyoriCrossProcessAppearanceSnapshot.ACTION_APPEARANCE_CHANGED),
-                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
-            )
-            onDispose { runCatching { context.applicationContext.unregisterReceiver(receiver) } }
-        }
-        val snapshot = snapshotState.value
-        val config = remember(snapshot) { snapshot.toGlobalAppearanceConfig() }
-        val dark = config.resolveDarkTheme(isSystemInDarkTheme())
-        val packLibrary = remember(context) { com.kiyori.design.theme.KiyoriThemePackLibrary.getInstance(context) }
-        val targetPackId = config.activeThemePackId
-        val fastPathPack = remember(targetPackId, snapshot.themePackFingerprint, config.revision, packLibrary) {
-            targetPackId?.let(packLibrary::resolveCachedById)
-        }
-        val asyncActivePack by produceState<com.kiyori.design.theme.KiyoriThemePack?>(
-            initialValue = fastPathPack,
-            key1 = targetPackId,
-            key2 = snapshot.themePackFingerprint,
-            key3 = config.revision,
-        ) {
-            value = fastPathPack
-            if (targetPackId != null && com.kiyori.design.theme.KiyoriThemePack.isUserThemeId(targetPackId)) {
-                val resolvedPack = withContext(Dispatchers.IO) {
-                    packLibrary.resolveByIdWithFingerprint(targetPackId, snapshot.themePackFingerprint)
-                }
-                if (resolvedPack != value) {
-                    value = resolvedPack
+            else -> {
+                val previous = (state as? com.kiyori.design.theme.ToolAppearanceState.Loading)?.previous
+                    ?: coordinator.currentReadyFrame()
+                if (previous != null) {
+                    Box {
+                        RenderStudioFrame(frame = previous, content = content)
+                        Surface(
+                            color = (if (dark) Color(0xFF121212) else Color(0xFFF6F7FC)).copy(alpha = 0.72f),
+                        ) {}
+                    }
+                } else {
+                    Surface(
+                        color = if (dark) Color(0xFF121212) else Color(0xFFF6F7FC),
+                    ) {}
                 }
             }
         }
-        val activePack = when {
-            targetPackId == null -> null
-            !com.kiyori.design.theme.KiyoriThemePack.isUserThemeId(targetPackId) -> fastPathPack
-            asyncActivePack?.id == targetPackId -> asyncActivePack
-            else -> fastPathPack
-        }
-        val resolved = remember(config, dark, activePack) {
-            com.kiyori.design.theme.resolveKiyoriAppearance(config, dark, activePack)
-        }
-        val typography = remember(
-            snapshot,
-            activePack?.id,
-            activePack?.assetRevision,
-            activePack?.folderPath,
-            activePack?.typography,
-        ) {
-            val fontSpec = com.kiyori.design.theme.resolveEffectiveFontSpec(
-                useCustomFont = snapshot.useCustomFont,
-                fontType = snapshot.fontType,
-                systemFontName = snapshot.systemFontName,
-                customFontPath = snapshot.customFontPath,
-                activePack = activePack,
-            )
-            createCustomTypography(
-                context = context,
-                useCustomFont = fontSpec.useCustomFont,
-                fontType = fontSpec.fontType,
-                systemFontName = fontSpec.systemFontName,
-                customFontPath = fontSpec.customFontPath,
-                fontScale = snapshot.fontScale,
-            )
-        }
+    }
+
+    @Composable
+    private fun RenderStudioFrame(
+        frame: com.kiyori.design.theme.ToolAppearanceFrame,
+        content: @Composable (isDark: Boolean, reducedMotion: Boolean, hapticsEnabled: Boolean) -> Unit,
+    ) {
+        val resolved = frame.resolved
+        val config = resolved.config
+        val snapshot = frame.key.snapshot
+        val dark = frame.key.dark
+        val typography = frame.typography
         val colors = resolved.colorScheme
         val systemReducedMotion = rememberKiyoriReducedMotion()
         val effectiveReducedMotion = config.reduceMotion || systemReducedMotion
@@ -185,6 +219,7 @@ internal object KiyoriWebToAppChrome : WebToAppChrome {
                     statusBarHidden = snapshot.statusBarHidden,
                 )
                 androidx.compose.runtime.CompositionLocalProvider(
+                    com.kiyori.design.theme.LocalToolAppearanceFrame provides frame,
                     com.kiyori.design.theme.LocalKiyoriResolvedAppearance provides resolved,
                     androidx.compose.ui.platform.LocalHapticFeedback provides effectiveHapticFeedback,
                 ) {
@@ -250,6 +285,56 @@ internal object KiyoriWebToAppChrome : WebToAppChrome {
     }
 
     @Composable
+    override fun GuardedDrawer(
+        onDismiss: () -> Unit,
+        enabled: Boolean,
+        body: @Composable ColumnScope.(() -> Unit) -> Unit,
+    ) {
+        val canClose by rememberUpdatedState(enabled)
+        KiyoriModalBottomDrawer(
+            onDismissRequest = onDismiss,
+            gesturesEnabled = enabled,
+            confirmDismiss = { canClose },
+            content = body,
+        )
+    }
+
+    @Composable
+    override fun ToolRow(
+        icon: ImageVector,
+        title: String,
+        subtitle: String,
+        onClick: () -> Unit,
+    ) {
+        KiyoriSettingsNavRow(
+            title = title,
+            subtitle = subtitle,
+            icon = icon,
+            tinted = true,
+            onClick = onClick,
+        )
+    }
+
+    @Composable
+    override fun StudioSwitch(
+        checked: Boolean,
+        change: (Boolean) -> Unit,
+        modifier: Modifier,
+        enabled: Boolean,
+        thumb: (@Composable () -> Unit)?,
+        source: androidx.compose.foundation.interaction.MutableInteractionSource,
+    ) {
+        KiyoriSwitchImpl(
+            checked = checked,
+            onCheckedChange = change,
+            modifier = modifier,
+            enabled = enabled,
+            thumbContent = thumb,
+            interactionSource = source,
+        )
+    }
+
+    @Composable
     override fun SearchField(
         value: String,
         onValueChange: (String) -> Unit,
@@ -257,16 +342,25 @@ internal object KiyoriWebToAppChrome : WebToAppChrome {
         placeholder: String,
     ) {
         val focus = LocalFocusManager.current
+        val context = LocalContext.current
+        val config = androidx.compose.ui.platform.LocalConfiguration.current
+        val langTag = WebToAppDesign.currentHostLanguageTag
+        val searchLabel = remember(context, config, langTag) {
+            StudioStartupLanguage.studioString(context, WtaR.string.wta_studio_search)
+        }
+        val clearLabel = remember(context, config, langTag) {
+            StudioStartupLanguage.studioString(context, WtaR.string.wta_studio_clear_search)
+        }
         KiyoriSearchField(
             value = value,
             onValueChange = onValueChange,
-            modifier = modifier.semantics { contentDescription = placeholder.ifBlank { "搜索" } },
+            modifier = modifier.semantics { contentDescription = placeholder.ifBlank { searchLabel } },
             placeholder = placeholder,
             leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(20.dp)) },
             trailingIcon = if (value.isNotEmpty()) {
                 {
                     IconButton(onClick = { onValueChange("") }) {
-                        Icon(Icons.Outlined.Close, contentDescription = "清除搜索", modifier = Modifier.size(20.dp))
+                        Icon(Icons.Outlined.Close, contentDescription = clearLabel, modifier = Modifier.size(20.dp))
                     }
                 }
             } else {

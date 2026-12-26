@@ -138,18 +138,31 @@ class KiyoriApplication :
         }
     }
 
+    private var unwrappedHostDataDirPath: String? = null
+    private var unwrappedHostFilesDirPath: String? = null
+
+    private fun installToolThemePackReader() {
+        val dataDir = unwrappedHostDataDirPath
+        val filesDir = unwrappedHostFilesDirPath
+        com.kiyori.design.theme.ToolAppearanceCoordinator.ProcessInstance.installHostPackReader(this) {
+            com.kiyori.design.theme.createVerifiedHostThemePackReader(dataDir, filesDir)
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         // UID 判定在 API 24 起可用，不向隔离进程不可访问的系统服务查询进程身份。
         if (!Process.isApplicationUid(Process.myUid())) return
         val processName = CrashProcessIdentity.currentProcessName(this)
         if (com.webtoapp.embedded.WebToAppRuntime.ownsProcess(processName, packageName)) {
+            installToolThemePackReader()
             com.webtoapp.embedded.WebToAppDesign.install(com.kiyori.integration.webtoapp.KiyoriWebToAppChrome)
             com.webtoapp.embedded.WebToAppRuntime.initialize(this, processName)
             return
         }
         // 隔离进程只接入纯 UI 与跨进程代理桥；不创建宿主 DataStore、数据库、第二个 Mihomo 或任务 owner。
         if (processName == "$packageName:nightmare") {
+            installToolThemePackReader()
             com.abrah.nightmare.embedded.NightmareProxyBridge.install(this)
             com.abrah.nightmare.embedded.ImageGenerationDesign.install(
                 com.kiyori.integration.imagegeneration.KiyoriImageGenerationChrome)
@@ -158,151 +171,59 @@ class KiyoriApplication :
         if (processName == "$packageName:reader") {
             // 必须先于浏览器、数据库、插件和全局网络初始化。阅读复用上游运行时，
             // 只使用自己的存储/WebView；不在这个进程启动第二个 Kiyori owner。
-            val packLibrary = com.kiyori.design.theme.KiyoriThemePackLibrary.getInstance(this)
-            val readerAppearanceCacheLock = Any()
-            val readerAppearanceCache = LinkedHashMap<
-                Pair<Boolean, io.legado.app.embedded.ReaderHostAppearance?>,
-                com.kiyori.design.theme.KiyoriResolvedAppearance,
-            >(4, 0.75f, true)
-            fun resolveReaderAppearance(
+            installToolThemePackReader()
+            fun resolveReaderMemoryAppearance(
                 darkTheme: Boolean,
                 appearance: io.legado.app.embedded.ReaderHostAppearance?,
             ): com.kiyori.design.theme.KiyoriResolvedAppearance {
-                val key = darkTheme to appearance
-                synchronized(readerAppearanceCacheLock) {
-                    readerAppearanceCache[key]?.let { return it }
+                val published = com.kiyori.design.theme.ToolAppearanceCoordinator.ProcessInstance.currentReadyFrame()
+                if (published != null &&
+                    published.key.dark == darkTheme &&
+                    (appearance == null || published.key.snapshot.revision == appearance.revision)
+                ) {
+                    return published.resolved
                 }
-                val cfg = if (appearance != null) {
-                    com.kiyori.design.theme.KiyoriGlobalAppearanceConfig(
-                        useSystemTheme = appearance.useSystemTheme,
-                        darkTheme = appearance.darkTheme,
-                        amoledPureBlack = appearance.amoledPureBlack,
-                        accentSource = com.kiyori.design.theme.KiyoriAccentSource.parse(appearance.accentSource),
-                        accentPresetId = appearance.accentPresetId,
-                        customAccentArgb = appearance.customAccentArgb,
-                        wallpaperAccentArgb = appearance.wallpaperAccentArgb.takeIf { it != 0 },
-                        activeThemePackId = appearance.activeThemePackId,
-                        surfacePreset = com.kiyori.design.theme.KiyoriThemeSurfacePreset.parseOrNull(appearance.surfacePreset)
-                            ?: com.kiyori.design.theme.KiyoriThemeSurfacePreset.GLASS,
-                        cornerScale = appearance.cornerScale,
-                        reduceTransparency = appearance.reduceTransparency,
-                        reduceMotion = appearance.reduceMotion,
-                        hapticsEnabled = appearance.hapticsEnabled,
-                        featureIconStyle = com.kiyori.design.theme.KiyoriFeatureIconStyle.parse(appearance.featureIconStyle),
-                        featureIconColorMode = com.kiyori.design.theme.KiyoriFeatureIconColorMode.parse(appearance.featureIconColorMode),
-                        topBarIconTintMode = com.kiyori.design.theme.KiyoriTopBarIconTintMode.parse(appearance.topBarIconTintMode),
-                        liquidGlass = com.kiyori.design.theme.KiyoriLiquidGlassConfig(
-                            enabled = appearance.liquidGlassEnabled,
-                            presetId = appearance.liquidGlassPresetId,
-                            opacityPercent = appearance.liquidGlassOpacityPercent,
-                            blurDp = appearance.liquidGlassBlurDp,
-                            refractionHeightDp = appearance.liquidGlassRefractionHeightDp,
-                            refractionAmountDp = appearance.liquidGlassRefractionAmountDp,
-                            depthEffect = appearance.liquidGlassDepthEffect,
-                            chromaticAberration = appearance.liquidGlassChromaticAberration,
-                            reduceInPowerSave = appearance.liquidGlassReduceInPowerSave,
-                        ).normalized(),
-                        compactDensity = appearance.compactDensity,
-                        revision = appearance.revision,
-                    )
-                } else {
-                    com.kiyori.design.theme.KiyoriGlobalAppearanceConfig(darkTheme = darkTheme)
-                }
-                val pack = cfg.activeThemePackId?.let { id ->
-                    packLibrary.resolveByIdWithFingerprint(id, appearance?.themePackFingerprint)
-                }
-                val resolved = com.kiyori.design.theme.resolveKiyoriAppearance(cfg, darkTheme, pack)
-                synchronized(readerAppearanceCacheLock) {
-                    readerAppearanceCache[key] = resolved
-                    while (readerAppearanceCache.size > 4) {
-                        val oldest = readerAppearanceCache.keys.firstOrNull() ?: break
-                        readerAppearanceCache.remove(oldest)
-                    }
-                }
-                return resolved
+                val cfg = com.kiyori.integration.reading.readerHostAppearanceToGlobalConfig(darkTheme, appearance)
+                val builtIn = cfg.activeThemePackId?.let(com.kiyori.design.theme.KiyoriThemePack::builtInById)
+                return com.kiyori.design.theme.resolveKiyoriAppearance(cfg, darkTheme, builtIn)
             }
-            fun resolveReaderShapes(
-                appearance: io.legado.app.embedded.ReaderHostAppearance?,
-            ): androidx.compose.material3.Shapes {
-                synchronized(readerAppearanceCacheLock) {
-                    readerAppearanceCache.entries.firstOrNull { it.key.second == appearance }?.value?.shapes?.let {
-                        return it
-                    }
-                }
-                return resolveReaderAppearance(appearance?.darkTheme == true, appearance).shapes
-            }
-            com.kiyori.integration.reading.KiyoriReaderChrome.appearanceResolver = ::resolveReaderAppearance
+            com.kiyori.integration.reading.KiyoriReaderChrome.appearanceResolver = ::resolveReaderMemoryAppearance
             io.legado.app.embedded.LegadoReaderRuntime.initialize(
                 this, processName,
                 io.legado.app.embedded.ReaderDesign(
-                    // 全应用主题统一由「设置 - 界面定制」全局接管，阅读界面实时同步配色、材质、主题包与圆角。
+                    // 全应用主题统一由「设置 - 界面定制」全局接管，阅读界面实时同步配色、材质、主题包与圆角；
+                    // 同步回调只读已发布内存态，用户主题包与自定义字体统一经 ProvideFrame 在 IO 异步校验后整帧发布。
                     colorScheme = { darkTheme ->
-                        resolveReaderAppearance(darkTheme, null).colorScheme
+                        resolveReaderMemoryAppearance(darkTheme, null).colorScheme
                     },
                     typography = com.kiyori.design.theme.KiyoriTypography,
                     shapes = com.kiyori.design.theme.KiyoriMaterialShapes,
                     legacyTheme = R.style.KiyoriReaderTheme,
                     chrome = com.kiyori.integration.reading.KiyoriReaderChrome,
                     legacySheetTheme = R.style.KiyoriReaderBottomSheetDialog,
-                    typographyFactory = { ctx, appearance ->
-                        val activePack = resolveReaderAppearance(appearance.darkTheme, appearance).activePack
-                        val fontSpec = com.kiyori.design.theme.resolveEffectiveFontSpec(
-                            useCustomFont = appearance.useCustomFont,
-                            fontType = appearance.fontType,
-                            systemFontName = appearance.systemFontName,
-                            customFontPath = appearance.customFontPath,
-                            activePack = activePack,
-                        )
-                        com.kiyori.design.theme.createCustomTypography(
-                            context = ctx,
-                            useCustomFont = fontSpec.useCustomFont,
-                            fontType = fontSpec.fontType,
-                            systemFontName = fontSpec.systemFontName,
-                            customFontPath = fontSpec.customFontPath,
-                            fontScale = appearance.fontScale,
-                        )
+                    typographyFactory = { _, appearance ->
+                        val published = com.kiyori.design.theme.ToolAppearanceCoordinator.ProcessInstance.currentReadyFrame()
+                        if (published != null && published.key.snapshot.revision == appearance.revision) {
+                            published.typography
+                        } else {
+                            com.kiyori.design.theme.KiyoriTypography
+                        }
                     },
                     mistTokens = { darkTheme ->
-                        val mist = resolveReaderAppearance(darkTheme, null).mistBackdropColors
-                        io.legado.app.embedded.ReaderMistTokens(
-                            backdropTop = mist.backdropTop,
-                            backdropBottom = mist.backdropBottom,
-                            backdropTopGlow = mist.glowPrimary,
-                            backdropBottomGlow = mist.glowSecondary,
-                            cardFill = mist.cardFill,
-                            cardHairline = mist.cardHairline,
-                            cardTopHighlight = mist.cardRim,
-                            chromeFill = mist.chromeFill,
-                            chromeHairline = mist.chromeHairline,
-                            sheetFill = mist.sheetFill,
-                            sheetHairline = mist.sheetHairline,
-                            sunkenFill = mist.sunkenFill,
-                            rowDivider = mist.rowDivider,
+                        com.kiyori.integration.reading.mistBackdropColorsToReaderMistTokens(
+                            resolveReaderMemoryAppearance(darkTheme, null).mistBackdropColors,
                         )
                     },
                     resolvedColorScheme = { darkTheme, appearance ->
-                        resolveReaderAppearance(darkTheme, appearance).colorScheme
+                        resolveReaderMemoryAppearance(darkTheme, appearance).colorScheme
                     },
                     resolvedMistTokens = { darkTheme, appearance ->
-                        val mist = resolveReaderAppearance(darkTheme, appearance).mistBackdropColors
-                        io.legado.app.embedded.ReaderMistTokens(
-                            backdropTop = mist.backdropTop,
-                            backdropBottom = mist.backdropBottom,
-                            backdropTopGlow = mist.glowPrimary,
-                            backdropBottomGlow = mist.glowSecondary,
-                            cardFill = mist.cardFill,
-                            cardHairline = mist.cardHairline,
-                            cardTopHighlight = mist.cardRim,
-                            chromeFill = mist.chromeFill,
-                            chromeHairline = mist.chromeHairline,
-                            sheetFill = mist.sheetFill,
-                            sheetHairline = mist.sheetHairline,
-                            sunkenFill = mist.sunkenFill,
-                            rowDivider = mist.rowDivider,
+                        com.kiyori.integration.reading.mistBackdropColorsToReaderMistTokens(
+                            resolveReaderMemoryAppearance(darkTheme, appearance).mistBackdropColors,
                         )
                     },
                     resolvedShapes = { appearance ->
-                        resolveReaderShapes(appearance)
+                        resolveReaderMemoryAppearance(appearance?.darkTheme == true, appearance).shapes
                     },
                 ),
             )
@@ -793,14 +714,20 @@ class KiyoriApplication :
         // 只有普通应用 UID 才能查询包与进程；脚本隔离服务连 packageName 都不可访问。
         val processName = CrashProcessIdentity.currentProcessName(base)
         if (com.webtoapp.embedded.WebToAppRuntime.ownsProcess(processName, base.packageName)) {
+            unwrappedHostDataDirPath = base.applicationInfo?.dataDir
+            unwrappedHostFilesDirPath = runCatching { base.filesDir?.path }.getOrNull()
             super.attachBaseContext(com.webtoapp.embedded.WebToAppContext.wrap(base))
             return
         }
         if (processName == "${base.packageName}:nightmare") {
+            unwrappedHostDataDirPath = base.applicationInfo?.dataDir
+            unwrappedHostFilesDirPath = runCatching { base.filesDir?.path }.getOrNull()
             super.attachBaseContext(com.abrah.nightmare.embedded.NightmareContext.wrap(base))
             return
         }
         if (processName == "${base.packageName}:reader") {
+            unwrappedHostDataDirPath = base.applicationInfo?.dataDir
+            unwrappedHostFilesDirPath = runCatching { base.filesDir?.path }.getOrNull()
             // 阅读在自身设置初始化后应用语言；不能先读取宿主偏好或设置宿主默认 Locale。
             super.attachBaseContext(base)
             return

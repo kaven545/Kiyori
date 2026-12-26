@@ -26,8 +26,8 @@ import kotlin.math.tanh
 
 @Composable
 internal fun Modifier.topBarLiquidGlass(shape: Shape): Modifier {
+    if (!topBarLiquidGlassEnabled()) return this
     val backdrop = LocalTopBarBackdrop.current ?: return this
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return this
     val hostAppearance = io.legado.app.embedded.ReaderDesignOwner.appearance
     if (hostAppearance != null && (!hostAppearance.liquidGlassEnabled || hostAppearance.reduceTransparency)) {
         return this
@@ -112,5 +112,9 @@ internal fun Modifier.topBarLiquidGlass(shape: Shape): Modifier {
 }
 
 @Composable
-internal fun topBarLiquidGlassEnabled(): Boolean =
-    LocalTopBarBackdrop.current != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+internal fun topBarLiquidGlassEnabled(): Boolean {
+    val live = io.legado.app.embedded.LocalReaderFrame.current?.realtime
+    return LocalTopBarBackdrop.current != null &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        live != false
+}

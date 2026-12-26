@@ -42,7 +42,9 @@ class ImageGenerationLogTest {
 
     @Before fun prepare() = runBlocking {
         ImageGenerationDesign.install(KiyoriImageGenerationChrome)
-        store = GenerationLogStore.get(RuntimeEnvironment.getApplication())
+        val app = RuntimeEnvironment.getApplication()
+        com.abrah.nightmare.embedded.NightmareLocales(app).save(android.os.LocaleList.getEmptyLocaleList())
+        store = GenerationLogStore.get(app)
         store.begin("canvas", "{\"width\":2048,\"height\":2048,\"steps\":10,\"seed\":4242,\"prompt\":\"星空与山峦\"}",
             "Anima Turbo BF16 · 最高 2048 × 2048 · 可变 · 7.20 GiB", "HONOR · Android 16 · arm64-v8a")
         store.recordState(RunLogState(lines = listOf(RunLine("采样器", "开始加载 Anima 模型"),
@@ -51,6 +53,12 @@ class ImageGenerationLogTest {
         store.end("失败", "DSP connection failed")
         store.sessions()
         preparedSession = store.activeId
+        Unit
+    }
+
+    @org.junit.After fun clearModuleLocale() = runBlocking {
+        val app = RuntimeEnvironment.getApplication()
+        com.abrah.nightmare.embedded.NightmareLocales(app).save(android.os.LocaleList.getEmptyLocaleList())
         Unit
     }
 

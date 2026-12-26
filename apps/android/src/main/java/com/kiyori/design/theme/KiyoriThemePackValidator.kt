@@ -12,6 +12,7 @@ import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.channels.OverlappingFileLockException
+import java.nio.file.Files
 import java.security.MessageDigest
 import java.text.Normalizer
 import java.util.Locale
@@ -872,11 +873,8 @@ class KiyoriThemePackLibrary(
         }
     }
 
-    private fun revisionFromFingerprint(fingerprint: String): Int {
-        val parsed = runCatching { fingerprint.take(8).toLong(16).toInt() and 0x7FFFFFFF }
-            .getOrDefault(fingerprint.hashCode() and 0x7FFFFFFF)
-        return if (parsed == 0) 1 else parsed
-    }
+    private fun revisionFromFingerprint(fingerprint: String): Int =
+        Companion.revisionFromFingerprint(fingerprint)
 
     private inline fun <T> withCrossProcessTryLock(block: () -> T): T? {
         val dirKey = runCatching { rootDir.canonicalPath }.getOrDefault(rootDir.absolutePath)
@@ -923,6 +921,17 @@ class KiyoriThemePackLibrary(
         const val DEFAULT_TRANSIENT_TTL_MS: Long = 5L * 60L * 1000L
         private val jvmDirLocks = ConcurrentHashMap<String, Any>()
 
+        internal fun revisionFromFingerprint(fingerprint: String): Int {
+            val parsed = runCatching { fingerprint.take(8).toLong(16).toInt() and 0x7FFFFFFF }
+                .getOrDefault(fingerprint.hashCode() and 0x7FFFFFFF)
+            return if (parsed == 0) 1 else parsed
+        }
+
+        internal fun jvmLockFor(dir: File): Any {
+            val dirKey = runCatching { dir.canonicalPath }.getOrDefault(dir.absolutePath)
+            return jvmDirLocks.computeIfAbsent(dirKey) { Any() }
+        }
+
         @Volatile
         private var instance: KiyoriThemePackLibrary? = null
 
@@ -933,4 +942,144 @@ class KiyoriThemePackLibrary(
                 ).also { instance = it }
             }
     }
+}
+
+/** 隔离工具进程只读校验主题包的显式结果：禁止静默回退默认包或创建目录/锁文件。 */
+internal sealed interface ToolThemePackReadResult {
+    data class Verified(
+        val pack: KiyoriThemePack,
+        val contentFingerprint: String,
+    ) : ToolThemePackReadResult
+
+    data class Missing(val id: String) : ToolThemePackReadResult
+    data class Busy(val id: String) : ToolThemePackReadResult
+    data class Invalid(val id: String, val code: String) : ToolThemePackReadResult
+}
+
+/**
+ * 隔离进程专用的受限只读主题包读者：
+ * - 只访问由宿主进程在包装前确认的 `files/kiyori_theme_packs` 根目录；
+ * - 绝不执行 mkdirs、recoverTransientState、tidyTransientDirs 或任何写入/新建 `.lock`；
+ * - 对已有 `.lock` 使用只读 `FileInputStream.channel.tryLock(..., shared = true)` 与主进程独占写锁互斥。
+ */
+internal class KiyoriReadOnlyThemePackReader(
+    private val trustedFilesDir: File,
+    private val packsDirName: String = "kiyori_theme_packs",
+) {
+    @Volatile
+    internal var validationCountForTesting: Int = 0
+
+    internal fun resolveRootDirOrNull(): File? {
+        if (!trustedFilesDir.isDirectory || isSymbolicLinkSafe(trustedFilesDir)) return null
+        val canonicalFiles = runCatching { trustedFilesDir.canonicalFile }.getOrNull() ?: return null
+        val rawRoot = File(canonicalFiles, packsDirName)
+        if (isSymbolicLinkSafe(rawRoot)) return null
+        val canonicalRoot = runCatching { rawRoot.canonicalFile }.getOrNull() ?: return null
+        if (canonicalRoot != rawRoot.absoluteFile || canonicalRoot.parentFile != canonicalFiles) return null
+        return canonicalRoot.takeIf { it.isDirectory }
+    }
+
+    fun readVerified(
+        id: String,
+        expectedFingerprint: String?,
+    ): ToolThemePackReadResult = readVerifiedWithLock(id, expectedFingerprint) { _, _ -> }
+
+    fun <T> readVerifiedWithLock(
+        id: String,
+        expectedFingerprint: String?,
+        onLockedVerified: (pack: KiyoriThemePack, dir: File) -> T,
+    ): ToolThemePackReadResult {
+        KiyoriThemePack.builtInById(id)?.let { builtIn ->
+            return ToolThemePackReadResult.Verified(builtIn, "builtin:${builtIn.id}")
+        }
+        val publicId = KiyoriThemePack.publicThemeIdFor(id)
+        if (!KiyoriThemePack.isUserThemeId(id) || !KiyoriThemePack.isValidThemeId(publicId)) {
+            return ToolThemePackReadResult.Invalid(id, "invalid-id")
+        }
+        val root = resolveRootDirOrNull() ?: return ToolThemePackReadResult.Missing(id)
+        val lockFile = File(root, ".lock")
+        if (isSymbolicLinkSafe(lockFile)) {
+            return ToolThemePackReadResult.Invalid(id, "unsafe-lock")
+        }
+        if (!lockFile.isFile) {
+            return ToolThemePackReadResult.Missing(id)
+        }
+        val jvmLock = KiyoriThemePackLibrary.jvmLockFor(root)
+        return synchronized(jvmLock) {
+            val fis = runCatching { FileInputStream(lockFile) }.getOrNull()
+                ?: return@synchronized ToolThemePackReadResult.Busy(id)
+            fis.use { stream ->
+                val sharedLock = try {
+                    stream.channel.tryLock(0L, Long.MAX_VALUE, true)
+                } catch (_: OverlappingFileLockException) {
+                    null
+                } catch (_: Throwable) {
+                    null
+                } ?: return@synchronized ToolThemePackReadResult.Busy(id)
+                try {
+                    val rawDir = File(root, id)
+                    if (isSymbolicLinkSafe(rawDir)) {
+                        return@synchronized ToolThemePackReadResult.Invalid(id, "unsafe-pack-link")
+                    }
+                    val canonicalDir = runCatching { rawDir.canonicalFile }.getOrNull()
+                        ?: return@synchronized ToolThemePackReadResult.Missing(id)
+                    if (canonicalDir != rawDir.absoluteFile || canonicalDir.parentFile != root) {
+                        return@synchronized ToolThemePackReadResult.Invalid(id, "pack-path-escape")
+                    }
+                    if (!canonicalDir.isDirectory) {
+                        return@synchronized ToolThemePackReadResult.Missing(id)
+                    }
+                    validationCountForTesting += 1
+                    val validated = runCatching {
+                        KiyoriThemePackValidator.validateFolder(canonicalDir)
+                    }.getOrElse { err ->
+                        val code = (err as? KiyoriThemePackValidationException)?.code ?: "pack-invalid"
+                        return@synchronized ToolThemePackReadResult.Invalid(id, code)
+                    }
+                    if (KiyoriThemePack.publicThemeIdFor(validated.pack.id) != publicId) {
+                        return@synchronized ToolThemePackReadResult.Invalid(id, "pack-id-mismatch")
+                    }
+                    if (expectedFingerprint != null && expectedFingerprint != validated.contentFingerprint) {
+                        return@synchronized ToolThemePackReadResult.Invalid(id, "fingerprint-mismatch")
+                    }
+                    val pack = validated.pack.copy(
+                        id = id,
+                        builtIn = false,
+                        folderPath = canonicalDir.absolutePath,
+                        assetRevision = KiyoriThemePackLibrary.revisionFromFingerprint(validated.contentFingerprint),
+                    )
+                    runCatching { onLockedVerified(pack, canonicalDir) }.onFailure { err ->
+                        val code = err.javaClass.simpleName.ifBlank { "asset-load-failed" }
+                        return@synchronized ToolThemePackReadResult.Invalid(id, code)
+                    }
+                    ToolThemePackReadResult.Verified(pack, validated.contentFingerprint)
+                } finally {
+                    runCatching { sharedLock.release() }
+                }
+            }
+        }
+    }
+
+    private fun isSymbolicLinkSafe(file: File): Boolean =
+        runCatching { Files.isSymbolicLink(file.toPath()) }.getOrDefault(false)
+}
+
+/**
+ * 在 IO 中校验未包装的宿主 `filesDir` 与 `applicationInfo.dataDir/files` 等价后再创建只读主题包读者；
+ * 若设备保护存储或路径异常导致不等价，则拒绝越权切换根目录。
+ */
+internal fun createVerifiedHostThemePackReader(
+    unwrappedDataDirPath: String?,
+    unwrappedFilesDirPath: String?,
+): KiyoriReadOnlyThemePackReader? {
+    val filesPath = unwrappedFilesDirPath?.takeIf { it.isNotBlank() } ?: return null
+    val filesDir = File(filesPath)
+    if (!unwrappedDataDirPath.isNullOrBlank()) {
+        val expectedFiles = runCatching { File(unwrappedDataDirPath, "files").canonicalFile }.getOrNull()
+        val actualFiles = runCatching { filesDir.canonicalFile }.getOrNull()
+        if (expectedFiles == null || actualFiles == null || expectedFiles != actualFiles) {
+            return null
+        }
+    }
+    return KiyoriReadOnlyThemePackReader(trustedFilesDir = filesDir)
 }

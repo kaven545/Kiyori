@@ -23,10 +23,14 @@ class IntegrationTest(unittest.TestCase):
         for marker in ("buymeacoffee.com", "COFFEE_URL", "SupportDialog", "support_coffee", "brand_logo", '"v$version"'):
             self.assertNotIn(marker, all_ui)
         main = sources["java/com/abrah/nightmare/MainActivity.kt"]
-        self.assertLess(main.index("setContent {"), main.index("SelectedModel.load("))
+        self.assertLess(main.index("setContent {"), main.index("private suspend fun prepareImageGeneration(app: android.app.Application)"))
+        self.assertLess(main.index("private suspend fun prepareImageGeneration(app: android.app.Application)"), main.index("SelectedModel.load("))
         self.assertLess(main.index("SelectedModel.load("), main.index("ModelCatalog.refreshInstalled("))
         self.assertLess(main.index("ModelCatalog.refreshInstalled("), main.index("Prefs.load("))
         self.assertIn("Dispatchers.IO", main)
+        self.assertIn("GenerationPreparation.await(app, ::prepareImageGeneration)", main)
+        self.assertNotIn("this@MainActivity", main)
+        self.assertIn("pendingOps::takeIfCurrent", main)
         # Root navigation must have exactly two full-page hosts; transient editor sheets
         # remain sheets. Counts use the existing owner rather than a parallel disk scan.
         self.assertEqual(main.count(".Page("), 2)
@@ -47,7 +51,8 @@ class IntegrationTest(unittest.TestCase):
         self.assertIn("Icons.Outlined.Memory", canvas)
         self.assertIn("Icons.Outlined.Save", canvas)
         self.assertNotIn("Icons.Outlined.Collections", canvas)
-        self.assertIn('.TopBar("图片生成", onMenu)', canvas)
+        self.assertIn('.TopBar(stringResource(R.string.kiyori_gen_title), onMenu)', canvas)
+        self.assertIn('contentDescription = stringResource(R.string.kiyori_gen_device_info)', canvas)
         # Algorithms, JNI and storage must be byte-equivalent apart from existing integration
         # rewrites; the UI transform has no authority to edit these owners.
         for name in ("Executor.kt", "ModelStorage.kt", "ImageSaver.kt", "Graph.kt"):
@@ -72,6 +77,17 @@ class IntegrationTest(unittest.TestCase):
         restored = restored[:start] + '    fun deleteSaved(name: String) {\n        store.delete(name)\n' + restored[end:]
         restored = restored.replace('        if (spec.id == SelectedModel.id && quickModelRows.any { it.selected && it.spec.id == spec.id }) return',
                                     '        if (spec.id == SelectedModel.id) return')
+        # Exit diagnostic handoff moved from VM constructor IO into GenerationPreparation.peek().
+        self.assertEqual(owner.count('crashReport = com.abrah.nightmare.embedded.GenerationPreparation.peek()'), 1)
+        init_block = owner[owner.index('    init {\n'):]
+        self.assertLess(
+            init_block.index('crashReport = com.abrah.nightmare.embedded.GenerationPreparation.peek()'),
+            init_block.index('        refreshModels()'),
+        )
+        restored = restored.replace(
+            '        crashReport = com.abrah.nightmare.embedded.GenerationPreparation.peek()',
+            '        crashReport = runCatching { CrashReport.pending(app) }.getOrNull()',
+        )
         # Diagnostics are a separate reviewed observation layer. The rest of the
         # owner still has to match upstream after removing the presentation edits.
         self.assertEqual(adapt_diagnostics(Path("HarnessViewModel.kt"), original), restored)
@@ -119,7 +135,7 @@ class IntegrationTest(unittest.TestCase):
             self.assertNotIn('name="drawer_support"', text)
             original = path.read_text(encoding="utf-8")
             self.assertEqual(original.count("Download/Nightmare"), text.count("Download/Nightmare"))
-        self.assertIn('"图片生成"', adapt(Path("LibraryScreen.kt"),
+        self.assertIn('stringResource(R.string.kiyori_gen_title)', adapt(Path("LibraryScreen.kt"),
             (subject.MODULE / "upstream/app/src/main/java/com/abrah/nightmare/ui/LibraryScreen.kt").read_text(encoding="utf-8")))
         zh = subject.MODULE / "upstream/app/src/main/res/values-zh/strings.xml"
         localized = adapt_values(zh, zh.read_text(encoding="utf-8"))

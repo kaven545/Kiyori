@@ -660,4 +660,148 @@ class KiyoriThemePackSafetyAndConsumersTest {
         bb.put(headTable)
         return bb.array()
     }
+
+    @Test
+    fun wrappedContextResolvesSubdirWhileHostRootHitsUserPack() {
+        val hostFilesDir = tempFolder.newFolder("host_files")
+        val hostBase = object : android.content.ContextWrapper(org.robolectric.RuntimeEnvironment.getApplication()) {
+            override fun getFilesDir(): File = hostFilesDir
+            override fun getApplicationContext(): android.content.Context = this
+        }
+        val webToAppWrapped = com.webtoapp.embedded.WebToAppContext.wrap(hostBase)
+        val nightmareWrapped = com.abrah.nightmare.embedded.NightmareContext.wrap(hostBase)
+
+        // 实证复现：包装上下文的 filesDir 落在各自子目录，与宿主真实 filesDir 不相等。
+        assertNotEquals(hostFilesDir.canonicalFile, webToAppWrapped.filesDir.canonicalFile)
+        assertNotEquals(hostFilesDir.canonicalFile, nightmareWrapped.filesDir.canonicalFile)
+
+        // 主进程在宿主 files/kiyori_theme_packs 安装用户主题包。
+        val hostPackRoot = File(hostFilesDir, "kiyori_theme_packs")
+        val hostLib = KiyoriThemePackLibrary(hostPackRoot)
+        val manifest = """
+            {
+              "schema": 1,
+              "id": "host-only-pack",
+              "name": "宿主主题包",
+              "palette": { "seed": "#2B6CB0" }
+            }
+        """.trimIndent()
+        val installed = hostLib.installZipBytes(
+            buildZip("theme.json" to manifest.toByteArray(Charsets.UTF_8)),
+            replaceExisting = false,
+        )
+        val expectedFp = requireNotNull(hostLib.fingerprintForId(installed.id))
+
+        // 包装上下文各自拼出的目录找不到该包；经验证宿主只读读者命中完整摘要且零写操作。
+        assertNull(KiyoriThemePackLibrary(File(webToAppWrapped.filesDir, "kiyori_theme_packs")).resolveById(installed.id))
+        assertNull(KiyoriThemePackLibrary(File(nightmareWrapped.filesDir, "kiyori_theme_packs")).resolveById(installed.id))
+
+        val reader = KiyoriReadOnlyThemePackReader(hostFilesDir)
+        val result = reader.readVerified(installed.id, expectedFp)
+        assertTrue(result is ToolThemePackReadResult.Verified)
+        val verified = result as ToolThemePackReadResult.Verified
+        assertEquals(installed.id, verified.pack.id)
+        assertEquals(expectedFp, verified.contentFingerprint)
+        assertEquals(1, reader.validationCountForTesting)
+    }
+
+    @Test
+    fun readOnlyRootNeverRecoversOrWrites() {
+        // 1. 缺失 kiyori_theme_packs 根目录：返回 Missing 且绝不创建目录或 .lock
+        val emptyFiles = tempFolder.newFolder("ro_empty_files")
+        val emptyReader = KiyoriReadOnlyThemePackReader(emptyFiles)
+        assertTrue(emptyReader.readVerified("user-missing", null) is ToolThemePackReadResult.Missing)
+        assertFalse(File(emptyFiles, "kiyori_theme_packs").exists())
+        assertEquals(0, emptyReader.validationCountForTesting)
+
+        // 2. 存在 .old-* 备份但缺失 liveDir 与 .lock：只读读者绝不触发恢复、不新建 .lock
+        val unguardedFiles = tempFolder.newFolder("ro_backup_only_files")
+        val unguardedRoot = File(unguardedFiles, "kiyori_theme_packs").apply { mkdirs() }
+        val oldDir = File(unguardedRoot, ".old-123-user-backup-only").apply { mkdirs() }
+        File(oldDir, "theme.json").writeText(
+            """{"schema":1,"id":"backup-only","name":"Backup","palette":{"seed":"#112233"}}""",
+            Charsets.UTF_8,
+        )
+        val beforeNames = unguardedRoot.list()?.sorted().orEmpty()
+        val unguardedReader = KiyoriReadOnlyThemePackReader(unguardedFiles)
+        assertTrue(unguardedReader.readVerified("user-backup-only", null) is ToolThemePackReadResult.Missing)
+        assertEquals(beforeNames, unguardedRoot.list()?.sorted().orEmpty())
+        assertFalse(File(unguardedRoot, ".lock").exists())
+        assertFalse(File(unguardedRoot, "user-backup-only").exists())
+
+        // 3. 已安装且带 .lock 的目录：只读校验不改文件清单与时间戳
+        val validFiles = tempFolder.newFolder("ro_valid_files")
+        val validRoot = File(validFiles, "kiyori_theme_packs")
+        val lib = KiyoriThemePackLibrary(validRoot)
+        val installed = lib.installZipBytes(
+            buildZip(
+                "theme.json" to """{"schema":1,"id":"stable-ro","name":"RO","palette":{"seed":"#256DB0"}}""".toByteArray(Charsets.UTF_8),
+            ),
+            replaceExisting = false,
+        )
+        val fp = requireNotNull(lib.fingerprintForId(installed.id))
+        val manifestFile = File(validRoot, "${installed.id}/theme.json")
+        val beforeMtime = manifestFile.lastModified()
+        val beforeEntries = validRoot.walkTopDown().map { it.relativeTo(validRoot).invariantSeparatorsPath }.sorted().toList()
+
+        val validReader = KiyoriReadOnlyThemePackReader(validFiles)
+        val res = validReader.readVerified(installed.id, fp)
+        assertTrue(res is ToolThemePackReadResult.Verified)
+        assertEquals(beforeMtime, manifestFile.lastModified())
+        assertEquals(
+            beforeEntries,
+            validRoot.walkTopDown().map { it.relativeTo(validRoot).invariantSeparatorsPath }.sorted().toList(),
+        )
+    }
+
+    @Test
+    fun fingerprintMismatchRejectsValidButDifferentPackAndExclusiveLockBlocksReader() {
+        val filesDir = tempFolder.newFolder("fp_mismatch_files")
+        val packRoot = File(filesDir, "kiyori_theme_packs")
+        val lib = KiyoriThemePackLibrary(packRoot)
+        val packA = lib.installZipBytes(
+            buildZip(
+                "theme.json" to """{"schema":1,"id":"swap-pack","name":"Pack A","palette":{"seed":"#114488"}}""".toByteArray(Charsets.UTF_8),
+                "bg.png" to buildMinimalPng(2, 2, 0x11, 0x44, 0x88),
+            ),
+            replaceExisting = false,
+        )
+        val fpA = requireNotNull(lib.fingerprintForId(packA.id))
+
+        // 同 ID 覆盖替换为有效包 B -> 用旧指纹 fpA 查询必须拒绝
+        lib.installZipBytes(
+            buildZip(
+                "theme.json" to """{"schema":1,"id":"swap-pack","name":"Pack B","palette":{"seed":"#882244"}}""".toByteArray(Charsets.UTF_8),
+                "bg.png" to buildMinimalPng(2, 2, 0x88, 0x22, 0x44),
+            ),
+            replaceExisting = true,
+        )
+        val fpB = requireNotNull(lib.fingerprintForId(packA.id))
+        assertNotEquals(fpA, fpB)
+
+        val reader = KiyoriReadOnlyThemePackReader(filesDir)
+        val mismatch = reader.readVerified(packA.id, fpA)
+        assertTrue(mismatch is ToolThemePackReadResult.Invalid)
+        assertEquals("fingerprint-mismatch", (mismatch as ToolThemePackReadResult.Invalid).code)
+        assertTrue(reader.readVerified(packA.id, fpB) is ToolThemePackReadResult.Verified)
+
+        // 独占写锁持有期间，只读共享锁必须显式返回 Busy
+        val lockFile = File(packRoot, ".lock")
+        RandomAccessFile(lockFile, "rw").use { raf ->
+            val exclusive = raf.channel.lock()
+            try {
+                val busy = reader.readVerified(packA.id, fpB)
+                assertTrue(busy is ToolThemePackReadResult.Busy)
+            } finally {
+                exclusive.release()
+            }
+        }
+
+        // 损坏 JSON 必须返回 Invalid，删除后必须返回 Missing
+        File(packRoot, "${packA.id}/theme.json").writeText("{broken-json", Charsets.UTF_8)
+        assertTrue(reader.readVerified(packA.id, null) is ToolThemePackReadResult.Invalid)
+
+        assertTrue(lib.deleteUserPack(packA.id))
+        assertTrue(reader.readVerified(packA.id, fpB) is ToolThemePackReadResult.Missing)
+    }
 }

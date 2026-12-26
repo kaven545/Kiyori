@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -674,36 +675,54 @@ internal fun BookInfoHeader(
                                 .map { it.trim() }
                                 .filter { it.isNotBlank() }
                         }
+                        val authorActionLabel = stringResource(R.string.action_search)
                         if (authorLabels.size > 1) {
                             FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 authorLabels.forEach { author ->
-                                    AnimatedTextLine(
-                                        text = author,
-                                        style = LegadoTheme.typography.bodyLarge,
-                                        color = LegadoTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.combinedClickable(
-                                            onClick = { onAuthorClick(false, author) },
-                                            onLongClick = { onAuthorClick(true, author) }
+                                    Box(
+                                        modifier = Modifier
+                                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                            .combinedClickable(
+                                                onClickLabel = authorActionLabel,
+                                                onLongClickLabel = authorActionLabel,
+                                                onClick = { onAuthorClick(false, author) },
+                                                onLongClick = { onAuthorClick(true, author) },
+                                            ),
+                                        contentAlignment = Alignment.CenterStart,
+                                    ) {
+                                        AnimatedTextLine(
+                                            text = author,
+                                            style = LegadoTheme.typography.bodyLarge,
+                                            color = LegadoTheme.colorScheme.onSurfaceVariant,
                                         )
-                                    )
+                                    }
                                 }
                             }
                         } else {
-                            AnimatedTextLine(
-                                text = stringResource(R.string.author_show, book.realAuthor),
-                                style = LegadoTheme.typography.bodyLarge,
-                                color = LegadoTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.combinedClickable(
-                                    onClick = { onAuthorClick(false, null) },
-                                    onLongClick = { onAuthorClick(true, null) }
+                            Box(
+                                modifier = Modifier
+                                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                    .combinedClickable(
+                                        onClickLabel = authorActionLabel,
+                                        onLongClickLabel = authorActionLabel,
+                                        onClick = { onAuthorClick(false, null) },
+                                        onLongClick = { onAuthorClick(true, null) },
+                                    ),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                AnimatedTextLine(
+                                    text = stringResource(R.string.author_show, book.realAuthor),
+                                    style = LegadoTheme.typography.bodyLarge,
+                                    color = LegadoTheme.colorScheme.onSurfaceVariant,
                                 )
-                            )
+                            }
                         }
                         Box(
                             modifier = Modifier
-                                .heightIn(min = 32.dp)
+                                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                 .clickable(onClick = onOriginClick),
                             contentAlignment = Alignment.CenterStart,
                         ) {

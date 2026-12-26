@@ -40,6 +40,7 @@ internal object ReaderMistDimensions {
 internal fun rememberReaderMistTokens(
     darkTheme: Boolean = LegadoTheme.isDark,
 ): ReaderMistTokens? {
+    io.legado.app.embedded.LocalReaderFrame.current?.mist?.let { return it }
     val provided = LocalReaderMistTokens.current
     if (provided != null) return provided
     val design = LocalReaderDesign.current ?: return null

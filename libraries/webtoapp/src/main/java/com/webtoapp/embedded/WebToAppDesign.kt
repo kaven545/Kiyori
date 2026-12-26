@@ -2,6 +2,7 @@ package com.webtoapp.embedded
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.ColumnScope
@@ -66,6 +67,37 @@ interface WebToAppChrome {
         onDismissRequest: () -> Unit,
         gesturesEnabled: Boolean = true,
         content: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit,
+    )
+
+    @Composable
+    fun GuardedDrawer(
+        onDismiss: () -> Unit,
+        enabled: Boolean,
+        body: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit,
+    ) {
+        ModalBottomDrawer(
+            onDismissRequest = { if (enabled) onDismiss() },
+            gesturesEnabled = enabled,
+            content = body,
+        )
+    }
+
+    @Composable
+    fun ToolRow(
+        icon: ImageVector,
+        title: String,
+        subtitle: String,
+        onClick: () -> Unit,
+    )
+
+    @Composable
+    fun StudioSwitch(
+        checked: Boolean,
+        change: (Boolean) -> Unit,
+        modifier: Modifier = Modifier,
+        enabled: Boolean = true,
+        thumb: (@Composable () -> Unit)? = null,
+        source: MutableInteractionSource,
     )
 
     @Composable
@@ -194,6 +226,7 @@ object WebToAppDesign {
     private var chrome: WebToAppChrome? = null
     private var appearance by mutableStateOf<Intent?>(null)
     private var hostLanguageTag by mutableStateOf<String?>(null)
+    private var lastAcceptedRevision = Long.MIN_VALUE
 
     val isInstalled: Boolean get() = chrome != null
     val currentHostLanguageTag: String? get() = hostLanguageTag
@@ -202,41 +235,44 @@ object WebToAppDesign {
         chrome = value
     }
 
+    @androidx.annotation.VisibleForTesting
+    fun resetForTest() {
+        chrome = null
+        appearance = null
+        hostLanguageTag = null
+        lastAcceptedRevision = Long.MIN_VALUE
+    }
+
     fun accept(intent: Intent?) {
-        if (intent == null) return
+        acceptAdmittedLanguageTag(intent)
+    }
+
+    internal fun acceptAdmittedLanguageTag(intent: Intent?): String? {
+        if (intent == null) return null
+        val hasRevision = intent.hasExtra("kiyori.appearance.revision")
+        if (hasRevision) {
+            val revision = intent.getLongExtra("kiyori.appearance.revision", Long.MIN_VALUE)
+            if (revision < lastAcceptedRevision) {
+                return null
+            }
+            lastAcceptedRevision = revision
+        }
         if (intent.hasExtra("kiyori.appearance.system") ||
             intent.hasExtra("kiyori.appearance.dark") ||
-            intent.hasExtra("kiyori.appearance.revision")
+            hasRevision
         ) {
             appearance = Intent(intent)
         }
-        intent.getStringExtra(EXTRA_HOST_LANGUAGE)?.takeIf { it.isNotBlank() }?.let {
-            hostLanguageTag = it
+        val admittedTag = intent.getStringExtra(EXTRA_HOST_LANGUAGE)?.takeIf { it.isNotBlank() }
+        if (admittedTag != null) {
+            hostLanguageTag = admittedTag
         }
+        return admittedTag
     }
 
     /** 将 Kiyori 语言设置（或系统语言）稳定映射到 WebToApp 内置语言枚举。 */
-    fun resolveHostAppLanguage(): AppLanguage {
-        val raw = hostLanguageTag?.trim().orEmpty()
-        val lang = if (raw.isBlank() || raw.equals("auto", ignoreCase = true)) {
-            Locale.getDefault().language.lowercase(Locale.ROOT)
-        } else {
-            raw.replace('_', '-').substringBefore('-').lowercase(Locale.ROOT)
-        }
-        return when (lang) {
-            "zh" -> AppLanguage.CHINESE
-            "en" -> AppLanguage.ENGLISH
-            "ko" -> AppLanguage.KOREAN
-            "es" -> AppLanguage.SPANISH
-            "pt" -> AppLanguage.PORTUGUESE
-            "ja" -> AppLanguage.JAPANESE
-            "fr" -> AppLanguage.FRENCH
-            "de" -> AppLanguage.GERMAN
-            "ru" -> AppLanguage.RUSSIAN
-            "ar" -> AppLanguage.ARABIC
-            else -> AppLanguage.ENGLISH
-        }
-    }
+    fun resolveHostAppLanguage(rawTag: String? = hostLanguageTag): AppLanguage =
+        StudioStartupLanguage.mapTagToAppLanguage(rawTag)
 
     fun hostLanguageDisplayLabel(): String {
         val raw = hostLanguageTag?.trim().orEmpty()
@@ -306,6 +342,53 @@ object WebToAppDesign {
             onDismissRequest = onDismissRequest,
             gesturesEnabled = gesturesEnabled,
             content = content,
+        )
+    }
+
+    @Composable
+    fun GuardedDrawer(
+        onDismiss: () -> Unit,
+        enabled: Boolean,
+        body: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit,
+    ) {
+        checkNotNull(chrome).GuardedDrawer(
+            onDismiss = onDismiss,
+            enabled = enabled,
+            body = body,
+        )
+    }
+
+    @Composable
+    fun ToolRow(
+        icon: ImageVector,
+        title: String,
+        subtitle: String,
+        onClick: () -> Unit,
+    ) {
+        checkNotNull(chrome).ToolRow(
+            icon = icon,
+            title = title,
+            subtitle = subtitle,
+            onClick = onClick,
+        )
+    }
+
+    @Composable
+    fun StudioSwitch(
+        checked: Boolean,
+        change: (Boolean) -> Unit,
+        modifier: Modifier = Modifier,
+        enabled: Boolean = true,
+        thumb: (@Composable () -> Unit)? = null,
+        source: MutableInteractionSource,
+    ) {
+        checkNotNull(chrome).StudioSwitch(
+            checked = checked,
+            change = change,
+            modifier = modifier,
+            enabled = enabled,
+            thumb = thumb,
+            source = source,
         )
     }
 

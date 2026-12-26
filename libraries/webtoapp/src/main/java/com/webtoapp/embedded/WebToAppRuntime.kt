@@ -18,12 +18,13 @@ object WebToAppRuntime {
         check(ownsProcess(process, application.packageName))
         if (delegate != null) return
         WebToAppProxyBridge.install(application)
-        if (process == "${application.packageName}:webtoapp" && android.os.Build.VERSION.SDK_INT >= 28) {
+        val isStudioProcess = process == "${application.packageName}:webtoapp"
+        if (isStudioProcess && android.os.Build.VERSION.SDK_INT >= 28) {
             WebView.setDataDirectorySuffix("webtoapp")
         }
         val runtime = WebToAppApplication()
         delegate = runtime
-        runtime.initializeEmbedded(application)
+        runtime.initializeEmbedded(application, isStudioProcess)
     }
     @Synchronized
     fun createSigner(application: Context): com.webtoapp.core.apkbuilder.JarSigner {
@@ -58,12 +59,27 @@ abstract class WebToAppDocumentsProvider : android.provider.DocumentsProvider() 
 
 open class WebToAppComponentActivity : androidx.activity.ComponentActivity() {
     override fun attachBaseContext(base: Context) { super.attachBaseContext(WebToAppContext.wrap(base)) }
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        // MainActivity 自行接宿主快照与首读，其他同进程直接入口沿用原同步语言契约。
+        if (this !is com.webtoapp.ui.MainActivity) {
+            StudioStartupLanguage.requireSavedForDirectEntry(this)
+        }
+        super.onCreate(savedInstanceState)
+    }
 }
 
 open class WebToAppCompatActivity : androidx.appcompat.app.AppCompatActivity() {
     override fun attachBaseContext(base: Context) { super.attachBaseContext(WebToAppContext.wrap(base)) }
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        StudioStartupLanguage.requireSavedForDirectEntry(this)
+        super.onCreate(savedInstanceState)
+    }
 }
 
 abstract class WebToAppService : android.app.Service() {
     override fun attachBaseContext(base: Context) { super.attachBaseContext(WebToAppContext.wrap(base)) }
+    override fun onCreate() {
+        StudioStartupLanguage.requireSavedForDirectEntry(this)
+        super.onCreate()
+    }
 }

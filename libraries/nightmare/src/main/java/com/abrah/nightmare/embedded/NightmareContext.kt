@@ -12,6 +12,9 @@ class NightmareContext(base: Context) : ContextWrapper(base) {
     private var languageTags: String? = null
     private var sourceConfiguration: Configuration? = null
     private var languageResources: Resources? = null
+
+    @Synchronized
+    internal fun currentAppliedTags(): String = languageTags.orEmpty()
     companion object {
         /** Activity、Application 与 Provider 可能互相委托，必须只应用一次路径命名空间。 */
         fun wrap(context: Context): Context {
@@ -46,7 +49,8 @@ class NightmareContext(base: Context) : ContextWrapper(base) {
     @Synchronized
     override fun getResources(): Resources {
         val original = baseContext.resources
-        val tags = getSharedPreferences(NightmareLocales.PREFS, MODE_PRIVATE).getString(NightmareLocales.TAGS, "") ?: ""
+        // 共读进程内最后确认 tags，不取写锁等待 IO，避免失败 commit 改写 SP 内存后误用未确认语言。
+        val tags = NightmareLocales.confirmedTags(this)
         if (tags.isEmpty()) return original
         // 同时跟随语言、方向、密度与字体缩放变化；不在每次 stringResource 时创建配置上下文。
         val cached = languageResources

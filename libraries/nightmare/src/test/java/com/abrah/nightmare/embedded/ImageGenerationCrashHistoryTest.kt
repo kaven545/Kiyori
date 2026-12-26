@@ -5,6 +5,7 @@ import android.app.ApplicationExitInfo
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.abrah.nightmare.CrashReport
+import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -12,21 +13,49 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import org.robolectric.util.ReflectionHelpers
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.InputStream
+import java.util.concurrent.atomic.AtomicBoolean
+
+@Implements(ApplicationExitInfo::class)
+class TestTraceApplicationExitInfoShadow {
+    companion object {
+        @Volatile
+        var traceStream: InputStream? = null
+    }
+
+    @Implementation
+    fun getTraceInputStream(): InputStream? = traceStream
+}
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "zh-rCN")
+@Config(sdk = [35], qualifiers = "zh-rCN", shadows = [TestTraceApplicationExitInfoShadow::class])
 class ImageGenerationCrashHistoryTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val manager get() = context.getSystemService(ActivityManager::class.java)
     private val now = System.currentTimeMillis()
 
     @Before fun reset() {
+        TestTraceApplicationExitInfoShadow.traceStream = null
         CrashReport.clear(context)
+        File(context.filesDir, "last-crash.txt").delete()
         context.getSharedPreferences("crash-report", Context.MODE_PRIVATE).edit().clear().commit()
     }
 
-    private fun exit(process: String?, reason: Int, at: Long = now, detail: String = "crash"): ApplicationExitInfo {
+    @After fun tearDown() {
+        TestTraceApplicationExitInfoShadow.traceStream = null
+    }
+
+    private fun exit(
+        process: String?,
+        reason: Int,
+        at: Long = now,
+        detail: String = "crash",
+    ): ApplicationExitInfo {
         val info = ReflectionHelpers.newInstance(ApplicationExitInfo::class.java)
         ReflectionHelpers.setField(info, "mProcessName", process)
         ReflectionHelpers.setField(info, "mReason", reason)
@@ -77,6 +106,31 @@ class ImageGenerationCrashHistoryTest {
 
     @Test fun missingProcessIdentityCannotBeAttributedToImageGeneration() {
         exit(null, ApplicationExitInfo.REASON_CRASH)
+        exit("", ApplicationExitInfo.REASON_CRASH_NATIVE, now + 1)
         assertNull(CrashReport.pending(context))
+    }
+
+    @Test fun longTraceIsPreservedAndTraceStreamIsClosed() {
+        val closed = AtomicBoolean(false)
+        val payload = buildString {
+            repeat(500) { append("frame #$it native_backtrace_line\n") }
+        }
+        TestTraceApplicationExitInfoShadow.traceStream =
+            object : ByteArrayInputStream(payload.toByteArray(Charsets.UTF_8)) {
+                override fun close() {
+                    closed.set(true)
+                    super.close()
+                }
+            }
+        exit(
+            process = "${context.packageName}:nightmare",
+            reason = ApplicationExitInfo.REASON_CRASH_NATIVE,
+            at = now,
+            detail = "SIGABRT",
+        )
+        val report = requireNotNull(CrashReport.pending(context))
+        assertTrue("Trace stream must be closed after reading", closed.get())
+        assertTrue(requireNotNull(report.trace).contains("frame #499"))
+        assertFalse(File(context.filesDir, "last-crash.txt").exists())
     }
 }

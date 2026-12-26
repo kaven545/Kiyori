@@ -1,11 +1,14 @@
 package com.abrah.nightmare.embedded
 
+import android.content.Context
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.test.core.app.ApplicationProvider
+import com.abrah.nightmare.R
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.*
 import org.junit.Rule
@@ -19,6 +22,11 @@ import org.robolectric.annotation.Config
 class ImageGenerationStartupTest {
     @get:Rule val rule = createComposeRule()
 
+    private fun res(id: Int, vararg args: Any): String {
+        val ctx = NightmareContext.wrap(ApplicationProvider.getApplicationContext<Context>())
+        return if (args.isEmpty()) ctx.getString(id) else ctx.getString(id, *args)
+    }
+
     @Test fun workbenchWaitsForInitializationWhileTheFirstFrameProvidesFeedback() {
         val prepared = CompletableDeferred<Unit>()
         var created = false
@@ -30,13 +38,14 @@ class ImageGenerationStartupTest {
                 }
             }
         }
-        rule.onNodeWithText("正在准备图片生成…").assertIsDisplayed()
+        val preparing = res(R.string.kiyori_gen_startup_preparing)
+        rule.onNodeWithText(preparing).assertIsDisplayed()
         rule.onNodeWithText("Ready workbench").assertDoesNotExist()
         assertFalse(created)
         prepared.complete(Unit)
         rule.onNodeWithText("Ready workbench").assertIsDisplayed()
         assertTrue(created)
-        rule.onNodeWithText("正在准备图片生成…").assertDoesNotExist()
+        rule.onNodeWithText(preparing).assertDoesNotExist()
     }
 
     @Test fun failureDoesNotCreateAPartiallyInitializedWorkbenchAndRetryCanRecover() {
@@ -48,10 +57,11 @@ class ImageGenerationStartupTest {
                 }
             }
         }
-        rule.onNodeWithText("准备失败").assertIsDisplayed()
-        rule.onNodeWithText("fixture initialization failed").assertIsDisplayed()
+        rule.onNodeWithText(res(R.string.kiyori_gen_startup_failed_title)).assertIsDisplayed()
+        rule.onNodeWithText(res(R.string.kiyori_gen_startup_failed_detail, "PREPARE_FAILED")).assertIsDisplayed()
+        rule.onNodeWithText("fixture initialization failed").assertDoesNotExist()
         rule.onNodeWithText("Ready workbench").assertDoesNotExist()
-        rule.onNodeWithText("重新准备").performClick()
+        rule.onNodeWithText(res(R.string.kiyori_gen_startup_retry)).performClick()
         rule.onNodeWithText("Ready workbench").assertIsDisplayed()
         assertEquals(2, attempts)
     }
@@ -68,7 +78,7 @@ class ImageGenerationStartupTest {
                 }) { Text("Unexpected workbench") }
             }
         }
-        rule.onNodeWithText("正在准备图片生成…").assertIsDisplayed()
+        rule.onNodeWithText(res(R.string.kiyori_gen_startup_preparing)).assertIsDisplayed()
         assertTrue(started.isCompleted)
         rule.runOnIdle { show = false }
         rule.waitForIdle()

@@ -110,4 +110,48 @@ class KiyoriReaderChromeTest {
             } finally { dialog.dismiss(); controller.pause().stop().destroy() }
         }
     }
+
+    @Test fun legacySheetFollowsHostDarkOverrideAndRecolorsWithoutAccumulatingPadding() {
+        compose.runOnUiThread {
+            KiyoriReaderChrome.resetLegacySheetStateForTest()
+            val controller = org.robolectric.Robolectric.buildActivity(ComponentActivity::class.java)
+            controller.get().setTheme(R.style.KiyoriReaderTheme)
+            controller.setup().visible()
+            val dialog = BottomSheetDialog(controller.get(), R.style.KiyoriReaderBottomSheetDialog)
+            val content = TextView(dialog.context).apply { text = "宿主题覆盖弹层" }
+            dialog.setContentView(content)
+            dialog.show()
+            try {
+                // 系统为浅色，但宿主强制深色：旧弹层必须使用宿主深色而不是系统浅色
+                val darkMist = com.kiyori.design.theme.resolveKiyoriMistBackdropColors(isDark = true)
+                val lightMist = com.kiyori.design.theme.resolveKiyoriMistBackdropColors(isDark = false)
+                KiyoriReaderChrome.updateActiveLegacyPaletteForHost(isDark = true, mist = darkMist)
+                val behavior = dialog.behavior
+
+                KiyoriReaderChrome.styleLegacySheet(dialog)
+                val sheet = requireNotNull(
+                    dialog.findViewById<android.widget.FrameLayout>(com.google.android.material.R.id.design_bottom_sheet),
+                )
+                val initialPadding = sheet.paddingTop
+                val firstBg = sheet.background as android.graphics.drawable.LayerDrawable
+                val firstFillColor = (firstBg.getDrawable(0) as android.graphics.drawable.GradientDrawable).color?.defaultColor
+
+                // 连续换为宿主浅色并再次调用 styleLegacySheet：必须重绘背景且不叠加 28dp 间距或重复拉柄
+                KiyoriReaderChrome.updateActiveLegacyPaletteForHost(isDark = false, mist = lightMist)
+                KiyoriReaderChrome.styleLegacySheet(dialog)
+                val secondBg = sheet.background as android.graphics.drawable.LayerDrawable
+                val secondFillColor = (secondBg.getDrawable(0) as android.graphics.drawable.GradientDrawable).color?.defaultColor
+
+                assertEquals(initialPadding, sheet.paddingTop)
+                assertEquals(2, sheet.childCount)
+                assertSame(behavior, dialog.behavior)
+                assertNotEquals("宿主深浅切换必须重新着色旧弹层背景", firstFillColor, secondFillColor)
+            } finally {
+                dialog.dismiss()
+                controller.pause().stop().destroy()
+                KiyoriReaderChrome.resetLegacySheetStateForTest()
+            }
+            assertEquals(0, KiyoriReaderChrome.activeLegacySheetSubscriberCountForTest())
+        }
+    }
 }

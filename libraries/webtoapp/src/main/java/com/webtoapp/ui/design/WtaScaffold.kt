@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -39,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.webtoapp.core.i18n.Strings
+import com.webtoapp.embedded.LocalWtaScaffoldConsumeInsets
 import com.webtoapp.embedded.WebToAppDesign
 
 /**
@@ -101,11 +103,13 @@ fun WtaScreen(
             floatingActionButton = floatingActionButton,
             floatingActionButtonPosition = floatingActionButtonPosition,
         ) { padding ->
+            val consumeInsets = LocalWtaScaffoldConsumeInsets.current
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(containerColor)
                     .padding(padding)
+                    .then(if (consumeInsets) Modifier.consumeWindowInsets(padding) else Modifier)
                     .padding(contentPadding),
             ) {
                 // 外层 Box 已完整消费 Scaffold 的顶栏/底栏/系统栏内边距，

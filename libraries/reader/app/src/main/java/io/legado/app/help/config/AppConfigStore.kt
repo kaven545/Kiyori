@@ -1,18 +1,22 @@
 package io.legado.app.help.config
 
 import android.content.Context
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.emptyPreferences
 import io.legado.app.data.repository.dataStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -39,43 +43,85 @@ import io.legado.app.utils.stackTraceStr
  */
 object AppConfigStore {
 
-    @Volatile
-    private var core: PendingOverlayCore? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val controller = ReaderConfigBootController<DataStore<Preferences>>(
+        scope = scope,
+        buildCore = { dataStore, initial -> buildCore(dataStore, initial) },
+    )
+
+    /** 持续收集期间发生 IO 读取失败时发布的脱敏错误类型，不以空偏好覆盖已有真值。 */
+    internal val readError: StateFlow<String?> get() = controller.readError
+
+    internal val currentGeneration: Long
+        get() = controller.currentGeneration
+
+    internal val isInitialized: Boolean
+        get() = controller.core != null
+
+    /**
+     * 发起一次进程级单飞首读，IO 失败直接向上传播而不伪装成空库。
+     * 调用方需配合 [installOnce] 发布快照，或失败时调用 [clearFailedFlight] 后显式重试。
+     */
+    internal fun begin(context: Context): Deferred<Preferences> {
+        val store = context.applicationContext.dataStore
+        return controller.begin { store.data }
+    }
+
+    /**
+     * 将同代单飞首读结果安装为唯一 [PendingOverlayCore] 并启动单一回灌 collector。
+     * 重复调用或过期任务返回 false，绝不重建 core。
+     */
+    internal fun installOnce(
+        context: Context,
+        task: Deferred<Preferences>,
+        initial: Preferences,
+    ): Boolean {
+        val store = context.applicationContext.dataStore
+        return controller.installOnce(
+            task = task,
+            initial = initial,
+            dataStore = store,
+            observeFlow = { store.data },
+        )
+    }
+
+    /** 仅当首读尚未安装且对应单飞任务已失败或取消时清空，允许上层显式重试。 */
+    internal fun clearFailedFlight(task: Deferred<Preferences>): Boolean =
+        controller.clearFailedFlight(task)
 
     /**
      * 在 App.onCreate 首行调用，先于一切设置读取（主题初始化等）。
      * runBlocking 首读会触发 DataStore 迁移，与旧版首个 PrefDelegate 构造时的行为一致，
-     * 只是显式提前且全程只做一次。
+     * 只是显式提前且全程只做一次；首读 IO 失败不再吞成空偏好。
      */
     fun init(context: Context) {
-        if (core != null) return
-        val dataStore = context.applicationContext.dataStore
-        val initial = runBlocking {
-            dataStore.data
-                .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
-                .first()
+        if (controller.core != null) return
+        val job = begin(context)
+        val initial = try {
+            runBlocking { job.await() }
+        } catch (t: Throwable) {
+            clearFailedFlight(job)
+            throw t
         }
-        val newCore = PendingOverlayCore(
-            initial = initial,
-            launchWrite = { SettingsWriter.launchWrite(it) },
-            persist = { key, value -> dataStore.edit { it.setPrefValue(key, value) } },
-            persistAll = { values ->
-                dataStore.edit { prefs ->
-                    values.forEach { (key, value) -> prefs.setPrefValue(key, value) }
-                }
-            },
-        )
-        core = newCore
-        scope.launch {
-            dataStore.data
-                .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
-                .collect { newCore.onEmission(it) }
-        }
+        installOnce(context, job, initial)
     }
 
+    private fun buildCore(
+        dataStore: DataStore<Preferences>,
+        initial: Preferences,
+    ): PendingOverlayCore = PendingOverlayCore(
+        initial = initial,
+        launchWrite = { SettingsWriter.launchWrite(it) },
+        persist = { key, value -> dataStore.edit { it.setPrefValue(key, value) } },
+        persistAll = { values ->
+            dataStore.edit { prefs ->
+                values.forEach { (key, value) -> prefs.setPrefValue(key, value) }
+            }
+        },
+    )
+
     private fun requireCore(): PendingOverlayCore =
-        checkNotNull(core) { "AppConfigStore 未初始化，应在 App.onCreate 首行调用 init()" }
+        checkNotNull(controller.core) { "AppConfigStore 未初始化，应在 App.onCreate 首行调用 init()" }
 
     /** 当前生效的设置快照（DataStore 落盘状态 + 未落盘写入叠加） */
     val preferences: Preferences get() = requireCore().preferencesFlow.value
@@ -300,5 +346,91 @@ internal class PendingOverlayCore(
         val prefs = snapshot.toMutablePreferences()
         pending.forEach { (key, write) -> prefs.setPrefValue(key, write.value) }
         _preferences.value = prefs.toPreferences()
+    }
+}
+
+/**
+ * 首读单飞、代际隔离与持续回灌控制器，与 Android Context 解耦以便 JVM 并发与失败竞态测试。
+ */
+internal class ReaderConfigBootController<S>(
+    private val scope: CoroutineScope,
+    private val buildCore: (S, Preferences) -> PendingOverlayCore,
+) {
+    private val startLock = Any()
+
+    @Volatile
+    var core: PendingOverlayCore? = null
+        private set
+
+    private var generation = 0L
+    private var flight: Deferred<Preferences>? = null
+    private var collectorJob: Job? = null
+    private val _readError = MutableStateFlow<String?>(null)
+    val readError: StateFlow<String?> = _readError.asStateFlow()
+
+    val currentGeneration: Long
+        get() = synchronized(startLock) { generation }
+
+    fun begin(openDataFlow: () -> Flow<Preferences>): Deferred<Preferences> {
+        return synchronized(startLock) {
+            flight ?: scope.async { openDataFlow().first() }.also { flight = it }
+        }
+    }
+
+    fun installOnce(
+        task: Deferred<Preferences>,
+        initial: Preferences,
+        dataStore: S,
+        observeFlow: () -> Flow<Preferences>,
+    ): Boolean {
+        synchronized(startLock) {
+            if (task !== flight || core != null) return false
+            val installed = buildCore(dataStore, initial)
+            core = installed
+            _readError.value = null
+            val epoch = generation
+            observeInstalledLocked(installed, epoch, observeFlow)
+            return true
+        }
+    }
+
+    fun clearFailedFlight(task: Deferred<Preferences>): Boolean {
+        return synchronized(startLock) {
+            if (core != null || flight !== task) return false
+            if (!task.isCompleted) return false
+            flight = null
+            generation += 1L
+            true
+        }
+    }
+
+    private fun observeInstalledLocked(
+        installed: PendingOverlayCore,
+        epoch: Long,
+        observeFlow: () -> Flow<Preferences>,
+    ) {
+        collectorJob?.cancel()
+        collectorJob = scope.launch {
+            try {
+                observeFlow().collect { prefs ->
+                    val current = synchronized(startLock) {
+                        core === installed && generation == epoch
+                    }
+                    if (!current) return@collect
+                    _readError.value = null
+                    installed.onEmission(prefs)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (io: IOException) {
+                val current = synchronized(startLock) {
+                    core === installed && generation == epoch
+                }
+                if (current) {
+                    _readError.value = io.javaClass.simpleName
+                    LogUtils.e("AppConfigStore", "DataStore collect failed type=${io.javaClass.simpleName}")
+                }
+            }
+        }
     }
 }

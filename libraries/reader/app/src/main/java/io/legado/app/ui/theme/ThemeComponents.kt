@@ -277,10 +277,12 @@ fun MaterialThemeWrapper(
     val colorScheme = themeColors.colorScheme
     
     val hostDesign = LocalReaderDesign.current
+    val readerFrame = io.legado.app.embedded.LocalReaderFrame.current
     val hostAppearance = io.legado.app.embedded.ReaderDesignOwner.appearance
     val context = androidx.compose.ui.platform.LocalContext.current
-    val materialTypography = remember(customFontFamily, hostDesign, hostAppearance, context) {
+    val materialTypography = remember(customFontFamily, readerFrame, hostDesign, hostAppearance, context) {
         val base = when {
+            readerFrame != null -> readerFrame.typography
             hostDesign?.typographyFactory != null && hostAppearance != null ->
                 hostDesign.typographyFactory.invoke(context, hostAppearance)
             hostDesign != null -> hostDesign.typography
@@ -306,8 +308,8 @@ fun MaterialThemeWrapper(
         }
     }
 
-    val resolvedShapes = remember(shapes, hostDesign, hostAppearance) {
-        shapes ?: hostDesign?.resolveShapes(hostAppearance) ?: Shapes()
+    val resolvedShapes = remember(shapes, readerFrame, hostDesign, hostAppearance) {
+        shapes ?: readerFrame?.shapes ?: hostDesign?.resolveShapes(hostAppearance) ?: Shapes()
     }
 
     MaterialExpressiveTheme(

@@ -275,6 +275,7 @@ fun MainScreen(
     val isUnlabeled = labelVisibilityMode == "unlabeled"
     // 主屏状态来自持久化偏好；宿主设计约束也必须在这里生效，避免旧玻璃底栏绕过主题投影。
     val readerDesign = io.legado.app.embedded.LocalReaderDesign.current
+    val readerFrame = io.legado.app.embedded.LocalReaderFrame.current
     val isEmbeddedKiyori = readerDesign != null
     val hostAppearance = io.legado.app.embedded.ReaderDesignOwner.appearance
     val useEmbeddedKiyoriFloatingBar = isEmbeddedKiyori && !useRail && mainUiState.showBottomView
@@ -287,8 +288,9 @@ fun MainScreen(
             mainUiState.useFloatingBottomBarLiquidGlass &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val useEmbeddedLiquidGlass = useEmbeddedKiyoriFloatingBar &&
-            (hostAppearance?.let { it.liquidGlassEnabled && !it.reduceTransparency } ?: true) &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+            (readerFrame?.realtime
+                ?: ((hostAppearance?.let { it.liquidGlassEnabled && !it.reduceTransparency } ?: true) &&
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU))
     var floatingFooterHeight by remember { mutableStateOf(0.dp) }
     var embeddedFloatingFooterHeight by remember { mutableStateOf(96.dp) }
     val alwaysShowLabel = labelVisibilityMode == "labeled"
@@ -696,8 +698,11 @@ fun MainScreen(
                 if (useEmbeddedKiyoriFloatingBar) {
                     val provideGlassBackdrop: @Composable (@Composable () -> Unit) -> Unit = { body ->
                         val chrome = readerDesign?.chrome
-                        if (chrome != null && useEmbeddedLiquidGlass) {
-                            chrome.ProvideLiquidGlassBackdrop(floatingBarBackdrop, body)
+                        if (chrome != null) {
+                            chrome.ProvideLiquidGlassBackdrop(
+                                if (useEmbeddedLiquidGlass) floatingBarBackdrop else null,
+                                body,
+                            )
                         } else {
                             body()
                         }

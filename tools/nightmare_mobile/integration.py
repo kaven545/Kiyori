@@ -248,11 +248,18 @@ def stage(output: Path) -> None:
                 t = replace_once(t, 'if (intent.component?.className != "$packageName.HarnessEntry") return',
                     'if (intent.component?.className != "com.abrah.nightmare.HarnessEntry") return', "harness-identity")
                 t = replace_once(t, 'val vm: HarnessViewModel = viewModel()',
-                    'val vm: HarnessViewModel = viewModel()\n'
+                    'val vm: HarnessViewModel = androidx.lifecycle.viewmodel.compose.viewModel<HarnessViewModel> {\n'
+                    '                val epoch = com.abrah.nightmare.embedded.GenerationPreparation.currentEpoch()\n'
+                    '                HarnessViewModel(app).also {\n'
+                    '                    com.abrah.nightmare.embedded.GenerationPreparation.acknowledge(epoch)\n'
+                    '                }\n'
+                    '            }\n'
                     '            androidx.compose.runtime.LaunchedEffect(hostIntent) {\n'
-                    '                com.abrah.nightmare.embedded.applyInitialImageGenerationView(\n'
-                    '                    vm, intent.getStringExtra("nightmare.initial_view"))\n'
-                    '                intent.removeExtra("nightmare.initial_view")\n'
+                    '                val initial = hostIntent?.getStringExtra("nightmare.initial_view")\n'
+                    '                if (initial != null) {\n'
+                    '                    com.abrah.nightmare.embedded.applyInitialImageGenerationView(vm, initial)\n'
+                    '                    hostIntent?.removeExtra("nightmare.initial_view")\n'
+                    '                }\n'
                     '            }', "initial-destination")
             if p.name in {"OpService.kt", "BackendKeepAliveService.kt", "ApiService.kt"}:
                 name = p.stem
@@ -323,7 +330,13 @@ def stage(output: Path) -> None:
         t = t.replace('File("build/', 'File("${System.getProperty("nightmare.test.output")}/build/')
         if p.name == "NarrowPhoneTest.kt":
             # 原说明按钮已由当前设备信息入口替代，继续逐一测量所有实际控件的可见宽度。
-            t = replace_once(t, '"What the three views are"', '"设备信息"', "device-info-width-test")
+            t = replace_once(
+                t,
+                '"What the three views are"',
+                'androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()'
+                '.getString(com.abrah.nightmare.R.string.kiyori_gen_device_info)',
+                "device-info-width-test",
+            )
         if p.name == "LoadReadoutTest.kt":
             # 每个场景释放自己启动的任务；不能让上一场景持有全局 RunLock 污染下一个。
             t = replace_once(t, 'class LoadReadoutTest {', '''class LoadReadoutTest {

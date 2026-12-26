@@ -452,7 +452,7 @@ fun AiChatScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    SmallPlainButton(
+                                    IconButton(
                                         onClick = {
                                             scope.launch {
                                                 val lastIndex =
@@ -463,18 +463,27 @@ fun AiChatScreen(
                                                 shouldStickToBottom = true
                                             }
                                         },
-                                        icon = Icons.Default.KeyboardArrowDown,
-                                        contentDescription = stringResource(
-                                            R.string.ai_scroll_to_bottom
-                                        ),
-                                        modifier = Modifier
-                                            .size(36.dp)
-                                            .clip(RoundedCornerShape(18.dp))
-                                            .background(
-                                                mistTokens?.chromeFill
-                                                    ?: LegadoTheme.colorScheme.surfaceVariant
+                                        modifier = Modifier.size(48.dp),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    mistTokens?.chromeFill
+                                                        ?: LegadoTheme.colorScheme.surfaceVariant
+                                                ),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.KeyboardArrowDown,
+                                                contentDescription = stringResource(
+                                                    R.string.ai_scroll_to_bottom
+                                                ),
+                                                tint = LegadoTheme.colorScheme.onSurfaceVariant,
                                             )
-                                    )
+                                        }
+                                    }
                                 }
                                 Spacer(modifier = Modifier.height(8.dp))
                             }

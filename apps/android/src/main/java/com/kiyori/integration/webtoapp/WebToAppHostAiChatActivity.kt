@@ -53,6 +53,7 @@ import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.data.repository.ChatHistoryManager
 import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.KiyoriSettingsTheme
+import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.chat.screens.AIChatScreen
 import com.kiyori.feature.chat.viewmodel.ChatViewModel
 import com.kiyori.feature.settings.screens.ModelConfigScreen
@@ -62,8 +63,8 @@ import com.kiyori.platform.lifecycle.MainApplicationInitialization
 import com.kiyori.platform.util.NetworkUtils
 import com.kiyori.runtime.extensions.toolpkg.PackageManager
 import com.kiyori.runtime.tools.AIToolHandler
+import com.kiyori.ui.components.KiyoriCompactTopBar
 import com.kiyori.ui.components.KiyoriDrawerNetworkStatus
-import com.kiyori.ui.components.KiyoriTopBarActions
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.LocalKiyoriDrawerNetworkStatus
 import com.kiyori.ui.components.RouteBackGuardRegistry
@@ -237,8 +238,10 @@ private fun WebToAppHostAiChatContent(
         mutableStateOf<Int?>(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
     }
     var currentScreenUsesImePadding by remember { mutableStateOf(false) }
-    val barBg = MaterialTheme.colorScheme.surface
+    val mist = kiyoriMistBackdropColors()
     val barFg = MaterialTheme.colorScheme.onSurface
+    val chatHostTitle = customChatTitle?.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.kiyori_ai_settings_title)
 
     val openCurrentFileManager = remember(currentWorkspacePath, onOpenFileManager) {
         { onOpenFileManager(currentWorkspacePath) }
@@ -259,61 +262,48 @@ private fun WebToAppHostAiChatContent(
         Box(Modifier.fillMaxSize()) {
             Scaffold(
                 topBar = {
-                    Column {
-                        TopAppBar(
-                            windowInsets = WindowInsets.safeDrawing.only(
-                                WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
-                            ),
-                            title = {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                    KiyoriCompactTopBar(
+                        title = chatHostTitle,
+                        containerColor = mist.chromeFill,
+                        showBottomHairline = true,
+                        windowInsets = WindowInsets.safeDrawing.only(
+                            WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
+                        ),
+                        navigationSlot = {
+                            IconButton(onClick = { isAiDrawerOpen = true }) {
+                                Icon(
+                                    imageVector = Icons.Default.Menu,
+                                    contentDescription = stringResource(id = R.string.menu),
+                                    tint = barFg,
+                                    modifier = Modifier.size(KiyoriSearchGeometry.icon.dp),
+                                )
+                            }
+                        },
+                        titleContent = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = chatHostTitle,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp,
+                                    color = barFg,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false).semantics { heading() },
+                                )
+                                if (currentChatTitle.isNotBlank()) {
                                     Text(
-                                        text = customChatTitle?.takeIf { it.isNotBlank() }
-                                            ?: stringResource(R.string.kiyori_ai_settings_title),
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 14.sp,
-                                        color = barFg,
+                                        text = " - $currentChatTitle",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = barFg.copy(alpha = 0.8f),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f).semantics { heading() },
-                                    )
-                                    if (currentChatTitle.isNotBlank()) {
-                                        Text(
-                                            text = "- $currentChatTitle",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = barFg.copy(alpha = 0.8f),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.widthIn(max = 180.dp),
-                                        )
-                                    }
-                                }
-                            },
-                            navigationIcon = {
-                                IconButton(onClick = { isAiDrawerOpen = true }) {
-                                    Icon(
-                                        imageVector = Icons.Default.Menu,
-                                        contentDescription = stringResource(id = R.string.menu),
-                                        tint = barFg,
-                                        modifier = Modifier.size(KiyoriSearchGeometry.icon.dp),
+                                        modifier = Modifier.widthIn(max = 180.dp),
                                     )
                                 }
-                            },
-                            actions = {
-                                KiyoriTopBarActions { topBarActions() }
-                            },
-                            colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = barBg,
-                                scrolledContainerColor = barBg,
-                                titleContentColor = barFg,
-                                navigationIconContentColor = barFg,
-                                actionIconContentColor = barFg,
-                            ),
-                        )
-                        HorizontalDivider(
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant,
-                        )
-                    }
+                            }
+                        },
+                        actions = { topBarActions() },
+                    )
                 },
                 containerColor = MaterialTheme.colorScheme.background,
             ) { innerPadding ->

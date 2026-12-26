@@ -162,6 +162,87 @@ class IntegrationTest(unittest.TestCase):
         self.assertNotIn("StartupUpdateCheck(", nav_source)
         self.assertIn("WebToAppDesign.openAiChat", nav_source)
 
+    def test_studio_generated_hooks_and_private_shell_boundary(self):
+        java = self.output / "java/com/webtoapp"
+        app_kt = (java / "WebToAppApplication.kt").read_text(encoding="utf-8")
+        self.assertIn("fun initializeEmbedded(host: Application, isStudioProcess: Boolean = false)", app_kt)
+        self.assertIn("StudioStartupLanguage.begin(this)", app_kt)
+        self.assertIn("HostLanguage.applyBlocking(this)", app_kt)
+
+        startup_kt = (java / "core/startup/AppStartupManager.kt").read_text(encoding="utf-8")
+        self.assertIn("StudioStartupLanguage.whenLanguageReady(appScope)", startup_kt)
+        self.assertLess(startup_kt.index("loggingStartup.initialize()"), startup_kt.index("whenLanguageReady"))
+
+        strings_kt = (java / "core/i18n/Strings.kt").read_text(encoding="utf-8")
+        self.assertIn("LanguageManager.getInstance(appContext).applyLanguage(appContext, language)", strings_kt)
+
+        vm_kt = (java / "ui/viewmodel/MainViewModel.kt").read_text(encoding="utf-8")
+        self.assertIn("StudioHomeProjectionController(", vm_kt)
+        self.assertIn("internal val home: StateFlow<com.webtoapp.embedded.HomeBatch>", vm_kt)
+        self.assertNotIn("val filteredSummaries:", vm_kt)
+        self.assertNotIn("val webAppSummaries:", vm_kt)
+
+        logger_kt = (java / "core/logging/AppLogger.kt").read_text(encoding="utf-8")
+        self.assertIn("openSessionFileLocked(", logger_kt)
+        self.assertIn("channel.tryLock()", logger_kt)
+        self.assertIn("isFileLockedByAnotherSession(", logger_kt)
+
+        client_kt = (java / "core/nodejs/NodeServiceClient.kt").read_text(encoding="utf-8")
+        self.assertIn("internal suspend fun sendTargetedStop(", client_kt)
+        self.assertIn("internal fun currentConnectionEpoch(): Long", client_kt)
+
+        runtime_kt = (java / "core/nodejs/NodeRuntime.kt").read_text(encoding="utf-8")
+        self.assertIn("StudioNodeSession.get(context)", runtime_kt)
+        self.assertNotIn("GlobalScope.launch", runtime_kt)
+        self.assertNotIn("stopper.join(500L)", runtime_kt)
+
+        controls_kt = (java / "ui/design/WtaControls.kt").read_text(encoding="utf-8")
+        self.assertIn("StudioSwitchControl(", controls_kt)
+
+        create_kt = (java / "ui/screens/CreateAppScreen.kt").read_text(encoding="utf-8")
+        self.assertIn("StudioCreateAppBottomBar(", create_kt)
+
+        offline_kt = (java / "ui/screens/OfflinePackPreviewScreen.kt").read_text(encoding="utf-8")
+        self.assertIn("com.webtoapp.ui.design.WtaTopBar(", offline_kt)
+        html_preview_kt = (java / "ui/codepreview/HtmlPreviewActivity.kt").read_text(encoding="utf-8")
+        self.assertIn("com.webtoapp.ui.design.WtaTopBar(", html_preview_kt)
+
+    def test_signing_fields_and_dismiss_gates(self):
+        java = self.output / "java/com/webtoapp"
+        apk_sec = (java / "ui/screens/CreateAppApkSection.kt").read_text(encoding="utf-8")
+        self.assertNotIn("var passwordVisible by remember", apk_sec)
+        for state_name in (
+            "importStorePasswordVisible",
+            "importKeyPasswordVisible",
+            "exportPasswordVisible",
+            "createPasswordVisible",
+        ):
+            self.assertIn(state_name, apk_sec)
+        self.assertEqual(apk_sec.count("wta_studio_show_field"), 4)
+        self.assertEqual(apk_sec.count("wta_studio_hide_field"), 4)
+
+        agent_panel = (java / "ui/agent/components/AgentPanel.kt").read_text(encoding="utf-8")
+        self.assertIn("StudioGuardedDrawer(", agent_panel)
+        self.assertNotIn("ModalBottomSheet(", agent_panel)
+
+        gallery = (java / "ui/screens/CreateGalleryAppScreen.kt").read_text(encoding="utf-8")
+        self.assertIn("StudioModalDrawer(", gallery)
+        self.assertNotIn("ModalBottomSheet(", gallery)
+
+        plugin_surface = (java / "ui/plugin/PluginSurface.kt").read_text(encoding="utf-8")
+        self.assertEqual(plugin_surface.count("StudioModalDrawer("), 2)
+        self.assertNotIn("ModalBottomSheet(", plugin_surface)
+        self.assertNotIn("Column(Modifier.fillMaxWidth().height(480.dp))", plugin_surface)
+
+        long_press = (java / "ui/components/LongPressMenu.kt").read_text(encoding="utf-8")
+        self.assertEqual(long_press.count("StudioModalDrawer("), 2)
+        self.assertNotIn("ModalBottomSheet(", long_press)
+
+        with self.assertRaisesRegex(ValueError, "found 0"):
+            wta.replace_once("hello", "missing", "new", "missing-anchor")
+        with self.assertRaisesRegex(ValueError, "found 2"):
+            wta.replace_once("dup dup", "dup", "new", "duplicate-anchor")
+
 
 if __name__ == "__main__":
     unittest.main()

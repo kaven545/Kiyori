@@ -1,0 +1,21 @@
+<resources>
+    <string name="wta_studio_search">검색</string>
+    <string name="wta_studio_clear_search">검색 지우기</string>
+    <string name="wta_studio_loading_projects">프로젝트 불러오는 중…</string>
+    <string name="wta_studio_load_failed">프로젝트를 불러오지 못했습니다(%1$s)</string>
+    <string name="wta_studio_retry">다시 시도</string>
+    <string name="wta_studio_filtering">필터링 중…</string>
+    <string name="wta_studio_show_field">%1$s 표시</string>
+    <string name="wta_studio_hide_field">%1$s 숨기기</string>
+    <string name="wta_studio_build_cancelling">안전하게 취소하는 중…</string>
+    <string name="wta_studio_build_cancel">빌드 취소</string>
+    <string name="wta_studio_build_aab">AAB</string>
+    <string name="wta_studio_build_open">열기</string>
+    <string name="wta_studio_build_install_apk">APK 설치</string>
+    <string name="wta_studio_build_rebuild_apk">APK 다시 빌드</string>
+    <string name="wta_studio_build_start_apk">APK 빌드</string>
+    <string name="wta_studio_build_installed_badge">%1$s · 설치됨</string>
+    <string name="wta_studio_build_signing_per_app">앱별 서명</string>
+    <string name="wta_studio_build_signing_shared">공유 서명</string>
+    <string name="wta_studio_reorder_conflict">프로젝트 목록이 변경되었습니다. 새로고침 후 다시 시도하세요.</string>
+</resources>

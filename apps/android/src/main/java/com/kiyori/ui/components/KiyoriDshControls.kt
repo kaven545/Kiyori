@@ -191,6 +191,28 @@ fun KiyoriSwitch(
     enabled: Boolean = true,
     accentColor: Color = MaterialTheme.colorScheme.primary,
 ) {
+    KiyoriSwitchImpl(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
+        enabled = enabled,
+        accentColor = accentColor,
+        thumbContent = null,
+        interactionSource = null,
+    )
+}
+
+/** 共享开关核心实现：自定义 thumbContent 优先，否则保持 1.6 对比度检测与勾选图标。 */
+@Composable
+internal fun KiyoriSwitchImpl(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    thumbContent: (@Composable () -> Unit)? = null,
+    interactionSource: androidx.compose.foundation.interaction.MutableInteractionSource? = null,
+) {
     val scheme = MaterialTheme.colorScheme
     val isDark = resolveKiyoriIsDarkSurface(scheme)
     val lightKnob = if (isDark) scheme.onSurface else Color.White
@@ -203,7 +225,8 @@ fun KiyoriSwitch(
         onCheckedChange = onCheckedChange,
         modifier = modifier,
         enabled = enabled,
-        thumbContent = {
+        interactionSource = interactionSource,
+        thumbContent = thumbContent ?: {
             Icon(
                 imageVector = Icons.Rounded.Check,
                 contentDescription = null,
