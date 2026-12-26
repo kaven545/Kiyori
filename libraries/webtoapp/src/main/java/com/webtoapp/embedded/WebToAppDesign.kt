@@ -2,6 +2,8 @@ package com.webtoapp.embedded
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material3.MaterialTheme
@@ -75,6 +77,18 @@ interface WebToAppChrome {
     )
 
     @Composable
+    fun FloatingBackdropBox(
+        modifier: Modifier = Modifier,
+        content: @Composable BoxScope.() -> Unit,
+        overlay: @Composable BoxScope.() -> Unit,
+    ) {
+        Box(modifier = modifier) {
+            content()
+            overlay()
+        }
+    }
+
+    @Composable
     fun BottomBar(
         modifier: Modifier = Modifier,
         content: @Composable RowScope.() -> Unit,
@@ -101,6 +115,24 @@ interface WebToAppChrome {
     fun TopBarActions(
         modifier: Modifier = Modifier,
         content: @Composable RowScope.() -> Unit,
+    )
+
+    @Composable
+    fun CompactTopBar(
+        title: String,
+        modifier: Modifier = Modifier,
+        subtitle: String? = null,
+        onBack: (() -> Unit)? = null,
+        titleContent: (@Composable () -> Unit)? = null,
+        actions: (@Composable RowScope.() -> Unit)? = null,
+    )
+
+    @Composable
+    fun ExtendedFab(
+        icon: ImageVector,
+        label: String,
+        onClick: () -> Unit,
+        modifier: Modifier = Modifier,
     )
 
     @Composable
@@ -288,6 +320,23 @@ object WebToAppDesign {
     }
 
     @Composable
+    fun FloatingBackdropBox(
+        modifier: Modifier = Modifier,
+        content: @Composable BoxScope.() -> Unit,
+        overlay: @Composable BoxScope.() -> Unit,
+    ) {
+        val host = chrome
+        if (host != null) {
+            host.FloatingBackdropBox(modifier, content, overlay)
+        } else {
+            Box(modifier = modifier) {
+                content()
+                overlay()
+            }
+        }
+    }
+
+    @Composable
     fun BottomBar(
         modifier: Modifier = Modifier,
         content: @Composable RowScope.() -> Unit,
@@ -324,6 +373,40 @@ object WebToAppDesign {
         content: @Composable RowScope.() -> Unit,
     ) {
         checkNotNull(chrome).TopBarActions(modifier, content)
+    }
+
+    @Composable
+    fun CompactTopBar(
+        title: String,
+        modifier: Modifier = Modifier,
+        subtitle: String? = null,
+        onBack: (() -> Unit)? = null,
+        titleContent: (@Composable () -> Unit)? = null,
+        actions: (@Composable RowScope.() -> Unit)? = null,
+    ) {
+        checkNotNull(chrome).CompactTopBar(
+            title = title,
+            modifier = modifier,
+            subtitle = subtitle,
+            onBack = onBack,
+            titleContent = titleContent,
+            actions = actions,
+        )
+    }
+
+    @Composable
+    fun ExtendedFab(
+        icon: ImageVector,
+        label: String,
+        onClick: () -> Unit,
+        modifier: Modifier = Modifier,
+    ) {
+        checkNotNull(chrome).ExtendedFab(
+            icon = icon,
+            label = label,
+            onClick = onClick,
+            modifier = modifier,
+        )
     }
 
     @Composable

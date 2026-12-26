@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -44,6 +45,7 @@ import com.ai.assistance.operit.R
 import com.kiyori.app.ai.PendingChatDraftHandler
 import com.kiyori.app.ai.components.LocalKiyoriAiDrawerOpen
 import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.toolbox.screens.questionbank.LibraryBrowseStyle
 import com.kiyori.feature.toolbox.screens.questionbank.QuestionBankTab
@@ -51,6 +53,9 @@ import com.kiyori.feature.toolbox.screens.questionbank.QuestionBankWorkspace
 import com.kiyori.feature.toolbox.screens.questionbank.StudySubPage
 import com.kiyori.ui.components.KiyoriFloatingCapsuleBottomBarItem
 import com.kiyori.ui.components.KiyoriSplitFloatingBottomBar
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.LocalKiyoriFloatingBottomBarClearance
 import com.kiyori.ui.components.RegisterRouteBackGuard
@@ -289,10 +294,31 @@ fun QuestionBankScreen(
     }
     val tabGroupKey = if (selectedTab == QuestionBankTab.AI) "ai" else "main_tabs"
 
+    val mist = com.kiyori.design.theme.kiyoriMistBackdropColors()
+    val shouldCaptureGlass = com.kiyori.design.theme.rememberShouldRenderRealtimeLiquidGlass()
+    val qbBgBackdrop = if (shouldCaptureGlass) com.kiyori.design.theme.rememberKiyoriSolidLayerBackdrop() else null
+    val qbContentBackdrop = if (shouldCaptureGlass) rememberLayerBackdrop() else null
+    val qbBackdrop = if (qbBgBackdrop != null && qbContentBackdrop != null) {
+        rememberCombinedBackdrop(qbBgBackdrop, qbContentBackdrop)
+    } else {
+        qbBgBackdrop ?: qbContentBackdrop
+    }
+
     CompositionLocalProvider(LocalKiyoriFloatingBottomBarClearance provides floatingClearance) {
         Box(Modifier.fillMaxSize()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .kiyoriMistBackdrop(mist)
+                    .then(if (qbBgBackdrop != null) Modifier.layerBackdrop(qbBgBackdrop) else Modifier),
+            )
+            CompositionLocalProvider(com.kiyori.design.theme.LocalLiquidGlassBackdrop provides qbBgBackdrop) {
             AnimatedContent(
                 targetState = topModeKey,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (qbContentBackdrop != null) Modifier.layerBackdrop(qbContentBackdrop) else Modifier),
                 transitionSpec = {
                     val forward = targetState.startsWith("practice:") ||
                         (targetState.startsWith("sub:") && initialState == "tabs")
@@ -440,6 +466,7 @@ fun QuestionBankScreen(
                     }
                 }
             }
+            }
 
             state.activeQuestionVersions?.let { detail ->
                 QbQuestionVersionsDialog(
@@ -458,55 +485,59 @@ fun QuestionBankScreen(
             )
 
             if (showBottomBar) {
-                KiyoriSplitFloatingBottomBar(
-                    leadingIcon = Icons.Outlined.AutoAwesome,
-                    leadingContentDescription = QuestionBankTab.AI.label,
-                    onLeadingClick = { switchToTab(QuestionBankTab.AI) },
-                    leadingSelected = highlightedTab == QuestionBankTab.AI,
-                    modifier = Modifier.align(Alignment.BottomCenter),
+                CompositionLocalProvider(
+                    com.kiyori.design.theme.LocalLiquidGlassBackdrop provides qbBackdrop,
                 ) {
-                    swipeableTabs.forEach { tab ->
-                        val selected = highlightedTab == tab
-                        KiyoriFloatingCapsuleBottomBarItem(
-                            contentDescription = tab.label,
-                            onClick = {
-                                val targetIdx = swipeableTabs.indexOf(tab)
-                                selectedTab = tab
-                                if (targetIdx >= 0) {
-                                    coroutineScope.launch {
-                                        if (kotlin.math.abs(mainPagerState.currentPage - targetIdx) > 1) {
-                                            mainPagerState.scrollToPage(targetIdx)
-                                        } else {
-                                            mainPagerState.animateScrollToPage(targetIdx)
+                    KiyoriSplitFloatingBottomBar(
+                        leadingIcon = Icons.Outlined.AutoAwesome,
+                        leadingContentDescription = QuestionBankTab.AI.label,
+                        onLeadingClick = { switchToTab(QuestionBankTab.AI) },
+                        leadingSelected = highlightedTab == QuestionBankTab.AI,
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    ) {
+                        swipeableTabs.forEach { tab ->
+                            val selected = highlightedTab == tab
+                            KiyoriFloatingCapsuleBottomBarItem(
+                                contentDescription = tab.label,
+                                onClick = {
+                                    val targetIdx = swipeableTabs.indexOf(tab)
+                                    selectedTab = tab
+                                    if (targetIdx >= 0) {
+                                        coroutineScope.launch {
+                                            if (kotlin.math.abs(mainPagerState.currentPage - targetIdx) > 1) {
+                                                mainPagerState.scrollToPage(targetIdx)
+                                            } else {
+                                                mainPagerState.animateScrollToPage(targetIdx)
+                                            }
                                         }
                                     }
+                                },
+                                label = tab.label,
+                                selected = selected,
+                                role = Role.Tab,
+                                contentColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            ) { modifier ->
+                                when (tab) {
+                                    QuestionBankTab.LIBRARY -> Icon(
+                                        imageVector = if (selected) Icons.AutoMirrored.Rounded.MenuBook else Icons.AutoMirrored.Outlined.MenuBook,
+                                        contentDescription = null,
+                                        modifier = modifier,
+                                    )
+                                    QuestionBankTab.SEARCH -> Icon(
+                                        imageVector = if (selected) Icons.Rounded.FindInPage else Icons.Outlined.FindInPage,
+                                        contentDescription = null,
+                                        modifier = modifier,
+                                    )
+                                    QuestionBankTab.SETTINGS -> Icon(
+                                        painter = painterResource(
+                                            if (selected) R.drawable.ic_kiyori_tool_settings_selected_fill
+                                            else R.drawable.ic_kiyori_tool_settings,
+                                        ),
+                                        contentDescription = null,
+                                        modifier = modifier,
+                                    )
+                                    QuestionBankTab.AI -> Unit
                                 }
-                            },
-                            label = tab.label,
-                            selected = selected,
-                            role = Role.Tab,
-                            contentColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        ) { modifier ->
-                            when (tab) {
-                                QuestionBankTab.LIBRARY -> Icon(
-                                    imageVector = if (selected) Icons.AutoMirrored.Rounded.MenuBook else Icons.AutoMirrored.Outlined.MenuBook,
-                                    contentDescription = null,
-                                    modifier = modifier,
-                                )
-                                QuestionBankTab.SEARCH -> Icon(
-                                    imageVector = if (selected) Icons.Rounded.FindInPage else Icons.Outlined.FindInPage,
-                                    contentDescription = null,
-                                    modifier = modifier,
-                                )
-                                QuestionBankTab.SETTINGS -> Icon(
-                                    painter = painterResource(
-                                        if (selected) R.drawable.ic_kiyori_tool_settings_selected_fill
-                                        else R.drawable.ic_kiyori_tool_settings,
-                                    ),
-                                    contentDescription = null,
-                                    modifier = modifier,
-                                )
-                                QuestionBankTab.AI -> Unit
                             }
                         }
                     }

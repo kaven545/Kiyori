@@ -1525,11 +1525,11 @@ class KiyoriSettingsPagesTest {
         )
         assertEquals(
             listOf(
-                KiyoriIconRole.VIDEO,
-                KiyoriIconRole.MEMORY,
-                KiyoriIconRole.LINK,
+                KiyoriIconRole.HISTORY,
+                KiyoriIconRole.READING,
+                KiyoriIconRole.ABOUT,
                 KiyoriIconRole.BROWSER,
-                KiyoriIconRole.FOLDER,
+                KiyoriIconRole.TOOLS,
                 KiyoriIconRole.DOWNLOAD,
                 KiyoriIconRole.BACKUP,
                 KiyoriIconRole.DANGER,

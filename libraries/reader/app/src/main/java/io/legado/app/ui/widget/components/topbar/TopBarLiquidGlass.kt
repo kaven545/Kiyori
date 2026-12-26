@@ -1,6 +1,7 @@
 package io.legado.app.ui.widget.components.topbar
 
 import android.os.Build
+import androidx.compose.foundation.border
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -27,10 +28,22 @@ import kotlin.math.tanh
 internal fun Modifier.topBarLiquidGlass(shape: Shape): Modifier {
     val backdrop = LocalTopBarBackdrop.current ?: return this
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return this
-    val containerColor = LegadoTheme.colorScheme.surface.copy(
-        alpha = 0.5f
+    val hostAppearance = io.legado.app.embedded.ReaderDesignOwner.appearance
+    if (hostAppearance != null && (!hostAppearance.liquidGlassEnabled || hostAppearance.reduceTransparency)) {
+        return this
+    }
+    val opacityFraction = ((hostAppearance?.liquidGlassOpacityPercent ?: 42) / 100f).coerceIn(0.04f, 0.72f)
+    val blurDp = (hostAppearance?.liquidGlassBlurDp ?: 18f).coerceIn(0f, 24f)
+    val refractionHeightDp = (hostAppearance?.liquidGlassRefractionHeightDp ?: 16f).coerceIn(0f, 32f)
+    val refractionAmountDp = (hostAppearance?.liquidGlassRefractionAmountDp ?: 20f).coerceIn(0f, 48f)
+    val depthEffect = hostAppearance?.liquidGlassDepthEffect ?: true
+    val chromaticAberration = hostAppearance?.liquidGlassChromaticAberration ?: true
+    val isDark = LegadoTheme.isDark
+    val containerColor = (if (isDark) LegadoTheme.colorScheme.surface else Color.White).copy(
+        alpha = opacityFraction,
     )
-    val shadowColor = Color.Black.copy(alpha = 0.04f)
+    val shadowColor = Color.Black.copy(alpha = if (isDark) 0.20f else 0.08f)
+    val fineHairlineColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color(0x140F172A)
     val animationScope = rememberCoroutineScope()
     val interactiveHighlight = remember(animationScope) { InteractiveHighlight(animationScope) }
     return drawBackdrop(
@@ -38,13 +51,34 @@ internal fun Modifier.topBarLiquidGlass(shape: Shape): Modifier {
         shape = { shape },
         effects = {
             vibrancy()
-            blur(12.dp.toPx())
-            lens(24.dp.toPx(), 24.dp.toPx())
+            val blurPx = blurDp.dp.toPx()
+            if (blurPx > 0.25f) {
+                blur(blurPx)
+            }
+            val minDimension = size.minDimension
+            if (minDimension > 2f && refractionHeightDp > 0f && refractionAmountDp > 0f) {
+                val effHeight = refractionHeightDp.dp.toPx().coerceAtMost(minDimension * 0.42f)
+                val effAmount = refractionAmountDp.dp.toPx().coerceAtMost(minDimension * 0.50f)
+                if (effHeight > 0.5f && effAmount > 0.5f) {
+                    lens(
+                        refractionHeight = effHeight,
+                        refractionAmount = effAmount,
+                        depthEffect = depthEffect,
+                        chromaticAberration = chromaticAberration,
+                    )
+                }
+            }
         },
-        highlight = { Highlight.Default },
+        highlight = {
+            Highlight(
+                width = 0.45.dp,
+                blurRadius = 0.55.dp,
+                alpha = if (isDark) 0.22f else 0.34f,
+            )
+        },
         shadow = {
             Shadow(
-                radius = 12.dp,
+                radius = 8.dp,
                 color = shadowColor
             )
         },
@@ -72,6 +106,7 @@ internal fun Modifier.topBarLiquidGlass(shape: Shape): Modifier {
             drawRect(containerColor)
         },
     )
+        .border(width = 0.5.dp, color = fineHairlineColor, shape = shape)
         .then(interactiveHighlight.modifier)
         .then(interactiveHighlight.gestureModifier)
 }

@@ -115,6 +115,7 @@ import com.kiyori.ui.components.KiyoriInlineNotice
 import com.kiyori.ui.components.KiyoriSliderRow
 import com.kiyori.ui.components.KiyoriStatusChip
 import com.kiyori.ui.components.KiyoriSwitch
+import com.kiyori.ui.components.settings.KiyoriSettingsNavRow
 import com.kiyori.ui.components.settings.KiyoriSettingsSwitchRow
 import java.util.Locale
 import kotlin.math.max
@@ -163,6 +164,7 @@ internal fun KiyoriThemeCustomizationSection(
     activePack: KiyoriThemePack?,
     isDark: Boolean,
     onUpdateConfig: (next: KiyoriGlobalAppearanceConfig, recordUndo: Boolean, notice: String?) -> Unit,
+    onOpenLiquidGlassSettings: () -> Unit = {},
     onRequestResetDefault: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -340,6 +342,46 @@ internal fun KiyoriThemeCustomizationSection(
                         notice,
                     )
                 },
+            )
+
+            KiyoriSettingsRowDivider(hasLeadingIcon = false)
+
+            KiyoriSettingsSwitchRow(
+                title = "AMOLED 纯黑",
+                description = "在深色模式下使用纯黑背景（#000000），降低 OLED 功耗并增强对比度",
+                checked = config.amoledPureBlack,
+                onCheckedChange = { pureBlack ->
+                    onUpdateConfig(config.copy(amoledPureBlack = pureBlack), true, null)
+                },
+            )
+
+            KiyoriSettingsRowDivider(hasLeadingIcon = false)
+
+            KiyoriSettingsSwitchRow(
+                title = "液态玻璃",
+                description = "底栏胶囊、悬浮圆钮与顶栏悬浮胶囊使用真实液态玻璃材质",
+                checked = config.liquidGlass.enabled,
+                onCheckedChange = { enabled ->
+                    onUpdateConfig(
+                        config.copy(liquidGlass = config.liquidGlass.copy(enabled = enabled)),
+                        true,
+                        null,
+                    )
+                },
+            )
+
+            KiyoriSettingsRowDivider(hasLeadingIcon = false)
+
+            KiyoriSettingsNavRow(
+                title = "玻璃效果",
+                subtitle = "透明度、模糊与折射",
+                value = if (config.liquidGlass.enabled) {
+                    com.kiyori.design.theme.KiyoriLiquidGlassConfig.labelForPreset(config.liquidGlass.presetId)
+                } else {
+                    "已关闭"
+                },
+                tinted = false,
+                onClick = onOpenLiquidGlassSettings,
             )
 
             KiyoriSettingsRowDivider(hasLeadingIcon = false)

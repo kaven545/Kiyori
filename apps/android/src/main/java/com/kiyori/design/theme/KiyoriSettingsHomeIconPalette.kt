@@ -5,47 +5,49 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 /**
- * 工具箱十二种自选颜色的稳定存储标识。
+ * 工具箱 / 文件首页 / 负一屏十二种自选颜色的稳定存储标识。
  *
- * 枚举名称作为工具箱已保存颜色 ID 保持兼容；实际颜色统一由功能身份色板解析。
- * 保留已存储颜色的色相含义；设置首页按真实图形解析功能身份。
+ * 枚举名称作为已保存颜色 ID 保持向后兼容；实际色值统一由感知均匀的 OKLCH 12 色标准色环解析，
+ * 确保每一个色名（绿色/紫色/青绿/蓝色/橙色/橄榄绿/红色/金色/棕色/粉色/靛蓝/青色）与渲染颜色 100% 名实相符。
  */
-internal enum class KiyoriSettingsHomeIconPalette {
-    ACCOUNT_CONNECTION,
-    AI_ASSISTANT,
-    MINI_APP,
-    BROWSER,
-    DOWNLOADS,
-    FILE_MANAGER,
-    VIDEO_PLAYER,
-    MUSIC_PLAYER,
-    AD_BLOCKER,
-    APPEARANCE,
-    DATA_BACKUP,
-    MORE_FEATURES,
+internal enum class KiyoriSettingsHomeIconPalette(
+    val labelZh: String,
+    val lightIcon: Color,
+    val lightContainer: Color,
+    val darkIcon: Color,
+    val darkContainer: Color,
+) {
+    ACCOUNT_CONNECTION("绿色", Color(0xFF2B9348), Color(0xFFECF6EF), Color(0xFF7BD894), Color(0xFF233729)),
+    AI_ASSISTANT("紫色", Color(0xFF764CD6), Color(0xFFF1EBFE), Color(0xFFC3A6FF), Color(0xFF312844)),
+    MINI_APP("青绿", Color(0xFF0D9278), Color(0xFFE9F6F3), Color(0xFF62D8BE), Color(0xFF213732)),
+    BROWSER("蓝色", Color(0xFF257EE6), Color(0xFFEBF3FD), Color(0xFF7BB7FF), Color(0xFF253242)),
+    DOWNLOADS("橙色", Color(0xFFD46822), Color(0xFFFDF2EA), Color(0xFFFFB072), Color(0xFF3F2E21)),
+    FILE_MANAGER("橄榄绿", Color(0xFF6A8325), Color(0xFFF3F6EA), Color(0xFFBBD46E), Color(0xFF313723)),
+    VIDEO_PLAYER("红色", Color(0xFFDC4855), Color(0xFFFDEFF0), Color(0xFFFF8E98), Color(0xFF3E292B)),
+    MUSIC_PLAYER("金色", Color(0xFFB58208), Color(0xFFFAF4E6), Color(0xFFF5CA5C), Color(0xFF3C331E)),
+    AD_BLOCKER("棕色", Color(0xFF8E6244), Color(0xFFF6F0EC), Color(0xFFD6A989), Color(0xFF382D26)),
+    APPEARANCE("粉色", Color(0xFFD64A8A), Color(0xFFFCEFF5), Color(0xFFFF96C7), Color(0xFF3E2934)),
+    DATA_BACKUP("靛蓝", Color(0xFF5663DC), Color(0xFFEFF1FD), Color(0xFFA3ADFF), Color(0xFF2B2E40)),
+    MORE_FEATURES("青色", Color(0xFF0E8BB5), Color(0xFFE9F5F9), Color(0xFF6AD3F0), Color(0xFF21353C)),
 }
 
 internal fun resolveKiyoriSettingsHomeIconColors(
     palette: KiyoriSettingsHomeIconPalette,
     isDark: Boolean,
 ): KiyoriSemanticColors =
-    resolveKiyoriIconColors(
-        when (palette) {
-            KiyoriSettingsHomeIconPalette.ACCOUNT_CONNECTION -> KiyoriIconRole.ACCOUNT
-            KiyoriSettingsHomeIconPalette.AI_ASSISTANT -> KiyoriIconRole.AI
-            KiyoriSettingsHomeIconPalette.MINI_APP -> KiyoriIconRole.DOWNLOAD
-            KiyoriSettingsHomeIconPalette.BROWSER -> KiyoriIconRole.BROWSER
-            KiyoriSettingsHomeIconPalette.DOWNLOADS -> KiyoriIconRole.TOOLS
-            KiyoriSettingsHomeIconPalette.FILE_MANAGER -> KiyoriIconRole.SECURITY
-            KiyoriSettingsHomeIconPalette.VIDEO_PLAYER -> KiyoriIconRole.DANGER
-            KiyoriSettingsHomeIconPalette.MUSIC_PLAYER -> KiyoriIconRole.FAVORITE
-            KiyoriSettingsHomeIconPalette.AD_BLOCKER -> KiyoriIconRole.HISTORY
-            KiyoriSettingsHomeIconPalette.APPEARANCE -> KiyoriIconRole.AUDIO
-            KiyoriSettingsHomeIconPalette.DATA_BACKUP -> KiyoriIconRole.BACKUP
-            KiyoriSettingsHomeIconPalette.MORE_FEATURES -> KiyoriIconRole.NETWORK
-        },
-        isDark,
-    )
+    if (isDark) {
+        KiyoriSemanticColors(palette.darkIcon, palette.darkContainer)
+    } else {
+        KiyoriSemanticColors(
+            icon = palette.lightIcon,
+            container = palette.lightContainer,
+            content = androidx.compose.ui.graphics.lerp(palette.lightIcon, Color.Black, 0.24f),
+        )
+    }
+
+/** 工具箱 / 文件首页 / 负一屏共用的 12 色中文标签真源。 */
+internal val kiyoriCustomIconColorLabels: Map<KiyoriSettingsHomeIconPalette, String> =
+    KiyoriSettingsHomeIconPalette.entries.associateWith { it.labelZh }
 
 @Composable
 internal fun KiyoriSettingsHomeIconPalette.resolveSettingsHomeIconColors(): KiyoriSemanticColors {
@@ -102,12 +104,12 @@ internal fun resolveKiyoriSettingsSectionIconRole(
     when (palette) {
         KiyoriSettingsSectionIconPalette.ACCOUNT_CONNECTION -> KiyoriIconRole.ACCOUNT
         KiyoriSettingsSectionIconPalette.AI_ASSISTANT -> KiyoriIconRole.AI
-        KiyoriSettingsSectionIconPalette.VOICE -> KiyoriIconRole.AUDIO
+        KiyoriSettingsSectionIconPalette.VOICE -> KiyoriIconRole.VOICE
         KiyoriSettingsSectionIconPalette.READING -> KiyoriIconRole.READING
         KiyoriSettingsSectionIconPalette.BROWSER -> KiyoriIconRole.BROWSER
         KiyoriSettingsSectionIconPalette.FILE_MANAGER -> KiyoriIconRole.FOLDER
         KiyoriSettingsSectionIconPalette.DOWNLOADS -> KiyoriIconRole.DOWNLOAD
-        KiyoriSettingsSectionIconPalette.MUSIC_PLAYER -> KiyoriIconRole.FAVORITE
+        KiyoriSettingsSectionIconPalette.MUSIC_PLAYER -> KiyoriIconRole.AUDIO
         KiyoriSettingsSectionIconPalette.VIDEO_PLAYER -> KiyoriIconRole.VIDEO
         KiyoriSettingsSectionIconPalette.MINI_APP -> KiyoriIconRole.TOOLS
         KiyoriSettingsSectionIconPalette.APPEARANCE -> KiyoriIconRole.APPEARANCE
@@ -115,10 +117,10 @@ internal fun resolveKiyoriSettingsSectionIconRole(
         KiyoriSettingsSectionIconPalette.DATA_BACKUP -> KiyoriIconRole.BACKUP
         KiyoriSettingsSectionIconPalette.PERMISSIONS -> KiyoriIconRole.SECURITY
         KiyoriSettingsSectionIconPalette.NETWORK_PROXY -> KiyoriIconRole.NETWORK
-        KiyoriSettingsSectionIconPalette.LOG_CENTER -> KiyoriIconRole.CODE
-        KiyoriSettingsSectionIconPalette.ONBOARDING -> KiyoriIconRole.LINK
-        KiyoriSettingsSectionIconPalette.ABOUT -> KiyoriIconRole.SETTINGS
-        KiyoriSettingsSectionIconPalette.AD_BLOCKER -> KiyoriIconRole.HISTORY
+        KiyoriSettingsSectionIconPalette.LOG_CENTER -> KiyoriIconRole.DIAGNOSTICS
+        KiyoriSettingsSectionIconPalette.ONBOARDING -> KiyoriIconRole.ONBOARDING
+        KiyoriSettingsSectionIconPalette.ABOUT -> KiyoriIconRole.ABOUT
+        KiyoriSettingsSectionIconPalette.AD_BLOCKER -> KiyoriIconRole.AD_BLOCK
         KiyoriSettingsSectionIconPalette.MORE_FEATURES -> KiyoriIconRole.EXTENSION
     }
 

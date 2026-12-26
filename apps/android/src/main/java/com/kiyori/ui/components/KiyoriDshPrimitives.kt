@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriFloatingLiquidGlass
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
@@ -340,26 +341,52 @@ internal fun KiyoriGlassIconButton(
                 .semantics { this.contentDescription = contentDescription },
             contentAlignment = Alignment.Center,
         ) {
-            Surface(
-                modifier = Modifier
-                    .size(visualSize)
-                    .shadow(
-                        elevation = 2.dp,
-                        shape = CircleShape,
-                        ambientColor = mist.chromeShadow,
-                        spotColor = mist.chromeShadow,
-                    ),
-                shape = CircleShape,
-                color = mist.chromeFill,
-                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.chromeHairline),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
+            val resolved = com.kiyori.design.theme.LocalKiyoriResolvedAppearance.current
+            val glassConfig = resolved?.config?.liquidGlass ?: com.kiyori.design.theme.KiyoriLiquidGlassConfig()
+            val useLiquidGlass = glassConfig.enabled && resolved?.config?.reduceTransparency != true
+            val isDark = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
+            if (useLiquidGlass) {
+                Box(
+                    modifier = Modifier
+                        .size(visualSize)
+                        .kiyoriFloatingLiquidGlass(
+                            shape = CircleShape,
+                            containerColor = if (isDark) mist.cardFallbackFill else Color.White,
+                            glassConfig = glassConfig,
+                            shadowElevation = 6.dp,
+                            borderWidth = 0.75.dp,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
                         modifier = Modifier.size(iconSize),
                         tint = if (enabled) tint else tint.copy(alpha = 0.38f),
                     )
+                }
+            } else {
+                Surface(
+                    modifier = Modifier
+                        .size(visualSize)
+                        .shadow(
+                            elevation = 2.dp,
+                            shape = CircleShape,
+                            ambientColor = mist.chromeShadow,
+                            spotColor = mist.chromeShadow,
+                        ),
+                    shape = CircleShape,
+                    color = mist.chromeFill,
+                    border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.chromeHairline),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(iconSize),
+                            tint = if (enabled) tint else tint.copy(alpha = 0.38f),
+                        )
+                    }
                 }
             }
             if (badge != null) {
@@ -370,6 +397,182 @@ internal fun KiyoriGlassIconButton(
                 ) {
                     badge()
                 }
+            }
+        }
+    }
+}
+
+/**
+ * 全站统一液态磨砂玻璃悬浮操作按钮（圆形 FAB，规范 A）：
+ * 液态玻璃开启时自动与顶栏/底栏共用同一光学引擎与 0.45dp 极细切边；关闭时退回柔和主题容器。
+ */
+@Composable
+internal fun KiyoriLiquidGlassFab(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    size: Dp = 56.dp,
+    iconSize: Dp = 24.dp,
+    tint: Color = MaterialTheme.colorScheme.primary,
+) {
+    val mist = kiyoriMistBackdropColors()
+    val scheme = MaterialTheme.colorScheme
+    val isDark = resolveKiyoriIsDarkSurface(scheme)
+    val resolved = com.kiyori.design.theme.LocalKiyoriResolvedAppearance.current
+    val glassConfig = resolved?.config?.liquidGlass ?: com.kiyori.design.theme.KiyoriLiquidGlassConfig()
+    val useLiquidGlass = glassConfig.enabled && resolved?.config?.reduceTransparency != true
+    val source = remember { MutableInteractionSource() }
+
+    KiyoriActionTooltip(contentDescription) {
+        if (useLiquidGlass) {
+            Box(
+                modifier = modifier
+                    .size(size)
+                    .kiyoriPressScale(source)
+                    .kiyoriFloatingLiquidGlass(
+                        shape = CircleShape,
+                        containerColor = if (isDark) mist.cardFallbackFill else Color.White,
+                        glassConfig = glassConfig,
+                        shadowElevation = 10.dp,
+                        borderWidth = 0.5.dp,
+                    )
+                    .clip(CircleShape)
+                    .clickable(
+                        interactionSource = source,
+                        indication = ripple(bounded = true, color = tint),
+                        enabled = enabled,
+                        role = Role.Button,
+                        onClick = onClick,
+                    )
+                    .semantics { this.contentDescription = contentDescription },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(iconSize),
+                    tint = if (enabled) tint else tint.copy(alpha = 0.38f),
+                )
+            }
+        } else {
+            Surface(
+                onClick = onClick,
+                enabled = enabled,
+                interactionSource = source,
+                modifier = modifier
+                    .size(size)
+                    .kiyoriPressScale(source)
+                    .semantics { this.contentDescription = contentDescription },
+                shape = CircleShape,
+                color = scheme.primaryContainer,
+                contentColor = scheme.onPrimaryContainer,
+                tonalElevation = 2.dp,
+                shadowElevation = 4.dp,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(iconSize),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 全站统一液态磨砂玻璃扩展悬浮按钮（胶囊 Extended FAB，规范 A）。
+ */
+@Composable
+internal fun KiyoriLiquidGlassExtendedFab(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    tint: Color = MaterialTheme.colorScheme.primary,
+) {
+    val mist = kiyoriMistBackdropColors()
+    val scheme = MaterialTheme.colorScheme
+    val isDark = resolveKiyoriIsDarkSurface(scheme)
+    val resolved = com.kiyori.design.theme.LocalKiyoriResolvedAppearance.current
+    val glassConfig = resolved?.config?.liquidGlass ?: com.kiyori.design.theme.KiyoriLiquidGlassConfig()
+    val useLiquidGlass = glassConfig.enabled && resolved?.config?.reduceTransparency != true
+    val source = remember { MutableInteractionSource() }
+
+    if (useLiquidGlass) {
+        Box(
+            modifier = modifier
+                .heightIn(min = 52.dp)
+                .kiyoriPressScale(source)
+                .kiyoriFloatingLiquidGlass(
+                    shape = CircleShape,
+                    containerColor = if (isDark) mist.cardFallbackFill else Color.White,
+                    glassConfig = glassConfig,
+                    shadowElevation = 10.dp,
+                    borderWidth = 0.5.dp,
+                )
+                .clip(CircleShape)
+                .clickable(
+                    interactionSource = source,
+                    indication = ripple(bounded = true, color = tint),
+                    enabled = enabled,
+                    role = Role.Button,
+                    onClick = onClick,
+                )
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = if (enabled) tint else tint.copy(alpha = 0.38f),
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (enabled) scheme.onSurface else scheme.onSurface.copy(alpha = 0.38f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    } else {
+        Surface(
+            onClick = onClick,
+            enabled = enabled,
+            interactionSource = source,
+            modifier = modifier
+                .heightIn(min = 52.dp)
+                .kiyoriPressScale(source),
+            shape = CircleShape,
+            color = scheme.primaryContainer,
+            contentColor = scheme.onPrimaryContainer,
+            tonalElevation = 2.dp,
+            shadowElevation = 4.dp,
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(20.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

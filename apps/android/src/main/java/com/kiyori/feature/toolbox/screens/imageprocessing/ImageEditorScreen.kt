@@ -1360,94 +1360,84 @@ private fun EditorTopBar(
     val doc = state.effectiveDocument
     val busy = state.jobs.hasBlockingOperation
     val mist = kiyoriMistBackdropColors()
-    Column(Modifier.fillMaxWidth()) {
-        TopAppBar(
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = Color.Transparent,
-                scrolledContainerColor = Color.Transparent,
-            ),
-            navigationIcon = {
-                KiyoriGlassIconButton(
-                    icon = Icons.AutoMirrored.Outlined.ArrowBack,
-                    contentDescription = stringResource(R.string.image_editor_action_back),
-                    onClick = onBack,
+    com.kiyori.ui.components.KiyoriCompactTopBar(
+        title = doc?.name ?: if (state.activeTool == EditorToolCategory.BATCH) stringResource(R.string.image_editor_hub_batch) else stringResource(R.string.image_editor_title),
+        onBack = onBack,
+        backContentDescription = stringResource(R.string.image_editor_action_back),
+        showBottomHairline = true,
+        titleContent = {
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = doc?.name ?: if (state.activeTool == EditorToolCategory.BATCH) stringResource(R.string.image_editor_hub_batch) else stringResource(R.string.image_editor_title),
+                    style = if (doc != null) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-            },
-            title = {
-                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text(
-                        text = doc?.name ?: if (state.activeTool == EditorToolCategory.BATCH) stringResource(R.string.image_editor_hub_batch) else stringResource(R.string.image_editor_title),
-                        style = if (doc != null) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (doc != null) {
-                        val isFailed = state.lastDraftSaveError != null
-                        val statusText = when {
-                            isFailed -> stringResource(R.string.image_editor_status_draft_save_failed)
-                            state.jobs.savingDraft -> stringResource(R.string.image_editor_status_saving_draft)
-                            state.hasUnsavedExportChanges -> stringResource(R.string.image_editor_status_unexported)
-                            else -> stringResource(R.string.image_editor_status_exported)
-                        }
-                        val dotColor = when {
-                            isFailed -> MaterialTheme.colorScheme.error
-                            state.jobs.savingDraft -> MaterialTheme.colorScheme.primary
-                            state.hasUnsavedExportChanges -> MaterialTheme.colorScheme.tertiary
-                            else -> MaterialTheme.colorScheme.primary
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            modifier = if (isFailed) Modifier.clickable(onClick = onRetryDraftSave) else Modifier,
-                        ) {
-                            Box(Modifier.size(6.dp).clip(CircleShape).background(dotColor))
-                            Text(
-                                text = statusText,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-            },
-            actions = {
                 if (doc != null) {
-                    IconButton(enabled = !busy && (state.canUndo || state.hasUncommittedToolDraft), onClick = onUndo, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.AutoMirrored.Outlined.Undo, "${stringResource(R.string.image_editor_action_undo)}${state.undoLabel?.let { "：$it" }.orEmpty()}")
+                    val isFailed = state.lastDraftSaveError != null
+                    val statusText = when {
+                        isFailed -> stringResource(R.string.image_editor_status_draft_save_failed)
+                        state.jobs.savingDraft -> stringResource(R.string.image_editor_status_saving_draft)
+                        state.hasUnsavedExportChanges -> stringResource(R.string.image_editor_status_unexported)
+                        else -> stringResource(R.string.image_editor_status_exported)
                     }
-                    IconButton(enabled = !busy && state.canRedo && !state.hasUncommittedToolDraft, onClick = onRedo, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.AutoMirrored.Outlined.Redo, "${stringResource(R.string.image_editor_action_redo)}${state.redoLabel?.let { "：$it" }.orEmpty()}")
+                    val dotColor = when {
+                        isFailed -> MaterialTheme.colorScheme.error
+                        state.jobs.savingDraft -> MaterialTheme.colorScheme.primary
+                        state.hasUnsavedExportChanges -> MaterialTheme.colorScheme.tertiary
+                        else -> MaterialTheme.colorScheme.primary
                     }
-                    Button(
-                        enabled = !busy,
-                        onClick = onExportClick,
-                        shape = KiyoriUiShapes.pill,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) { Text(stringResource(R.string.image_editor_action_export), style = MaterialTheme.typography.labelLarge) }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = if (isFailed) Modifier.clickable(onClick = onRetryDraftSave) else Modifier,
+                    ) {
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(dotColor))
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
-                Box {
-                    IconButton(onClick = onToggleMore, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Outlined.MoreVert, stringResource(R.string.image_editor_action_more))
-                    }
-                    DropdownMenu(expanded = showMoreMenu, onDismissRequest = onDismissMore) {
-                        if (doc != null) {
-                            DropdownMenuItem(text = { Text("立即保存草稿") }, enabled = !busy, onClick = onSaveDraft, leadingIcon = { Icon(Icons.Outlined.Save, null) })
-                            DropdownMenuItem(text = { Text(if (compareSplit) "关闭分屏对比" else "开启分屏对比") }, onClick = onToggleSplitCompare, leadingIcon = { Icon(Icons.Outlined.Compare, null) })
-                            DropdownMenuItem(text = { Text("返回图片编辑首页") }, enabled = !busy, onClick = onReturnToHub, leadingIcon = { Icon(Icons.Outlined.Home, null) })
-                        }
-                        DropdownMenuItem(text = { Text("从文件选择器导入 (SAF)") }, enabled = !busy, onClick = onOpenSafPicker, leadingIcon = { Icon(Icons.Outlined.FolderOpen, null) })
-                        DropdownMenuItem(text = { Text(stringResource(R.string.image_editor_hub_new_canvas)) }, enabled = !busy, onClick = onNewCanvas, leadingIcon = { Icon(Icons.Outlined.AddBox, null) })
-                        DropdownMenuItem(text = { Text(stringResource(R.string.image_editor_hub_batch)) }, enabled = !busy, onClick = onOpenBatch, leadingIcon = { Icon(Icons.Outlined.Collections, null) })
-                    }
+            }
+        },
+        actions = {
+            if (doc != null) {
+                IconButton(enabled = !busy && (state.canUndo || state.hasUncommittedToolDraft), onClick = onUndo, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.AutoMirrored.Outlined.Undo, "${stringResource(R.string.image_editor_action_undo)}${state.undoLabel?.let { "：$it" }.orEmpty()}")
                 }
-            },
-        )
-        HorizontalDivider(color = mist.cardHairline)
-    }
+                IconButton(enabled = !busy && state.canRedo && !state.hasUncommittedToolDraft, onClick = onRedo, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.AutoMirrored.Outlined.Redo, "${stringResource(R.string.image_editor_action_redo)}${state.redoLabel?.let { "：$it" }.orEmpty()}")
+                }
+                Button(
+                    enabled = !busy,
+                    onClick = onExportClick,
+                    shape = KiyoriUiShapes.pill,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text(stringResource(R.string.image_editor_action_export), style = MaterialTheme.typography.labelLarge) }
+            }
+            Box {
+                IconButton(onClick = onToggleMore, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Outlined.MoreVert, stringResource(R.string.image_editor_action_more))
+                }
+                DropdownMenu(expanded = showMoreMenu, onDismissRequest = onDismissMore) {
+                    if (doc != null) {
+                        DropdownMenuItem(text = { Text("立即保存草稿") }, enabled = !busy, onClick = onSaveDraft, leadingIcon = { Icon(Icons.Outlined.Save, null) })
+                        DropdownMenuItem(text = { Text(if (compareSplit) "关闭分屏对比" else "开启分屏对比") }, onClick = onToggleSplitCompare, leadingIcon = { Icon(Icons.Outlined.Compare, null) })
+                        DropdownMenuItem(text = { Text("返回图片编辑首页") }, enabled = !busy, onClick = onReturnToHub, leadingIcon = { Icon(Icons.Outlined.Home, null) })
+                    }
+                    DropdownMenuItem(text = { Text("从文件选择器导入 (SAF)") }, enabled = !busy, onClick = onOpenSafPicker, leadingIcon = { Icon(Icons.Outlined.FolderOpen, null) })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.image_editor_hub_new_canvas)) }, enabled = !busy, onClick = onNewCanvas, leadingIcon = { Icon(Icons.Outlined.AddBox, null) })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.image_editor_hub_batch)) }, enabled = !busy, onClick = onOpenBatch, leadingIcon = { Icon(Icons.Outlined.Collections, null) })
+                }
+            }
+        },
+    )
 }
 
 /**

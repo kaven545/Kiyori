@@ -1,6 +1,7 @@
 package com.kiyori.feature.bilibili
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -9,6 +10,9 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
@@ -120,44 +124,71 @@ internal fun BiliHubScreen(
                 LocalBiliOpenDownloads provides { downloads = true },
                 LocalKiyoriFloatingBottomBarClearance provides floatingClearance,
             ) {
+                val mist = kiyoriMistBackdropColors()
+                val shouldCaptureGlass = com.kiyori.design.theme.rememberShouldRenderRealtimeLiquidGlass()
+                val biliBgBackdrop = if (shouldCaptureGlass) com.kiyori.design.theme.rememberKiyoriSolidLayerBackdrop() else null
+                val biliBackdrop = if (shouldCaptureGlass) rememberLayerBackdrop() else null
+                val biliCombinedBackdrop = if (biliBgBackdrop != null && biliBackdrop != null) {
+                    rememberCombinedBackdrop(biliBgBackdrop, biliBackdrop)
+                } else {
+                    biliBgBackdrop ?: biliBackdrop
+                }
                 Box(Modifier.fillMaxSize()) {
-                    HorizontalPager(
-                        state = pagerState,
-                        modifier = Modifier.fillMaxSize(),
-                        userScrollEnabled = showBar,
-                        beyondViewportPageCount = 1,
-                        key = { index -> BiliTab.entries[index].name },
-                    ) { pageIndex ->
-                        val tab = BiliTab.entries[pageIndex]
-                        val isCurrentTab = pagerState.currentPage == pageIndex
-                        CompositionLocalProvider(
-                            LocalIsCurrentScreen provides (hostActive && isCurrentTab && !downloads),
-                        ) {
-                            val rootChanged: (Boolean) -> Unit = { roots[tab] = it }
-                            when (tab) {
-                                BiliTab.RECOMMEND -> BiliFeedScreen(BiliFeed.RECOMMEND, onBack, rootChanged)
-                                BiliTab.POPULAR -> BiliFeedScreen(BiliFeed.POPULAR, onBack, rootChanged)
-                                BiliTab.BANGUMI -> BangumiScreen(onBack, rootChanged)
-                                BiliTab.CINEMA -> BiliCinemaScreen(onBack, rootChanged)
-                                BiliTab.MINE -> BiliLibraryScreen(onBack, rootChanged)
+                    // 独立晨雾基底供各分栏顶栏悬浮圆钮/胶囊采样，避免内层顶栏落入无采样回退。
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(androidx.compose.material3.MaterialTheme.colorScheme.background)
+                            .kiyoriMistBackdrop(mist)
+                            .then(if (biliBgBackdrop != null) Modifier.layerBackdrop(biliBgBackdrop) else Modifier),
+                    )
+                    CompositionLocalProvider(
+                        com.kiyori.design.theme.LocalLiquidGlassBackdrop provides biliBgBackdrop,
+                    ) {
+                        HorizontalPager(
+                            state = pagerState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(if (biliBackdrop != null) Modifier.layerBackdrop(biliBackdrop) else Modifier),
+                            userScrollEnabled = showBar,
+                            beyondViewportPageCount = 1,
+                            key = { index -> BiliTab.entries[index].name },
+                        ) { pageIndex ->
+                            val tab = BiliTab.entries[pageIndex]
+                            val isCurrentTab = pagerState.currentPage == pageIndex
+                            CompositionLocalProvider(
+                                LocalIsCurrentScreen provides (hostActive && isCurrentTab && !downloads),
+                            ) {
+                                val rootChanged: (Boolean) -> Unit = { roots[tab] = it }
+                                when (tab) {
+                                    BiliTab.RECOMMEND -> BiliFeedScreen(BiliFeed.RECOMMEND, onBack, rootChanged)
+                                    BiliTab.POPULAR -> BiliFeedScreen(BiliFeed.POPULAR, onBack, rootChanged)
+                                    BiliTab.BANGUMI -> BangumiScreen(onBack, rootChanged)
+                                    BiliTab.CINEMA -> BiliCinemaScreen(onBack, rootChanged)
+                                    BiliTab.MINE -> BiliLibraryScreen(onBack, rootChanged)
+                                }
                             }
                         }
                     }
                     if (showBar) {
-                        BiliHubBottomBar(
-                            selected = activeTab,
-                            onSelect = { tab ->
-                                selected = tab
-                                scope.launch {
-                                    if (kotlin.math.abs(pagerState.currentPage - tab.ordinal) > 1) {
-                                        pagerState.scrollToPage(tab.ordinal)
-                                    } else {
-                                        pagerState.animateScrollToPage(tab.ordinal)
+                        CompositionLocalProvider(
+                            com.kiyori.design.theme.LocalLiquidGlassBackdrop provides biliCombinedBackdrop,
+                        ) {
+                            BiliHubBottomBar(
+                                selected = activeTab,
+                                onSelect = { tab ->
+                                    selected = tab
+                                    scope.launch {
+                                        if (kotlin.math.abs(pagerState.currentPage - tab.ordinal) > 1) {
+                                            pagerState.scrollToPage(tab.ordinal)
+                                        } else {
+                                            pagerState.animateScrollToPage(tab.ordinal)
+                                        }
                                     }
-                                }
-                            },
-                            modifier = Modifier.align(Alignment.BottomCenter),
-                        )
+                                },
+                                modifier = Modifier.align(Alignment.BottomCenter),
+                            )
+                        }
                     }
                 }
             }

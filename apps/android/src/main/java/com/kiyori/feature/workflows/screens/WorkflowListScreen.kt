@@ -167,21 +167,17 @@ fun WorkflowListScreen(
                     }
                 }
 
-                FloatingActionButton(
+                val rotation by animateFloatAsState(
+                    targetValue = if (isFabMenuExpanded) 45f else 0f,
+                    label = "fab_icon_rotation"
+                )
+                com.kiyori.ui.components.KiyoriLiquidGlassFab(
+                    icon = Icons.Outlined.Add,
+                    contentDescription = stringResource(R.string.workflow_create),
                     onClick = { isFabMenuExpanded = !isFabMenuExpanded },
-                    containerColor = workflowColors.container,
-                    contentColor = workflowColors.icon,
-                ) {
-                    val rotation by animateFloatAsState(
-                        targetValue = if (isFabMenuExpanded) 45f else 0f,
-                        label = "fab_icon_rotation"
-                    )
-                    Icon(
-                        Icons.Outlined.Add,
-                        contentDescription = stringResource(R.string.workflow_create),
-                        modifier = Modifier.rotate(rotation)
-                    )
-                }
+                    tint = workflowColors.icon,
+                    modifier = Modifier.rotate(rotation),
+                )
             }
         }
     ) { paddingValues ->

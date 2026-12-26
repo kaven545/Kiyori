@@ -22,6 +22,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -269,7 +270,13 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
         }
         val mist = kiyoriMistBackdropColors()
         CompositionLocalProvider(LocalMusicOverlaySheetHost provides sheetController) {
-        Surface(Modifier.fillMaxSize().kiyoriMistBackdrop(mist), color = androidx.compose.ui.graphics.Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) {
+        Surface(Modifier.fillMaxSize(), color = androidx.compose.ui.graphics.Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) {
+            com.kiyori.design.theme.KiyoriLiquidGlassBackdropBox(
+                modifier = Modifier.fillMaxSize(),
+                content = {
+                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).kiyoriMistBackdrop(mist))
+                },
+                overlay = {
             BoxWithConstraints(Modifier.fillMaxSize()) {
             BackHandler(onBack = ::back)
             KiyoriModalNavigationDrawer(isOpen = drawerOpen,
@@ -651,6 +658,8 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                     .padding(bottom = if (detail) 72.dp else with(density) { bottomBarHeight.toDp() } + 8.dp),
             )
             }
+                },
+            )
         }
         if (queue) MusicQueueSheet(session, onDismiss = { queue = false }, onFeedback = feedback::show)
         downloadTrack?.let { MusicDownloadDrawer(it, workspace, onDismiss = { downloadTrack = null }) }

@@ -41,9 +41,14 @@ import androidx.compose.ui.zIndex
 import io.legado.app.R
 import io.legado.app.embedded.ReaderMistTokens
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalTopBarBackdrop
 import io.legado.app.ui.theme.ReaderMistDimensions
 import io.legado.app.ui.theme.readerMistBackdrop
 import io.legado.app.ui.theme.rememberReaderMistTokens
+import io.legado.app.ui.widget.components.topbar.topBarLiquidGlass
+import io.legado.app.ui.widget.components.topbar.topBarLiquidGlassEnabled
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 private const val READER_SETTINGS_COLLAPSE_DISTANCE_DP = 72f
 private const val READER_SETTINGS_EXPANDED_HEIGHT_DP = 128f
@@ -93,22 +98,29 @@ private fun ReaderCollapsingSettingsTopBar(
                     .offset(x = 8.dp, y = statusBarHeight + 8.dp)
                     .size(ReaderMistDimensions.touchTargetMin),
             ) {
+                val useGlass = topBarLiquidGlassEnabled()
                 Box(
-                    modifier = Modifier
-                        .size(ReaderMistDimensions.topBarIconButtonVisualSize)
-                        .shadow(
-                            elevation = 4.dp,
-                            shape = CircleShape,
-                            ambientColor = shadowColor,
-                            spotColor = shadowColor,
-                        )
-                        .clip(CircleShape)
-                        .background(mistTokens.chromeFill)
-                        .border(
-                            ReaderMistDimensions.outlineWidth,
-                            mistTokens.chromeHairline,
-                            CircleShape,
-                        ),
+                    modifier = if (useGlass) {
+                        Modifier
+                            .size(ReaderMistDimensions.topBarIconButtonVisualSize)
+                            .topBarLiquidGlass(CircleShape)
+                    } else {
+                        Modifier
+                            .size(ReaderMistDimensions.topBarIconButtonVisualSize)
+                            .shadow(
+                                elevation = 4.dp,
+                                shape = CircleShape,
+                                ambientColor = shadowColor,
+                                spotColor = shadowColor,
+                            )
+                            .clip(CircleShape)
+                            .background(mistTokens.chromeFill)
+                            .border(
+                                ReaderMistDimensions.outlineWidth,
+                                mistTokens.chromeHairline,
+                                CircleShape,
+                            )
+                    },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -221,43 +233,53 @@ internal fun ReaderSettingsPage(
         val veilAlpha by remember(scrollState, veilDistancePx) {
             derivedStateOf { (scrollState.value / veilDistancePx).coerceIn(0f, 1f) }
         }
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(LegadoTheme.colorScheme.background)
-                .readerMistBackdrop(mistTokens),
-        ) {
+        val hostAppearance = io.legado.app.embedded.ReaderDesignOwner.appearance
+        val captureGlass = (hostAppearance?.let { it.liquidGlassEnabled && !it.reduceTransparency } ?: true) &&
+            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU
+        val readerBg = LegadoTheme.colorScheme.background
+        val headerBackdrop = if (captureGlass) rememberLayerBackdrop { drawRect(readerBg); drawContent() } else null
+        Box(Modifier.fillMaxSize()) {
             Box(
                 Modifier
                     .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-                    .imePadding(),
-                contentAlignment = Alignment.TopCenter,
+                    .background(LegadoTheme.colorScheme.background)
+                    .readerMistBackdrop(mistTokens)
+                    .then(if (headerBackdrop != null) Modifier.layerBackdrop(headerBackdrop) else Modifier),
             ) {
-                Column(
+                Box(
                     Modifier
-                        .widthIn(max = 840.dp)
-                        .fillMaxWidth()
-                        .verticalScroll(scrollState)
-                        .padding(
-                            start = 16.dp,
-                            end = 16.dp,
-                            top = statusBarHeight + READER_SETTINGS_EXPANDED_HEIGHT_DP.dp + 4.dp,
-                            bottom = bottomPadding + 24.dp,
-                        ),
-                    content = content,
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                        .imePadding(),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    Column(
+                        Modifier
+                            .widthIn(max = 840.dp)
+                            .fillMaxWidth()
+                            .verticalScroll(scrollState)
+                            .padding(
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = statusBarHeight + READER_SETTINGS_EXPANDED_HEIGHT_DP.dp + 4.dp,
+                                bottom = bottomPadding + 24.dp,
+                            ),
+                        content = content,
+                    )
+                }
+            }
+            CompositionLocalProvider(LocalTopBarBackdrop provides headerBackdrop) {
+                ReaderCollapsingSettingsTopBar(
+                    title = title,
+                    onBack = onBack,
+                    mistTokens = mistTokens,
+                    collapseProgress = collapseProgress,
+                    veilAlpha = veilAlpha,
+                    statusBarHeight = statusBarHeight,
+                    actions = actions,
+                    modifier = Modifier.zIndex(1f),
                 )
             }
-            ReaderCollapsingSettingsTopBar(
-                title = title,
-                onBack = onBack,
-                mistTokens = mistTokens,
-                collapseProgress = collapseProgress,
-                veilAlpha = veilAlpha,
-                statusBarHeight = statusBarHeight,
-                actions = actions,
-                modifier = Modifier.zIndex(1f),
-            )
             Box(Modifier.align(Alignment.BottomCenter).zIndex(2f).navigationBarsPadding().imePadding()) {
                 snackbarHost()
             }
@@ -319,42 +341,52 @@ internal fun ReaderSettingsLazyPage(
                 else (listState.firstVisibleItemScrollOffset / veilDistancePx).coerceIn(0f, 1f)
             }
         }
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(LegadoTheme.colorScheme.background)
-                .readerMistBackdrop(mistTokens),
-        ) {
+        val hostAppearance = io.legado.app.embedded.ReaderDesignOwner.appearance
+        val captureGlass = (hostAppearance?.let { it.liquidGlassEnabled && !it.reduceTransparency } ?: true) &&
+            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU
+        val readerBg = LegadoTheme.colorScheme.background
+        val headerBackdrop = if (captureGlass) rememberLayerBackdrop { drawRect(readerBg); drawContent() } else null
+        Box(Modifier.fillMaxSize()) {
             Box(
                 Modifier
                     .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-                    .imePadding(),
-                contentAlignment = Alignment.TopCenter,
+                    .background(LegadoTheme.colorScheme.background)
+                    .readerMistBackdrop(mistTokens)
+                    .then(if (headerBackdrop != null) Modifier.layerBackdrop(headerBackdrop) else Modifier),
             ) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.widthIn(max = 840.dp).fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = statusBarHeight + READER_SETTINGS_EXPANDED_HEIGHT_DP.dp + 4.dp,
-                        bottom = bottomPadding + 24.dp,
-                    ),
-                    verticalArrangement = verticalArrangement,
-                    content = content,
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                        .imePadding(),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.widthIn(max = 840.dp).fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = statusBarHeight + READER_SETTINGS_EXPANDED_HEIGHT_DP.dp + 4.dp,
+                            bottom = bottomPadding + 24.dp,
+                        ),
+                        verticalArrangement = verticalArrangement,
+                        content = content,
+                    )
+                }
+            }
+            CompositionLocalProvider(LocalTopBarBackdrop provides headerBackdrop) {
+                ReaderCollapsingSettingsTopBar(
+                    title = title,
+                    onBack = onBack,
+                    mistTokens = mistTokens,
+                    collapseProgress = collapseProgress,
+                    veilAlpha = veilAlpha,
+                    statusBarHeight = statusBarHeight,
+                    actions = actions,
+                    modifier = Modifier.zIndex(1f),
                 )
             }
-            ReaderCollapsingSettingsTopBar(
-                title = title,
-                onBack = onBack,
-                mistTokens = mistTokens,
-                collapseProgress = collapseProgress,
-                veilAlpha = veilAlpha,
-                statusBarHeight = statusBarHeight,
-                actions = actions,
-                modifier = Modifier.zIndex(1f),
-            )
             Box(Modifier.align(Alignment.BottomCenter).zIndex(2f).navigationBarsPadding().imePadding()) {
                 snackbarHost()
             }

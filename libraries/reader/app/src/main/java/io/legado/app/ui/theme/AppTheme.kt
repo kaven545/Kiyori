@@ -30,12 +30,17 @@ fun AppTheme(
 ) {
     // 只投影界面配置，不写回阅读偏好；正文、书源、护眼和字体设置仍由阅读 owner 管理。
     val hostDesign = LocalReaderDesign.current
-    val presentation = remember(configuration, hostDesign) {
+    val hostAppearance = ReaderDesignOwner.appearance
+    val useHostLiquidGlass = hostDesign != null &&
+        (hostAppearance?.let { it.liquidGlassEnabled && !it.reduceTransparency } ?: true) &&
+        android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU
+    val presentation = remember(configuration, hostDesign, useHostLiquidGlass) {
         if (hostDesign == null) configuration else configuration.copy(
             appShell = configuration.appShell.copy(composeEngine = "material", useFloatingBottomBar = false),
             theme = configuration.theme.copy(
                 enableBlur = false, enableProgressiveBlur = false,
-                topBarOpacity = 100, bottomBarOpacity = 100, topBarButtonStyle = "plain",
+                topBarOpacity = 100, bottomBarOpacity = 100,
+                topBarButtonStyle = if (useHostLiquidGlass) "liquid" else "plain",
                 useFlexibleTopAppBar = false,
                 backgroundImageLight = null, backgroundImageDark = null,
                 enableContainerBackgroundImage = false, enableDeepPersonalization = false,
@@ -90,13 +95,21 @@ private fun AppThemePreview(
         LocalLegadoThemeColors provides themeColors,
         LocalReaderMistTokens provides mistTokens,
     ) {
-        MaterialThemeWrapper(
-            themeColors = themeColors,
-            customFontFamily = null,
-            applyBackground = applyBackground,
-            shapes = hostShapes,
-            content = content
-        )
+        val render: @Composable () -> Unit = {
+            MaterialThemeWrapper(
+                themeColors = themeColors,
+                customFontFamily = null,
+                applyBackground = applyBackground,
+                shapes = hostShapes,
+                content = content
+            )
+        }
+        val chrome = hostDesign?.chrome
+        if (chrome != null) {
+            chrome.ProvideHostAppearance(effectiveDarkTheme, hostAppearance, render)
+        } else {
+            render()
+        }
     }
 }
 
@@ -223,27 +236,35 @@ private fun AppThemeActual(
         hostDesign?.resolveShapes(hostAppearance)
     }
 
-    // 7. 提供主题数据并根据引擎渲染
+    // 7. 提供主题数据并根据引擎渲染（嵌入 Kiyori 时同步注入宿主完整解析外观，确保阅读设置图标与底栏实时响应全局样式与色彩策略）
     CompositionLocalProvider(
         LocalLegadoThemeColors provides themeColors,
         LocalReaderMistTokens provides mistTokens,
         LocalDensity provides appDensity,
     ) {
-        if (ThemeResolver.isMiuixEngine(themeColors.composeEngine)) {
-            MiuixThemeWrapper(
-                themeColors = themeColors,
-                customFontFamily = customFontFamily,
-                applyBackground = applyBackground,
-                content = content
-            )
+        val render: @Composable () -> Unit = {
+            if (ThemeResolver.isMiuixEngine(themeColors.composeEngine)) {
+                MiuixThemeWrapper(
+                    themeColors = themeColors,
+                    customFontFamily = customFontFamily,
+                    applyBackground = applyBackground,
+                    content = content
+                )
+            } else {
+                MaterialThemeWrapper(
+                    themeColors = themeColors,
+                    customFontFamily = customFontFamily,
+                    applyBackground = applyBackground,
+                    shapes = hostShapes,
+                    content = content
+                )
+            }
+        }
+        val chrome = hostDesign?.chrome
+        if (chrome != null) {
+            chrome.ProvideHostAppearance(effectiveDarkTheme, hostAppearance, render)
         } else {
-            MaterialThemeWrapper(
-                themeColors = themeColors,
-                customFontFamily = customFontFamily,
-                applyBackground = applyBackground,
-                shapes = hostShapes,
-                content = content
-            )
+            render()
         }
     }
 }

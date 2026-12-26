@@ -141,42 +141,23 @@ internal fun StudioHubView(
             .navigationBarsPadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        KiyoriStatusBarSurface(color = androidx.compose.ui.graphics.Color.Transparent)
-        Surface(
-            color = androidx.compose.ui.graphics.Color.Transparent,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp)
-                        .padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+        com.kiyori.ui.components.KiyoriCompactTopBar(
+            title = "剪辑",
+            onBack = onBack,
+            showBottomHairline = true,
+            actions = {
+                com.kiyori.ui.components.KiyoriTopBarIconButton(
+                    onClick = { onQuickAction(StudioQuickAction.FFMPEG_PRO) },
+                    tooltip = "高级 FFmpeg 终端",
                 ) {
-                    KiyoriGlassIconButton(
-                        icon = Icons.AutoMirrored.Outlined.ArrowBack,
-                        contentDescription = "返回",
-                        onClick = onBack,
-                    )
-                    Text(
-                        text = "剪辑",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
-                    )
-                    KiyoriGlassIconButton(
-                        icon = Icons.Outlined.Terminal,
+                    Icon(
+                        imageVector = Icons.Outlined.Terminal,
                         contentDescription = "高级 FFmpeg 终端",
-                        onClick = { onQuickAction(StudioQuickAction.FFMPEG_PRO) },
+                        tint = com.kiyori.design.theme.kiyoriTopBarIconPrimary(),
                     )
                 }
-                HorizontalDivider(color = mist.cardHairline)
-            }
-        }
+            },
+        )
 
         if (state.importingMedia) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())

@@ -24,6 +24,38 @@ import kotlin.math.roundToInt
 
 /** 进程内纯 UI 适配，不初始化宿主的数据库、偏好、网络或下载 owner。 */
 internal object KiyoriReaderChrome : ReaderChrome {
+    @Volatile
+    internal var appearanceResolver: ((Boolean, io.legado.app.embedded.ReaderHostAppearance?) -> com.kiyori.design.theme.KiyoriResolvedAppearance)? = null
+
+    @Composable override fun ProvideHostAppearance(
+        darkTheme: Boolean,
+        appearance: io.legado.app.embedded.ReaderHostAppearance?,
+        content: @Composable () -> Unit,
+    ) {
+        val resolver = appearanceResolver
+        val resolved = androidx.compose.runtime.remember(resolver, darkTheme, appearance) {
+            resolver?.invoke(darkTheme, appearance)
+        }
+        if (resolved != null) {
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.kiyori.design.theme.LocalKiyoriResolvedAppearance provides resolved,
+                content = content,
+            )
+        } else {
+            content()
+        }
+    }
+
+    @Composable override fun ProvideLiquidGlassBackdrop(
+        backdrop: com.kyant.backdrop.Backdrop?,
+        content: @Composable () -> Unit,
+    ) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            com.kiyori.design.theme.LocalLiquidGlassBackdrop provides backdrop,
+            content = content,
+        )
+    }
+
     @Composable override fun SettingsIcon(icon: androidx.compose.ui.graphics.vector.ImageVector) {
         com.kiyori.ui.components.KiyoriSettingsIconBadge(icon)
     }

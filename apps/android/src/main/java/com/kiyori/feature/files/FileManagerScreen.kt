@@ -67,8 +67,13 @@ import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.calculateKiyoriDrawerWidthDp
+import com.kiyori.design.theme.LocalLiquidGlassBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.rememberShouldRenderRealtimeLiquidGlass
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kiyori.feature.files.components.*
 import com.kiyori.platform.storage.KiyoriArtifactStoragePolicy
 import com.kiyori.platform.storage.WorkspaceEnvironment
@@ -475,41 +480,53 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
         },
         modifier = Modifier.fillMaxSize(),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                // 文件管理器顶栏需要绘制到状态栏物理顶边，内容和底栏各自消费安全区；
-                // imePadding 局部收口到主内容区，避免搜索/重命名弹起键盘时将底栏和剪贴板栏推到键盘上方。
-                .kiyoriMistBackdrop(kiyoriMistBackdropColors()),
-        ) {
+        val shouldCaptureFileGlass = rememberShouldRenderRealtimeLiquidGlass()
+        val fileBgBackdrop = if (shouldCaptureFileGlass) com.kiyori.design.theme.rememberKiyoriSolidLayerBackdrop() else null
+        val filePaneBackdrop = if (shouldCaptureFileGlass) rememberLayerBackdrop() else null
+        val fileCombinedBackdrop = if (fileBgBackdrop != null && filePaneBackdrop != null) {
+            rememberCombinedBackdrop(fileBgBackdrop, filePaneBackdrop)
+        } else {
+            fileBgBackdrop ?: filePaneBackdrop
+        }
+        Box(modifier = Modifier.fillMaxSize()) {
+            // 兄弟层级晨雾基底：确保文件管理器顶栏与双栏下方悬浮底栏同时获得实时液态玻璃采样。
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .kiyoriMistBackdrop(kiyoriMistBackdropColors())
+                    .then(if (fileBgBackdrop != null) Modifier.layerBackdrop(fileBgBackdrop) else Modifier),
+            )
             FileManagerPaneScrollEffect(viewModel, FileManagerPane.LEFT, leftListState)
             FileManagerPaneScrollEffect(viewModel, FileManagerPane.RIGHT, rightListState)
             androidx.compose.foundation.layout.Column(modifier = Modifier.fillMaxSize()) {
-                FileManagerTopBar(
-                    currentPath = viewModel.currentPath,
-                    folderCount = folderCount,
-                    fileCount = fileCount,
-                    selectedCount = selectedCount,
-                    storageLabel = storageLabel,
-                    isSearching = viewModel.isSearching,
-                    refreshing = viewModel.activePaneState.refreshing,
-                    hasFilter = viewModel.activePaneState.hasFilter,
-                    totalCount = viewModel.activePaneState.totalCount,
-                    onExitFileManager = if (returnToCategory) navigateBack else exitFileManager,
-                    onPathClick = { pathInput = viewModel.currentPath; showPathDialog = true },
-                    onOpenStorageDrawer = { scope.launch { storageDrawerOpen = true } },
-                    onShowSearchDialog = {
-                        if (viewModel.isBrowsingArchive) {
-                            browsePane = viewModel.activePane; browseState = viewModel.activePaneState; browseKind = "filter"
-                        } else viewModel.beginSearchDialog()
-                    },
-                    onShowFilter = { browsePane = viewModel.activePane; browseState = viewModel.activePaneState; browseKind = "filter" },
-                    onShowSort = { browsePane = viewModel.activePane; browseState = viewModel.activePaneState; browseKind = "sort" },
-                    canNavigateUp = viewModel.canNavigateUp,
-                    onNavigateUp = { viewModel.navigateUp() },
-                    onRefresh = { viewModel.refreshPane() },
-                    onNavigateToPath = { targetPath -> viewModel.navigateToPath(targetPath) },
-                )
+                CompositionLocalProvider(LocalLiquidGlassBackdrop provides fileBgBackdrop) {
+                    FileManagerTopBar(
+                        currentPath = viewModel.currentPath,
+                        folderCount = folderCount,
+                        fileCount = fileCount,
+                        selectedCount = selectedCount,
+                        storageLabel = storageLabel,
+                        isSearching = viewModel.isSearching,
+                        refreshing = viewModel.activePaneState.refreshing,
+                        hasFilter = viewModel.activePaneState.hasFilter,
+                        totalCount = viewModel.activePaneState.totalCount,
+                        onExitFileManager = if (returnToCategory) navigateBack else exitFileManager,
+                        onPathClick = { pathInput = viewModel.currentPath; showPathDialog = true },
+                        onOpenStorageDrawer = { scope.launch { storageDrawerOpen = true } },
+                        onShowSearchDialog = {
+                            if (viewModel.isBrowsingArchive) {
+                                browsePane = viewModel.activePane; browseState = viewModel.activePaneState; browseKind = "filter"
+                            } else viewModel.beginSearchDialog()
+                        },
+                        onShowFilter = { browsePane = viewModel.activePane; browseState = viewModel.activePaneState; browseKind = "filter" },
+                        onShowSort = { browsePane = viewModel.activePane; browseState = viewModel.activePaneState; browseKind = "sort" },
+                        canNavigateUp = viewModel.canNavigateUp,
+                        onNavigateUp = { viewModel.navigateUp() },
+                        onRefresh = { viewModel.refreshPane() },
+                        onNavigateToPath = { targetPath -> viewModel.navigateToPath(targetPath) },
+                    )
+                }
                 Box(modifier = Modifier.weight(1f).fillMaxSize().imePadding()) {
                     val draftTargetPane = viewModel.transferDraft?.let { draft ->
                         if (draft.sourcePane == FileManagerPane.LEFT) FileManagerPane.RIGHT else FileManagerPane.LEFT
@@ -522,54 +539,60 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
                         (viewModel.pendingCopy?.destination == rightLocation && viewModel.rightPaneState.archive == null)
                     val floatingClearance = com.kiyori.ui.components.rememberKiyoriFloatingBottomBarClearance()
                     val extraBottomClearance = floatingClearance + if (viewModel.clipboardFiles.isNotEmpty()) 52.dp else 0.dp
-                    CompositionLocalProvider(
-                        com.kiyori.ui.components.LocalKiyoriFloatingBottomBarClearance provides extraBottomClearance,
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(if (filePaneBackdrop != null) Modifier.layerBackdrop(filePaneBackdrop) else Modifier),
                     ) {
-                        FileManagerDualPane(
-                            left = viewModel.leftPaneState,
-                            right = viewModel.rightPaneState,
-                            activePane = viewModel.activePane,
-                            leftListState = leftListState,
-                            rightListState = rightListState,
-                            itemSize = viewModel.itemSize,
-                            leftSelectedFiles = viewModel.selectionForPane(FileManagerPane.LEFT),
-                            rightSelectedFiles = viewModel.selectionForPane(FileManagerPane.RIGHT),
-                            leftSelectionMode = viewModel.selectionModeForPane(FileManagerPane.LEFT),
-                            rightSelectionMode = viewModel.selectionModeForPane(FileManagerPane.RIGHT),
-                            leftIsDropTarget = leftIsDropTarget,
-                            rightIsDropTarget = rightIsDropTarget,
-                            onPaneClick = viewModel::activatePane,
-                            onRetry = { pane -> viewModel.loadPaneDirectory(pane) },
-                            onRefresh = { pane -> viewModel.refreshPane(pane) },
-                            onAdjustFilter = { pane ->
-                                viewModel.activatePane(pane); browsePane = pane; browseState = viewModel.activePaneState; browseKind = "filter"
-                            },
-                            onClearFilter = { pane ->
-                                val state = if (pane == FileManagerPane.LEFT) viewModel.leftPaneState else viewModel.rightPaneState
-                                viewModel.applyDirectoryFilter(pane, FileManagerLocation(state.path, state.environment),
-                                    com.kiyori.feature.files.models.FileManagerFilterDraft())
-                            },
-                            onItemClick = { pane, file ->
-                                viewModel.activatePane(pane)
-                                viewModel.clickEntry(file)
-                            },
-                            onItemLongClick = { pane, file ->
-                                viewModel.activatePane(pane)
-                                if (file.name != "..") {
-                                    viewModel.contextMenuPane = pane
-                                    viewModel.contextMenuFile = file
-                                    viewModel.showBottomActionMenu = true
-                                }
-                            },
-                            onItemToggleSelection = { pane, file ->
-                                viewModel.activatePane(pane)
-                                viewModel.toggleSelection(file)
-                            },
-                            onItemSwipeRight = { pane, file ->
-                                viewModel.activatePane(pane)
-                                viewModel.selectFile(file)
-                            },
-                        )
+                        CompositionLocalProvider(
+                            com.kiyori.ui.components.LocalKiyoriFloatingBottomBarClearance provides extraBottomClearance,
+                        ) {
+                            FileManagerDualPane(
+                                left = viewModel.leftPaneState,
+                                right = viewModel.rightPaneState,
+                                activePane = viewModel.activePane,
+                                leftListState = leftListState,
+                                rightListState = rightListState,
+                                itemSize = viewModel.itemSize,
+                                leftSelectedFiles = viewModel.selectionForPane(FileManagerPane.LEFT),
+                                rightSelectedFiles = viewModel.selectionForPane(FileManagerPane.RIGHT),
+                                leftSelectionMode = viewModel.selectionModeForPane(FileManagerPane.LEFT),
+                                rightSelectionMode = viewModel.selectionModeForPane(FileManagerPane.RIGHT),
+                                leftIsDropTarget = leftIsDropTarget,
+                                rightIsDropTarget = rightIsDropTarget,
+                                onPaneClick = viewModel::activatePane,
+                                onRetry = { pane -> viewModel.loadPaneDirectory(pane) },
+                                onRefresh = { pane -> viewModel.refreshPane(pane) },
+                                onAdjustFilter = { pane ->
+                                    viewModel.activatePane(pane); browsePane = pane; browseState = viewModel.activePaneState; browseKind = "filter"
+                                },
+                                onClearFilter = { pane ->
+                                    val state = if (pane == FileManagerPane.LEFT) viewModel.leftPaneState else viewModel.rightPaneState
+                                    viewModel.applyDirectoryFilter(pane, FileManagerLocation(state.path, state.environment),
+                                        com.kiyori.feature.files.models.FileManagerFilterDraft())
+                                },
+                                onItemClick = { pane, file ->
+                                    viewModel.activatePane(pane)
+                                    viewModel.clickEntry(file)
+                                },
+                                onItemLongClick = { pane, file ->
+                                    viewModel.activatePane(pane)
+                                    if (file.name != "..") {
+                                        viewModel.contextMenuPane = pane
+                                        viewModel.contextMenuFile = file
+                                        viewModel.showBottomActionMenu = true
+                                    }
+                                },
+                                onItemToggleSelection = { pane, file ->
+                                    viewModel.activatePane(pane)
+                                    viewModel.toggleSelection(file)
+                                },
+                                onItemSwipeRight = { pane, file ->
+                                    viewModel.activatePane(pane)
+                                    viewModel.selectFile(file)
+                                },
+                            )
+                        }
                     }
                     Column(
                         modifier = Modifier
@@ -587,24 +610,26 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
                             canPaste = viewModel.canPasteHere, writing = viewModel.isWriting,
                             onPaste = viewModel::requestPaste, onClear = viewModel::clearClipboard,
                         )
-                        FileManagerBottomBar(
-                            canGoBack = viewModel.paneCanGoBack(),
-                            canGoForward = viewModel.paneCanGoForward(),
-                            activePane = viewModel.activePane,
-                            onBack = { viewModel.navigateBackDirectory() },
-                            onForward = { viewModel.navigateForward() },
-                            onNew = viewModel::beginCreateEntry,
-                            onMirrorPath = viewModel::mirrorActivePaneToOther,
-                            onOpenMenu = viewModel::openActionMenu,
-                            canCreate = viewModel.canCreateHere,
-                            selectionMode = viewModel.selectionModeForPane(viewModel.activePane),
-                            allSelected = fileManagerAllSelected(viewModel.files, viewModel.selectedFiles),
-                            onSelectAll = viewModel::selectAll,
-                            onInvertSelection = viewModel::invertSelection,
-                            onCancelSelection = viewModel::clearSelection,
-                            onMoreSelection = { showSmartSelectionDrawer = true },
-                            selectedCount = selectedCount,
-                        )
+                        CompositionLocalProvider(LocalLiquidGlassBackdrop provides fileCombinedBackdrop) {
+                            FileManagerBottomBar(
+                                canGoBack = viewModel.paneCanGoBack(),
+                                canGoForward = viewModel.paneCanGoForward(),
+                                activePane = viewModel.activePane,
+                                onBack = { viewModel.navigateBackDirectory() },
+                                onForward = { viewModel.navigateForward() },
+                                onNew = viewModel::beginCreateEntry,
+                                onMirrorPath = viewModel::mirrorActivePaneToOther,
+                                onOpenMenu = viewModel::openActionMenu,
+                                canCreate = viewModel.canCreateHere,
+                                selectionMode = viewModel.selectionModeForPane(viewModel.activePane),
+                                allSelected = fileManagerAllSelected(viewModel.files, viewModel.selectedFiles),
+                                onSelectAll = viewModel::selectAll,
+                                onInvertSelection = viewModel::invertSelection,
+                                onCancelSelection = viewModel::clearSelection,
+                                onMoreSelection = { showSmartSelectionDrawer = true },
+                                selectedCount = selectedCount,
+                            )
+                        }
                     }
                 }
             }

@@ -28,6 +28,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import com.kyant.backdrop.backdrops.layerBackdrop
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -423,16 +424,34 @@ internal fun KiyoriFileSearchTopBar(onBack: () -> Unit, backLabel: String, backE
     trailingAction: @Composable () -> Unit, searchContent: @Composable () -> Unit) {
     KiyoriSettingsTheme {
         val mist = kiyoriMistBackdropColors()
-        KiyoriSearchTopBar(leading = {
-            com.kiyori.ui.components.KiyoriGlassIconButton(
-                icon = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = backLabel,
-                onClick = onBack,
-                enabled = backEnabled,
-            )
-        }, trailing = trailingAction) {
-            Surface(Modifier.weight(1f), shape = KiyoriUiShapes.pill, color = mist.chromeFill,
-                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.chromeHairline), content = searchContent)
+        val existingBackdrop = com.kiyori.design.theme.LocalLiquidGlassBackdrop.current
+        val shouldCapture = existingBackdrop == null && com.kiyori.design.theme.rememberShouldRenderRealtimeLiquidGlass()
+        val selfBackdrop = if (shouldCapture) com.kiyori.design.theme.rememberKiyoriSolidLayerBackdrop() else null
+        Box(Modifier.fillMaxWidth()) {
+            if (selfBackdrop != null) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        .kiyoriMistBackdrop(mist, glow = false)
+                        .layerBackdrop(selfBackdrop),
+                )
+            }
+            CompositionLocalProvider(
+                com.kiyori.design.theme.LocalLiquidGlassBackdrop provides (existingBackdrop ?: selfBackdrop),
+            ) {
+                KiyoriSearchTopBar(leading = {
+                    com.kiyori.ui.components.KiyoriGlassIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = backLabel,
+                        onClick = onBack,
+                        enabled = backEnabled,
+                    )
+                }, trailing = trailingAction) {
+                    Surface(Modifier.weight(1f), shape = KiyoriUiShapes.pill, color = mist.chromeFill,
+                        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.chromeHairline), content = searchContent)
+                }
+            }
         }
     }
 }

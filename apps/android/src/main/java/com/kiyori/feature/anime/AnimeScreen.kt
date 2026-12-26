@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -17,6 +18,9 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
@@ -474,8 +478,28 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
         LocalKiyoriFloatingBottomBarClearance provides floatingClearance,
     ) {
     val mist = kiyoriMistBackdropColors()
-    Box(Modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
-    Scaffold(modifier = Modifier.imePadding(),containerColor = androidx.compose.ui.graphics.Color.Transparent,topBar = {
+    val shouldCaptureGlass = com.kiyori.design.theme.rememberShouldRenderRealtimeLiquidGlass()
+    val animeBgBackdrop = if (shouldCaptureGlass) com.kiyori.design.theme.rememberKiyoriSolidLayerBackdrop() else null
+    val animeContentBackdrop = if (shouldCaptureGlass) rememberLayerBackdrop() else null
+    val animeBackdrop = if (animeBgBackdrop != null && animeContentBackdrop != null) {
+        rememberCombinedBackdrop(animeBgBackdrop, animeContentBackdrop)
+    } else {
+        animeBgBackdrop ?: animeContentBackdrop
+    }
+    Box(Modifier.fillMaxSize()) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .kiyoriMistBackdrop(mist)
+            .then(if (animeBgBackdrop != null) Modifier.layerBackdrop(animeBgBackdrop) else Modifier),
+    )
+    CompositionLocalProvider(com.kiyori.design.theme.LocalLiquidGlassBackdrop provides animeBgBackdrop) {
+    Scaffold(
+        modifier = Modifier
+            .imePadding()
+            .then(if (animeContentBackdrop != null) Modifier.layerBackdrop(animeContentBackdrop) else Modifier),
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,topBar = {
         if(subjectId != null) Unit
         else if(page == AnimePage.SEARCH) KiyoriMediaSearchTopBar(
             value = keyword,
@@ -726,15 +750,20 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
             }
         }
     }
+    }
     if (showBottomBar) {
-        AnimeBottomBar(
-            selected = activeBottomTab,
-            onSelect = { targetTab ->
-                tab = targetTab
-                scope.launch { tabPagerState.animateScrollToPage(targetTab.ordinal) }
-            },
-            modifier = Modifier.align(Alignment.BottomCenter),
-        )
+        CompositionLocalProvider(
+            com.kiyori.design.theme.LocalLiquidGlassBackdrop provides animeBackdrop,
+        ) {
+            AnimeBottomBar(
+                selected = activeBottomTab,
+                onSelect = { targetTab ->
+                    tab = targetTab
+                    scope.launch { tabPagerState.animateScrollToPage(targetTab.ordinal) }
+                },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
     }
     if(searchFiltersMounted && page == AnimePage.SEARCH && subjectId == null) {
         AnimeSearchFilterDrawer(AnimeSearchFilters(searchTags,searchYear,searchRating,searchMonths,searchWeekdays,hideWatched,hideAbandoned),

@@ -176,6 +176,7 @@ class KiyoriApplication :
                     com.kiyori.design.theme.KiyoriGlobalAppearanceConfig(
                         useSystemTheme = appearance.useSystemTheme,
                         darkTheme = appearance.darkTheme,
+                        amoledPureBlack = appearance.amoledPureBlack,
                         accentSource = com.kiyori.design.theme.KiyoriAccentSource.parse(appearance.accentSource),
                         accentPresetId = appearance.accentPresetId,
                         customAccentArgb = appearance.customAccentArgb,
@@ -187,6 +188,20 @@ class KiyoriApplication :
                         reduceTransparency = appearance.reduceTransparency,
                         reduceMotion = appearance.reduceMotion,
                         hapticsEnabled = appearance.hapticsEnabled,
+                        featureIconStyle = com.kiyori.design.theme.KiyoriFeatureIconStyle.parse(appearance.featureIconStyle),
+                        featureIconColorMode = com.kiyori.design.theme.KiyoriFeatureIconColorMode.parse(appearance.featureIconColorMode),
+                        topBarIconTintMode = com.kiyori.design.theme.KiyoriTopBarIconTintMode.parse(appearance.topBarIconTintMode),
+                        liquidGlass = com.kiyori.design.theme.KiyoriLiquidGlassConfig(
+                            enabled = appearance.liquidGlassEnabled,
+                            presetId = appearance.liquidGlassPresetId,
+                            opacityPercent = appearance.liquidGlassOpacityPercent,
+                            blurDp = appearance.liquidGlassBlurDp,
+                            refractionHeightDp = appearance.liquidGlassRefractionHeightDp,
+                            refractionAmountDp = appearance.liquidGlassRefractionAmountDp,
+                            depthEffect = appearance.liquidGlassDepthEffect,
+                            chromaticAberration = appearance.liquidGlassChromaticAberration,
+                            reduceInPowerSave = appearance.liquidGlassReduceInPowerSave,
+                        ).normalized(),
                         compactDensity = appearance.compactDensity,
                         revision = appearance.revision,
                     )
@@ -216,6 +231,7 @@ class KiyoriApplication :
                 }
                 return resolveReaderAppearance(appearance?.darkTheme == true, appearance).shapes
             }
+            com.kiyori.integration.reading.KiyoriReaderChrome.appearanceResolver = ::resolveReaderAppearance
             io.legado.app.embedded.LegadoReaderRuntime.initialize(
                 this, processName,
                 io.legado.app.embedded.ReaderDesign(

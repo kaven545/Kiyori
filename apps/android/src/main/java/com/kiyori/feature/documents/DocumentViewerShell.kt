@@ -47,6 +47,12 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
+import com.kiyori.design.theme.LocalLiquidGlassBackdrop
+import com.kiyori.design.theme.kiyoriFloatingLiquidGlass
+import com.kiyori.design.theme.rememberShouldRenderRealtimeLiquidGlass
+import com.kiyori.design.theme.resolveKiyoriIsDarkSurface
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kiyori.feature.browser.chrome.WebSessionBrowserWindowCountIcon
 import com.kiyori.ui.components.KiyoriFloatingCapsuleBottomBar
 import com.kiyori.ui.components.KiyoriFloatingCapsuleBottomBarItem
@@ -80,43 +86,54 @@ internal fun DocumentViewerScaffold(
         animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion),
         label = "documentChromeTop",
     )
+    val shouldCaptureDocGlass = rememberShouldRenderRealtimeLiquidGlass()
+    val docBackdrop = if (shouldCaptureDocGlass) com.kiyori.design.theme.rememberKiyoriSolidLayerBackdrop(MaterialTheme.colorScheme.surface) else null
     DocumentViewerSystemBars(chromeVisible, readingPaper, hideStatusBar, hideNavigationBar)
-    Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).clipToBounds()
+    Box(modifier.fillMaxSize().clipToBounds()
         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
         val expanded = PaddingValues(top = with(density) { topHeight.toDp() }, bottom = with(density) { bottomHeight.toDp() })
-        // 连续文本从开始就占满窗口；只在内容首尾留白，不改变章内坐标或因尾部 clamp 反向唤起栏。
-        content(if (chromeVisible) expanded else PaddingValues(0.dp), expanded)
+        // 连续文本从开始就占满窗口；将底景与正文整体置入兄弟采样层，供顶栏与悬浮底栏实时折射。
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.surface)
+                .then(if (docBackdrop != null) Modifier.layerBackdrop(docBackdrop) else Modifier),
+        ) {
+            content(if (chromeVisible) expanded else PaddingValues(0.dp), expanded)
+        }
         val semantics = if (chromeVisible) Modifier else Modifier.clearAndSetSemantics { }
-        Box(Modifier.align(Alignment.TopCenter).onSizeChanged { topHeight = it.height }
-            .graphicsLayer { translationY = -topHeight * hiddenFraction }.then(semantics)) {
-            KiyoriBrowserTheme {
-                DocumentReaderTheme(readingPaper) {
-                    val mist = kiyoriMistBackdropColors()
-                    // 状态栏与工具栏共用同一连续主题材质层，消除顶部纯白割裂感。
-                    val topChromeColor = if (readingPaper != null) {
-                        MaterialTheme.colorScheme.surface
-                    } else {
-                        mist.backdropTop.copy(alpha = 0.94f)
+        CompositionLocalProvider(LocalLiquidGlassBackdrop provides docBackdrop) {
+            Box(Modifier.align(Alignment.TopCenter).onSizeChanged { topHeight = it.height }
+                .graphicsLayer { translationY = -topHeight * hiddenFraction }.then(semantics)) {
+                KiyoriBrowserTheme {
+                    DocumentReaderTheme(readingPaper) {
+                        val mist = kiyoriMistBackdropColors()
+                        // 状态栏与工具栏共用同一连续主题材质层，消除顶部纯白割裂感。
+                        val topChromeColor = if (readingPaper != null) {
+                            MaterialTheme.colorScheme.surface
+                        } else {
+                            mist.backdropTop.copy(alpha = 0.94f)
+                        }
+                        Box(Modifier.background(topChromeColor)
+                            .windowInsetsPadding(if (hideStatusBar) WindowInsets(0, 0, 0, 0)
+                                else WindowInsets.systemBarsIgnoringVisibility.only(WindowInsetsSides.Top))) { topBar() }
                     }
-                    Box(Modifier.background(topChromeColor)
-                        .windowInsetsPadding(if (hideStatusBar) WindowInsets(0, 0, 0, 0)
-                            else WindowInsets.systemBarsIgnoringVisibility.only(WindowInsetsSides.Top))) { topBar() }
                 }
             }
-        }
-        Box(Modifier.align(Alignment.BottomCenter).onSizeChanged { bottomHeight = it.height }
-            .graphicsLayer { translationY = bottomHeight * hiddenFraction }.then(semantics)) {
-            KiyoriBrowserTheme {
-                DocumentReaderTheme(readingPaper) {
-                    val imeVisible = WindowInsets.isImeVisible
-                    val bottomSafePadding = if (hideNavigationBar || (imeAwareBottom && imeVisible)) {
-                        WindowInsets(0, 0, 0, 0)
-                    } else {
-                        WindowInsets.systemBarsIgnoringVisibility.only(WindowInsetsSides.Bottom)
+            Box(Modifier.align(Alignment.BottomCenter).onSizeChanged { bottomHeight = it.height }
+                .graphicsLayer { translationY = bottomHeight * hiddenFraction }.then(semantics)) {
+                KiyoriBrowserTheme {
+                    DocumentReaderTheme(readingPaper) {
+                        val imeVisible = WindowInsets.isImeVisible
+                        val bottomSafePadding = if (hideNavigationBar || (imeAwareBottom && imeVisible)) {
+                            WindowInsets(0, 0, 0, 0)
+                        } else {
+                            WindowInsets.systemBarsIgnoringVisibility.only(WindowInsetsSides.Bottom)
+                        }
+                        Box(Modifier.background(if (floatingOffice) Color.Transparent else MaterialTheme.colorScheme.surface)
+                            .then(if (floatingOffice || imeAwareBottom) Modifier.imePadding() else Modifier)
+                            .windowInsetsPadding(bottomSafePadding)) { bottomBar() }
                     }
-                    Box(Modifier.background(if (floatingOffice) Color.Transparent else MaterialTheme.colorScheme.surface)
-                        .then(if (floatingOffice || imeAwareBottom) Modifier.imePadding() else Modifier)
-                        .windowInsetsPadding(bottomSafePadding)) { bottomBar() }
                 }
             }
         }
@@ -178,16 +195,15 @@ internal fun DocumentViewerBottomChrome(items: List<DocumentViewerBarItem>, onAc
     require(items.size == 5) { "底部必须包含五个动作" }
     if (floating) {
         val palette = rememberDocumentOfficePalette()
+        val resolved = com.kiyori.design.theme.LocalKiyoriResolvedAppearance.current
+        val glassConfig = resolved?.config?.liquidGlass ?: com.kiyori.design.theme.KiyoriLiquidGlassConfig()
+        val useLiquidGlass = glassConfig.enabled && resolved?.config?.reduceTransparency != true
+        val isDark = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
+        val glassTint = if (isDark) palette.card else Color.White
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             contextRow?.invoke()
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Surface(
-                    Modifier.weight(1f),
-                    color = palette.card,
-                    shape = KiyoriUiShapes.pill,
-                    shadowElevation = 2.dp,
-                    border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, palette.border),
-                ) {
+                val capsuleRowContent: @Composable () -> Unit = {
                     Row(Modifier.height(60.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         documentViewerFloatingCapsuleItems(items).forEach { item ->
                             val tint = when {
@@ -224,30 +240,89 @@ internal fun DocumentViewerBottomChrome(items: List<DocumentViewerBarItem>, onAc
                         }
                     }
                 }
+                if (useLiquidGlass) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .kiyoriFloatingLiquidGlass(
+                                shape = CircleShape,
+                                containerColor = glassTint,
+                                glassConfig = glassConfig,
+                                shadowElevation = 12.dp,
+                                borderWidth = 0.85.dp,
+                            ),
+                    ) {
+                        capsuleRowContent()
+                    }
+                } else {
+                    Surface(
+                        Modifier.weight(1f),
+                        color = palette.card,
+                        shape = KiyoriUiShapes.pill,
+                        shadowElevation = 2.dp,
+                        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, palette.border),
+                    ) {
+                        capsuleRowContent()
+                    }
+                }
                 val ai = items.first { it.action == DocumentViewerAction.AI }
                 val aiInteractionSource = remember { MutableInteractionSource() }
-                Surface(
-                    modifier = Modifier
-                        .size(60.dp)
-                        .kiyoriPressScale(aiInteractionSource)
-                        .semantics {
-                            selected = ai.selected
-                            contentDescription = ai.blockedReason?.let { "AI 助手，$it" } ?: "AI 助手"
-                        },
-                    shape = CircleShape,
-                    color = palette.card,
-                    shadowElevation = 2.dp,
-                    border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, palette.border),
-                    interactionSource = aiInteractionSource,
-                    onClick = { ai.blockedReason?.let(onBlocked) ?: onAction(ai.action) },
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
+                if (useLiquidGlass) {
+                    Box(
+                        modifier = Modifier
+                            .size(60.dp)
+                            .kiyoriPressScale(aiInteractionSource)
+                            .kiyoriFloatingLiquidGlass(
+                                shape = CircleShape,
+                                containerColor = glassTint,
+                                glassConfig = glassConfig,
+                                shadowElevation = 12.dp,
+                                borderWidth = 0.85.dp,
+                            )
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = aiInteractionSource,
+                                indication = ripple(bounded = true),
+                                role = Role.Button,
+                                onClick = { ai.blockedReason?.let(onBlocked) ?: onAction(ai.action) },
+                            )
+                            .semantics {
+                                selected = ai.selected
+                                contentDescription = ai.blockedReason?.let { "AI 助手，$it" } ?: "AI 助手"
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
                         Icon(
                             Icons.Outlined.AutoAwesome,
                             null,
                             Modifier.size(24.dp),
                             tint = if (ai.enabled) palette.aiAccent else palette.disabled,
                         )
+                    }
+                } else {
+                    Surface(
+                        modifier = Modifier
+                            .size(60.dp)
+                            .kiyoriPressScale(aiInteractionSource)
+                            .semantics {
+                                selected = ai.selected
+                                contentDescription = ai.blockedReason?.let { "AI 助手，$it" } ?: "AI 助手"
+                            },
+                        shape = CircleShape,
+                        color = palette.card,
+                        shadowElevation = 2.dp,
+                        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, palette.border),
+                        interactionSource = aiInteractionSource,
+                        onClick = { ai.blockedReason?.let(onBlocked) ?: onAction(ai.action) },
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Outlined.AutoAwesome,
+                                null,
+                                Modifier.size(24.dp),
+                                tint = if (ai.enabled) palette.aiAccent else palette.disabled,
+                            )
+                        }
                     }
                 }
             }

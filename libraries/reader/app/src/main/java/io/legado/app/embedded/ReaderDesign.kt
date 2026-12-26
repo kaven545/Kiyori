@@ -91,6 +91,7 @@ data class ReaderHostAppearance(
     val revision: Long = 0L,
     val useSystemTheme: Boolean = false,
     val darkTheme: Boolean = false,
+    val amoledPureBlack: Boolean = false,
     val useCustomFont: Boolean = false,
     val fontType: String = "system",
     val systemFontName: String = "default",
@@ -108,6 +109,18 @@ data class ReaderHostAppearance(
     val reduceTransparency: Boolean = false,
     val reduceMotion: Boolean = false,
     val hapticsEnabled: Boolean = true,
+    val featureIconStyle: String = "soft_tinted",
+    val featureIconColorMode: String = "semantic_multi",
+    val topBarIconTintMode: String = "theme_tinted",
+    val liquidGlassEnabled: Boolean = true,
+    val liquidGlassPresetId: String = "mist_frost",
+    val liquidGlassOpacityPercent: Int = 42,
+    val liquidGlassBlurDp: Float = 18f,
+    val liquidGlassRefractionHeightDp: Float = 16f,
+    val liquidGlassRefractionAmountDp: Float = 20f,
+    val liquidGlassDepthEffect: Boolean = true,
+    val liquidGlassChromaticAberration: Boolean = true,
+    val liquidGlassReduceInPowerSave: Boolean = true,
     val compactDensity: Boolean = false,
     val themePackFingerprint: String? = null,
     val customFontFingerprint: String? = null,
@@ -163,6 +176,19 @@ class ReaderDesign(
 
 /** 宿主无状态 UI 插槽；阅读仍持有导航、弹层与配置，库不反向依赖宿主模块。 */
 interface ReaderChrome {
+    @Composable fun ProvideHostAppearance(
+        darkTheme: Boolean,
+        appearance: ReaderHostAppearance?,
+        content: @Composable () -> Unit,
+    ) {
+        content()
+    }
+    @Composable fun ProvideLiquidGlassBackdrop(
+        backdrop: com.kyant.backdrop.Backdrop?,
+        content: @Composable () -> Unit,
+    ) {
+        content()
+    }
     @Composable fun SettingsIcon(icon: androidx.compose.ui.graphics.vector.ImageVector) {
         androidx.compose.material3.Icon(icon, contentDescription = null)
     }
@@ -238,6 +264,7 @@ internal object ReaderDesignOwner {
             revision = incomingRevision,
             useSystemTheme = intent.getBooleanExtra("kiyori.appearance.system", false),
             darkTheme = intent.getBooleanExtra("kiyori.appearance.dark", false),
+            amoledPureBlack = intent.getBooleanExtra("kiyori.appearance.amoledPureBlack", false),
             useCustomFont = intent.getBooleanExtra("kiyori.appearance.custom", false),
             fontType = intent.getStringExtra("kiyori.appearance.fontType") ?: "system",
             systemFontName = intent.getStringExtra("kiyori.appearance.systemFont") ?: "default",
@@ -255,6 +282,18 @@ internal object ReaderDesignOwner {
             reduceTransparency = intent.getBooleanExtra("kiyori.appearance.reduceTransparency", false),
             reduceMotion = intent.getBooleanExtra("kiyori.appearance.reduceMotion", false),
             hapticsEnabled = intent.getBooleanExtra("kiyori.appearance.hapticsEnabled", true),
+            featureIconStyle = intent.getStringExtra("kiyori.appearance.featureIconStyle") ?: "soft_tinted",
+            featureIconColorMode = intent.getStringExtra("kiyori.appearance.featureIconColorMode") ?: "semantic_multi",
+            topBarIconTintMode = intent.getStringExtra("kiyori.appearance.topBarIconTintMode") ?: "theme_tinted",
+            liquidGlassEnabled = intent.getBooleanExtra("kiyori.appearance.liquidGlassEnabled", true),
+            liquidGlassPresetId = intent.getStringExtra("kiyori.appearance.liquidGlassPresetId") ?: "mist_frost",
+            liquidGlassOpacityPercent = intent.getIntExtra("kiyori.appearance.liquidGlassOpacity", 22).coerceIn(0, 60),
+            liquidGlassBlurDp = intent.getFloatExtra("kiyori.appearance.liquidGlassBlur", 14f).coerceIn(0f, 24f),
+            liquidGlassRefractionHeightDp = intent.getFloatExtra("kiyori.appearance.liquidGlassRefractionHeight", 20f).coerceIn(0f, 32f),
+            liquidGlassRefractionAmountDp = intent.getFloatExtra("kiyori.appearance.liquidGlassRefractionAmount", 26f).coerceIn(0f, 48f),
+            liquidGlassDepthEffect = intent.getBooleanExtra("kiyori.appearance.liquidGlassDepth", true),
+            liquidGlassChromaticAberration = intent.getBooleanExtra("kiyori.appearance.liquidGlassDispersion", true),
+            liquidGlassReduceInPowerSave = intent.getBooleanExtra("kiyori.appearance.liquidGlassPowerSave", true),
             compactDensity = intent.getBooleanExtra("kiyori.appearance.compactDensity", false),
             themePackFingerprint = intent.getStringExtra("kiyori.appearance.themePackFingerprint"),
             customFontFingerprint = intent.getStringExtra("kiyori.appearance.customFontFingerprint"),

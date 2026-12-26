@@ -251,6 +251,7 @@ class UserPreferencesManager private constructor(private val context: Context) {
         private val KEY_SHOW_MODEL_PROVIDER = booleanPreferencesKey("show_model_provider")
 
         // 全局界面定制（唯一外观控制中心持久化键）
+        private val KEY_GLOBAL_AMOLED_PURE_BLACK = booleanPreferencesKey("global_amoled_pure_black")
         private val KEY_GLOBAL_ACCENT_SOURCE = stringPreferencesKey("global_accent_source")
         private val KEY_GLOBAL_ACCENT_PRESET_ID = stringPreferencesKey("global_accent_preset_id")
         private val KEY_GLOBAL_CUSTOM_ACCENT_ARGB = intPreferencesKey("global_custom_accent_argb")
@@ -262,7 +263,17 @@ class UserPreferencesManager private constructor(private val context: Context) {
         private val KEY_GLOBAL_REDUCE_MOTION = booleanPreferencesKey("global_reduce_motion")
         private val KEY_GLOBAL_HAPTICS_ENABLED = booleanPreferencesKey("global_haptics_enabled")
         private val KEY_GLOBAL_FEATURE_ICON_STYLE = stringPreferencesKey("global_feature_icon_style")
+        private val KEY_GLOBAL_FEATURE_ICON_COLOR_MODE = stringPreferencesKey("global_feature_icon_color_mode")
         private val KEY_GLOBAL_TOP_BAR_ICON_TINT_MODE = stringPreferencesKey("global_top_bar_icon_tint_mode")
+        private val KEY_GLOBAL_LIQUID_GLASS_ENABLED = booleanPreferencesKey("global_liquid_glass_enabled")
+        private val KEY_GLOBAL_LIQUID_GLASS_PRESET_ID = stringPreferencesKey("global_liquid_glass_preset_id")
+        private val KEY_GLOBAL_LIQUID_GLASS_OPACITY = intPreferencesKey("global_liquid_glass_opacity")
+        private val KEY_GLOBAL_LIQUID_GLASS_BLUR = floatPreferencesKey("global_liquid_glass_blur")
+        private val KEY_GLOBAL_LIQUID_GLASS_REFRACTION_HEIGHT = floatPreferencesKey("global_liquid_glass_refraction_height")
+        private val KEY_GLOBAL_LIQUID_GLASS_REFRACTION_AMOUNT = floatPreferencesKey("global_liquid_glass_refraction_amount")
+        private val KEY_GLOBAL_LIQUID_GLASS_DEPTH = booleanPreferencesKey("global_liquid_glass_depth")
+        private val KEY_GLOBAL_LIQUID_GLASS_DISPERSION = booleanPreferencesKey("global_liquid_glass_dispersion")
+        private val KEY_GLOBAL_LIQUID_GLASS_POWER_SAVE = booleanPreferencesKey("global_liquid_glass_power_save")
         private val KEY_GLOBAL_TABLE_TINT_MODE = stringPreferencesKey("global_table_tint_mode")
         private val KEY_GLOBAL_DYNAMIC_MEDIA_ACCENT = stringPreferencesKey("global_dynamic_media_accent")
         private val KEY_GLOBAL_COMPACT_DENSITY = booleanPreferencesKey("global_compact_density")
@@ -2141,6 +2152,7 @@ class UserPreferencesManager private constructor(private val context: Context) {
             com.kiyori.design.theme.KiyoriGlobalAppearanceConfig(
                 useSystemTheme = preferences[USE_SYSTEM_THEME] ?: false,
                 darkTheme = mode == THEME_MODE_DARK,
+                amoledPureBlack = preferences[KEY_GLOBAL_AMOLED_PURE_BLACK] ?: false,
                 accentSource = com.kiyori.design.theme.KiyoriAccentSource.parse(
                     preferences[KEY_GLOBAL_ACCENT_SOURCE],
                 ),
@@ -2159,9 +2171,24 @@ class UserPreferencesManager private constructor(private val context: Context) {
                 featureIconStyle = com.kiyori.design.theme.KiyoriFeatureIconStyle.parse(
                     preferences[KEY_GLOBAL_FEATURE_ICON_STYLE],
                 ),
+                featureIconColorMode = com.kiyori.design.theme.KiyoriFeatureIconColorMode.parse(
+                    preferences[KEY_GLOBAL_FEATURE_ICON_COLOR_MODE],
+                ),
                 topBarIconTintMode = com.kiyori.design.theme.KiyoriTopBarIconTintMode.parse(
                     preferences[KEY_GLOBAL_TOP_BAR_ICON_TINT_MODE],
                 ),
+                liquidGlass = com.kiyori.design.theme.KiyoriLiquidGlassConfig(
+                    enabled = preferences[KEY_GLOBAL_LIQUID_GLASS_ENABLED] ?: true,
+                    presetId = preferences[KEY_GLOBAL_LIQUID_GLASS_PRESET_ID]
+                        ?: com.kiyori.design.theme.KiyoriLiquidGlassConfig.PRESET_MIST_FROST,
+                    opacityPercent = preferences[KEY_GLOBAL_LIQUID_GLASS_OPACITY] ?: 42,
+                    blurDp = preferences[KEY_GLOBAL_LIQUID_GLASS_BLUR] ?: 18f,
+                    refractionHeightDp = preferences[KEY_GLOBAL_LIQUID_GLASS_REFRACTION_HEIGHT] ?: 16f,
+                    refractionAmountDp = preferences[KEY_GLOBAL_LIQUID_GLASS_REFRACTION_AMOUNT] ?: 20f,
+                    depthEffect = preferences[KEY_GLOBAL_LIQUID_GLASS_DEPTH] ?: true,
+                    chromaticAberration = preferences[KEY_GLOBAL_LIQUID_GLASS_DISPERSION] ?: true,
+                    reduceInPowerSave = preferences[KEY_GLOBAL_LIQUID_GLASS_POWER_SAVE] ?: true,
+                ).migrateLegacyDefault().normalized(),
                 tableTintMode = com.kiyori.design.theme.KiyoriTableTintMode.parse(
                     preferences[KEY_GLOBAL_TABLE_TINT_MODE],
                 ),
@@ -2181,6 +2208,7 @@ class UserPreferencesManager private constructor(private val context: Context) {
             val nextRevision = (preferences[KEY_GLOBAL_APPEARANCE_REVISION] ?: 0L) + 1L
             preferences[USE_SYSTEM_THEME] = config.useSystemTheme
             preferences[THEME_MODE] = if (config.darkTheme) THEME_MODE_DARK else THEME_MODE_LIGHT
+            preferences[KEY_GLOBAL_AMOLED_PURE_BLACK] = config.amoledPureBlack
             preferences[KEY_GLOBAL_ACCENT_SOURCE] = config.accentSource.wireName
             preferences[KEY_GLOBAL_ACCENT_PRESET_ID] = config.accentPresetId
             preferences[KEY_GLOBAL_CUSTOM_ACCENT_ARGB] = config.customAccentArgb
@@ -2200,7 +2228,18 @@ class UserPreferencesManager private constructor(private val context: Context) {
             preferences[KEY_GLOBAL_REDUCE_MOTION] = config.reduceMotion
             preferences[KEY_GLOBAL_HAPTICS_ENABLED] = config.hapticsEnabled
             preferences[KEY_GLOBAL_FEATURE_ICON_STYLE] = config.featureIconStyle.wireName
+            preferences[KEY_GLOBAL_FEATURE_ICON_COLOR_MODE] = config.featureIconColorMode.wireName
             preferences[KEY_GLOBAL_TOP_BAR_ICON_TINT_MODE] = config.topBarIconTintMode.wireName
+            val glass = config.liquidGlass.normalized()
+            preferences[KEY_GLOBAL_LIQUID_GLASS_ENABLED] = glass.enabled
+            preferences[KEY_GLOBAL_LIQUID_GLASS_PRESET_ID] = glass.presetId
+            preferences[KEY_GLOBAL_LIQUID_GLASS_OPACITY] = glass.opacityPercent
+            preferences[KEY_GLOBAL_LIQUID_GLASS_BLUR] = glass.blurDp
+            preferences[KEY_GLOBAL_LIQUID_GLASS_REFRACTION_HEIGHT] = glass.refractionHeightDp
+            preferences[KEY_GLOBAL_LIQUID_GLASS_REFRACTION_AMOUNT] = glass.refractionAmountDp
+            preferences[KEY_GLOBAL_LIQUID_GLASS_DEPTH] = glass.depthEffect
+            preferences[KEY_GLOBAL_LIQUID_GLASS_DISPERSION] = glass.chromaticAberration
+            preferences[KEY_GLOBAL_LIQUID_GLASS_POWER_SAVE] = glass.reduceInPowerSave
             preferences[KEY_GLOBAL_TABLE_TINT_MODE] = config.tableTintMode.wireName
             preferences[KEY_GLOBAL_DYNAMIC_MEDIA_ACCENT] = config.dynamicMediaAccent.wireName
             preferences[KEY_GLOBAL_COMPACT_DENSITY] = config.compactDensity

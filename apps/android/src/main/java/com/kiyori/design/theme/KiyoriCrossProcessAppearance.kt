@@ -22,6 +22,7 @@ data class KiyoriCrossProcessAppearanceSnapshot(
     val revision: Long = 0L,
     val useSystemTheme: Boolean = false,
     val darkTheme: Boolean = false,
+    val amoledPureBlack: Boolean = false,
     val useCustomFont: Boolean = false,
     val fontType: String = "system",
     val systemFontName: String = "default",
@@ -40,6 +41,17 @@ data class KiyoriCrossProcessAppearanceSnapshot(
     val reduceMotion: Boolean = false,
     val hapticsEnabled: Boolean = true,
     val featureIconStyle: String = KiyoriFeatureIconStyle.SOFT_TINTED.wireName,
+    val featureIconColorMode: String = KiyoriFeatureIconColorMode.SEMANTIC_MULTI.wireName,
+    val topBarIconTintMode: String = KiyoriTopBarIconTintMode.THEME_TINTED.wireName,
+    val liquidGlassEnabled: Boolean = true,
+    val liquidGlassPresetId: String = KiyoriLiquidGlassConfig.PRESET_MIST_FROST,
+    val liquidGlassOpacityPercent: Int = 42,
+    val liquidGlassBlurDp: Float = 18f,
+    val liquidGlassRefractionHeightDp: Float = 16f,
+    val liquidGlassRefractionAmountDp: Float = 20f,
+    val liquidGlassDepthEffect: Boolean = true,
+    val liquidGlassChromaticAberration: Boolean = true,
+    val liquidGlassReduceInPowerSave: Boolean = true,
     val tableTintMode: String = KiyoriTableTintMode.FOLLOW.wireName,
     val dynamicMediaAccent: String = KiyoriDynamicMediaAccentPolicy.SUBTLE_AMBIENT.wireName,
     val compactDensity: Boolean = false,
@@ -51,6 +63,7 @@ data class KiyoriCrossProcessAppearanceSnapshot(
         val payload = buildString(256) {
             append(useSystemTheme).append('|')
             append(darkTheme).append('|')
+            append(amoledPureBlack).append('|')
             append(useCustomFont).append('|')
             append(fontType).append('|')
             append(systemFontName).append('|')
@@ -69,6 +82,17 @@ data class KiyoriCrossProcessAppearanceSnapshot(
             append(reduceMotion).append('|')
             append(hapticsEnabled).append('|')
             append(featureIconStyle).append('|')
+            append(featureIconColorMode).append('|')
+            append(topBarIconTintMode).append('|')
+            append(liquidGlassEnabled).append('|')
+            append(liquidGlassPresetId).append('|')
+            append(liquidGlassOpacityPercent).append('|')
+            append(liquidGlassBlurDp.toBits()).append('|')
+            append(liquidGlassRefractionHeightDp.toBits()).append('|')
+            append(liquidGlassRefractionAmountDp.toBits()).append('|')
+            append(liquidGlassDepthEffect).append('|')
+            append(liquidGlassChromaticAberration).append('|')
+            append(liquidGlassReduceInPowerSave).append('|')
             append(tableTintMode).append('|')
             append(dynamicMediaAccent).append('|')
             append(compactDensity).append('|')
@@ -83,6 +107,7 @@ data class KiyoriCrossProcessAppearanceSnapshot(
         KiyoriGlobalAppearanceConfig(
             useSystemTheme = useSystemTheme,
             darkTheme = darkTheme,
+            amoledPureBlack = amoledPureBlack,
             accentSource = KiyoriAccentSource.parse(accentSource),
             accentPresetId = accentPresetId,
             customAccentArgb = customAccentArgb,
@@ -94,6 +119,19 @@ data class KiyoriCrossProcessAppearanceSnapshot(
             reduceMotion = reduceMotion,
             hapticsEnabled = hapticsEnabled,
             featureIconStyle = KiyoriFeatureIconStyle.parse(featureIconStyle),
+            featureIconColorMode = KiyoriFeatureIconColorMode.parse(featureIconColorMode),
+            topBarIconTintMode = KiyoriTopBarIconTintMode.parse(topBarIconTintMode),
+            liquidGlass = KiyoriLiquidGlassConfig(
+                enabled = liquidGlassEnabled,
+                presetId = liquidGlassPresetId,
+                opacityPercent = liquidGlassOpacityPercent,
+                blurDp = liquidGlassBlurDp,
+                refractionHeightDp = liquidGlassRefractionHeightDp,
+                refractionAmountDp = liquidGlassRefractionAmountDp,
+                depthEffect = liquidGlassDepthEffect,
+                chromaticAberration = liquidGlassChromaticAberration,
+                reduceInPowerSave = liquidGlassReduceInPowerSave,
+            ).normalized(),
             tableTintMode = KiyoriTableTintMode.parse(tableTintMode),
             dynamicMediaAccent = KiyoriDynamicMediaAccentPolicy.parse(dynamicMediaAccent),
             compactDensity = compactDensity,
@@ -108,6 +146,7 @@ data class KiyoriCrossProcessAppearanceSnapshot(
         putLong(EXTRA_REVISION, revision)
         putBoolean(EXTRA_SYSTEM, useSystemTheme)
         putBoolean(EXTRA_DARK, darkTheme)
+        putBoolean(EXTRA_AMOLED_PURE_BLACK, amoledPureBlack)
         putBoolean(EXTRA_CUSTOM_FONT, useCustomFont)
         putString(EXTRA_FONT_TYPE, fontType)
         putString(EXTRA_SYSTEM_FONT, systemFontName)
@@ -126,6 +165,17 @@ data class KiyoriCrossProcessAppearanceSnapshot(
         putBoolean(EXTRA_REDUCE_MOTION, reduceMotion)
         putBoolean(EXTRA_HAPTICS_ENABLED, hapticsEnabled)
         putString(EXTRA_FEATURE_ICON_STYLE, featureIconStyle)
+        putString(EXTRA_FEATURE_ICON_COLOR_MODE, featureIconColorMode)
+        putString(EXTRA_TOP_BAR_ICON_TINT_MODE, topBarIconTintMode)
+        putBoolean(EXTRA_LIQUID_GLASS_ENABLED, liquidGlassEnabled)
+        putString(EXTRA_LIQUID_GLASS_PRESET_ID, liquidGlassPresetId)
+        putInt(EXTRA_LIQUID_GLASS_OPACITY, liquidGlassOpacityPercent)
+        putFloat(EXTRA_LIQUID_GLASS_BLUR, liquidGlassBlurDp)
+        putFloat(EXTRA_LIQUID_GLASS_REFRACTION_HEIGHT, liquidGlassRefractionHeightDp)
+        putFloat(EXTRA_LIQUID_GLASS_REFRACTION_AMOUNT, liquidGlassRefractionAmountDp)
+        putBoolean(EXTRA_LIQUID_GLASS_DEPTH, liquidGlassDepthEffect)
+        putBoolean(EXTRA_LIQUID_GLASS_DISPERSION, liquidGlassChromaticAberration)
+        putBoolean(EXTRA_LIQUID_GLASS_POWER_SAVE, liquidGlassReduceInPowerSave)
         putString(EXTRA_TABLE_TINT_MODE, tableTintMode)
         putString(EXTRA_DYNAMIC_MEDIA_ACCENT, dynamicMediaAccent)
         putBoolean(EXTRA_COMPACT_DENSITY, compactDensity)
@@ -141,6 +191,7 @@ data class KiyoriCrossProcessAppearanceSnapshot(
         const val EXTRA_REVISION = "kiyori.appearance.revision"
         const val EXTRA_SYSTEM = "kiyori.appearance.system"
         const val EXTRA_DARK = "kiyori.appearance.dark"
+        const val EXTRA_AMOLED_PURE_BLACK = "kiyori.appearance.amoledPureBlack"
         const val EXTRA_CUSTOM_FONT = "kiyori.appearance.custom"
         const val EXTRA_FONT_TYPE = "kiyori.appearance.fontType"
         const val EXTRA_SYSTEM_FONT = "kiyori.appearance.systemFont"
@@ -159,6 +210,17 @@ data class KiyoriCrossProcessAppearanceSnapshot(
         const val EXTRA_REDUCE_MOTION = "kiyori.appearance.reduceMotion"
         const val EXTRA_HAPTICS_ENABLED = "kiyori.appearance.hapticsEnabled"
         const val EXTRA_FEATURE_ICON_STYLE = "kiyori.appearance.featureIconStyle"
+        const val EXTRA_FEATURE_ICON_COLOR_MODE = "kiyori.appearance.featureIconColorMode"
+        const val EXTRA_TOP_BAR_ICON_TINT_MODE = "kiyori.appearance.topBarIconTintMode"
+        const val EXTRA_LIQUID_GLASS_ENABLED = "kiyori.appearance.liquidGlassEnabled"
+        const val EXTRA_LIQUID_GLASS_PRESET_ID = "kiyori.appearance.liquidGlassPresetId"
+        const val EXTRA_LIQUID_GLASS_OPACITY = "kiyori.appearance.liquidGlassOpacity"
+        const val EXTRA_LIQUID_GLASS_BLUR = "kiyori.appearance.liquidGlassBlur"
+        const val EXTRA_LIQUID_GLASS_REFRACTION_HEIGHT = "kiyori.appearance.liquidGlassRefractionHeight"
+        const val EXTRA_LIQUID_GLASS_REFRACTION_AMOUNT = "kiyori.appearance.liquidGlassRefractionAmount"
+        const val EXTRA_LIQUID_GLASS_DEPTH = "kiyori.appearance.liquidGlassDepth"
+        const val EXTRA_LIQUID_GLASS_DISPERSION = "kiyori.appearance.liquidGlassDispersion"
+        const val EXTRA_LIQUID_GLASS_POWER_SAVE = "kiyori.appearance.liquidGlassPowerSave"
         const val EXTRA_TABLE_TINT_MODE = "kiyori.appearance.tableTintMode"
         const val EXTRA_DYNAMIC_MEDIA_ACCENT = "kiyori.appearance.dynamicMediaAccent"
         const val EXTRA_COMPACT_DENSITY = "kiyori.appearance.compactDensity"
@@ -182,6 +244,7 @@ data class KiyoriCrossProcessAppearanceSnapshot(
                 revision = bundle.getLong(EXTRA_REVISION, 0L),
                 useSystemTheme = bundle.getBoolean(EXTRA_SYSTEM, false),
                 darkTheme = bundle.getBoolean(EXTRA_DARK, false),
+                amoledPureBlack = bundle.getBoolean(EXTRA_AMOLED_PURE_BLACK, false),
                 useCustomFont = bundle.getBoolean(EXTRA_CUSTOM_FONT, false),
                 fontType = bundle.getString(EXTRA_FONT_TYPE) ?: "system",
                 systemFontName = bundle.getString(EXTRA_SYSTEM_FONT) ?: "default",
@@ -201,6 +264,20 @@ data class KiyoriCrossProcessAppearanceSnapshot(
                 hapticsEnabled = bundle.getBoolean(EXTRA_HAPTICS_ENABLED, true),
                 featureIconStyle = bundle.getString(EXTRA_FEATURE_ICON_STYLE)
                     ?: KiyoriFeatureIconStyle.SOFT_TINTED.wireName,
+                featureIconColorMode = bundle.getString(EXTRA_FEATURE_ICON_COLOR_MODE)
+                    ?: KiyoriFeatureIconColorMode.SEMANTIC_MULTI.wireName,
+                topBarIconTintMode = bundle.getString(EXTRA_TOP_BAR_ICON_TINT_MODE)
+                    ?: KiyoriTopBarIconTintMode.THEME_TINTED.wireName,
+                liquidGlassEnabled = bundle.getBoolean(EXTRA_LIQUID_GLASS_ENABLED, true),
+                liquidGlassPresetId = bundle.getString(EXTRA_LIQUID_GLASS_PRESET_ID)
+                    ?: KiyoriLiquidGlassConfig.PRESET_MIST_FROST,
+                liquidGlassOpacityPercent = bundle.getInt(EXTRA_LIQUID_GLASS_OPACITY, 42).coerceIn(0, 70),
+                liquidGlassBlurDp = bundle.getFloat(EXTRA_LIQUID_GLASS_BLUR, 18f).coerceIn(0f, 24f),
+                liquidGlassRefractionHeightDp = bundle.getFloat(EXTRA_LIQUID_GLASS_REFRACTION_HEIGHT, 16f).coerceIn(0f, 32f),
+                liquidGlassRefractionAmountDp = bundle.getFloat(EXTRA_LIQUID_GLASS_REFRACTION_AMOUNT, 20f).coerceIn(0f, 48f),
+                liquidGlassDepthEffect = bundle.getBoolean(EXTRA_LIQUID_GLASS_DEPTH, true),
+                liquidGlassChromaticAberration = bundle.getBoolean(EXTRA_LIQUID_GLASS_DISPERSION, true),
+                liquidGlassReduceInPowerSave = bundle.getBoolean(EXTRA_LIQUID_GLASS_POWER_SAVE, true),
                 tableTintMode = bundle.getString(EXTRA_TABLE_TINT_MODE) ?: KiyoriTableTintMode.FOLLOW.wireName,
                 dynamicMediaAccent = bundle.getString(EXTRA_DYNAMIC_MEDIA_ACCENT)
                     ?: KiyoriDynamicMediaAccentPolicy.SUBTLE_AMBIENT.wireName,

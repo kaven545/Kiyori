@@ -59,11 +59,16 @@ import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriPressableMotion
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.LocalLiquidGlassBackdrop
+import com.kiyori.design.theme.kiyoriFloatingLiquidGlass
 import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriPressableScale
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
+import com.kiyori.design.theme.rememberShouldRenderRealtimeLiquidGlass
 import com.kiyori.design.theme.resolveKiyoriIsDarkSurface
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 /** 固定内容行与安全区分开测量；外层已消费安全区的页面传入零 inset。 */
 @Composable
@@ -457,6 +462,29 @@ private fun KiyoriFloatingGlassChrome(
     val mistColors = kiyoriMistBackdropColors()
     val colorScheme = MaterialTheme.colorScheme
     val isDark = resolveKiyoriIsDarkSurface(colorScheme)
+    val resolved = com.kiyori.design.theme.LocalKiyoriResolvedAppearance.current
+    val glassConfig = resolved?.config?.liquidGlass ?: com.kiyori.design.theme.KiyoriLiquidGlassConfig()
+    val useLiquidGlass = glassConfig.enabled && resolved?.config?.reduceTransparency != true
+
+    if (useLiquidGlass) {
+        val glassTint = if (isDark) mistColors.cardFallbackFill else Color.White
+        Box(
+            modifier = modifier.kiyoriFloatingLiquidGlass(
+                shape = CircleShape,
+                containerColor = glassTint,
+                glassConfig = glassConfig,
+                shadowElevation = 12.dp,
+                borderWidth = 0.85.dp,
+            ),
+            contentAlignment = Alignment.Center,
+        ) {
+            CompositionLocalProvider(LocalContentColor provides colorScheme.onSurface) {
+                content()
+            }
+        }
+        return
+    }
+
     val capsuleFill = if (isDark) {
         mistColors.cardFallbackFill.copy(alpha = 0.94f)
     } else {
@@ -535,6 +563,8 @@ internal fun KiyoriSafeFloatingBottomBar(
     content: @Composable RowScope.() -> Unit,
 ) {
     val mistColors = kiyoriMistBackdropColors()
+    val shouldCapture = rememberShouldRenderRealtimeLiquidGlass()
+    val barBackdrop = if (shouldCapture) com.kiyori.design.theme.rememberKiyoriSolidLayerBackdrop() else null
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.background,
@@ -542,27 +572,34 @@ internal fun KiyoriSafeFloatingBottomBar(
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .kiyoriMistBackdrop(mistColors, glow = false),
-        ) {
-            if (showTopHairline) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(KiyoriSurfaceTokens.outlineWidth)
-                        .background(mistColors.chromeHairline),
+        Box(modifier = Modifier.fillMaxWidth()) {
+            // 兄弟层级晨雾基底供悬浮胶囊液态玻璃实时采样，既保持安全不遮挡正文，又具备真实液态玻璃质感。
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .kiyoriMistBackdrop(mistColors, glow = false)
+                    .then(if (barBackdrop != null) Modifier.layerBackdrop(barBackdrop) else Modifier),
+            ) {
+                if (showTopHairline) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(KiyoriSurfaceTokens.outlineWidth)
+                            .background(mistColors.chromeHairline),
+                    )
+                }
+            }
+            CompositionLocalProvider(LocalLiquidGlassBackdrop provides barBackdrop) {
+                KiyoriFloatingCapsuleBottomBar(
+                    windowInsets = windowInsets,
+                    horizontalMargin = horizontalMargin,
+                    topPadding = topPadding,
+                    bottomMargin = bottomMargin,
+                    capsuleHeight = capsuleHeight,
+                    content = content,
                 )
             }
-            KiyoriFloatingCapsuleBottomBar(
-                windowInsets = windowInsets,
-                horizontalMargin = horizontalMargin,
-                topPadding = topPadding,
-                bottomMargin = bottomMargin,
-                capsuleHeight = capsuleHeight,
-                content = content,
-            )
         }
     }
 }

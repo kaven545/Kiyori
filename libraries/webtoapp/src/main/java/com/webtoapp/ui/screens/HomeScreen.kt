@@ -440,30 +440,41 @@ fun HomeScreen(
         },
         floatingActionButton = {
             if (activeTab == WorkbenchTab.PROJECTS) {
-                ExtendedFloatingActionButton(
-                    modifier = Modifier.padding(bottom = if (WebToAppDesign.isInstalled) 80.dp else 0.dp),
-                    onClick = { showCreateDrawer = true },
-                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                    text = { Text("新建项目", style = MaterialTheme.typography.labelLarge) },
-                    shape = RoundedCornerShape(WtaRadius.Card),
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    elevation = FloatingActionButtonDefaults.elevation(
-                        defaultElevation = 2.dp,
-                        pressedElevation = 4.dp,
-                    ),
-                )
+                if (WebToAppDesign.isInstalled) {
+                    WebToAppDesign.ExtendedFab(
+                        icon = Icons.Default.Add,
+                        label = "新建项目",
+                        onClick = { showCreateDrawer = true },
+                        modifier = Modifier.padding(bottom = 80.dp),
+                    )
+                } else {
+                    ExtendedFloatingActionButton(
+                        modifier = Modifier.padding(bottom = 0.dp),
+                        onClick = { showCreateDrawer = true },
+                        icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                        text = { Text("新建项目", style = MaterialTheme.typography.labelLarge) },
+                        shape = RoundedCornerShape(WtaRadius.Card),
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        elevation = FloatingActionButtonDefaults.elevation(
+                            defaultElevation = 2.dp,
+                            pressedElevation = 4.dp,
+                        ),
+                    )
+                }
             }
         },
     ) { _ ->
-        Box(Modifier.fillMaxSize()) {
-            HorizontalPager(
-                state = tabPagerState,
-                modifier = Modifier.fillMaxSize(),
-                userScrollEnabled = !isSearchActive,
-                beyondViewportPageCount = 1,
-                key = { idx -> WorkbenchTab.entries[idx].name },
-            ) { pageIdx ->
+        WebToAppDesign.FloatingBackdropBox(
+            modifier = Modifier.fillMaxSize(),
+            content = {
+                HorizontalPager(
+                    state = tabPagerState,
+                    modifier = Modifier.fillMaxSize(),
+                    userScrollEnabled = !isSearchActive,
+                    beyondViewportPageCount = 1,
+                    key = { idx -> WorkbenchTab.entries[idx].name },
+                ) { pageIdx ->
                 when (WorkbenchTab.entries[pageIdx]) {
                     WorkbenchTab.PROJECTS -> {
                         ProjectsTabContent(
@@ -564,55 +575,58 @@ fun HomeScreen(
                         )
                     }
                 }
-            }
-            if (WebToAppDesign.isInstalled) {
-                WebToAppDesign.BottomBar(
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                ) {
-                    with(WebToAppDesign) {
-                        BottomBarItem(
-                            selected = activeTab == WorkbenchTab.PROJECTS,
-                            onClick = {
-                                currentTabName = WorkbenchTab.PROJECTS.name
-                                scope.launch { tabPagerState.animateScrollToPage(WorkbenchTab.PROJECTS.ordinal) }
-                            },
-                            label = WorkbenchTab.PROJECTS.label,
-                        ) {
-                            Icon(
-                                imageVector = if (activeTab == WorkbenchTab.PROJECTS) Icons.Rounded.GridView else Icons.Outlined.GridView,
-                                contentDescription = null,
-                            )
-                        }
-                        BottomBarItem(
-                            selected = activeTab == WorkbenchTab.TOOLS,
-                            onClick = {
-                                currentTabName = WorkbenchTab.TOOLS.name
-                                scope.launch { tabPagerState.animateScrollToPage(WorkbenchTab.TOOLS.ordinal) }
-                            },
-                            label = WorkbenchTab.TOOLS.label,
-                        ) {
-                            Icon(
-                                imageVector = if (activeTab == WorkbenchTab.TOOLS) Icons.Rounded.Handyman else Icons.Outlined.Handyman,
-                                contentDescription = null,
-                            )
-                        }
-                        BottomBarItem(
-                            selected = activeTab == WorkbenchTab.SETTINGS,
-                            onClick = {
-                                currentTabName = WorkbenchTab.SETTINGS.name
-                                scope.launch { tabPagerState.animateScrollToPage(WorkbenchTab.SETTINGS.ordinal) }
-                            },
-                            label = WorkbenchTab.SETTINGS.label,
-                        ) {
-                            Icon(
-                                imageVector = if (activeTab == WorkbenchTab.SETTINGS) Icons.Rounded.Settings else Icons.Outlined.Settings,
-                                contentDescription = null,
-                            )
+                }
+            },
+            overlay = {
+                if (WebToAppDesign.isInstalled) {
+                    WebToAppDesign.BottomBar(
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    ) {
+                        with(WebToAppDesign) {
+                            BottomBarItem(
+                                selected = activeTab == WorkbenchTab.PROJECTS,
+                                onClick = {
+                                    currentTabName = WorkbenchTab.PROJECTS.name
+                                    scope.launch { tabPagerState.animateScrollToPage(WorkbenchTab.PROJECTS.ordinal) }
+                                },
+                                label = WorkbenchTab.PROJECTS.label,
+                            ) {
+                                Icon(
+                                    imageVector = if (activeTab == WorkbenchTab.PROJECTS) Icons.Rounded.GridView else Icons.Outlined.GridView,
+                                    contentDescription = null,
+                                )
+                            }
+                            BottomBarItem(
+                                selected = activeTab == WorkbenchTab.TOOLS,
+                                onClick = {
+                                    currentTabName = WorkbenchTab.TOOLS.name
+                                    scope.launch { tabPagerState.animateScrollToPage(WorkbenchTab.TOOLS.ordinal) }
+                                },
+                                label = WorkbenchTab.TOOLS.label,
+                            ) {
+                                Icon(
+                                    imageVector = if (activeTab == WorkbenchTab.TOOLS) Icons.Rounded.Handyman else Icons.Outlined.Handyman,
+                                    contentDescription = null,
+                                )
+                            }
+                            BottomBarItem(
+                                selected = activeTab == WorkbenchTab.SETTINGS,
+                                onClick = {
+                                    currentTabName = WorkbenchTab.SETTINGS.name
+                                    scope.launch { tabPagerState.animateScrollToPage(WorkbenchTab.SETTINGS.ordinal) }
+                                },
+                                label = WorkbenchTab.SETTINGS.label,
+                            ) {
+                                Icon(
+                                    imageVector = if (activeTab == WorkbenchTab.SETTINGS) Icons.Rounded.Settings else Icons.Outlined.Settings,
+                                    contentDescription = null,
+                                )
+                            }
                         }
                     }
                 }
-            }
-        }
+            },
+        )
     }
 
     // 新建项目底部抽屉（复用 KiyoriModalBottomDrawer）

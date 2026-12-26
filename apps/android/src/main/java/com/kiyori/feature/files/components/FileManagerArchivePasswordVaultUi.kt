@@ -248,16 +248,15 @@ internal fun ArchivePasswordVaultDialog(
             },
             floatingActionButton = {
                 if (!loading && error == null && !selectionMode && records.size < ArchivePasswordVault.MAX_RECORDS) {
-                    ExtendedFloatingActionButton(
+                    com.kiyori.ui.components.KiyoriLiquidGlassExtendedFab(
+                        icon = Icons.Rounded.Add,
+                        label = "添加密码",
                         onClick = {
                             if (!busy) {
                                 editorError = null
                                 editing = ArchivePasswordRecord(label = "", password = "")
                             }
                         },
-                        shape = KiyoriUiShapes.card,
-                        icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                        text = { Text("添加密码") },
                     )
                 }
             },

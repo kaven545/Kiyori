@@ -70,7 +70,11 @@ fun AppScaffold(
     val mistTokens = rememberReaderMistTokens(isDark)
     val useMistBackdrop = mistTokens != null && !hasImageBg
     val hazeState = remember { HazeState() }
-    val liquidGlassEnabled = configuration.theme.topBarButtonStyle == "liquid"
+    val hostAppearance = io.legado.app.embedded.ReaderDesignOwner.appearance
+    val hostLiquidGlass = io.legado.app.embedded.LocalReaderDesign.current != null &&
+        (hostAppearance?.let { it.liquidGlassEnabled && !it.reduceTransparency } ?: true) &&
+        android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU
+    val liquidGlassEnabled = configuration.theme.topBarButtonStyle == "liquid" || hostLiquidGlass
     val composeEngine = LegadoTheme.composeEngine
     val contentDrawsBehindBars =
         alwaysDrawBehindBars || themeSettings.enableBlur || themeSettings.enableProgressiveBlur

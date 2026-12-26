@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -130,6 +131,9 @@ import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.LocalKiyoriFloatingBottomBarClearance
 import com.kiyori.ui.components.kiyoriIconColor
 import com.kiyori.ui.components.rememberKiyoriFloatingBottomBarClearance
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -246,14 +250,34 @@ fun UnifiedMarketScreen(
     val floatingClearance = rememberKiyoriFloatingBottomBarClearance()
 
     val mist = kiyoriMistBackdropColors()
+    val shouldCaptureGlass = com.kiyori.design.theme.rememberShouldRenderRealtimeLiquidGlass()
+    val marketBgBackdrop = if (shouldCaptureGlass) com.kiyori.design.theme.rememberKiyoriSolidLayerBackdrop() else null
+    val marketContentBackdrop = if (shouldCaptureGlass) rememberLayerBackdrop() else null
+    val marketBackdrop = if (marketBgBackdrop != null && marketContentBackdrop != null) {
+        rememberCombinedBackdrop(marketBgBackdrop, marketContentBackdrop)
+    } else {
+        marketBgBackdrop ?: marketContentBackdrop
+    }
     androidx.compose.runtime.CompositionLocalProvider(
         androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface,
         LocalKiyoriFloatingBottomBarClearance provides floatingClearance,
     ) {
-        Box(modifier = Modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .kiyoriMistBackdrop(mist)
+                    .then(if (marketBgBackdrop != null) Modifier.layerBackdrop(marketBgBackdrop) else Modifier),
+            )
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.kiyori.design.theme.LocalLiquidGlassBackdrop provides marketBgBackdrop,
+            ) {
             HorizontalPager(
                 state = pagerState,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (marketContentBackdrop != null) Modifier.layerBackdrop(marketContentBackdrop) else Modifier),
                 beyondViewportPageCount = 1,
                 key = { idx -> MarketHomeTab.entries[idx].name },
             ) { pageIdx ->
@@ -286,33 +310,38 @@ fun UnifiedMarketScreen(
                     )
                 }
             }
+            }
 
-            KiyoriFloatingCapsuleBottomBar(
-                modifier = Modifier.align(Alignment.BottomCenter),
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.kiyori.design.theme.LocalLiquidGlassBackdrop provides marketBackdrop,
             ) {
-                MarketHomeTab.entries.forEach { tab ->
-                    val isSelected = activeTab == tab
-                    val label = stringResource(tab.labelRes)
-                    KiyoriFloatingCapsuleBottomBarItem(
-                        contentDescription = label,
-                        label = label,
-                        selected = isSelected,
-                        role = Role.Tab,
-                        contentColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        onClick = {
-                            selectedTab = tab
-                            coroutineScope.launch { pagerState.animateScrollToPage(tab.ordinal) }
-                        },
-                    ) { modifier ->
-                        Icon(
-                            imageVector = when (tab) {
-                                MarketHomeTab.ALL -> if (isSelected) Icons.Rounded.Storefront else Icons.Outlined.Storefront
-                                MarketHomeTab.CATEGORIES -> if (isSelected) Icons.Rounded.Category else Icons.Outlined.Category
-                                MarketHomeTab.MINE -> if (isSelected) Icons.Rounded.AccountCircle else Icons.Outlined.AccountCircle
+                KiyoriFloatingCapsuleBottomBar(
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                ) {
+                    MarketHomeTab.entries.forEach { tab ->
+                        val isSelected = activeTab == tab
+                        val label = stringResource(tab.labelRes)
+                        KiyoriFloatingCapsuleBottomBarItem(
+                            contentDescription = label,
+                            label = label,
+                            selected = isSelected,
+                            role = Role.Tab,
+                            contentColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            onClick = {
+                                selectedTab = tab
+                                coroutineScope.launch { pagerState.animateScrollToPage(tab.ordinal) }
                             },
-                            contentDescription = null,
-                            modifier = modifier,
-                        )
+                        ) { modifier ->
+                            Icon(
+                                imageVector = when (tab) {
+                                    MarketHomeTab.ALL -> if (isSelected) Icons.Rounded.Storefront else Icons.Outlined.Storefront
+                                    MarketHomeTab.CATEGORIES -> if (isSelected) Icons.Rounded.Category else Icons.Outlined.Category
+                                    MarketHomeTab.MINE -> if (isSelected) Icons.Rounded.AccountCircle else Icons.Outlined.AccountCircle
+                                },
+                                contentDescription = null,
+                                modifier = modifier,
+                            )
+                        }
                     }
                 }
             }

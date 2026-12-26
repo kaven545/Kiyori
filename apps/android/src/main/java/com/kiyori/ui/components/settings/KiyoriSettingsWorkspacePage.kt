@@ -13,6 +13,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -31,8 +32,12 @@ import androidx.compose.ui.zIndex
 import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.LocalLiquidGlassBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.rememberShouldRenderRealtimeLiquidGlass
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 internal const val KIYORI_SETTINGS_WORKSPACE_TOP_BAR_HEIGHT_DP = 56
 internal const val KIYORI_SETTINGS_WORKSPACE_HORIZONTAL_PADDING_DP = 16
@@ -122,51 +127,61 @@ internal fun KiyoriSettingsWorkspacePage(
             }
         }
         val headerFrame = calculateKiyoriSettingsHeaderFrame(collapseProgress)
+        val shouldCaptureGlass = rememberShouldRenderRealtimeLiquidGlass()
+        val headerBackdrop = if (shouldCaptureGlass) com.kiyori.design.theme.rememberKiyoriSolidLayerBackdrop() else null
         Box(
             modifier =
                 modifier
                     .fillMaxSize()
-                    .background(androidx.compose.material3.MaterialTheme.colorScheme.background)
-                    .kiyoriMistBackdrop(mistColors, appearance = resolvedAppearance)
-                    .navigationBarsPadding()
-                    .imePadding()
                     .nestedScroll(nestedScrollConnection),
         ) {
-            Scaffold(
-                modifier = Modifier.fillMaxSize(),
-                topBar = {},
-                snackbarHost = {
-                    snackbarHostState?.let { state ->
-                        SnackbarHost(hostState = state)
-                    }
-                },
-                floatingActionButton = {
-                    floatingActionButton?.invoke()
-                },
-                containerColor = Color.Transparent,
-                contentColor = colors.primaryText,
-                // AppContent 已通过 inset modifier 消费导航栏和 IME。这里不能再把
-                // safeDrawing（包含 IME）转成未消费的普通 padding，制造第二块空白。
-                contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            ) { innerPadding ->
-                content(
-                    PaddingValues(
-                        top = statusBarHeight + headerFrame.contentHeightDp.dp,
-                        bottom = innerPadding.calculateBottomPadding(),
-                    ),
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(androidx.compose.material3.MaterialTheme.colorScheme.background)
+                    .kiyoriMistBackdrop(mistColors, appearance = resolvedAppearance)
+                    .then(if (headerBackdrop != null) Modifier.layerBackdrop(headerBackdrop) else Modifier)
+                    .navigationBarsPadding()
+                    .imePadding(),
+            ) {
+                Scaffold(
+                    modifier = Modifier.fillMaxSize(),
+                    topBar = {},
+                    snackbarHost = {
+                        snackbarHostState?.let { state ->
+                            SnackbarHost(hostState = state)
+                        }
+                    },
+                    floatingActionButton = {
+                        floatingActionButton?.invoke()
+                    },
+                    containerColor = Color.Transparent,
+                    contentColor = colors.primaryText,
+                    // AppContent 已通过 inset modifier 消费导航栏和 IME。这里不能再把
+                    // safeDrawing（包含 IME）转成未消费的普通 padding，制造第二块空白。
+                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                ) { innerPadding ->
+                    content(
+                        PaddingValues(
+                            top = statusBarHeight + headerFrame.contentHeightDp.dp,
+                            bottom = innerPadding.calculateBottomPadding(),
+                        ),
+                    )
+                }
+            }
+            CompositionLocalProvider(LocalLiquidGlassBackdrop provides headerBackdrop) {
+                KiyoriCollapsingSettingsHeader(
+                    title = title,
+                    onBack = onBack,
+                    navigationIcon = navigationIcon,
+                    headerAction = headerAction,
+                    headerActionWidth = headerActionWidth,
+                    statusBarHeight = statusBarHeight,
+                    frame = headerFrame,
+                    veilAlpha = (collapseProgress * 1.4f).coerceIn(0f, 1f),
+                    modifier = Modifier.zIndex(1f),
                 )
             }
-            KiyoriCollapsingSettingsHeader(
-                title = title,
-                onBack = onBack,
-                navigationIcon = navigationIcon,
-                headerAction = headerAction,
-                headerActionWidth = headerActionWidth,
-                statusBarHeight = statusBarHeight,
-                frame = headerFrame,
-                veilAlpha = (collapseProgress * 1.4f).coerceIn(0f, 1f),
-                modifier = Modifier.zIndex(1f),
-            )
         }
     }
 }

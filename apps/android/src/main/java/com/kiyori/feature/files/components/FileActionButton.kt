@@ -37,10 +37,14 @@ fun FileActionButton(icon: ImageVector, text: String, onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             // 图标背景
+            val badgeStyle = com.kiyori.ui.components.resolveIconBadgeStyle(
+                colors = com.kiyori.ui.components.kiyoriIconColors(icon),
+            )
             Surface(
                 modifier = Modifier.size(40.dp),
                 shape = KiyoriUiShapes.control,
-                color = com.kiyori.ui.components.kiyoriIconColors(icon).container
+                color = badgeStyle.containerColor,
+                border = badgeStyle.border,
             ) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
@@ -49,7 +53,7 @@ fun FileActionButton(icon: ImageVector, text: String, onClick: () -> Unit) {
                     Icon(
                         imageVector = icon,
                         contentDescription = text,
-                        tint = kiyoriIconColor(icon),
+                        tint = badgeStyle.iconTint,
                         modifier = Modifier.size(20.dp)
                     )
                 }

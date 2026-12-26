@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
@@ -277,6 +278,19 @@ internal object KiyoriWebToAppChrome : WebToAppChrome {
     }
 
     @Composable
+    override fun FloatingBackdropBox(
+        modifier: Modifier,
+        content: @Composable BoxScope.() -> Unit,
+        overlay: @Composable BoxScope.() -> Unit,
+    ) {
+        com.kiyori.design.theme.KiyoriLiquidGlassBackdropBox(
+            modifier = modifier,
+            content = content,
+            overlay = overlay,
+        )
+    }
+
+    @Composable
     override fun BottomBar(
         modifier: Modifier,
         content: @Composable RowScope.() -> Unit,
@@ -323,7 +337,42 @@ internal object KiyoriWebToAppChrome : WebToAppChrome {
         modifier: Modifier,
         content: @Composable RowScope.() -> Unit,
     ) {
-        KiyoriTopBarActions(modifier = modifier, content = content)
+        com.kiyori.ui.components.KiyoriTopBarActionCapsule(modifier = modifier, content = content)
+    }
+
+    @Composable
+    override fun CompactTopBar(
+        title: String,
+        modifier: Modifier,
+        subtitle: String?,
+        onBack: (() -> Unit)?,
+        titleContent: (@Composable () -> Unit)?,
+        actions: (@Composable RowScope.() -> Unit)?,
+    ) {
+        com.kiyori.ui.components.KiyoriCompactTopBar(
+            title = title,
+            subtitle = subtitle,
+            onBack = onBack,
+            titleContent = titleContent,
+            showBottomHairline = true,
+            actions = actions,
+            modifier = modifier,
+        )
+    }
+
+    @Composable
+    override fun ExtendedFab(
+        icon: ImageVector,
+        label: String,
+        onClick: () -> Unit,
+        modifier: Modifier,
+    ) {
+        com.kiyori.ui.components.KiyoriLiquidGlassExtendedFab(
+            icon = icon,
+            label = label,
+            onClick = onClick,
+            modifier = modifier,
+        )
     }
 
     @Composable

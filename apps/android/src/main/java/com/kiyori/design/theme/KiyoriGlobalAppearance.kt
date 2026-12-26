@@ -48,6 +48,24 @@ enum class KiyoriFeatureIconStyle(val wireName: String) {
 }
 
 /**
+ * 全局功能图标色彩策略（适用于设置页、左抽屉、浏览器菜单、工具箱、文件首页与负一屏等功能徽章；顶栏/底栏独立由各自规范控制）：
+ * - [SEMANTIC_MULTI]（默认）：统一校准的 OKLCH 语义多色，跨页同图标保持一致身份色，底托柔和融入当前主题画布；
+ * - [THEME_HARMONY]：以当前全局主题主色相为中心，经 OKLCH 展开邻近色相与明度层次，全站极度克制和谐；
+ * - [THEME_MONO]：全站功能徽章统一收敛为当前主题调和单色。
+ */
+enum class KiyoriFeatureIconColorMode(val wireName: String) {
+    SEMANTIC_MULTI("semantic_multi"),
+    THEME_HARMONY("theme_harmony"),
+    THEME_MONO("theme_mono"),
+    ;
+
+    companion object {
+        fun parse(raw: String?): KiyoriFeatureIconColorMode =
+            entries.firstOrNull { it.wireName == raw } ?: SEMANTIC_MULTI
+    }
+}
+
+/**
  * 全局顶栏图标色彩倾向（全站顶栏图标唯一色彩政策）：
  * - [THEME_TINTED]（默认）：由当前全局主题色相经 OKLCH 自动推导低饱和深/浅调和墨色（如蓝雾主题下的通透蓝灰线框）；
  * - [MONOCHROME]：纯净高对比度中性黑白前景色；
@@ -96,12 +114,140 @@ enum class KiyoriDynamicMediaAccentPolicy(val wireName: String) {
 }
 
 /**
+ * 全局液态玻璃（Liquid Glass）实时光学参数（驱动全站悬浮胶囊底栏、顶栏悬浮胶囊/圆钮、悬浮按钮与 AI 玻璃材质）。
+ */
+@Immutable
+data class KiyoriLiquidGlassConfig(
+    val enabled: Boolean = true,
+    val presetId: String = PRESET_MIST_FROST,
+    val opacityPercent: Int = 42,
+    val blurDp: Float = 18f,
+    val refractionHeightDp: Float = 16f,
+    val refractionAmountDp: Float = 20f,
+    val depthEffect: Boolean = true,
+    val chromaticAberration: Boolean = true,
+    val reduceInPowerSave: Boolean = true,
+) {
+    fun normalized(): KiyoriLiquidGlassConfig = copy(
+        opacityPercent = opacityPercent.coerceIn(0, 70),
+        blurDp = blurDp.coerceIn(0f, 24f),
+        refractionHeightDp = refractionHeightDp.coerceIn(0f, 32f),
+        refractionAmountDp = refractionAmountDp.coerceIn(0f, 48f),
+    )
+
+    /** 若用户沿用旧版默认透亮参数且未手动自定义，平滑升级至新版液态磨砂玻璃默认配方。 */
+    fun migrateLegacyDefault(): KiyoriLiquidGlassConfig =
+        if (
+            presetId == PRESET_MIST_FROST &&
+            opacityPercent == 22 &&
+            blurDp == 14f &&
+            refractionHeightDp == 20f &&
+            refractionAmountDp == 26f
+        ) {
+            copy(
+                opacityPercent = 42,
+                blurDp = 18f,
+                refractionHeightDp = 16f,
+                refractionAmountDp = 20f,
+            )
+        } else {
+            this
+        }
+
+    companion object {
+        const val PRESET_MIST_FROST = "mist_frost"
+        const val PRESET_OBSIDIAN_GOLD = "obsidian_gold"
+        const val PRESET_AURORA_ICE = "aurora_ice"
+        const val PRESET_AMBER_CRYSTAL = "amber_crystal"
+        const val PRESET_CUSTOM = "custom"
+
+        val presets: List<KiyoriLiquidGlassPreset> = listOf(
+            KiyoriLiquidGlassPreset(
+                id = PRESET_MIST_FROST,
+                labelZh = "晨雾磨砂",
+                swatchColor = Color(0xFF4A90E2),
+                opacityPercent = 42,
+                blurDp = 18f,
+                refractionHeightDp = 16f,
+                refractionAmountDp = 20f,
+                depthEffect = true,
+                chromaticAberration = true,
+            ),
+            KiyoriLiquidGlassPreset(
+                id = PRESET_OBSIDIAN_GOLD,
+                labelZh = "曜石黑金",
+                swatchColor = Color(0xFFC8A054),
+                opacityPercent = 48,
+                blurDp = 20f,
+                refractionHeightDp = 14f,
+                refractionAmountDp = 18f,
+                depthEffect = true,
+                chromaticAberration = false,
+            ),
+            KiyoriLiquidGlassPreset(
+                id = PRESET_AURORA_ICE,
+                labelZh = "极光冰晶",
+                swatchColor = Color(0xFF3E8BF7),
+                opacityPercent = 24,
+                blurDp = 12f,
+                refractionHeightDp = 22f,
+                refractionAmountDp = 28f,
+                depthEffect = true,
+                chromaticAberration = true,
+            ),
+            KiyoriLiquidGlassPreset(
+                id = PRESET_AMBER_CRYSTAL,
+                labelZh = "琥珀琉璃",
+                swatchColor = Color(0xFFE88A24),
+                opacityPercent = 38,
+                blurDp = 18f,
+                refractionHeightDp = 16f,
+                refractionAmountDp = 22f,
+                depthEffect = true,
+                chromaticAberration = true,
+            ),
+        )
+
+        fun presetById(id: String?): KiyoriLiquidGlassPreset? =
+            presets.firstOrNull { it.id == id }
+
+        fun labelForPreset(id: String?): String =
+            presetById(id)?.labelZh ?: "自定义"
+    }
+}
+
+@Immutable
+data class KiyoriLiquidGlassPreset(
+    val id: String,
+    val labelZh: String,
+    val swatchColor: Color,
+    val opacityPercent: Int,
+    val blurDp: Float,
+    val refractionHeightDp: Float,
+    val refractionAmountDp: Float,
+    val depthEffect: Boolean,
+    val chromaticAberration: Boolean,
+) {
+    fun applyTo(base: KiyoriLiquidGlassConfig): KiyoriLiquidGlassConfig =
+        base.copy(
+            presetId = id,
+            opacityPercent = opacityPercent,
+            blurDp = blurDp,
+            refractionHeightDp = refractionHeightDp,
+            refractionAmountDp = refractionAmountDp,
+            depthEffect = depthEffect,
+            chromaticAberration = chromaticAberration,
+        )
+}
+
+/**
  * 唯一全局外观持久配置投影（由 `UserPreferencesManager` 持久化并经由 [resolveKiyoriAppearance] 投影到全应用与隔离进程）。
  */
 @Immutable
 data class KiyoriGlobalAppearanceConfig(
     val useSystemTheme: Boolean = false,
     val darkTheme: Boolean = false,
+    val amoledPureBlack: Boolean = false,
     val accentSource: KiyoriAccentSource = KiyoriAccentSource.PRESET,
     val accentPresetId: String = KiyoriAppAccent.ID_MIST,
     val customAccentArgb: Int = 0xFF256DB0.toInt(),
@@ -113,7 +259,9 @@ data class KiyoriGlobalAppearanceConfig(
     val reduceMotion: Boolean = false,
     val hapticsEnabled: Boolean = true,
     val featureIconStyle: KiyoriFeatureIconStyle = KiyoriFeatureIconStyle.SOFT_TINTED,
+    val featureIconColorMode: KiyoriFeatureIconColorMode = KiyoriFeatureIconColorMode.SEMANTIC_MULTI,
     val topBarIconTintMode: KiyoriTopBarIconTintMode = KiyoriTopBarIconTintMode.THEME_TINTED,
+    val liquidGlass: KiyoriLiquidGlassConfig = KiyoriLiquidGlassConfig(),
     val tableTintMode: KiyoriTableTintMode = KiyoriTableTintMode.FOLLOW,
     val dynamicMediaAccent: KiyoriDynamicMediaAccentPolicy = KiyoriDynamicMediaAccentPolicy.SUBTLE_AMBIENT,
     val compactDensity: Boolean = false,
@@ -234,6 +382,86 @@ fun kiyoriTopBarIconPrimary(): Color {
     }
 }
 
+/**
+ * 根据全局功能图标色彩策略 [KiyoriFeatureIconColorMode] 与当前主题解析最终语义徽章色板：
+ * - [isSafetyStatus] 为 true（如删除/报错/危险操作）时保留原始安全红/告警语义，不因主题模式弱化风险提示；
+ * - [KiyoriFeatureIconColorMode.SEMANTIC_MULTI]：保持校准后的功能身份色，仅将容器色柔和融入当前主题氛围；
+ * - [KiyoriFeatureIconColorMode.THEME_HARMONY]：以当前主题色相为核心，按原色相确定性映射至邻近 ±28° 阶梯，
+ *   确保同一图标在不同页面仍保持完全一致的调和色；
+ * - [KiyoriFeatureIconColorMode.THEME_MONO]：统一收敛至当前主题单色系，并保证 WCAG 对比度。
+ */
+fun resolveKiyoriFeatureIconColors(
+    base: KiyoriSemanticColors,
+    colorMode: KiyoriFeatureIconColorMode,
+    isDark: Boolean,
+    accent: KiyoriAppAccent?,
+    surfaceTint: Color? = null,
+    isSafetyStatus: Boolean = false,
+): KiyoriSemanticColors {
+    if (isSafetyStatus) return base
+    if (colorMode == KiyoriFeatureIconColorMode.SEMANTIC_MULTI) {
+        if (surfaceTint == null) return base
+        val blendedContainer = androidx.compose.ui.graphics.lerp(
+            base.container,
+            surfaceTint.copy(alpha = 1f),
+            if (isDark) 0.12f else 0.08f,
+        )
+        val safeContainer = if (kiyoriWcagContrastRatio(base.icon, blendedContainer) >= 3.0f) {
+            blendedContainer
+        } else {
+            base.container
+        }
+        return base.copy(container = safeContainer)
+    }
+
+    val themeHue = accent?.tintHue
+        ?: accent?.seed?.let { KiyoriOklch.fromColor(it).h }
+        ?: KiyoriAppAccent.preset(KiyoriAppAccent.ID_MIST).tintHue
+        ?: 250.0
+
+    if (colorMode == KiyoriFeatureIconColorMode.THEME_MONO) {
+        val icon = if (isDark) {
+            KiyoriOklch(l = 0.82, c = 0.068, h = themeHue).toColor()
+        } else {
+            KiyoriOklch(l = 0.43, c = 0.088, h = themeHue).toColor()
+        }
+        val container = if (isDark) {
+            KiyoriOklch(l = 0.27, c = 0.032, h = themeHue).toColor()
+        } else {
+            KiyoriOklch(l = 0.945, c = 0.022, h = themeHue).toColor()
+        }
+        val content = if (isDark) icon else androidx.compose.ui.graphics.lerp(icon, Color.Black, 0.22f)
+        return KiyoriSemanticColors(icon = icon, container = container, content = content)
+    }
+
+    // THEME_HARMONY：基于原图标 OKLCH 色相做确定性平滑投影，使同一图标全站一致且整页处于同一主题和谐色域。
+    val baseOklch = KiyoriOklch.fromColor(base.icon)
+    val rad = baseOklch.h * kotlin.math.PI / 180.0
+    val hueOffset = kotlin.math.sin(rad) * 28.0
+    val lightnessOffset = kotlin.math.cos(rad) * 0.035
+    val harmonizedHue = ((themeHue + hueOffset) % 360.0 + 360.0) % 360.0
+    val icon = if (isDark) {
+        KiyoriOklch(
+            l = (0.81 + lightnessOffset).coerceIn(0.76, 0.87),
+            c = (0.085 + kotlin.math.abs(kotlin.math.sin(rad)) * 0.025).coerceAtMost(0.115),
+            h = harmonizedHue,
+        ).toColor()
+    } else {
+        KiyoriOklch(
+            l = (0.46 + lightnessOffset).coerceIn(0.41, 0.51),
+            c = (0.105 + kotlin.math.abs(kotlin.math.sin(rad)) * 0.025).coerceAtMost(0.135),
+            h = harmonizedHue,
+        ).toColor()
+    }
+    val container = if (isDark) {
+        KiyoriOklch(l = 0.275, c = 0.036, h = harmonizedHue).toColor()
+    } else {
+        KiyoriOklch(l = 0.945, c = 0.026, h = harmonizedHue).toColor()
+    }
+    val content = if (isDark) icon else androidx.compose.ui.graphics.lerp(icon, Color.Black, 0.22f)
+    return KiyoriSemanticColors(icon = icon, container = container, content = content)
+}
+
 /** 读取当前生效的主题自适应次级/辅助顶栏图标色（如 AI 对话第二行）。 */
 @androidx.compose.runtime.Composable
 fun kiyoriTopBarIconSecondary(): Color {
@@ -285,7 +513,22 @@ fun resolveKiyoriAppearance(
         else -> buildLightColorScheme(accent, neutrals)
     }
 
-    val colorScheme = applyColorOverrides(baseScheme, overrides)
+    val rawColorScheme = applyColorOverrides(baseScheme, overrides)
+    val amoledActive = isDark && config.amoledPureBlack
+    val colorScheme = if (amoledActive) {
+        rawColorScheme.copy(
+            background = Color.Black,
+            surface = Color.Black,
+            surfaceDim = Color.Black,
+            surfaceContainerLowest = Color.Black,
+            surfaceContainerLow = Color(0xFF0D0E12),
+            surfaceContainer = Color(0xFF14161C),
+            surfaceContainerHigh = Color(0xFF1C1F27),
+            surfaceContainerHighest = Color(0xFF252933),
+        )
+    } else {
+        rawColorScheme
+    }
     val mistColors = buildMistBackdropColors(
         isDark = isDark,
         accent = accent,
@@ -296,6 +539,7 @@ fun resolveKiyoriAppearance(
         pack = activePack,
         reduceTransparency = config.reduceTransparency,
         isDefaultMist = isDefaultMist,
+        amoledPureBlack = amoledActive,
     )
     val shapes = buildShapes(
         cornerScale = effectiveCornerScale,
@@ -525,26 +769,35 @@ private fun buildMistBackdropColors(
     pack: KiyoriThemePack?,
     reduceTransparency: Boolean,
     isDefaultMist: Boolean,
+    amoledPureBlack: Boolean = false,
 ): KiyoriMistBackdropColors {
     val glowScale = (pack?.palette?.glowOpacity ?: 1.0).toFloat().coerceIn(0f, 1f)
     val rimScale = (pack?.surfaces?.rimOpacity ?: 1.0).toFloat().coerceIn(0f, 1f)
 
     val defaultMist = resolveKiyoriMistBackdropColors(isDark)
-    if (isDefaultMist && surfacePreset == KiyoriThemeSurfacePreset.GLASS && !reduceTransparency && pack == null) {
+    if (isDefaultMist && surfacePreset == KiyoriThemeSurfacePreset.GLASS && !reduceTransparency && !amoledPureBlack && pack == null) {
         return defaultMist
     }
 
-    val backdropTop = overrides?.colorOrNull("backdropTop")
-        ?: if (isDark) neutrals.nightTop else neutrals.mistTop
-    val backdropBottom = overrides?.colorOrNull("backdropBottom")
-        ?: if (isDark) neutrals.nightBottom else neutrals.mistBottom
+    val backdropTop = if (amoledPureBlack) {
+        Color.Black
+    } else {
+        overrides?.colorOrNull("backdropTop")
+            ?: if (isDark) neutrals.nightTop else neutrals.mistTop
+    }
+    val backdropBottom = if (amoledPureBlack) {
+        Color.Black
+    } else {
+        overrides?.colorOrNull("backdropBottom")
+            ?: if (isDark) neutrals.nightBottom else neutrals.mistBottom
+    }
     val glowPrimaryBase = overrides?.colorOrNull("glowPrimary")
         ?: if (isDark) accent.glowDark else accent.glow
     val glowSecondaryBase = overrides?.colorOrNull("glowSecondary")
         ?: if (isDark) accent.hazeDark else accent.haze
 
-    val glowPrimaryAlpha = (if (isDark) 0.28f else 0.42f) * glowScale
-    val glowSecondaryAlpha = (if (isDark) 0.24f else 0.38f) * glowScale
+    val glowPrimaryAlpha = (if (amoledPureBlack) 0.08f else if (isDark) 0.28f else 0.42f) * glowScale
+    val glowSecondaryAlpha = (if (amoledPureBlack) 0.05f else if (isDark) 0.24f else 0.38f) * glowScale
 
     val baseCardOpacity = pack?.surfaces?.cardOpacity?.toFloat() ?: when (surfacePreset) {
         KiyoriThemeSurfacePreset.GLASS -> if (isDark) 0.05f else 0.62f

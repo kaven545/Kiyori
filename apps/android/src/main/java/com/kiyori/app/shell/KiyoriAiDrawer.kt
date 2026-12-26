@@ -183,7 +183,6 @@ private fun KiyoriAiDrawerContent(
                         modifier = Modifier.weight(1f),
                         icon = entry.icon,
                         tone = resolveKiyoriAiDrawerTone(entry),
-                        toneIsAuthoritative = entry.entryId == "main.packages",
                         label = entry.title,
                         badgeText = badgeText,
                         selected = selectedEntryId == entry.entryId,
@@ -198,7 +197,6 @@ private fun KiyoriAiDrawerContent(
                 KiyoriDrawerNavigationRow(
                     icon = entry.icon,
                     tone = resolveKiyoriAiDrawerTone(entry),
-                    toneIsAuthoritative = entry.entryId == "main.packages",
                     label =
                         if (entry.entryId == "main.ai_chat") {
                             stringResource(R.string.kiyori_ai_settings_title)
@@ -223,7 +221,6 @@ private fun KiyoriAiDrawerContent(
                     KiyoriDrawerNavigationRow(
                         icon = entry.icon,
                         tone = resolveKiyoriAiDrawerTone(entry),
-                        toneIsAuthoritative = entry.entryId == "main.packages",
                         label = entry.title,
                         selected = selectedEntryId == entry.entryId,
                         enabled = isOpen,

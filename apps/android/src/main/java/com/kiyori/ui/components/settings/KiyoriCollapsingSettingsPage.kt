@@ -70,9 +70,15 @@ import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.LocalLiquidGlassBackdrop
+import com.kiyori.design.theme.kiyoriFloatingLiquidGlass
 import com.kiyori.design.theme.kiyoriGlassCardEdge
 import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.rememberShouldRenderRealtimeLiquidGlass
+import com.kiyori.design.theme.resolveKiyoriIsDarkSurface
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kiyori.ui.components.LocalKiyoriCompactTopBar
 
 internal enum class KiyoriSettingsNavigationIcon {
@@ -238,54 +244,67 @@ private fun KiyoriCollapsingSettingsPageContent(
         }
     val expandedHeaderFrame = calculateKiyoriSettingsHeaderFrame(if (collapseOnScroll) 0f else 1f)
 
+    val shouldCaptureGlass = rememberShouldRenderRealtimeLiquidGlass()
+    val headerBackdrop = if (shouldCaptureGlass) com.kiyori.design.theme.rememberKiyoriSolidLayerBackdrop() else null
+
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-        Box(
-            modifier =
-                modifier
-                    .fillMaxSize()
-                    // 先铺实色基底再绘全屏晨雾渐变，确保半透明软件底栏与系统导航区永不透出底层页面。
-                    .background(MaterialTheme.colorScheme.background)
-                    .kiyoriMistBackdrop(mistColors, appearance = resolvedAppearance),
-        ) {
-        LazyColumn(
-            state = listState,
-            // inset modifier 会扣除父宿主已消费的部分；Shell 页面也必须保护最后一项。
-            modifier = Modifier.fillMaxSize().navigationBarsPadding().imePadding(),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            item(key = "kiyori_settings_collapsing_header_space") {
-                Spacer(
-                    modifier =
-                        Modifier.height(
-                            statusBarHeight + expandedHeaderFrame.contentHeightDp.dp,
-                        ),
+        Box(modifier = modifier.fillMaxSize()) {
+            // 将全屏晨雾基底与滚动列表置于同一兄弟采样层，确保顶栏返回圆钮与右上悬浮按钮
+            // 无论在顶部静止还是卡片滚过时，都能实时折射真实的背景与列表内容。
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        // 先铺实色基底再绘全屏晨雾渐变，确保半透明软件底栏与系统导航区永不透出底层页面。
+                        .background(MaterialTheme.colorScheme.background)
+                        .kiyoriMistBackdrop(mistColors, appearance = resolvedAppearance)
+                        .then(if (headerBackdrop != null) Modifier.layerBackdrop(headerBackdrop) else Modifier),
+            ) {
+                LazyColumn(
+                    state = listState,
+                    // inset modifier 会扣除父宿主已消费的部分；Shell 页面也必须保护最后一项。
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .navigationBarsPadding()
+                        .imePadding(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    item(key = "kiyori_settings_collapsing_header_space") {
+                        Spacer(
+                            modifier =
+                                Modifier.height(
+                                    statusBarHeight + expandedHeaderFrame.contentHeightDp.dp,
+                                ),
+                        )
+                    }
+                    content()
+                    item(key = "kiyori_settings_bottom_space") {
+                        Spacer(modifier = Modifier.height(28.dp + bottomContentPadding))
+                    }
+                }
+            }
+
+            CompositionLocalProvider(LocalLiquidGlassBackdrop provides headerBackdrop) {
+                KiyoriScrollingSettingsHeader(
+                    title = title,
+                    onBack = onBack,
+                    navigationIcon = navigationIcon,
+                    navigationIconVisible = navigationIconVisible,
+                    headerAction = headerAction,
+                    headerActionWidth = headerActionWidth,
+                    statusBarHeight = statusBarHeight,
+                    progress = collapseProgress,
+                    veilAlpha = scrollVeilAlpha,
+                    modifier = Modifier.zIndex(1f),
                 )
             }
-            content()
-            item(key = "kiyori_settings_bottom_space") {
-                Spacer(modifier = Modifier.height(28.dp + bottomContentPadding))
+            snackbarHostState?.let { host ->
+                SnackbarHost(
+                    host,
+                    Modifier.align(Alignment.BottomCenter).zIndex(2f).navigationBarsPadding().imePadding()
+                        .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp + bottomContentPadding),
+                )
             }
-        }
-
-        KiyoriScrollingSettingsHeader(
-            title = title,
-            onBack = onBack,
-            navigationIcon = navigationIcon,
-            navigationIconVisible = navigationIconVisible,
-            headerAction = headerAction,
-            headerActionWidth = headerActionWidth,
-            statusBarHeight = statusBarHeight,
-            progress = collapseProgress,
-            veilAlpha = scrollVeilAlpha,
-            modifier = Modifier.zIndex(1f),
-        )
-        snackbarHostState?.let { host ->
-            SnackbarHost(
-                host,
-                Modifier.align(Alignment.BottomCenter).zIndex(2f).navigationBarsPadding().imePadding()
-                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp + bottomContentPadding),
-            )
-        }
         }
     }
 }
@@ -344,8 +363,8 @@ internal fun KiyoriCollapsingSettingsHeader(
     navigationIconVisible: Boolean = true,
     veilAlpha: Float = 0f,
 ) {
-    val colors = LocalKiyoriSettingsColors.current
     val mistColors = kiyoriMistBackdropColors()
+    val titleColor = MaterialTheme.colorScheme.onSurface
     val iconInk = com.kiyori.design.theme.kiyoriTopBarIconPrimary()
     val clampedVeil = veilAlpha.coerceIn(0f, 1f)
     Box(
@@ -378,8 +397,22 @@ internal fun KiyoriCollapsingSettingsHeader(
                             .offset(x = 8.dp, y = statusBarHeight + KiyoriSearchGeometry.verticalPadding.dp)
                             .size(48.dp),
                 ) {
+                    val resolved = com.kiyori.design.theme.LocalKiyoriResolvedAppearance.current
+                    val glassConfig = resolved?.config?.liquidGlass ?: com.kiyori.design.theme.KiyoriLiquidGlassConfig()
+                    val useLiquidGlass = glassConfig.enabled && resolved?.config?.reduceTransparency != true
+                    val isDark = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
                     Box(
-                        modifier =
+                        modifier = if (useLiquidGlass) {
+                            Modifier
+                                .size(40.dp)
+                                .kiyoriFloatingLiquidGlass(
+                                    shape = CircleShape,
+                                    containerColor = if (isDark) mistColors.cardFallbackFill else Color.White,
+                                    glassConfig = glassConfig,
+                                    shadowElevation = 6.dp,
+                                    borderWidth = 0.75.dp,
+                                )
+                        } else {
                             Modifier
                                 .size(40.dp)
                                 .shadow(
@@ -390,7 +423,8 @@ internal fun KiyoriCollapsingSettingsHeader(
                                 )
                                 .clip(CircleShape)
                                 .background(mistColors.chromeFill)
-                                .border(KiyoriSurfaceTokens.outlineWidth, mistColors.chromeHairline, CircleShape),
+                                .border(KiyoriSurfaceTokens.outlineWidth, mistColors.chromeHairline, CircleShape)
+                        },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -412,7 +446,7 @@ internal fun KiyoriCollapsingSettingsHeader(
             text = title,
             fontSize = frame.titleFontSizeSp.sp,
             fontWeight = FontWeight.SemiBold,
-            color = colors.primaryText,
+            color = titleColor,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
@@ -448,8 +482,23 @@ internal fun KiyoriCollapsingSettingsHeader(
                         .height(48.dp),
                 contentAlignment = Alignment.CenterEnd,
             ) {
+                val resolved = com.kiyori.design.theme.LocalKiyoriResolvedAppearance.current
+                val glassConfig = resolved?.config?.liquidGlass ?: com.kiyori.design.theme.KiyoriLiquidGlassConfig()
+                val useLiquidGlass = glassConfig.enabled && resolved?.config?.reduceTransparency != true
+                val isDark = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
                 Box(
-                    modifier =
+                    modifier = if (useLiquidGlass) {
+                        Modifier
+                            .fillMaxWidth()
+                            .height(40.dp)
+                            .kiyoriFloatingLiquidGlass(
+                                shape = CircleShape,
+                                containerColor = if (isDark) mistColors.cardFallbackFill else Color.White,
+                                glassConfig = glassConfig,
+                                shadowElevation = 6.dp,
+                                borderWidth = 0.75.dp,
+                            )
+                    } else {
                         Modifier
                             .fillMaxWidth()
                             .height(40.dp)
@@ -461,7 +510,8 @@ internal fun KiyoriCollapsingSettingsHeader(
                             )
                             .clip(CircleShape)
                             .background(mistColors.chromeFill)
-                            .border(KiyoriSurfaceTokens.outlineWidth, mistColors.chromeHairline, CircleShape),
+                            .border(KiyoriSurfaceTokens.outlineWidth, mistColors.chromeHairline, CircleShape)
+                    },
                 )
                 Box(
                     modifier = Modifier.fillMaxSize(),

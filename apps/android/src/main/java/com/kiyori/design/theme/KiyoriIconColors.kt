@@ -25,12 +25,14 @@ internal enum class KiyoriIconRole(
     DOCUMENT(Color(0xFF427FEB), Color(0xFFEEF3FD), Color(0xFF92B8FF), Color(0xFF2B313D)),
     CODE(Color(0xFF168E96), Color(0xFFEAF5F6), Color(0xFF6FD5D9), Color(0xFF253637)),
     TERMINAL(Color(0xFF657CA8), Color(0xFFF1F3F7), Color(0xFFA9BFEA), Color(0xFF2F323A)),
-    IMAGE(Color(0xFFBF5EB5), Color(0xFFF9F1F8), Color(0xFFF09DDF), Color(0xFF3B2D38)),
+    IMAGE(Color(0xFFBE6612), Color(0xFFFDF4E7), Color(0xFFFDB55E), Color(0xFF3D2F1E)),
     VIDEO(Color(0xFFD56432), Color(0xFFFBF1ED), Color(0xFFFFA57E), Color(0xFF3D2E27)),
     AUDIO(Color(0xFFD74B88), Color(0xFFFBEFF4), Color(0xFFFF94C5), Color(0xFF3D2B33)),
-    SECURITY(Color(0xFF7B8D29), Color(0xFFF3F5EC), Color(0xFFC6DE75), Color(0xFF343826)),
+    VOICE(Color(0xFF764CD6), Color(0xFFF1EBFE), Color(0xFFC3A6FF), Color(0xFF312844)),
+    SECURITY(Color(0xFF238A5C), Color(0xFFE9F7F0), Color(0xFF7BDDA9), Color(0xFF22382D)),
+    AD_BLOCK(Color(0xFFD24148), Color(0xFFFDEEEF), Color(0xFFFF949A), Color(0xFF3E272A)),
     HISTORY(Color(0xFFB65F0B), Color(0xFFFFF1DD), Color(0xFFFFC16D), Color(0xFF46301A)),
-    APPEARANCE(Color(0xFFDD5874), Color(0xFFFCF0F2), Color(0xFFFFA0B4), Color(0xFF3D2D30)),
+    APPEARANCE(Color(0xFFBA42A2), Color(0xFFFBEFF9), Color(0xFFF49CE0), Color(0xFF3B2837)),
     TOOLS(Color(0xFFC76E2E), Color(0xFFFAF2EC), Color(0xFFFFB978), Color(0xFF3D3126)),
     BACKUP(Color(0xFF676FDF), Color(0xFFF1F2FC), Color(0xFFAEB4FF), Color(0xFF2F303D)),
     // 网络日志与源码都使用冷色系，但网络身份偏蓝、源码偏青，避免相邻入口视觉合并。
@@ -39,7 +41,7 @@ internal enum class KiyoriIconRole(
     DANGER(Color(0xFFE45160), Color(0xFFFDEFF1), Color(0xFFFF929D), Color(0xFF3D2B2D)),
     SUCCESS(Color(0xFF30975E), Color(0xFFECF6F1), Color(0xFF7DDD9F), Color(0xFF27372D)),
     FAVORITE(Color(0xFFD64F73), Color(0xFFFDEBF0), Color(0xFFFF9EB8), Color(0xFF452833)),
-    STORAGE(Color(0xFF7D7DAE), Color(0xFFF3F3F8), Color(0xFFC1BBED), Color(0xFF33323A)),
+    STORAGE(Color(0xFF59649E), Color(0xFFEFF0FA), Color(0xFFB0B8EE), Color(0xFF2D2F3F)),
     READING(Color(0xFF40937D), Color(0xFFEEF5F3), Color(0xFF87D8BA), Color(0xFF293731)),
     AUTOMATION(
         resolveKiyoriSemanticColors(KiyoriSemanticTone.CYAN, isDark = false),
@@ -47,8 +49,10 @@ internal enum class KiyoriIconRole(
     ),
     BOOKMARK(Color(0xFF566EF0), Color(0xFFF0F2FE), Color(0xFF9EAEFF), Color(0xFF2D2F3D)),
     MEDIA_DISCOVERY(Color(0xFF2675C6), Color(0xFFEDF3FC), Color(0xFF91B9F3), Color(0xFF293649)),
-    DIAGNOSTICS(Color(0xFFDA5F4B), Color(0xFFFCF1EF), Color(0xFFFFA38E), Color(0xFF3D2E2A)),
+    DIAGNOSTICS(Color(0xFFD45534), Color(0xFFFDEFE9), Color(0xFFFFA288), Color(0xFF3E2A25)),
     SITE_SETTINGS(Color(0xFFAA7952), Color(0xFFF7F3EF), Color(0xFFE8BC94), Color(0xFF39322B)),
+    ONBOARDING(Color(0xFF0F83B8), Color(0xFFE8F5FC), Color(0xFF72CEF7), Color(0xFF203540)),
+    ABOUT(Color(0xFF3A66B0), Color(0xFFEBF1FC), Color(0xFF93B9F5), Color(0xFF273244)),
     EXIT(Color(0xFFC95181), Color(0xFFFAEFF4), Color(0xFFF799B8), Color(0xFF3C2C31)),
     SETTINGS(Color(0xFF6B7585), Color(0xFFF0F2F5), Color(0xFFB9C1CD), Color(0xFF333840)),
     SCANNER(Color(0xFF52935F), Color(0xFFEDF7EF), Color(0xFFA4DCA8), Color(0xFF29382C));
@@ -105,11 +109,13 @@ internal fun kiyoriIconRole(name: String): KiyoriIconRole? = when (name.substrin
     "Wallpaper", "Cameraswitch", "CropFree", "HideImage", "ImageSearch", "PhotoSizeSelectSmall" -> KiyoriIconRole.IMAGE
     "PlayCircle", "Slideshow", "VideoFile", "VideoLibrary", "VideoSettings",
     "Videocam", "LiveTv", "Movie", "OndemandVideo", "SmartDisplay", "Animation", "Hd", "HighQuality", "PlayCircleOutline" -> KiyoriIconRole.VIDEO
-    "AudioFile", "Audiotrack", "Mic", "MicNone", "MicOff",
-    "MusicNote", "RecordVoiceOver", "VolumeOff", "VolumeUp", "Album", "GraphicEq",
-    "Headphones", "LibraryMusic", "QueueMusic", "Equalizer", "Waves" -> KiyoriIconRole.AUDIO
+    "AudioFile", "Audiotrack", "MusicNote", "Album",
+    "Headphones", "LibraryMusic", "QueueMusic", "Equalizer" -> KiyoriIconRole.AUDIO
+    "Mic", "MicNone", "MicOff", "RecordVoiceOver", "VolumeOff", "VolumeUp",
+    "GraphicEq", "Waves" -> KiyoriIconRole.VOICE
+    "Shield" -> KiyoriIconRole.AD_BLOCK
     "AccessibilityNew", "Fingerprint", "Key", "Lock", "LockOpen",
-    "Policy", "PrivacyTip", "Security", "Shield", "VpnKey", "Cookie", "VerifiedUser" -> KiyoriIconRole.SECURITY
+    "Policy", "PrivacyTip", "Security", "Cookie", "VerifiedUser" -> KiyoriIconRole.SECURITY
     "CalendarToday", "DateRange", "HourglassBottom", "HourglassEmpty",
     "SystemUpdate", "PendingActions", "Schedule", "Update", "CalendarMonth", "Timer",
     "WatchLater", "AccessTime" -> KiyoriIconRole.HISTORY
@@ -123,7 +129,7 @@ internal fun kiyoriIconRole(name: String): KiyoriIconRole? = when (name.substrin
     "Bluetooth", "Cloud", "CloudOff", "CloudQueue", "DesktopWindows",
     "DeviceHub", "Devices", "Dns", "Hub", "NetworkCheck",
     "PhoneAndroid", "Router", "Sensors", "SettingsEthernet", "Smartphone",
-    "Wifi", "WifiOff", "Cast", "Computer", "Lan", "ScreenShare" -> KiyoriIconRole.NETWORK
+    "Wifi", "WifiOff", "Cast", "Computer", "Lan", "ScreenShare", "VpnKey" -> KiyoriIconRole.NETWORK
     "FlashOn", "Notifications", "NotificationsActive", "PriorityHigh", "Warning",
     "WarningAmber", "WbSunny", "Whatshot", "LocalFireDepartment", "FlashlightOff",
     "FlashlightOn", "Bolt", "ReportProblem", "RunningWithErrors" -> KiyoriIconRole.WARNING
@@ -137,6 +143,7 @@ internal fun kiyoriIconRole(name: String): KiyoriIconRole? = when (name.substrin
     "BugReport" -> KiyoriIconRole.DIAGNOSTICS
     "Tune", "WebAsset" -> KiyoriIconRole.SITE_SETTINGS
     "ExitToApp", "Logout" -> KiyoriIconRole.EXIT
+    "Info" -> KiyoriIconRole.ABOUT
     "Settings", "DisplaySettings" -> KiyoriIconRole.SETTINGS
     "Class", "CreditCard", "Inventory2", "Label", "SdCard", "Storage",
     "Tag", "Token", "Paid", "Payment", "Sell", "ShoppingCart" -> KiyoriIconRole.STORAGE
@@ -162,7 +169,7 @@ internal fun kiyoriIconRole(name: String): KiyoriIconRole? = when (name.substrin
     "Deselect", "DirectionsRun", "Done", "DragHandle", "ExpandLess",
     "ExpandMore", "FiberManualRecord", "FileCopy", "FileOpen", "FlipToBack",
     "FormatListBulleted", "Fullscreen", "FullscreenExit", "Grain", "GridView",
-    "Help", "HelpOutline", "Home", "Info", "InstallMobile",
+    "Help", "HelpOutline", "Home", "InstallMobile",
     "KeyboardArrowDown", "KeyboardArrowLeft", "KeyboardArrowRight", "KeyboardArrowUp", "Launch",
     "Layers", "List", "LocationOff", "LocationOn", "Login",
     "Menu", "Minimize", "MoreHoriz", "MoreVert", "MyLocation", "PanTool", "Print",

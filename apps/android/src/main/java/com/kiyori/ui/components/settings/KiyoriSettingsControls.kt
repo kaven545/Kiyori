@@ -285,7 +285,8 @@ internal fun KiyoriSettingsNavRow(
                     iconSize = KIYORI_SETTINGS_ICON_GLYPH_DP.dp,
                     shape = CircleShape,
                     enabled = enabled,
-                    toneIsAuthoritative = true,
+                    toneIsAuthoritative = danger,
+                    isSafetyStatus = danger,
                 )
             } else {
                 KiyoriSettingsLineIcon(imageVector = icon, danger = danger, enabled = enabled)

@@ -98,6 +98,8 @@ import com.kiyori.ui.components.KiyoriCompactTextField
 import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriTopBarActions
 import com.kiyori.ui.components.KiyoriTopBarIconButton
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -789,16 +791,25 @@ internal fun ColumnScope.MusicSongPage(
     }
 
     var bottomControlsHeightPx by remember { mutableIntStateOf(0) }
+    val shouldCaptureAuroraGlass = com.kiyori.design.theme.rememberShouldRenderRealtimeLiquidGlass()
+    val auroraBackdrop = if (shouldCaptureAuroraGlass) com.kiyori.design.theme.rememberKiyoriSolidLayerBackdrop() else null
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-        MusicAuroraMeshBackdrop(
-            palette = palette,
-            seed = track?.key ?: request?.title ?: "default",
-            enabled = ambientEnabled,
-            playing = playing,
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (auroraBackdrop != null) Modifier.layerBackdrop(auroraBackdrop) else Modifier),
+        ) {
+            MusicAuroraMeshBackdrop(
+                palette = palette,
+                seed = track?.key ?: request?.title ?: "default",
+                enabled = ambientEnabled,
+                playing = playing,
+            )
+        }
         val wideSplit = maxWidth >= 600.dp && maxWidth > maxHeight
         val compact = !wideSplit && maxHeight < 560.dp
 
+        CompositionLocalProvider(com.kiyori.design.theme.LocalLiquidGlassBackdrop provides auroraBackdrop) {
         Column(
             Modifier
                 .fillMaxSize()
@@ -1143,6 +1154,7 @@ internal fun ColumnScope.MusicSongPage(
                     }
                 }
             }
+        }
         }
         modeNotice?.let { message ->
             val noticeBottomPadding = with(density) { bottomControlsHeightPx.toDp() } + 10.dp

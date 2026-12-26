@@ -123,7 +123,7 @@ fun KiyoriDrawerQuickAction(
     modifier: Modifier = Modifier,
 ) {
     val mist = kiyoriMistBackdropColors()
-    val colors = kiyoriIconColors(icon, tone, toneIsAuthoritative)
+    val colors = kiyoriResolvedFeatureIconColors(kiyoriIconColors(icon, tone, toneIsAuthoritative))
     val interactionSource = remember { MutableInteractionSource() }
     // 数字徽标也随系统字体放大；其保留区不能固定为普通字号的高度。
     val badgeReservedHeight = with(LocalDensity.current) {
@@ -217,7 +217,10 @@ fun KiyoriDrawerNavigationRow(
     colorsOverride: KiyoriSemanticColors? = null,
 ) {
     val mist = kiyoriMistBackdropColors()
-    val colors = colorsOverride ?: kiyoriIconColors(icon, tone, toneIsAuthoritative)
+    val colors = kiyoriResolvedFeatureIconColors(
+        colors = colorsOverride ?: kiyoriIconColors(icon, tone, toneIsAuthoritative),
+        preserveCustomColor = colorsOverride != null,
+    )
     val interactionSource = remember { MutableInteractionSource() }
     Surface(
         modifier =
@@ -262,6 +265,7 @@ fun KiyoriDrawerNavigationRow(
                 iconSize = 18.dp,
                 toneIsAuthoritative = toneIsAuthoritative,
                 colorsOverride = colorsOverride,
+                preserveCustomColor = colorsOverride != null,
             )
             Spacer(modifier = Modifier.width(12.dp))
             Text(

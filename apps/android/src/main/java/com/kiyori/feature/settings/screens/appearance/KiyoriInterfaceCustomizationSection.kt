@@ -136,14 +136,32 @@ internal fun KiyoriInterfaceCustomizationSection(
         // ── 2. 功能图标样式（4 格实时预览瓷砖） ────────────────────────────────
         KiyoriSettingsSection(
             title = "功能图标样式",
-            footer = "统一工具箱、设置中心与域导航的图标底托呈现风格。",
+            footer = "统一设置中心、工具箱、抽屉与浏览器菜单的图标底托呈现风格，默认保留柔彩底。",
             modifier = Modifier.kiyoriSpotAnchor(KiyoriSettingsAnchor.APPEARANCE_ICON_STYLE, cornerRadius = 20.dp),
         ) {
             KiyoriFeatureIconStylePicker(
                 selectedStyle = config.featureIconStyle,
+                colorMode = config.featureIconColorMode,
                 onSelectStyle = { style ->
                     onUpdateConfig(
                         config.copy(featureIconStyle = style),
+                        true,
+                        null,
+                    )
+                },
+            )
+        }
+
+        // ── 2.2 功能图标色彩策略（全站彩色图标统一着色规则） ─────────────────────
+        KiyoriSettingsSection(
+            title = "功能图标色彩",
+            footer = "相同图标跨页面自动保持一致语义色；也可一键切换为主题同色系或主题单色，工具箱/文件首页/负一屏仍支持长按单改。",
+        ) {
+            KiyoriFeatureIconColorModePicker(
+                selectedMode = config.featureIconColorMode,
+                onSelectMode = { mode ->
+                    onUpdateConfig(
+                        config.copy(featureIconColorMode = mode),
                         true,
                         null,
                     )
@@ -389,8 +407,116 @@ private fun KiyoriTopBarIconTintPicker(
 }
 
 @Composable
+private fun KiyoriFeatureIconColorModePicker(
+    selectedMode: com.kiyori.design.theme.KiyoriFeatureIconColorMode,
+    onSelectMode: (com.kiyori.design.theme.KiyoriFeatureIconColorMode) -> Unit,
+) {
+    val mistColors = kiyoriMistBackdropColors()
+    val scheme = MaterialTheme.colorScheme
+    val resolved = com.kiyori.design.theme.LocalKiyoriResolvedAppearance.current
+    val isDark = resolved?.isDark ?: resolveKiyoriIsDarkSurface(scheme)
+    val baseSwatches = listOf(
+        com.kiyori.design.theme.resolveKiyoriIconColors(com.kiyori.design.theme.KiyoriIconRole.BROWSER, isDark),
+        com.kiyori.design.theme.resolveKiyoriIconColors(com.kiyori.design.theme.KiyoriIconRole.AUDIO, isDark),
+        com.kiyori.design.theme.resolveKiyoriIconColors(com.kiyori.design.theme.KiyoriIconRole.READING, isDark),
+    )
+    val options = listOf(
+        Triple(com.kiyori.design.theme.KiyoriFeatureIconColorMode.SEMANTIC_MULTI, "语义多色", "跨页一致身份色"),
+        Triple(com.kiyori.design.theme.KiyoriFeatureIconColorMode.THEME_HARMONY, "主题同色系", "随主题色相展开"),
+        Triple(com.kiyori.design.theme.KiyoriFeatureIconColorMode.THEME_MONO, "主题单色", "全站克制统一"),
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 14.dp)
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        options.forEach { (mode, title, subtitle) ->
+            val selected = mode == selectedMode
+            val resolvedSwatches = baseSwatches.map { base ->
+                com.kiyori.design.theme.resolveKiyoriFeatureIconColors(
+                    base = base,
+                    colorMode = mode,
+                    isDark = isDark,
+                    accent = resolved?.accent,
+                    surfaceTint = mistColors.cardFill,
+                )
+            }
+            val interaction = remember { MutableInteractionSource() }
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .kiyoriPressableScale(interaction)
+                    .clip(KiyoriUiShapes.card)
+                    .selectable(
+                        selected = selected,
+                        interactionSource = interaction,
+                        indication = ripple(bounded = true),
+                        role = Role.RadioButton,
+                        onClick = { onSelectMode(mode) },
+                    ),
+                shape = KiyoriUiShapes.card,
+                color = if (selected) scheme.primary.copy(alpha = 0.11f) else mistColors.sunkenFill,
+                border = BorderStroke(
+                    width = if (selected) 1.5.dp else KiyoriSurfaceTokens.outlineWidth,
+                    color = if (selected) scheme.primary else mistColors.cardHairline,
+                ),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val previewIcons = listOf(
+                            Icons.Outlined.Language,
+                            Icons.Outlined.MusicNote,
+                            Icons.Outlined.Folder,
+                        )
+                        previewIcons.forEachIndexed { idx, icon ->
+                            val swatch = resolvedSwatches[idx]
+                            Surface(
+                                modifier = Modifier.size(20.dp),
+                                shape = RoundedCornerShape(6.dp),
+                                color = swatch.container,
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(icon, null, Modifier.size(12.dp), tint = swatch.icon)
+                                }
+                            }
+                        }
+                    }
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (selected) scheme.primary else scheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun KiyoriFeatureIconStylePicker(
     selectedStyle: KiyoriFeatureIconStyle,
+    colorMode: com.kiyori.design.theme.KiyoriFeatureIconColorMode,
     onSelectStyle: (KiyoriFeatureIconStyle) -> Unit,
 ) {
     Row(
@@ -404,6 +530,7 @@ private fun KiyoriFeatureIconStylePicker(
         KiyoriFeatureIconStyle.entries.forEach { style ->
             FeatureIconStyleTile(
                 style = style,
+                colorMode = colorMode,
                 selected = style == selectedStyle,
                 onClick = { onSelectStyle(style) },
                 modifier = Modifier.weight(1f),
@@ -415,6 +542,7 @@ private fun KiyoriFeatureIconStylePicker(
 @Composable
 private fun FeatureIconStyleTile(
     style: KiyoriFeatureIconStyle,
+    colorMode: com.kiyori.design.theme.KiyoriFeatureIconColorMode,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -487,15 +615,15 @@ private fun FeatureIconStyleTile(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    MiniStyledIconCell(sampleIcons[0].first, sampleIcons[0].second, style)
-                    MiniStyledIconCell(sampleIcons[1].first, sampleIcons[1].second, style)
+                    MiniStyledIconCell(sampleIcons[0].first, sampleIcons[0].second, style, colorMode)
+                    MiniStyledIconCell(sampleIcons[1].first, sampleIcons[1].second, style, colorMode)
                 }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    MiniStyledIconCell(sampleIcons[2].first, sampleIcons[2].second, style)
-                    MiniStyledIconCell(sampleIcons[3].first, sampleIcons[3].second, style)
+                    MiniStyledIconCell(sampleIcons[2].first, sampleIcons[2].second, style, colorMode)
+                    MiniStyledIconCell(sampleIcons[3].first, sampleIcons[3].second, style, colorMode)
                 }
             }
         }
@@ -519,9 +647,19 @@ private fun MiniStyledIconCell(
     icon: ImageVector,
     tone: KiyoriSemanticTone,
     style: KiyoriFeatureIconStyle,
+    colorMode: com.kiyori.design.theme.KiyoriFeatureIconColorMode,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val toneColors = tone.resolveColors()
+    val resolved = com.kiyori.design.theme.LocalKiyoriResolvedAppearance.current
+    val isDark = resolved?.isDark ?: resolveKiyoriIsDarkSurface(scheme)
+    val rawColors = com.kiyori.ui.components.kiyoriIconColors(icon, tone)
+    val toneColors = com.kiyori.design.theme.resolveKiyoriFeatureIconColors(
+        base = rawColors,
+        colorMode = colorMode,
+        isDark = isDark,
+        accent = resolved?.accent,
+        surfaceTint = kiyoriMistBackdropColors().cardFill,
+    )
     val containerColor = when (style) {
         KiyoriFeatureIconStyle.SOFT_TINTED -> toneColors.container
         KiyoriFeatureIconStyle.MONOCHROME -> scheme.surfaceContainerHighest.copy(alpha = 0.85f)
@@ -530,7 +668,7 @@ private fun MiniStyledIconCell(
     }
     val iconTint = when (style) {
         KiyoriFeatureIconStyle.SOFT_TINTED -> toneColors.icon
-        KiyoriFeatureIconStyle.MONOCHROME -> scheme.onSurface
+        KiyoriFeatureIconStyle.MONOCHROME -> com.kiyori.design.theme.kiyoriTopBarIconPrimary()
         KiyoriFeatureIconStyle.OUTLINED -> toneColors.icon
         KiyoriFeatureIconStyle.VIBRANT_SOLID -> Color.White
     }

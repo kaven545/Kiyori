@@ -1,6 +1,7 @@
 package com.kiyori.app.ai.shell
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -146,9 +147,14 @@ internal fun KiyoriSettingsSearchPage(
     BackHandler(onBack = ::closeSearch)
     KiyoriSettingsTheme {
         val mist = kiyoriMistBackdropColors()
-        // Shell overlay 从物理顶边开始；铺设晨雾玻璃背景，交互内容只消费一次系统安全区。
+        // Shell overlay 从物理顶边开始；铺设晨雾玻璃背景并通过兄弟层供给顶栏圆钮实时液态玻璃采样。
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-        Box(Modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
+        com.kiyori.design.theme.KiyoriLiquidGlassBackdropBox(
+            modifier = Modifier.fillMaxSize(),
+            content = {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).kiyoriMistBackdrop(mist))
+            },
+            overlay = {
             Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).imePadding()
                 .widthIn(max = 920.dp).fillMaxSize().align(Alignment.TopCenter)) {
                 KiyoriSearchTopBar(
@@ -328,7 +334,8 @@ internal fun KiyoriSettingsSearchPage(
                     }
                 }
             }
-        }
+            },
+        )
         }
         if (confirmClear && historyReady && editing) SearchHistoryClearConfirmationDialog(onDismiss = { if (!saving) confirmClear = false }, onConfirm = {
             confirmClear = false

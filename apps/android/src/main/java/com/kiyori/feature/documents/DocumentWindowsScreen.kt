@@ -58,81 +58,86 @@ internal fun DocumentWindowsScreen(workspace: DocumentWorkspace, onBack: () -> U
     val mist = kiyoriMistBackdropColors()
     BackHandler(onBack = onBack)
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-    Column(modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-        ) {
-            KiyoriSegmentedPill(
-                segments = listOf(
-                    false to "已打开 ${opened.size + if (recovery) 1 else 0}",
-                    true to "最近关闭 ${history.size}",
-                ),
-                selected = closed,
-                enabled = true,
-                onSelect = { closed = it },
-            )
-        }
-        workspace.error?.let { DocumentFeedback(it, true, workspace::dismissError) }
-        workspace.message?.let { DocumentFeedback(it, false, workspace::dismissMessage) }
-        if (needsRecovery) {
-            KiyoriInlineNotice(
-                title = "存在未保存或待确认修改",
-                message = "带未保存或待确认状态的文档仍保留在已打开中。切换前请先处理修改。",
-                icon = Icons.Outlined.Info,
-                tone = KiyoriSemanticTone.ORANGE,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-            )
-        }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            LazyVerticalGrid(
-                GridCells.Adaptive(150.dp),
-                Modifier.fillMaxSize(),
-                state = if (closed) closedScroll else openedScroll,
-                contentPadding = PaddingValues(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 88.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (!closed && recovery) item(span = { GridItemSpan(maxLineSpan) }) {
-                    KiyoriInlineNotice(
-                        title = "待恢复的未保存文档",
-                        message = "上次会话留下了私有草稿，请先恢复或明确丢弃。",
-                        icon = Icons.Outlined.RestorePage,
-                        tone = KiyoriSemanticTone.ORANGE,
-                        actionLabel = "恢复草稿",
-                        onAction = if (!operating) workspace::restoreDraft else null,
-                        onDismiss = if (!operating) { { discardDraft = true } } else null,
+    com.kiyori.design.theme.KiyoriLiquidGlassBackdropBox(
+        modifier = modifier.fillMaxSize(),
+        content = {
+            Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).kiyoriMistBackdrop(mist)) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                ) {
+                    KiyoriSegmentedPill(
+                        segments = listOf(
+                            false to "已打开 ${opened.size + if (recovery) 1 else 0}",
+                            true to "最近关闭 ${history.size}",
+                        ),
+                        selected = closed,
+                        enabled = true,
+                        onSelect = { closed = it },
                     )
                 }
-                if ((!closed && opened.isEmpty() && !recovery) || (closed && history.isEmpty())) item(span = { GridItemSpan(maxLineSpan) }) {
-                    DocumentEmptyState(if (closed) Icons.Outlined.History else Icons.Outlined.Description,
-                        if (closed) "暂无最近关闭的文档" else "暂无已打开的文档",
-                        if (closed) "关闭记录可重新读取源文件，不恢复已丢弃修改。" else "返回工作台搜索、打开或新建文档。")
+                workspace.error?.let { DocumentFeedback(it, true, workspace::dismissError) }
+                workspace.message?.let { DocumentFeedback(it, false, workspace::dismissMessage) }
+                if (needsRecovery) {
+                    KiyoriInlineNotice(
+                        title = "存在未保存或待确认修改",
+                        message = "带未保存或待确认状态的文档仍保留在已打开中。切换前请先处理修改。",
+                        icon = Icons.Outlined.Info,
+                        tone = KiyoriSemanticTone.ORANGE,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    )
                 }
-                if (closed) itemsIndexed(history, key = { _, row -> row.recordKey() }) { index, row ->
-                    WindowCard(workspace, row, null, index + 1, false, "重新打开", enabled = !operating && workspace.settingsReady, onClick = {
-                        workspace.open(row.source, row.name, row.environment)
-                        if (workspace.document?.source == row.source && workspace.document?.environment == row.environment) onContinue()
-                    }, onClose = { removing = row }, closeLabel = "移除 ${row.name} 的关闭记录")
-                } else itemsIndexed(opened, key = { _, document -> document.id }) { index, document ->
-                    val active = workspace.document?.id == document.id
-                    val label = when {
-                        document.saveUnknown || active && protection.uncertain -> "保存结果待确认"
-                        document.dirty || active && protection.requiresConfirmation -> "未保存修改"
-                        active && workspace.officeOpenError != null -> "打开失败 · 查看原因"
-                        active -> "当前文档"
-                        else -> "已打开"
+                LazyVerticalGrid(
+                    GridCells.Adaptive(150.dp),
+                    Modifier.weight(1f).fillMaxWidth(),
+                    state = if (closed) closedScroll else openedScroll,
+                    contentPadding = PaddingValues(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 88.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (!closed && recovery) item(span = { GridItemSpan(maxLineSpan) }) {
+                        KiyoriInlineNotice(
+                            title = "待恢复的未保存文档",
+                            message = "上次会话留下了私有草稿，请先恢复或明确丢弃。",
+                            icon = Icons.Outlined.RestorePage,
+                            tone = KiyoriSemanticTone.ORANGE,
+                            actionLabel = "恢复草稿",
+                            onAction = if (!operating) workspace::restoreDraft else null,
+                            onDismiss = if (!operating) { { discardDraft = true } } else null,
+                        )
                     }
-                    WindowCard(workspace, RecentDocument(document.name, document.source, document.environment, document.section), document,
-                        index + 1, active, label, !operating, onClick = {
-                            if (active) onContinue() else workspace.open(document.source, document.name, document.environment)
-                        }, onClose = {
-                            if (active && needsRecovery) closing = document else workspace.closeOpened(document.id)
-                        })
+                    if ((!closed && opened.isEmpty() && !recovery) || (closed && history.isEmpty())) item(span = { GridItemSpan(maxLineSpan) }) {
+                        DocumentEmptyState(if (closed) Icons.Outlined.History else Icons.Outlined.Description,
+                            if (closed) "暂无最近关闭的文档" else "暂无已打开的文档",
+                            if (closed) "关闭记录可重新读取源文件，不恢复已丢弃修改。" else "返回工作台搜索、打开或新建文档。")
+                    }
+                    if (closed) itemsIndexed(history, key = { _, row -> row.recordKey() }) { index, row ->
+                        WindowCard(workspace, row, null, index + 1, false, "重新打开", enabled = !operating && workspace.settingsReady, onClick = {
+                            workspace.open(row.source, row.name, row.environment)
+                            if (workspace.document?.source == row.source && workspace.document?.environment == row.environment) onContinue()
+                        }, onClose = { removing = row }, closeLabel = "移除 ${row.name} 的关闭记录")
+                    } else itemsIndexed(opened, key = { _, document -> document.id }) { index, document ->
+                        val active = workspace.document?.id == document.id
+                        val label = when {
+                            document.saveUnknown || active && protection.uncertain -> "保存结果待确认"
+                            document.dirty || active && protection.requiresConfirmation -> "未保存修改"
+                            active && workspace.officeOpenError != null -> "打开失败 · 查看原因"
+                            active -> "当前文档"
+                            else -> "已打开"
+                        }
+                        WindowCard(workspace, RecentDocument(document.name, document.source, document.environment, document.section), document,
+                            index + 1, active, label, !operating, onClick = {
+                                if (active) onContinue() else workspace.open(document.source, document.name, document.environment)
+                            }, onClose = {
+                                if (active && needsRecovery) closing = document else workspace.closeOpened(document.id)
+                            })
+                    }
                 }
             }
+        },
+        overlay = {
             KiyoriFloatingCapsuleBottomBar(
                 modifier = Modifier.align(Alignment.BottomCenter),
                 windowInsets = WindowInsets(0, 0, 0, 0),
@@ -148,8 +153,8 @@ internal fun DocumentWindowsScreen(workspace: DocumentWorkspace, onBack: () -> U
                     destructive = true,
                 )
             }
-        }
-    }
+        },
+    )
     }
     if (closeAll) KiyoriAlertDialog(onDismissRequest = { closeAll = false }, title = { Text("关闭全部 ${opened.size} 个窗口？") },
         text = { Text(if (needsRecovery) "当前文档有未保存修改或待确认操作。放弃并关闭会丢弃这些修改；最近关闭只能重新读取原文件。" else

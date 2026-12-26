@@ -20,9 +20,14 @@ internal fun KiyoriSettingsIconBadge(
     icon: ImageVector,
     tone: KiyoriSemanticTone? = null,
     colorsOverride: KiyoriSemanticColors? = null,
+    isSafetyStatus: Boolean = false,
 ) {
     val colors = colorsOverride ?: tone?.resolveColors() ?: kiyoriIconColors(icon)
-    val badgeStyle = resolveIconBadgeStyle(colors = colors, enabled = true)
+    val badgeStyle = resolveIconBadgeStyle(
+        colors = colors,
+        enabled = true,
+        isSafetyStatus = isSafetyStatus,
+    )
     Box(
         Modifier
             .size(32.dp)

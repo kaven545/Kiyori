@@ -196,7 +196,7 @@ fun FileManagerTopBar(
                 val titleWidth = with(LocalDensity.current) {
                     rememberTextMeasurer().measure(title, style = titleStyle, maxLines = 1).size.width.toDp()
                 }
-                // 刷新已移入底部抽屉「工具箱」，顶栏右侧精简为 4 枚无底框主题调和线框图标（与 AI 对话第一行同款样式 B2）。
+                // 刷新已移入底部抽屉「工具箱」，顶栏按全站 T2 规范统一为左侧液态磨砂圆钮 + 右侧 4 枚图标液态磨砂合并胶囊。
                 val actionSize = KiyoriTopBarGeometry.action.dp
                 val inlineWidth = titleWidth + actionSize * 4 + 56.dp
                 val compactActions = maxWidth < maxOf(320.dp, inlineWidth)
@@ -204,8 +204,8 @@ fun FileManagerTopBar(
                     title = title,
                     onBack = onExitFileManager,
                     backContentDescription = "返回文件管理首页",
-                    encapsulateActions = false,
-                    usePlainNavigationIcon = true,
+                    encapsulateActions = true,
+                    usePlainNavigationIcon = false,
                     actions = {
                         KiyoriToolbarAction(Icons.Outlined.Search, "搜索当前列", KiyoriActionRole.NAVIGATE,
                             badge = isSearching, onClick = onShowSearchDialog)
@@ -712,7 +712,13 @@ fun FileManagerStorageDrawer(
                                             }
                                         },
                                         supportingContent = { LeadingEllipsisPath(folder.path) },
-                                        leadingContent = { KiyoriFolderIcon(Icons.Rounded.Workspaces, null, tint = KiyoriSemanticTone.PURPLE.resolveColors().icon) },
+                                        leadingContent = {
+                                            val drawerIcon = Icons.Rounded.Workspaces
+                                            val iconColors = com.kiyori.ui.components.kiyoriResolvedFeatureIconColors(
+                                                com.kiyori.ui.components.kiyoriIconColors(drawerIcon, KiyoriSemanticTone.PURPLE),
+                                            )
+                                            KiyoriFolderIcon(drawerIcon, null, tint = iconColors.icon)
+                                        },
                                         selected = folder.path == currentPath && folder.environment.orEmpty().removePrefix("android") == currentEnvironment.orEmpty().removePrefix("android"),
                                         modifier = Modifier.padding(start = 12.dp, end = 8.dp).combinedClickable(
                                             onClick = { onOpenAiProjectFolder(folder.path, folder.environment) },
@@ -748,7 +754,13 @@ fun FileManagerStorageDrawer(
                                         }
                                     },
                                     supportingContent = { Text("${project.folders.size} 个绑定目录 · 长按管理", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) },
-                                    leadingContent = { KiyoriFolderIcon(Icons.Rounded.Workspaces, null, tint = KiyoriSemanticTone.PURPLE.resolveColors().icon) },
+                                    leadingContent = {
+                                        val drawerIcon = Icons.Rounded.Workspaces
+                                        val iconColors = com.kiyori.ui.components.kiyoriResolvedFeatureIconColors(
+                                            com.kiyori.ui.components.kiyoriIconColors(drawerIcon, KiyoriSemanticTone.PURPLE),
+                                        )
+                                        KiyoriFolderIcon(drawerIcon, null, tint = iconColors.icon)
+                                    },
                                     trailingContent = { Icon(if (projectExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null) },
                                     modifier = Modifier.padding(start = 12.dp, end = 8.dp).combinedClickable(
                                         onClick = { projectExpanded = !projectExpanded },
@@ -770,11 +782,15 @@ fun FileManagerStorageDrawer(
                                             },
                                             supportingContent = { LeadingEllipsisPath(folder.path) },
                                             leadingContent = {
+                                                val drawerIcon = if (folder.environment == "linux") Icons.Rounded.Terminal else Icons.Rounded.Folder
+                                                val iconColors = com.kiyori.ui.components.kiyoriResolvedFeatureIconColors(
+                                                    com.kiyori.ui.components.kiyoriIconColors(drawerIcon),
+                                                )
                                                 Icon(
-                                                    if (folder.environment == "linux") Icons.Rounded.Terminal else Icons.Rounded.Folder,
+                                                    drawerIcon,
                                                     null,
                                                     modifier = Modifier.size(18.dp),
-                                                    tint = (if (folder.environment == "linux") KiyoriSemanticTone.GREEN else KiyoriSemanticTone.BLUE).resolveColors().icon,
+                                                    tint = iconColors.icon,
                                                 )
                                             },
                                             selected = folder.path == currentPath && folder.environment.orEmpty().removePrefix("android") == currentEnvironment.orEmpty().removePrefix("android"),
@@ -797,22 +813,26 @@ fun FileManagerStorageDrawer(
                             LeadingEllipsisPath(entry.subtitle ?: entry.path)
                             if (category == "本地" && !entry.isDefaultDirectory && entry.environment.isNullOrBlank()) StorageUsageIndicator(entry.path)
                         },
-                        leadingContent = { KiyoriFolderIcon(when {
-                            entry.isDefaultDirectory && entry.environment == "linux" -> Icons.Rounded.Terminal
-                            entry.isDefaultDirectory || category == "工作区" -> Icons.Rounded.Workspaces
-                            category == "网络" -> Icons.Rounded.Cloud
-                            category == "书签" -> Icons.Rounded.Bookmark
-                            entry.environment.equals("sandbox:codex", ignoreCase = true) -> Icons.Rounded.Terminal
-                            entry.environment.equals("sandbox:antigravity", ignoreCase = true) -> Icons.Rounded.RocketLaunch
-                            else -> if (entry.environment == "linux") Icons.Rounded.Terminal else Icons.Rounded.Folder
-                        }, null, tint = when {
-                            entry.isDefaultDirectory && entry.environment == "linux" -> KiyoriSemanticTone.GREEN
-                            entry.isDefaultDirectory || category == "工作区" -> KiyoriSemanticTone.PURPLE
-                            category == "书签" -> KiyoriSemanticTone.ORANGE
-                            entry.environment.equals("sandbox:codex", ignoreCase = true) -> KiyoriSemanticTone.GREEN
-                            entry.environment.equals("sandbox:antigravity", ignoreCase = true) -> KiyoriSemanticTone.PURPLE
-                            else -> if (entry.environment == "linux") KiyoriSemanticTone.GREEN else KiyoriSemanticTone.BLUE
-                        }.resolveColors().icon) },
+                        leadingContent = {
+                            val drawerIcon = when {
+                                entry.isDefaultDirectory && entry.environment == "linux" -> Icons.Rounded.Terminal
+                                entry.isDefaultDirectory || category == "工作区" -> Icons.Rounded.Workspaces
+                                category == "网络" -> Icons.Rounded.Cloud
+                                category == "书签" -> Icons.Rounded.Bookmark
+                                entry.environment.equals("sandbox:codex", ignoreCase = true) -> Icons.Rounded.Terminal
+                                entry.environment.equals("sandbox:antigravity", ignoreCase = true) -> Icons.Rounded.RocketLaunch
+                                else -> if (entry.environment == "linux") Icons.Rounded.Terminal else Icons.Rounded.Folder
+                            }
+                            val fallbackTone = if (entry.environment.equals("sandbox:antigravity", ignoreCase = true)) {
+                                KiyoriSemanticTone.PURPLE
+                            } else {
+                                KiyoriSemanticTone.BLUE
+                            }
+                            val iconColors = com.kiyori.ui.components.kiyoriResolvedFeatureIconColors(
+                                com.kiyori.ui.components.kiyoriIconColors(drawerIcon, fallbackTone),
+                            )
+                            KiyoriFolderIcon(drawerIcon, null, tint = iconColors.icon)
+                        },
                         selected = entry.path == currentPath && entry.environment.orEmpty().removePrefix("android") == currentEnvironment.orEmpty().removePrefix("android"),
                             modifier = Modifier.padding(start = 12.dp, end = 8.dp).combinedClickable(
                                 onClick = { onSelect(entry) },
@@ -833,7 +853,12 @@ fun FileManagerStorageDrawer(
                         if (groupExpanded) grouped.forEach { entry -> CompactStorageRow(
                             headlineContent = { Text(entry.title, style = MaterialTheme.typography.bodySmall) },
                             supportingContent = { LeadingEllipsisPath(entry.subtitle.orEmpty(), MaterialTheme.typography.bodySmall) },
-                            leadingContent = { Icon(Icons.Rounded.Cloud, null, tint = KiyoriSemanticTone.CYAN.resolveColors().icon) },
+                            leadingContent = {
+                                val iconColors = com.kiyori.ui.components.kiyoriResolvedFeatureIconColors(
+                                    com.kiyori.ui.components.kiyoriIconColors(Icons.Rounded.Cloud),
+                                )
+                                Icon(Icons.Rounded.Cloud, null, tint = iconColors.icon)
+                            },
                             modifier = Modifier.padding(start = 20.dp).combinedClickable(
                                 onClick = { onSelect(entry) }, onLongClick = { onManageEntry(entry) }, onLongClickLabel = "管理${entry.title}",
                             ),
@@ -843,13 +868,25 @@ fun FileManagerStorageDrawer(
                 }
                 if (category == "书签" && items.isEmpty()) Text("长按项目 → 加书签", Modifier.padding(start = 28.dp, bottom = 12.dp), style = MaterialTheme.typography.bodySmall)
                 if (category == "工具") CompactStorageRow(
-                    headlineContent = { Text("回收站", style = MaterialTheme.typography.bodySmall) }, leadingContent = { Icon(Icons.Rounded.RestoreFromTrash, null, tint = KiyoriSemanticTone.RED.resolveColors().icon) },
+                    headlineContent = { Text("回收站", style = MaterialTheme.typography.bodySmall) },
+                    leadingContent = {
+                        val dangerColors = com.kiyori.ui.components.kiyoriResolvedFeatureIconColors(
+                            KiyoriSemanticTone.RED.resolveColors(),
+                            isSafetyStatus = true,
+                        )
+                        Icon(Icons.Rounded.RestoreFromTrash, null, tint = dangerColors.icon)
+                    },
                     supportingContent = { Text("恢复或彻底删除", style = MaterialTheme.typography.labelSmall) },
                     modifier = Modifier.padding(start = 12.dp).clickable(onClick = onRecycleBin),
                 )
                 if (category == "工具") CompactStorageRow(
                     headlineContent = { Text("密码管理箱", style = MaterialTheme.typography.bodySmall) },
-                    leadingContent = { Icon(Icons.Rounded.Key, null, tint = MaterialTheme.colorScheme.primary) },
+                    leadingContent = {
+                        val iconColors = com.kiyori.ui.components.kiyoriResolvedFeatureIconColors(
+                            com.kiyori.ui.components.kiyoriIconColors(Icons.Rounded.Key),
+                        )
+                        Icon(Icons.Rounded.Key, null, tint = iconColors.icon)
+                    },
                     supportingContent = { Text("压缩包密码与自动匹配", style = MaterialTheme.typography.labelSmall) },
                     modifier = Modifier.padding(start = 12.dp).clickable(onClick = onArchivePasswords),
                 )

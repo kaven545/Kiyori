@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuOpen
 import androidx.compose.material.icons.filled.Close
@@ -23,6 +25,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonMenu
 import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleFloatingActionButton
@@ -33,22 +36,29 @@ import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.animateFloatingActionButton
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.ProvideAppDensity
 import io.legado.app.ui.theme.ThemeResolver
 import io.legado.app.ui.widget.components.text.AppText
+import io.legado.app.ui.widget.components.topbar.topBarLiquidGlass
+import io.legado.app.ui.widget.components.topbar.topBarLiquidGlassEnabled
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.basic.FloatingActionButton as MiuixFloatingActionButton
@@ -87,6 +97,33 @@ fun AppFloatingActionButton(
         }
     }
 
+    val useGlassFab = !isMiuix && topBarLiquidGlassEnabled()
+    val materialFab: @Composable (Modifier) -> Unit = { fabModifier ->
+        if (useGlassFab) {
+            Box(
+                modifier = fabModifier
+                    .size(56.dp)
+                    .topBarLiquidGlass(CircleShape)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = onClick)
+                    .semantics { if (!tooltipText.isNullOrBlank()) contentDescription = tooltipText },
+                contentAlignment = Alignment.Center,
+            ) {
+                CompositionLocalProvider(LocalContentColor provides contentColor) {
+                    fabContent()
+                }
+            }
+        } else {
+            FloatingActionButton(
+                onClick = onClick,
+                modifier = fabModifier,
+                containerColor = containerColor,
+                contentColor = contentColor,
+                content = fabContent
+            )
+        }
+    }
+
     if (isMiuix) {
         MiuixFloatingActionButton(
             onClick = onClick,
@@ -111,22 +148,11 @@ fun AppFloatingActionButton(
                     },
                     state = rememberTooltipState(),
                 ) {
-                    FloatingActionButton(
-                        onClick = onClick,
-                        containerColor = containerColor,
-                        contentColor = contentColor,
-                        content = fabContent
-                    )
+                    materialFab(Modifier)
                 }
             }
         } else {
-            FloatingActionButton(
-                onClick = onClick,
-                modifier = modifier,
-                containerColor = containerColor,
-                contentColor = contentColor,
-                content = fabContent
-            )
+            materialFab(modifier)
         }
     }
 }

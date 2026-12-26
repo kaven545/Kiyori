@@ -28,9 +28,16 @@ import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.LocalLiquidGlassBackdrop
+import com.kiyori.design.theme.kiyoriFloatingLiquidGlass
+import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriPressScale
+import com.kiyori.design.theme.rememberShouldRenderRealtimeLiquidGlass
 import com.kiyori.design.theme.resolveColors
+import com.kiyori.design.theme.resolveKiyoriIsDarkSurface
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 /** 只在普通标题顶栏内提供紧凑槽位，不影响搜索、正文或底栏按钮。 */
 internal val LocalKiyoriCompactTopBar = compositionLocalOf { false }
@@ -115,19 +122,37 @@ internal fun KiyoriTopBarActionCapsule(
         val capsuleWidthPx = actionsPlaceable.width.coerceAtLeast(visualHeightPx)
         val totalHeightPx = maxOf(actionsPlaceable.height, 48.dp.roundToPx())
         val backdrop = subcompose("capsule_backdrop") {
-            Box(
-                modifier = Modifier
-                    .size(width = capsuleWidthPx.toDp(), height = 40.dp)
-                    .shadow(
-                        elevation = 3.dp,
-                        shape = CircleShape,
-                        ambientColor = mist.chromeShadow,
-                        spotColor = mist.chromeShadow,
-                    )
-                    .clip(CircleShape)
-                    .background(mist.chromeFill)
-                    .border(KiyoriSurfaceTokens.outlineWidth, mist.chromeHairline, CircleShape),
-            )
+            val resolved = com.kiyori.design.theme.LocalKiyoriResolvedAppearance.current
+            val glassConfig = resolved?.config?.liquidGlass ?: com.kiyori.design.theme.KiyoriLiquidGlassConfig()
+            val useLiquidGlass = glassConfig.enabled && resolved?.config?.reduceTransparency != true
+            val isDark = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
+            if (useLiquidGlass) {
+                Box(
+                    modifier = Modifier
+                        .size(width = capsuleWidthPx.toDp(), height = 40.dp)
+                        .kiyoriFloatingLiquidGlass(
+                            shape = CircleShape,
+                            containerColor = if (isDark) mist.cardFallbackFill else Color.White,
+                            glassConfig = glassConfig,
+                            shadowElevation = 6.dp,
+                            borderWidth = 0.75.dp,
+                        ),
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(width = capsuleWidthPx.toDp(), height = 40.dp)
+                        .shadow(
+                            elevation = 3.dp,
+                            shape = CircleShape,
+                            ambientColor = mist.chromeShadow,
+                            spotColor = mist.chromeShadow,
+                        )
+                        .clip(CircleShape)
+                        .background(mist.chromeFill)
+                        .border(KiyoriSurfaceTokens.outlineWidth, mist.chromeHairline, CircleShape),
+                )
+            }
         }.single().measure(androidx.compose.ui.unit.Constraints.fixed(capsuleWidthPx, visualHeightPx))
         layout(capsuleWidthPx, totalHeightPx) {
             backdrop.placeRelative(0, (totalHeightPx - visualHeightPx) / 2)
@@ -168,107 +193,125 @@ internal fun KiyoriCompactTopBar(
 ) {
     val mist = kiyoriMistBackdropColors()
     val iconInk = com.kiyori.design.theme.kiyoriTopBarIconPrimary()
-    Column(
+    val existingBackdrop = LocalLiquidGlassBackdrop.current
+    val shouldSelfCapture = existingBackdrop == null && rememberShouldRenderRealtimeLiquidGlass()
+    val selfBackdrop = if (shouldSelfCapture) com.kiyori.design.theme.rememberKiyoriSolidLayerBackdrop() else null
+    val effectiveBackdrop = existingBackdrop ?: selfBackdrop
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .background(containerColor),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(windowInsets)
-                .heightIn(min = 64.dp)
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            when {
-                navigationSlot != null -> navigationSlot()
-                onBack != null && usePlainNavigationIcon -> {
-                    val backSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                    KiyoriActionTooltip(backContentDescription) {
-                        IconButton(
-                            onClick = onBack,
-                            enabled = backEnabled,
-                            interactionSource = backSource,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .kiyoriPressScale(backSource),
-                        ) {
-                            Icon(
-                                imageVector = backIcon,
-                                contentDescription = backContentDescription,
-                                tint = if (backEnabled) iconInk else iconInk.copy(alpha = 0.38f),
-                                modifier = Modifier.size(21.dp),
-                            )
-                        }
-                    }
-                }
-                onBack != null -> KiyoriGlassIconButton(
-                    icon = backIcon,
-                    contentDescription = backContentDescription,
-                    onClick = onBack,
-                    enabled = backEnabled,
-                )
-            }
+        if (selfBackdrop != null) {
+            // 若调用页尚未提供全局兄弟采样层，由顶栏自身挂载轻量晨雾兄弟采样层，确保左右悬浮按钮始终激活真实液态玻璃。
             Box(
                 modifier = Modifier
-                    .weight(1f)
-                    .padding(
-                        start = if (navigationSlot == null && onBack == null) 8.dp else 4.dp,
-                        end = 4.dp,
-                    ),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                if (titleContent != null) {
-                    titleContent()
-                } else {
-                    Column {
-                        Text(
-                            text = title,
-                            modifier = Modifier.semantics { heading() },
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                    .matchParentSize()
+                    .background(if (containerColor != Color.Transparent) containerColor else MaterialTheme.colorScheme.background)
+                    .kiyoriMistBackdrop(mist, glow = false)
+                    .layerBackdrop(selfBackdrop),
+            )
+        }
+        CompositionLocalProvider(LocalLiquidGlassBackdrop provides effectiveBackdrop) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(windowInsets)
+                        .heightIn(min = 64.dp)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    when {
+                        navigationSlot != null -> navigationSlot()
+                        onBack != null && usePlainNavigationIcon -> {
+                            val backSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                            KiyoriActionTooltip(backContentDescription) {
+                                IconButton(
+                                    onClick = onBack,
+                                    enabled = backEnabled,
+                                    interactionSource = backSource,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(CircleShape)
+                                        .kiyoriPressScale(backSource),
+                                ) {
+                                    Icon(
+                                        imageVector = backIcon,
+                                        contentDescription = backContentDescription,
+                                        tint = if (backEnabled) iconInk else iconInk.copy(alpha = 0.38f),
+                                        modifier = Modifier.size(21.dp),
+                                    )
+                                }
+                            }
+                        }
+                        onBack != null -> KiyoriGlassIconButton(
+                            icon = backIcon,
+                            contentDescription = backContentDescription,
+                            onClick = onBack,
+                            enabled = backEnabled,
                         )
-                        if (!subtitle.isNullOrBlank()) {
-                            Text(
-                                text = subtitle,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(
+                                start = if (navigationSlot == null && onBack == null) 8.dp else 4.dp,
+                                end = 4.dp,
+                            ),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (titleContent != null) {
+                            titleContent()
+                        } else {
+                            Column {
+                                Text(
+                                    text = title,
+                                    modifier = Modifier.semantics { heading() },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (!subtitle.isNullOrBlank()) {
+                                    Text(
+                                        text = subtitle,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (actions != null) {
+                        if (encapsulateActions) {
+                            KiyoriTopBarActionCapsule(content = actions)
+                        } else {
+                            CompositionLocalProvider(
+                                LocalKiyoriCompactTopBar provides true,
+                                LocalContentColor provides iconInk,
+                                LocalMinimumInteractiveComponentSize provides KiyoriTopBarGeometry.action.dp,
+                            ) {
+                                Row(
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    content = actions,
+                                )
+                            }
                         }
                     }
                 }
-            }
-            if (actions != null) {
-                if (encapsulateActions) {
-                    KiyoriTopBarActionCapsule(content = actions)
-                } else {
-                    CompositionLocalProvider(
-                        LocalKiyoriCompactTopBar provides true,
-                        LocalContentColor provides iconInk,
-                        LocalMinimumInteractiveComponentSize provides KiyoriTopBarGeometry.action.dp,
-                    ) {
-                        Row(
-                            modifier = Modifier.heightIn(min = 48.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            content = actions,
-                        )
-                    }
+                if (showBottomHairline) {
+                    HorizontalDivider(
+                        thickness = KiyoriSurfaceTokens.outlineWidth,
+                        color = mist.chromeHairline,
+                    )
                 }
             }
-        }
-        if (showBottomHairline) {
-            HorizontalDivider(
-                thickness = KiyoriSurfaceTokens.outlineWidth,
-                color = mist.chromeHairline,
-            )
         }
     }
 }

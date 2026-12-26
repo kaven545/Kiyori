@@ -66,10 +66,15 @@ import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.LocalLiquidGlassBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriPressScale
+import com.kiyori.design.theme.kiyoriTopBarIconPrimary
+import com.kiyori.design.theme.rememberKiyoriSolidLayerBackdrop
+import com.kiyori.design.theme.rememberShouldRenderRealtimeLiquidGlass
 import com.kiyori.design.theme.resolveSettingsHomeIconColors
+import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kiyori.feature.files.FileManagerScreen
 import com.kiyori.feature.files.models.FileManagerShortcutScope
 import com.kiyori.feature.files.models.fileManagerShortcutCount
@@ -427,28 +432,28 @@ internal fun KiyoriFileManagementPage(
                                 else (homeListState.firstVisibleItemScrollOffset / veilPx).coerceIn(0f, 1f)
                             }
                         }
-                        KiyoriCollapsingSettingsHeader(
-                            title = "文件管理",
-                            onBack = {},
-                            navigationIcon = KiyoriSettingsNavigationIcon.BACK,
-                            headerAction = {
-                                KiyoriTopBarIconButton(onOpenSettings) {
-                                    Icon(Icons.Outlined.Settings, "文件管理器设置",
-                                        tint = MaterialTheme.colorScheme.onSurface)
-                                }
-                            },
-                            headerActionWidth = KiyoriTopBarGeometry.action.dp,
-                            statusBarHeight = statusBarHeight,
-                            frame = calculateKiyoriSettingsHeaderFrame(headerCollapseProgress),
-                            navigationIconVisible = false,
-                            veilAlpha = headerVeilAlpha,
-                        )
-                        LazyColumn(
-                            state = homeListState,
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                            modifier = Modifier.weight(1f),
-                        ) {
+                        val expandedHeaderHeight = statusBarHeight + calculateKiyoriSettingsHeaderFrame(0f).contentHeightDp.dp
+                        val shouldCaptureHomeGlass = rememberShouldRenderRealtimeLiquidGlass()
+                        val fileHomeBackdrop = if (shouldCaptureHomeGlass) rememberKiyoriSolidLayerBackdrop() else null
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(MaterialTheme.colorScheme.background)
+                                    .kiyoriMistBackdrop(mistColors)
+                                    .then(if (fileHomeBackdrop != null) Modifier.layerBackdrop(fileHomeBackdrop) else Modifier),
+                            ) {
+                                LazyColumn(
+                                    state = homeListState,
+                                    contentPadding = PaddingValues(
+                                        start = 16.dp,
+                                        end = 16.dp,
+                                        top = expandedHeaderHeight + 4.dp,
+                                        bottom = 96.dp,
+                                    ),
+                                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                                    modifier = Modifier.fillMaxSize(),
+                                ) {
                             item("file_home_search_capsule") {
                                 KiyoriHubSearchCapsule(
                                     placeholder = "搜索文件",
@@ -536,6 +541,30 @@ internal fun KiyoriFileManagementPage(
                                         }
                                     }
                                 }
+                            }
+                        }
+                            }
+                            CompositionLocalProvider(LocalLiquidGlassBackdrop provides fileHomeBackdrop) {
+                                val topBarInk = kiyoriTopBarIconPrimary()
+                                KiyoriCollapsingSettingsHeader(
+                                    title = "文件管理",
+                                    onBack = {},
+                                    navigationIcon = KiyoriSettingsNavigationIcon.BACK,
+                                    headerAction = {
+                                        KiyoriTopBarIconButton(onClick = onOpenSettings, tooltip = "文件管理器设置") {
+                                            Icon(
+                                                Icons.Outlined.Settings,
+                                                "文件管理器设置",
+                                                tint = topBarInk,
+                                            )
+                                        }
+                                    },
+                                    headerActionWidth = KiyoriTopBarGeometry.action.dp,
+                                    statusBarHeight = statusBarHeight,
+                                    frame = calculateKiyoriSettingsHeaderFrame(headerCollapseProgress),
+                                    navigationIconVisible = false,
+                                    veilAlpha = headerVeilAlpha,
+                                )
                             }
                         }
                     }
@@ -856,20 +885,7 @@ internal fun KiyoriFileManagementPage(
     }
 }
 
-private val fileHomeColorLabels = mapOf(
-    KiyoriSettingsHomeIconPalette.ACCOUNT_CONNECTION to "绿色",
-    KiyoriSettingsHomeIconPalette.AI_ASSISTANT to "紫色",
-    KiyoriSettingsHomeIconPalette.MINI_APP to "青绿",
-    KiyoriSettingsHomeIconPalette.BROWSER to "蓝色",
-    KiyoriSettingsHomeIconPalette.DOWNLOADS to "橙色",
-    KiyoriSettingsHomeIconPalette.FILE_MANAGER to "橄榄绿",
-    KiyoriSettingsHomeIconPalette.VIDEO_PLAYER to "红色",
-    KiyoriSettingsHomeIconPalette.MUSIC_PLAYER to "金色",
-    KiyoriSettingsHomeIconPalette.AD_BLOCKER to "棕色",
-    KiyoriSettingsHomeIconPalette.APPEARANCE to "粉色",
-    KiyoriSettingsHomeIconPalette.DATA_BACKUP to "靛蓝",
-    KiyoriSettingsHomeIconPalette.MORE_FEATURES to "青色",
-)
+private val fileHomeColorLabels = com.kiyori.design.theme.kiyoriCustomIconColorLabels
 
 @Composable
 internal fun FileHomeColorPickerDrawer(
@@ -1154,6 +1170,8 @@ internal fun FileHomeEntryIcon(
         shape = CircleShape,
         toneIsAuthoritative = entry.id == KiyoriFileStorageKind.RECYCLE_BIN.name,
         colorsOverride = customColors,
+        isSafetyStatus = entry.id == KiyoriFileStorageKind.RECYCLE_BIN.name,
+        preserveCustomColor = customColors != null,
     )
 }
 

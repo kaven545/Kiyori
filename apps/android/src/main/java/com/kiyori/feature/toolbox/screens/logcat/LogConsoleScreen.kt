@@ -768,15 +768,17 @@ internal fun LogConsoleScreen(
         }
 
         if (source.supportsLiveStreaming() && !atEnd && filtered.size > 12) {
-            SmallFloatingActionButton(
+            com.kiyori.ui.components.KiyoriLiquidGlassFab(
+                icon = Icons.Outlined.VerticalAlignBottom,
+                contentDescription = "回到最新",
                 onClick = { scope.launch { list.animateScrollToItem((list.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) } },
+                size = 44.dp,
+                iconSize = 20.dp,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(16.dp)
                     .navigationBarsPadding(),
-            ) {
-                Icon(Icons.Outlined.VerticalAlignBottom, "回到最新")
-            }
+            )
         }
         SnackbarHost(
             hostState = feedback.hostState,

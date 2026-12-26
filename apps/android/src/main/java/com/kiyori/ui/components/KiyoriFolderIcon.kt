@@ -16,14 +16,21 @@ private val folderIconNames = setOf(
 internal fun isKiyoriFolderIcon(icon: ImageVector): Boolean =
     icon.name.substringAfterLast('.') in folderIconNames
 
-/** 普通目录统一金色；FolderOff 是失败状态，必须保留调用方错误色。 */
+/**
+ * 普通目录默认走统一功能配色（并随全局 [com.kiyori.design.theme.KiyoriFeatureIconColorMode] 联动）；
+ * 当调用方（例如 [KiyoriSettingsIconBadge] 或告警态）显式传入 [tint] 时，严格尊重调用方着色，不再劫持覆盖。
+ */
 @Composable
 internal fun KiyoriFolderIcon(
     imageVector: ImageVector,
     contentDescription: String?,
     modifier: Modifier = Modifier,
-    tint: Color = LocalContentColor.current,
+    tint: Color = Color.Unspecified,
 ) {
-    Icon(imageVector, contentDescription, modifier,
-        tint = if (isKiyoriFolderIcon(imageVector)) kiyoriFolderColors().icon.copy(alpha = tint.alpha) else tint)
+    val resolvedTint = when {
+        tint != Color.Unspecified -> tint
+        isKiyoriFolderIcon(imageVector) -> kiyoriResolvedFeatureIconColors(kiyoriIconColors(imageVector)).icon
+        else -> LocalContentColor.current
+    }
+    Icon(imageVector, contentDescription, modifier, tint = resolvedTint)
 }

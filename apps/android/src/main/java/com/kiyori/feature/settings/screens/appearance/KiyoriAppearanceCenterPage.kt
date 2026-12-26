@@ -280,6 +280,7 @@ private fun KiyoriAppearanceCenterPageContent(
     var userPacks by remember { mutableStateOf<List<KiyoriThemePack>>(emptyList()) }
 
     var studioLaunch by remember { mutableStateOf<KiyoriThemeStudioLaunchState?>(null) }
+    var showLiquidGlassPage by rememberSaveable { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
     var pendingDeletePack by remember { mutableStateOf<KiyoriThemePack?>(null) }
     var pendingOverwriteImport by remember { mutableStateOf<PendingZipOverwriteImport?>(null) }
@@ -424,6 +425,22 @@ private fun KiyoriAppearanceCenterPageContent(
         }
     }
 
+    if (showLiquidGlassPage) {
+        KiyoriLiquidGlassSettingsPage(
+            glassConfig = effectiveConfig.liquidGlass,
+            onUpdateGlass = { nextGlass ->
+                applyConfig(
+                    next = effectiveConfig.copy(liquidGlass = nextGlass.normalized()),
+                    recordUndo = false,
+                    notice = null,
+                )
+            },
+            onBack = { showLiquidGlassPage = false },
+            modifier = modifier,
+        )
+        return
+    }
+
     KiyoriCollapsingSettingsPage(
         title = title,
         onBack = ::handleTopBarBack,
@@ -525,6 +542,7 @@ private fun KiyoriAppearanceCenterPageContent(
                             onUpdateConfig = { next, recordUndo, notice ->
                                 applyConfig(next = next, recordUndo = recordUndo, notice = notice)
                             },
+                            onOpenLiquidGlassSettings = { showLiquidGlassPage = true },
                             onRequestResetDefault = { showResetConfirm = true },
                         )
                     }

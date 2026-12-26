@@ -55,7 +55,7 @@ internal fun MusicNavigationDrawer(
                     onClick = { workspace.selectedList = ""; onSelect("我的列表") }, modifier = Modifier.weight(1f),
                 )
                 KiyoriDrawerQuickAction(
-                    icon = Icons.Outlined.History, tone = KiyoriSemanticTone.PURPLE, toneIsAuthoritative = true,
+                    icon = Icons.Outlined.History, tone = KiyoriSemanticTone.BLUE,
                     label = "历史", badgeText = workspace.history.size.toString(),
                     selected = workspace.tab == "播放历史", enabled = isOpen,
                     onClick = { onSelect("播放历史") }, modifier = Modifier.weight(1f),
@@ -84,12 +84,12 @@ internal fun MusicNavigationDrawer(
                 onClick = { onSelect("排行榜") },
             )
             KiyoriDrawerNavigationRow(
-                icon = Icons.AutoMirrored.Outlined.QueueMusic, tone = KiyoriSemanticTone.CYAN, toneIsAuthoritative = true,
+                icon = Icons.AutoMirrored.Outlined.QueueMusic, tone = KiyoriSemanticTone.PINK,
                 label = "导入歌单", selected = workspace.tab == "歌单", enabled = isOpen,
                 onClick = { onSelect("歌单") },
             )
             KiyoriDrawerNavigationRow(
-                icon = Icons.Outlined.AudioFile, tone = KiyoriSemanticTone.GREEN, toneIsAuthoritative = true,
+                icon = Icons.Outlined.AudioFile, tone = KiyoriSemanticTone.PINK,
                 label = "本地音乐", selected = workspace.tab == "本地音乐", enabled = isOpen,
                 onClick = { onSelect("本地音乐") },
             )

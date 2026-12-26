@@ -99,15 +99,24 @@ internal fun WebSessionBrowserMenuIconBadge(
     enabled: Boolean = true,
     selected: Boolean = false,
 ) {
-    // 功能身份必须从入口贯穿详情。按标题图形再次猜色会覆盖显式 tone，造成入口与弹窗漂移。
+    // 功能身份必须从入口贯穿详情；同时统一响应全局「功能图标样式」与「功能图标色彩策略」。
     val colors = resolveKiyoriIconColors(role, MaterialTheme.colorScheme)
-    val alpha = if (enabled) 1f else 0.38f
+    val badgeStyle = com.kiyori.ui.components.resolveIconBadgeStyle(
+        colors = colors,
+        enabled = enabled,
+        isSafetyStatus = role == KiyoriIconRole.DANGER,
+    )
+    val effectiveBorder = if (selected) {
+        BorderStroke(1.dp, badgeStyle.iconTint)
+    } else {
+        badgeStyle.border
+    }
     Surface(
         modifier = modifier.size(containerSize),
         shape = shape,
-        border = if (selected) BorderStroke(1.dp, colors.icon.copy(alpha = alpha)) else null,
-        color = colors.container.copy(alpha = alpha),
-        contentColor = colors.content.copy(alpha = alpha),
+        border = effectiveBorder,
+        color = badgeStyle.containerColor,
+        contentColor = badgeStyle.iconTint,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
@@ -116,7 +125,7 @@ internal fun WebSessionBrowserMenuIconBadge(
                 imageVector = imageVector,
                 contentDescription = contentDescription,
                 modifier = Modifier.size(iconSize),
-                tint = colors.icon.copy(alpha = alpha),
+                tint = badgeStyle.iconTint,
             )
         }
     }
@@ -133,13 +142,18 @@ internal fun WebSessionBrowserMenuIconBadge(
     shape: Shape = KiyoriUiShapes.control,
     enabled: Boolean = true,
 ) {
-    val colors = tone.resolveColors()
-    val alpha = if (enabled) 1f else 0.38f
+    val rawColors = resolveKiyoriIconColors(tone.role, MaterialTheme.colorScheme)
+    val badgeStyle = com.kiyori.ui.components.resolveIconBadgeStyle(
+        colors = rawColors,
+        enabled = enabled,
+        isSafetyStatus = tone.role == KiyoriIconRole.DANGER,
+    )
     Surface(
         modifier = modifier.size(containerSize),
         shape = shape,
-        color = colors.container.copy(alpha = alpha),
-        contentColor = colors.content.copy(alpha = alpha),
+        border = badgeStyle.border,
+        color = badgeStyle.containerColor,
+        contentColor = badgeStyle.iconTint,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
@@ -148,7 +162,7 @@ internal fun WebSessionBrowserMenuIconBadge(
                 painter = painter,
                 contentDescription = contentDescription,
                 modifier = Modifier.size(iconSize),
-                tint = colors.icon.copy(alpha = alpha),
+                tint = badgeStyle.iconTint,
             )
         }
     }

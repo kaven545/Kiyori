@@ -41,9 +41,13 @@ import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriBottomBarGeometry
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.LocalLiquidGlassBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
+import com.kiyori.design.theme.rememberShouldRenderRealtimeLiquidGlass
 import com.kiyori.design.theme.resolveColors
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kiyori.ui.components.KIYORI_ACTION_BAR_ICON_SIZE_DP
 import com.kiyori.ui.components.KiyoriActionBarSlot
 import com.kiyori.ui.components.KiyoriFloatingCapsuleBottomBar
@@ -80,7 +84,9 @@ internal fun WebSessionBrowserBottomBar(
         } else {
             menuBaseDescription
         }
-    // 安全悬浮胶囊底栏：位于 WebView 下方的独立晨雾承载区内，既具备现代悬浮胶囊视觉，又不遮挡网页底部内容。
+    val shouldCapture = rememberShouldRenderRealtimeLiquidGlass()
+    val barBackdrop = if (shouldCapture) com.kiyori.design.theme.rememberKiyoriSolidLayerBackdrop() else null
+    // 安全悬浮胶囊底栏：位于 WebView 下方的独立晨雾承载区内，既具备真实液态玻璃悬浮胶囊视觉，又不遮挡网页底部内容。
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.background,
@@ -88,58 +94,64 @@ internal fun WebSessionBrowserBottomBar(
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .kiyoriMistBackdrop(mistColors, glow = false),
-        ) {
-            // 0.5dp 顶部发丝线，清晰区分网页内容区域与安全悬浮底栏承载区。
+        Box(modifier = Modifier.fillMaxWidth()) {
             Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .height(KiyoriSurfaceTokens.outlineWidth)
-                        .background(mistColors.chromeHairline),
-            )
-            KiyoriFloatingCapsuleBottomBar(
-                windowInsets =
-                    WindowInsets.navigationBars
-                        .union(WindowInsets.displayCutout)
-                        .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
-                topPadding = KiyoriBottomBarGeometry.floatingSafeTopPadding.dp,
-                bottomMargin = 8.dp,
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .kiyoriMistBackdrop(mistColors, glow = false)
+                    .then(if (barBackdrop != null) Modifier.layerBackdrop(barBackdrop) else Modifier),
             ) {
-                BrowserFloatingCapsuleAction(
-                    iconResId = R.drawable.ic_kiyori_browser_bottom_back,
-                    label = "后退",
-                    contentDescription = stringResource(R.string.web_session_back),
-                    enabled = canNavigateBack,
-                    onClick = onBack,
+                // 0.5dp 顶部发丝线，清晰区分网页内容区域与安全悬浮底栏承载区。
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(KiyoriSurfaceTokens.outlineWidth)
+                            .background(mistColors.chromeHairline),
                 )
-                BrowserFloatingCapsuleAction(
-                    iconResId = R.drawable.ic_kiyori_browser_bottom_forward,
-                    label = "前进",
-                    contentDescription = stringResource(R.string.web_session_forward),
-                    enabled = canGoForward,
-                    onClick = onForward,
-                )
-                BrowserFloatingCapsuleAction(
-                    iconResId = R.drawable.ic_kiyori_browser_bottom_home,
-                    label = "首页",
-                    contentDescription = stringResource(R.string.kiyori_shell_browser_home),
-                    onClick = onHome,
-                )
-                BrowserBottomBarTabAction(
-                    count = tabCount,
-                    contentDescription =
-                        "${stringResource(R.string.web_session_windows)}，${tabCount.coerceAtLeast(0)}",
-                    onClick = onTabs,
-                )
-                BrowserBottomBarMenuAction(
-                    contentDescription = menuDescription,
-                    activeDownloadCount = activeDownloadCount,
-                    onClick = onToolbox,
-                )
+            }
+            CompositionLocalProvider(LocalLiquidGlassBackdrop provides barBackdrop) {
+                KiyoriFloatingCapsuleBottomBar(
+                    windowInsets =
+                        WindowInsets.navigationBars
+                            .union(WindowInsets.displayCutout)
+                            .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+                    topPadding = KiyoriBottomBarGeometry.floatingSafeTopPadding.dp,
+                    bottomMargin = 8.dp,
+                ) {
+                    BrowserFloatingCapsuleAction(
+                        iconResId = R.drawable.ic_kiyori_browser_bottom_back,
+                        label = "后退",
+                        contentDescription = stringResource(R.string.web_session_back),
+                        enabled = canNavigateBack,
+                        onClick = onBack,
+                    )
+                    BrowserFloatingCapsuleAction(
+                        iconResId = R.drawable.ic_kiyori_browser_bottom_forward,
+                        label = "前进",
+                        contentDescription = stringResource(R.string.web_session_forward),
+                        enabled = canGoForward,
+                        onClick = onForward,
+                    )
+                    BrowserFloatingCapsuleAction(
+                        iconResId = R.drawable.ic_kiyori_browser_bottom_home,
+                        label = "首页",
+                        contentDescription = stringResource(R.string.kiyori_shell_browser_home),
+                        onClick = onHome,
+                    )
+                    BrowserBottomBarTabAction(
+                        count = tabCount,
+                        contentDescription =
+                            "${stringResource(R.string.web_session_windows)}，${tabCount.coerceAtLeast(0)}",
+                        onClick = onTabs,
+                    )
+                    BrowserBottomBarMenuAction(
+                        contentDescription = menuDescription,
+                        activeDownloadCount = activeDownloadCount,
+                        onClick = onToolbox,
+                    )
+                }
             }
         }
     }

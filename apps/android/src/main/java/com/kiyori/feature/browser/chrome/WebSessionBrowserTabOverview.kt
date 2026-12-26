@@ -136,152 +136,123 @@ internal fun WebSessionBrowserTabOverview(
             color = MaterialTheme.colorScheme.background,
             contentColor = MaterialTheme.colorScheme.onBackground,
         ) {
-            Column(modifier = Modifier.fillMaxSize().kiyoriMistBackdrop(mistColors)) {
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .windowInsetsPadding(
-                                WindowInsets.safeDrawing.only(
-                                    WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
-                                ),
-                            )
-                            .padding(horizontal = 18.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    WindowProfileSelector(
-                        profile = WebSessionProfile.NORMAL,
-                        title = stringResource(R.string.web_session_normal_window),
-                        count = normalCount,
-                        selected = selectedProfile == WebSessionProfile.NORMAL,
-                        enabled = true,
-                        onClick = { onProfileChange(WebSessionProfile.NORMAL) },
-                        modifier = Modifier.weight(1f),
-                    )
-                    WindowProfileSelector(
-                        profile = WebSessionProfile.INCOGNITO,
-                        title = stringResource(R.string.web_session_incognito_title),
-                        count = incognitoCount,
-                        selected = selectedProfile == WebSessionProfile.INCOGNITO,
-                        enabled = incognitoAvailability.isAvailable,
-                        onClick = { onProfileChange(WebSessionProfile.INCOGNITO) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-
-                if (!incognitoAvailability.isAvailable) {
-                    IncognitoAvailabilityNotice(
-                        availability = incognitoAvailability,
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp),
-                    )
-                }
-
-                when {
-                    !canUseSelectedProfile ->
-                        BrowserTabEmptyState(
-                            icon = Icons.Filled.VisibilityOff,
-                            tone = selectedProfileTone,
-                            title = stringResource(R.string.web_session_incognito_unavailable),
-                            description = incognitoAvailability.description(),
-                            modifier = Modifier.weight(1f),
-                        )
-
-                    visibleTabs.isEmpty() ->
-                        BrowserTabEmptyState(
-                            icon =
-                                if (selectedProfile == WebSessionProfile.INCOGNITO) {
-                                    Icons.Filled.VisibilityOff
-                                } else {
-                                    Icons.Filled.Language
-                                },
-                            tone = selectedProfileTone,
-                            title =
-                                stringResource(
-                                    R.string.web_session_no_profile_tabs,
-                                    selectedProfile.displayName(),
-                                ),
-                            description = null,
-                            actionLabel = stringResource(R.string.web_session_new_tab),
-                            onAction = onNewTab,
-                            modifier = Modifier.weight(1f),
-                        )
-
-                    else -> {
-                        val bottomClearance = rememberKiyoriFloatingBottomBarClearance()
-                        Box(Modifier.weight(1f).fillMaxWidth()) {
-                            LazyVerticalGrid(
-                                columns = GridCells.Fixed(columnCount.coerceAtLeast(1)),
-                                modifier =
-                                    Modifier
-                                        .fillMaxSize()
-                                        .windowInsetsPadding(
-                                            WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal),
+            val bottomClearance = rememberKiyoriFloatingBottomBarClearance()
+            com.kiyori.design.theme.KiyoriLiquidGlassBackdropBox(
+                modifier = Modifier.fillMaxSize(),
+                content = {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background)
+                            .kiyoriMistBackdrop(mistColors),
+                    ) {
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .windowInsetsPadding(
+                                        WindowInsets.safeDrawing.only(
+                                            WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
                                         ),
-                                contentPadding = PaddingValues(start = 18.dp, top = 10.dp, end = 18.dp, bottom = 10.dp + bottomClearance),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                itemsIndexed(
-                                    items = visibleTabs,
-                                    key = { _, tab -> tab.sessionId },
-                                ) { index, tab ->
-                                    BrowserTabOverviewCard(
-                                        tabNumber = index + 1,
-                                        tab = tab,
-                                        onSelect = { onSelectTab(tab.sessionId) },
-                                        onClose = { onCloseTab(tab.sessionId) },
                                     )
-                                }
-                            }
-                            KiyoriFloatingCapsuleBottomBar(
-                                modifier = Modifier.align(Alignment.BottomCenter),
-                                windowInsets =
-                                    WindowInsets.navigationBars
-                                        .union(WindowInsets.displayCutout)
-                                        .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
-                            ) {
-                                TabOverviewBottomAction(
-                                    icon = Icons.AutoMirrored.Outlined.ArrowBack,
-                                    label = "返回",
-                                    contentDescription = stringResource(R.string.web_session_back),
-                                    enabled = true,
-                                    onClick = onDismissRequest,
+                                    .padding(horizontal = 18.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            WindowProfileSelector(
+                                profile = WebSessionProfile.NORMAL,
+                                title = stringResource(R.string.web_session_normal_window),
+                                count = normalCount,
+                                selected = selectedProfile == WebSessionProfile.NORMAL,
+                                enabled = true,
+                                onClick = { onProfileChange(WebSessionProfile.NORMAL) },
+                                modifier = Modifier.weight(1f),
+                            )
+                            WindowProfileSelector(
+                                profile = WebSessionProfile.INCOGNITO,
+                                title = stringResource(R.string.web_session_incognito_title),
+                                count = incognitoCount,
+                                selected = selectedProfile == WebSessionProfile.INCOGNITO,
+                                enabled = incognitoAvailability.isAvailable,
+                                onClick = { onProfileChange(WebSessionProfile.INCOGNITO) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+
+                        if (!incognitoAvailability.isAvailable) {
+                            IncognitoAvailabilityNotice(
+                                availability = incognitoAvailability,
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp),
+                            )
+                        }
+
+                        when {
+                            !canUseSelectedProfile ->
+                                BrowserTabEmptyState(
+                                    icon = Icons.Filled.VisibilityOff,
+                                    tone = selectedProfileTone,
+                                    title = stringResource(R.string.web_session_incognito_unavailable),
+                                    description = incognitoAvailability.description(),
+                                    modifier = Modifier.weight(1f).padding(bottom = bottomClearance),
                                 )
-                                KiyoriFloatingCapsuleBottomBarItem(
-                                    contentDescription = stringResource(R.string.web_session_new_tab),
-                                    label = "新建窗口",
-                                    onClick = onNewTab,
-                                    enabled = canUseSelectedProfile,
-                                    selected = canUseSelectedProfile,
-                                    contentColor = if (canUseSelectedProfile) {
-                                        selectedProfileColors.icon
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    selectedPillColor = selectedProfileColors.container.copy(alpha = 0.72f),
-                                    iconSize = 21.dp,
-                                ) { modifier ->
-                                    Icon(
-                                        imageVector = Icons.Outlined.Add,
-                                        contentDescription = null,
-                                        modifier = modifier,
-                                    )
-                                }
-                                TabOverviewBottomAction(
-                                    icon = Icons.Outlined.DeleteSweep,
-                                    label = "关闭全部",
-                                    contentDescription = stringResource(R.string.web_session_clear_profile_tabs),
-                                    enabled = visibleTabs.isNotEmpty(),
-                                    onClick = onCloseAllTabs,
-                                    isError = true,
+
+                            visibleTabs.isEmpty() ->
+                                BrowserTabEmptyState(
+                                    icon =
+                                        if (selectedProfile == WebSessionProfile.INCOGNITO) {
+                                            Icons.Filled.VisibilityOff
+                                        } else {
+                                            Icons.Filled.Language
+                                        },
+                                    tone = selectedProfileTone,
+                                    title =
+                                        stringResource(
+                                            R.string.web_session_no_profile_tabs,
+                                            selectedProfile.displayName(),
+                                        ),
+                                    description = null,
+                                    actionLabel = stringResource(R.string.web_session_new_tab),
+                                    onAction = onNewTab,
+                                    modifier = Modifier.weight(1f).padding(bottom = bottomClearance),
                                 )
+
+                            else -> {
+                                LazyVerticalGrid(
+                                    columns = GridCells.Fixed(columnCount.coerceAtLeast(1)),
+                                    modifier =
+                                        Modifier
+                                            .weight(1f)
+                                            .fillMaxWidth()
+                                            .windowInsetsPadding(
+                                                WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal),
+                                            ),
+                                    contentPadding = PaddingValues(
+                                        start = 18.dp,
+                                        top = 10.dp,
+                                        end = 18.dp,
+                                        bottom = 10.dp + bottomClearance,
+                                    ),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    itemsIndexed(
+                                        items = visibleTabs,
+                                        key = { _, tab -> tab.sessionId },
+                                    ) { index, tab ->
+                                        BrowserTabOverviewCard(
+                                            tabNumber = index + 1,
+                                            tab = tab,
+                                            onSelect = { onSelectTab(tab.sessionId) },
+                                            onClose = { onCloseTab(tab.sessionId) },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
-                }
-
-                if (visibleTabs.isEmpty() || !canUseSelectedProfile) {
+                },
+                overlay = {
                     KiyoriFloatingCapsuleBottomBar(
+                        modifier = Modifier.align(Alignment.BottomCenter),
                         windowInsets =
                             WindowInsets.navigationBars
                                 .union(WindowInsets.displayCutout)
@@ -323,8 +294,8 @@ internal fun WebSessionBrowserTabOverview(
                             isError = true,
                         )
                     }
-                }
-            }
+                },
+            )
         }
     }
 }

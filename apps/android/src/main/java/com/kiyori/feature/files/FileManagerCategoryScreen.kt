@@ -104,6 +104,9 @@ import com.kiyori.ui.components.KiyoriDialogOwnsScrim
 import com.kiyori.ui.components.KiyoriFolderIcon
 import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.rememberKiyoriFloatingBottomBarClearance
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption
@@ -180,21 +183,39 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
         val mist = kiyoriMistBackdropColors()
         KiyoriStatusBarAppearanceOverride(darkIcons = MaterialTheme.colorScheme.background.luminance() > 0.5f)
         val selectionFloatingClearance = if (selectionMode) rememberKiyoriFloatingBottomBarClearance() else 0.dp
-        Box(modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
+        val shouldCaptureCatGlass = com.kiyori.design.theme.rememberShouldRenderRealtimeLiquidGlass()
+        val catBgBackdrop = if (shouldCaptureCatGlass) com.kiyori.design.theme.rememberKiyoriSolidLayerBackdrop() else null
+        val catContentBackdrop = if (shouldCaptureCatGlass) rememberLayerBackdrop() else null
+        val catCombinedBackdrop = if (catBgBackdrop != null && catContentBackdrop != null) {
+            rememberCombinedBackdrop(catBgBackdrop, catContentBackdrop)
+        } else {
+            catBgBackdrop ?: catContentBackdrop
+        }
+        Box(modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .kiyoriMistBackdrop(mist)
+                .then(if (catBgBackdrop != null) Modifier.layerBackdrop(catBgBackdrop) else Modifier),
+        )
         Scaffold(Modifier.fillMaxSize(), containerColor = androidx.compose.ui.graphics.Color.Transparent,
             contentWindowInsets = WindowInsets.safeDrawing,
             topBar = {
-                if (selectionMode) FileManagerCategorySelectionTopBar(selection.size,
-                    onSelectAll = { catalog.select(catalog.matchingFiles(directory)) }, onCancel = ::leaveSelection, canSelectAll = canBrowse && projection != null)
-                else FileManagerCategoryBrowseTopBar(category, view.grid, catalog.query.isNotEmpty(), catalog.hasFilter,
-                    onBack = ::back, onSearch = { searchDrawer = true }, onFilter = { filterDrawer = true },
-                    onSort = { sortDrawer = true }, onToggleView = { updateView(view.copy(grid = !view.grid)) }, label = catalog.label)
+                CompositionLocalProvider(com.kiyori.design.theme.LocalLiquidGlassBackdrop provides catBgBackdrop) {
+                    if (selectionMode) FileManagerCategorySelectionTopBar(selection.size,
+                        onSelectAll = { catalog.select(catalog.matchingFiles(directory)) }, onCancel = ::leaveSelection, canSelectAll = canBrowse && projection != null)
+                    else FileManagerCategoryBrowseTopBar(category, view.grid, catalog.query.isNotEmpty(), catalog.hasFilter,
+                        onBack = ::back, onSearch = { searchDrawer = true }, onFilter = { filterDrawer = true },
+                        onSort = { sortDrawer = true }, onToggleView = { updateView(view.copy(grid = !view.grid)) }, label = catalog.label)
+                }
             }) { padding ->
             val layoutDirection = LocalLayoutDirection.current
             val bottomInsetPadding = padding.calculateBottomPadding()
             Column(
                 Modifier
                     .fillMaxSize()
+                    .then(if (catContentBackdrop != null) Modifier.layerBackdrop(catContentBackdrop) else Modifier)
                     .padding(
                         start = padding.calculateStartPadding(layoutDirection),
                         top = padding.calculateTopPadding(),
@@ -340,14 +361,16 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
             }
         }
         if (selectionMode) {
-            Box(Modifier.align(Alignment.BottomCenter)) {
-                FileManagerCategorySelectionBar(listOf(
-                    FileManagerCategoryBarAction("分享", Icons.Outlined.Share, WebSessionBrowserMenuTone.NETWORK_LOG, canAct) { manager.shareIndexedFiles(selection) },
-                    FileManagerCategoryBarAction("复制", Icons.Outlined.ContentCopy, WebSessionBrowserMenuTone.ADD_BOOKMARK, canAct) { transfer = selection to false },
-                    FileManagerCategoryBarAction("移动", Icons.AutoMirrored.Outlined.DriveFileMove, WebSessionBrowserMenuTone.BOOKMARKS, canAct) { transfer = selection to true },
-                    FileManagerCategoryBarAction("删除", Icons.Outlined.DeleteOutline, WebSessionBrowserMenuTone.AD_MARKING, canAct) { manager.beginCategoryAction(selection, FileManagerActionKind.DELETE) },
-                    FileManagerCategoryBarAction("更多", Icons.Outlined.MoreHoriz, WebSessionBrowserMenuTone.TOOLBOX, true) { moreMenu = true },
-                ))
+            CompositionLocalProvider(com.kiyori.design.theme.LocalLiquidGlassBackdrop provides catCombinedBackdrop) {
+                Box(Modifier.align(Alignment.BottomCenter)) {
+                    FileManagerCategorySelectionBar(listOf(
+                        FileManagerCategoryBarAction("分享", Icons.Outlined.Share, WebSessionBrowserMenuTone.NETWORK_LOG, canAct) { manager.shareIndexedFiles(selection) },
+                        FileManagerCategoryBarAction("复制", Icons.Outlined.ContentCopy, WebSessionBrowserMenuTone.ADD_BOOKMARK, canAct) { transfer = selection to false },
+                        FileManagerCategoryBarAction("移动", Icons.AutoMirrored.Outlined.DriveFileMove, WebSessionBrowserMenuTone.BOOKMARKS, canAct) { transfer = selection to true },
+                        FileManagerCategoryBarAction("删除", Icons.Outlined.DeleteOutline, WebSessionBrowserMenuTone.AD_MARKING, canAct) { manager.beginCategoryAction(selection, FileManagerActionKind.DELETE) },
+                        FileManagerCategoryBarAction("更多", Icons.Outlined.MoreHoriz, WebSessionBrowserMenuTone.TOOLBOX, true) { moreMenu = true },
+                    ))
+                }
             }
         }
         }
@@ -621,21 +644,42 @@ internal fun CategoryDestinationPicker(root: String, move: Boolean, onDismiss: (
         KiyoriDialogOwnsScrim()
         BackHandler(onBack = ::up)
         val mist = com.kiyori.design.theme.kiyoriMistBackdropColors()
-        Box(Modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
+        val shouldCapturePickerGlass = com.kiyori.design.theme.rememberShouldRenderRealtimeLiquidGlass()
+        val pickerBgBackdrop = if (shouldCapturePickerGlass) com.kiyori.design.theme.rememberKiyoriSolidLayerBackdrop() else null
+        val pickerListBackdrop = if (shouldCapturePickerGlass) rememberLayerBackdrop() else null
+        val pickerCombinedBackdrop = if (pickerBgBackdrop != null && pickerListBackdrop != null) {
+            rememberCombinedBackdrop(pickerBgBackdrop, pickerListBackdrop)
+        } else {
+            pickerBgBackdrop ?: pickerListBackdrop
+        }
+        Box(Modifier.fillMaxSize()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .kiyoriMistBackdrop(mist)
+                    .then(if (pickerBgBackdrop != null) Modifier.layerBackdrop(pickerBgBackdrop) else Modifier),
+            )
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
                 containerColor = Color.Transparent,
                 contentWindowInsets = WindowInsets.safeDrawing,
                 topBar = {
-                    com.kiyori.ui.components.KiyoriCompactTopBar(
-                        title = title,
-                        onBack = ::up,
-                        backContentDescription = if (path == root) "取消选择目标" else "返回上一级",
-                    )
+                    CompositionLocalProvider(com.kiyori.design.theme.LocalLiquidGlassBackdrop provides pickerBgBackdrop) {
+                        com.kiyori.ui.components.KiyoriCompactTopBar(
+                            title = title,
+                            onBack = ::up,
+                            backContentDescription = if (path == root) "取消选择目标" else "返回上一级",
+                        )
+                    }
                 }) { padding ->
                 val pickerBottomClearance = rememberKiyoriFloatingBottomBarClearance()
                 Box(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
-                    Column(Modifier.fillMaxSize()) {
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .then(if (pickerListBackdrop != null) Modifier.layerBackdrop(pickerListBackdrop) else Modifier),
+                    ) {
                         FileManagerCategoryPathBar(path.removePrefix(root).trim('/'),
                             if (loading) "读取中" else "${directories.size} 个文件夹", rootLabel = if (root == "/") "设备目录" else "内部存储") { target ->
                             path = if (target.isEmpty()) root else File(root, target).path
@@ -657,17 +701,19 @@ internal fun CategoryDestinationPicker(root: String, move: Boolean, onDismiss: (
                                 modifier = Modifier.clip(KiyoriUiShapes.control).combinedClickable(onClick = { path = directory.path }))
                         } }
                     }
-                    KiyoriFloatingCapsuleBottomBar(
-                        modifier = Modifier.align(Alignment.BottomCenter),
-                        capsuleHeight = 56.dp,
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                            verticalAlignment = Alignment.CenterVertically,
+                    CompositionLocalProvider(com.kiyori.design.theme.LocalLiquidGlassBackdrop provides pickerCombinedBackdrop) {
+                        KiyoriFloatingCapsuleBottomBar(
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                            capsuleHeight = 56.dp,
                         ) {
-                            TextButton(onClick = onDismiss, shape = KiyoriUiShapes.pill) { Text("取消") }
-                            Button(enabled = !loading && error == null, onClick = { onChoose(path) }, shape = KiyoriUiShapes.pill) { Text(confirmLabel) }
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                TextButton(onClick = onDismiss, shape = KiyoriUiShapes.pill) { Text("取消") }
+                                Button(enabled = !loading && error == null, onClick = { onChoose(path) }, shape = KiyoriUiShapes.pill) { Text(confirmLabel) }
+                            }
                         }
                     }
                 }

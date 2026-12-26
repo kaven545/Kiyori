@@ -171,6 +171,17 @@ fun WtaTopBar(
     titleContent: (@Composable () -> Unit)? = null,
     scrollBehavior: TopAppBarScrollBehavior? = null,
 ) {
+    if (WebToAppDesign.isInstalled) {
+        WebToAppDesign.CompactTopBar(
+            title = title,
+            subtitle = subtitle,
+            onBack = onBack,
+            titleContent = titleContent,
+            actions = actions,
+            modifier = modifier,
+        )
+        return
+    }
     val surfaceColor = MaterialTheme.colorScheme.surface
     Column(modifier = modifier.background(surfaceColor)) {
         TopAppBar(

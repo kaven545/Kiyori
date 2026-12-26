@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -93,7 +95,11 @@ import com.kiyori.runtime.browser.browser.WebSessionHistoryStore
 import com.kiyori.ui.common.icons.KiyoriActionIcons
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.KiyoriTopBarIconButton
+import com.kiyori.ui.components.settings.KIYORI_SETTINGS_HEADER_COLLAPSE_DISTANCE_DP
+import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsHeader
 import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
+import com.kiyori.ui.components.settings.KiyoriSettingsNavigationIcon
+import com.kiyori.ui.components.settings.calculateKiyoriSettingsHeaderFrame
 
 internal enum class KiyoriMinusOneDataAction {
     NONE,
@@ -174,14 +180,14 @@ internal val kiyoriMinusOneDataItems =
         ),
     )
 
-// 与其他页面共用动作字形和按主题解析的功能色，不另外绘制饱和渐变图标。
+// 与其他页面共用动作字形和按主题解析的功能色，相同图标默认与设置页、工具箱、抽屉保持一致。
 internal val kiyoriMinusOneQuickTools =
     listOf(
-        KiyoriMinusOneQuickTool("新版", KiyoriActionIcons.update, KiyoriIconRole.VIDEO, KiyoriMinusOneQuickToolAction.NONE, MINUS_ONE_TOOL_UPDATE, description = "新版保留入口", keywords = "更新"),
-        KiyoriMinusOneQuickTool("手册", KiyoriActionIcons.reader, KiyoriIconRole.MEMORY, KiyoriMinusOneQuickToolAction.NONE, MINUS_ONE_TOOL_MANUAL, description = "手册保留入口", keywords = "帮助 使用说明"),
-        KiyoriMinusOneQuickTool("版本", KiyoriActionIcons.information, KiyoriIconRole.LINK, KiyoriMinusOneQuickToolAction.NONE, MINUS_ONE_TOOL_VERSION, description = "版本保留入口", keywords = "关于"),
+        KiyoriMinusOneQuickTool("新版", KiyoriActionIcons.update, KiyoriIconRole.HISTORY, KiyoriMinusOneQuickToolAction.NONE, MINUS_ONE_TOOL_UPDATE, description = "新版保留入口", keywords = "更新"),
+        KiyoriMinusOneQuickTool("手册", KiyoriActionIcons.reader, KiyoriIconRole.READING, KiyoriMinusOneQuickToolAction.NONE, MINUS_ONE_TOOL_MANUAL, description = "手册保留入口", keywords = "帮助 使用说明"),
+        KiyoriMinusOneQuickTool("版本", KiyoriActionIcons.information, KiyoriIconRole.ABOUT, KiyoriMinusOneQuickToolAction.NONE, MINUS_ONE_TOOL_VERSION, description = "版本保留入口", keywords = "关于"),
         KiyoriMinusOneQuickTool("搜索", KiyoriActionIcons.search, KiyoriIconRole.BROWSER, KiyoriMinusOneQuickToolAction.OPEN_WEB_SEARCH, MINUS_ONE_TOOL_SEARCH, description = "全屏网页搜索", keywords = "联网 search"),
-        KiyoriMinusOneQuickTool("工具箱", KiyoriActionIcons.toolbox, KiyoriIconRole.FOLDER, KiyoriMinusOneQuickToolAction.OPEN_TOOLBOX, MINUS_ONE_TOOL_TOOLBOX, description = "全部内置工具与扩展", keywords = "工具 目录"),
+        KiyoriMinusOneQuickTool("工具箱", KiyoriActionIcons.toolbox, KiyoriIconRole.TOOLS, KiyoriMinusOneQuickToolAction.OPEN_TOOLBOX, MINUS_ONE_TOOL_TOOLBOX, description = "全部内置工具与扩展", keywords = "工具 目录"),
         KiyoriMinusOneQuickTool("清理", KiyoriActionIcons.clean, KiyoriIconRole.DOWNLOAD, KiyoriMinusOneQuickToolAction.OPEN_DATA_CLEANUP, MINUS_ONE_TOOL_CLEANUP, description = "数据与缓存清理", keywords = "存储 空间"),
         KiyoriMinusOneQuickTool("备份", KiyoriActionIcons.backup, KiyoriIconRole.BACKUP, KiyoriMinusOneQuickToolAction.OPEN_DATA_BACKUP, MINUS_ONE_TOOL_BACKUP, description = "数据备份与恢复", keywords = "导出 导入"),
         KiyoriMinusOneQuickTool("退出", KiyoriActionIcons.exit, KiyoriIconRole.DANGER, KiyoriMinusOneQuickToolAction.EXIT_APP, MINUS_ONE_TOOL_EXIT, description = "退出应用", keywords = "关闭"),
@@ -199,8 +205,8 @@ internal val kiyoriMinusOneExtraBuiltinQuickTools: List<KiyoriMinusOneQuickTool>
     KiyoriMinusOneQuickTool("我的账号", Icons.Outlined.AccountCircle, KiyoriIconRole.ACCOUNT, KiyoriMinusOneQuickToolAction.OPEN_ACCOUNT_CONNECTIONS, "builtin.accounts", description = "账号与连接管理", keywords = "登录 GitHub 哔哩哔哩"),
     KiyoriMinusOneQuickTool("外观", Icons.Outlined.Palette, KiyoriIconRole.APPEARANCE, KiyoriMinusOneQuickToolAction.OPEN_APPEARANCE_SETTINGS, "builtin.appearance", description = "主题与界面外观", keywords = "配色 深色 字体"),
     KiyoriMinusOneQuickTool("代理", Icons.Outlined.Router, KiyoriIconRole.NETWORK, KiyoriMinusOneQuickToolAction.OPEN_NETWORK_PROXY, "builtin.network_proxy", description = "网络代理设置", keywords = "网络 VPN Mihomo"),
-    KiyoriMinusOneQuickTool("广告拦截", Icons.Outlined.Shield, KiyoriIconRole.SECURITY, KiyoriMinusOneQuickToolAction.OPEN_AD_BLOCK, "builtin.ad_block", description = "广告拦截规则与状态", keywords = "过滤 规则 安全"),
-    KiyoriMinusOneQuickTool("权限", Icons.Outlined.VerifiedUser, KiyoriIconRole.SUCCESS, KiyoriMinusOneQuickToolAction.OPEN_PERMISSIONS, "builtin.permissions", description = "权限与设备能力", keywords = "授权 系统"),
+    KiyoriMinusOneQuickTool("广告拦截", Icons.Outlined.Shield, KiyoriIconRole.AD_BLOCK, KiyoriMinusOneQuickToolAction.OPEN_AD_BLOCK, "builtin.ad_block", description = "广告拦截规则与状态", keywords = "过滤 规则 安全"),
+    KiyoriMinusOneQuickTool("权限", Icons.Outlined.VerifiedUser, KiyoriIconRole.SECURITY, KiyoriMinusOneQuickToolAction.OPEN_PERMISSIONS, "builtin.permissions", description = "权限与设备能力", keywords = "授权 系统"),
 ).map { it.copy(source = KiyoriMinusOneQuickToolSource.EXTRA_BUILTIN) }
 
 internal fun buildMinusOneQuickToolCatalog(toolboxTools: List<KiyoriMinusOneQuickTool> = emptyList()): List<KiyoriMinusOneQuickTool> =
@@ -235,41 +241,85 @@ internal fun KiyoriMinusOnePage(
     val bookmarks by historyStore.bookmarksFlow.collectAsState(initial = emptyList<WebSessionBookmark>())
     val history by historyStore.historyFlow.collectAsState(initial = emptyList())
     val mistColors = kiyoriMistBackdropColors()
-    Column(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .kiyoriMistBackdrop(mistColors)
-                .verticalScroll(rememberScrollState()),
-    ) {
-        KiyoriMinusOneTopBar(onClose = onClose)
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            KiyoriMinusOneDataSection(
-                bookmarkCount = bookmarks.count { bookmark -> !bookmark.secret },
-                historyCount = history.count { it.category in setOf(
-                    com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionHistoryCategory.WEB,
-                    com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionHistoryCategory.VIDEO,
-                ) } + localHistoryCount,
-                favoriteCount = favoriteCount,
-                onOpenFavoritesDrawer = onOpenFavoritesDrawer,
-                downloadCount = downloadTasks.size,
-                onOpenBookmarkDrawer = onOpenBookmarkDrawer,
-                onOpenHistoryDrawer = onOpenHistoryDrawer,
-                onOpenDownloadDrawer = onOpenDownloadDrawer,
+    val scrollState = rememberScrollState()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val statusBarHeight = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
+    val collapseDistancePx = with(density) { KIYORI_SETTINGS_HEADER_COLLAPSE_DISTANCE_DP.dp.toPx() }.coerceAtLeast(1f)
+    val veilDistancePx = with(density) { 24.dp.toPx() }.coerceAtLeast(1f)
+    val collapseProgress by remember(scrollState, collapseDistancePx) {
+        derivedStateOf { (scrollState.value / collapseDistancePx).coerceIn(0f, 1f) }
+    }
+    val veilAlpha by remember(scrollState, veilDistancePx) {
+        derivedStateOf { (scrollState.value / veilDistancePx).coerceIn(0f, 1f) }
+    }
+    val expandedHeaderHeight = statusBarHeight + calculateKiyoriSettingsHeaderFrame(0f).contentHeightDp.dp
+    // 负一屏全面对齐 T1 大标题收起顶栏 + 兄弟实底液态磨砂玻璃采样，右上关闭圆钮统一使用主题调和墨色。
+    com.kiyori.design.theme.KiyoriSettingsTheme {
+    com.kiyori.design.theme.KiyoriLiquidGlassBackdropBox(
+        modifier = modifier.fillMaxSize(),
+        content = {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        .kiyoriMistBackdrop(mistColors)
+                        .verticalScroll(scrollState),
+            ) {
+                Spacer(Modifier.height(expandedHeaderHeight))
+                Column(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 92.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    KiyoriMinusOneDataSection(
+                        bookmarkCount = bookmarks.count { bookmark -> !bookmark.secret },
+                        historyCount = history.count { it.category in setOf(
+                            com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionHistoryCategory.WEB,
+                            com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionHistoryCategory.VIDEO,
+                        ) } + localHistoryCount,
+                        favoriteCount = favoriteCount,
+                        onOpenFavoritesDrawer = onOpenFavoritesDrawer,
+                        downloadCount = downloadTasks.size,
+                        onOpenBookmarkDrawer = onOpenBookmarkDrawer,
+                        onOpenHistoryDrawer = onOpenHistoryDrawer,
+                        onOpenDownloadDrawer = onOpenDownloadDrawer,
+                    )
+                    MinusOneQuickToolsPreferenceNotice(preferences)
+                    if (preferences.value != null) KiyoriMinusOneQuickToolsSection(
+                        tools = visibleTools, colors = preferences.value?.colors.orEmpty(), onClick = onQuickToolClick,
+                        onOpenAll = onOpenAllQuickTools, onLongClick = { preferences.clearTransientError(); selectedId = it.id },
+                    )
+                }
+            }
+        },
+        overlay = {
+            val topBarInk = com.kiyori.design.theme.kiyoriTopBarIconPrimary()
+            KiyoriCollapsingSettingsHeader(
+                title = "负一屏",
+                onBack = onClose,
+                navigationIcon = KiyoriSettingsNavigationIcon.BACK,
+                navigationIconVisible = false,
+                headerAction = {
+                    KiyoriTopBarIconButton(onClick = onClose, tooltip = "关闭负一屏") {
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = "关闭负一屏",
+                            tint = topBarInk,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                },
+                headerActionWidth = KiyoriTopBarGeometry.action.dp,
+                statusBarHeight = statusBarHeight,
+                frame = calculateKiyoriSettingsHeaderFrame(collapseProgress),
+                veilAlpha = veilAlpha,
             )
-            MinusOneQuickToolsPreferenceNotice(preferences)
-            if (preferences.value != null) KiyoriMinusOneQuickToolsSection(
-                tools = visibleTools, colors = preferences.value?.colors.orEmpty(), onClick = onQuickToolClick,
-                onOpenAll = onOpenAllQuickTools, onLongClick = { preferences.clearTransientError(); selectedId = it.id },
-            )
-        }
+        },
+    )
     }
     if (active) selectedId?.let(catalog::get)?.takeIf { it in visibleTools }?.let { tool ->
         KiyoriMinusOneQuickToolActionSheet(tool, preferences.value?.colors?.get(tool.id),
@@ -284,55 +334,6 @@ internal fun KiyoriMinusOnePage(
         KiyoriMinusOneColorPickerDrawer(tool, preferences.value?.colors?.get(tool.id), preferences.saving,
             preferences.errorMessage, onSelectColor = { color -> preferences.save { setColor(tool.id, color) } },
             onDismiss = { coloringId = null })
-    }
-}
-
-@Composable
-private fun KiyoriMinusOneTopBar(onClose: () -> Unit) {
-    val mistColors = kiyoriMistBackdropColors()
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(start = 24.dp, top = 12.dp, end = KiyoriTopBarGeometry.endPadding.dp, bottom = 12.dp)
-                .heightIn(min = 52.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = "负一屏",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        IconButton(
-            onClick = onClose,
-            modifier = Modifier.size(48.dp),
-        ) {
-            Box(
-                modifier =
-                    Modifier
-                        .size(40.dp)
-                        .shadow(
-                            elevation = 6.dp,
-                            shape = CircleShape,
-                            ambientColor = mistColors.chromeShadow,
-                            spotColor = mistColors.chromeShadow,
-                        )
-                        .clip(CircleShape)
-                        .background(mistColors.chromeFill)
-                        .border(KiyoriSurfaceTokens.outlineWidth, mistColors.chromeHairline, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Close,
-                    contentDescription = "关闭负一屏",
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
     }
 }
 
@@ -547,14 +548,7 @@ private fun KiyoriMinusOneQuickToolCell(tool: KiyoriMinusOneQuickTool, customCol
     }
 }
 
-internal val kiyoriMinusOneColorLabels = mapOf(
-    KiyoriSettingsHomeIconPalette.ACCOUNT_CONNECTION to "绿色", KiyoriSettingsHomeIconPalette.AI_ASSISTANT to "紫色",
-    KiyoriSettingsHomeIconPalette.MINI_APP to "青绿", KiyoriSettingsHomeIconPalette.BROWSER to "蓝色",
-    KiyoriSettingsHomeIconPalette.DOWNLOADS to "橙色", KiyoriSettingsHomeIconPalette.FILE_MANAGER to "橄榄绿",
-    KiyoriSettingsHomeIconPalette.VIDEO_PLAYER to "红色", KiyoriSettingsHomeIconPalette.MUSIC_PLAYER to "金色",
-    KiyoriSettingsHomeIconPalette.AD_BLOCKER to "棕色", KiyoriSettingsHomeIconPalette.APPEARANCE to "粉色",
-    KiyoriSettingsHomeIconPalette.DATA_BACKUP to "靛蓝", KiyoriSettingsHomeIconPalette.MORE_FEATURES to "青色",
-)
+internal val kiyoriMinusOneColorLabels = com.kiyori.design.theme.kiyoriCustomIconColorLabels
 
 @Composable
 internal fun resolveMinusOneQuickToolColors(tool: KiyoriMinusOneQuickTool, customColorName: String?): KiyoriSemanticColors =
@@ -564,9 +558,18 @@ internal fun resolveMinusOneQuickToolColors(tool: KiyoriMinusOneQuickTool, custo
 
 @Composable
 internal fun KiyoriMinusOneQuickToolIconBadge(tool: KiyoriMinusOneQuickTool, customColorName: String?, containerSize: Dp = 38.dp, iconSize: Dp = 20.dp) {
-    KiyoriSemanticIconBadge(tool.icon, KiyoriSemanticTone.BLUE, null, containerSize = containerSize, iconSize = iconSize,
+    val hasCustomColor = KiyoriSettingsHomeIconPalette.entries.any { it.name == customColorName }
+    KiyoriSemanticIconBadge(
+        tool.icon,
+        KiyoriSemanticTone.BLUE,
+        null,
+        containerSize = containerSize,
+        iconSize = iconSize,
         shape = CircleShape,
-        colorsOverride = resolveMinusOneQuickToolColors(tool, customColorName))
+        colorsOverride = resolveMinusOneQuickToolColors(tool, customColorName),
+        isSafetyStatus = !hasCustomColor && tool.role == KiyoriIconRole.DANGER,
+        preserveCustomColor = hasCustomColor,
+    )
 }
 
 @Composable

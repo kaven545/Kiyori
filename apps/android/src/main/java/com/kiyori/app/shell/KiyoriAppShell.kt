@@ -104,6 +104,8 @@ import com.kiyori.integration.ai.onboarding.KiyoriPermissionsSettingsPage
 import com.kiyori.ui.common.gestures.AiContentHorizontalGestureOwnership
 import com.kiyori.ui.common.gestures.LocalAiContentHorizontalGestureOwnership
 import com.kiyori.ui.components.buildKiyoriSwipeableTabSegments
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -424,9 +426,16 @@ internal fun KiyoriAppShell(
             }
         }
 
+        val shouldCaptureShellGlass = com.kiyori.design.theme.rememberShouldRenderRealtimeLiquidGlass()
+        val homeLiquidBackdrop = if (shouldCaptureShellGlass) com.kiyori.design.theme.rememberKiyoriSolidLayerBackdrop() else null
+        val primaryTabsLiquidBackdrop = if (shouldCaptureShellGlass) com.kiyori.design.theme.rememberKiyoriSolidLayerBackdrop() else null
+
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier.fillMaxSize().zIndex(1f),
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (homeLiquidBackdrop != null) Modifier.layerBackdrop(homeLiquidBackdrop) else Modifier)
+                .zIndex(1f),
             userScrollEnabled = pagerAcceptsInput,
             flingBehavior = pagerFlingBehavior,
             beyondViewportPageCount = kiyoriStartupBeyondViewportPageCount(startupPreloadReady),
@@ -557,7 +566,10 @@ internal fun KiyoriAppShell(
                     )
                 HorizontalPager(
                     state = primaryRootPagerState,
-                    modifier = Modifier.fillMaxSize().zIndex(4f),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(if (primaryTabsLiquidBackdrop != null) Modifier.layerBackdrop(primaryTabsLiquidBackdrop) else Modifier)
+                        .zIndex(4f),
                     userScrollEnabled = primaryRootSwipeEnabled,
                     beyondViewportPageCount = 1,
                     key = { index -> swipeablePrimaryTabs[index].name },
@@ -1247,22 +1259,31 @@ internal fun KiyoriAppShell(
                     } else {
                         state.primaryDestination
                     }
-                KiyoriBottomNavigation(
-                    selectedDestination = highlightedPrimaryDestination,
-                    alpha = bottomBarAlpha,
-                    onDestinationSelected = { destination ->
-                    onStateChange(
-                        if (destination == PrimaryDestination.BROWSER_HOME) {
-                            state.copy(toolboxReturnToAi = false).openExternalDestination(
-                                KiyoriShellExternalDestination.BROWSER_HOME,
-                            )
-                        } else {
-                            state.selectPrimary(destination)
-                        }
+                val activeBottomBarBackdrop = when (state.primaryDestination) {
+                    PrimaryDestination.SOFTWARE_HOME -> homeLiquidBackdrop
+                    PrimaryDestination.BROWSER_HOME -> null
+                    else -> primaryTabsLiquidBackdrop
+                }
+                CompositionLocalProvider(
+                    com.kiyori.design.theme.LocalLiquidGlassBackdrop provides activeBottomBarBackdrop,
+                ) {
+                    KiyoriBottomNavigation(
+                        selectedDestination = highlightedPrimaryDestination,
+                        alpha = bottomBarAlpha,
+                        onDestinationSelected = { destination ->
+                        onStateChange(
+                            if (destination == PrimaryDestination.BROWSER_HOME) {
+                                state.copy(toolboxReturnToAi = false).openExternalDestination(
+                                    KiyoriShellExternalDestination.BROWSER_HOME,
+                                )
+                            } else {
+                                state.selectPrimary(destination)
+                            }
+                        )
+                        },
+                        modifier = Modifier.zIndex(10f),
                     )
-                    },
-                    modifier = Modifier.zIndex(10f),
-                )
+                }
         }
 
         if (state.musicVisible && !documentWorkspace.visible) {

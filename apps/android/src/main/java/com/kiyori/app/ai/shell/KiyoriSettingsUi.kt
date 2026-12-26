@@ -165,7 +165,7 @@ internal fun KiyoriSettingsRow(
     ) {
         icon?.let {
             KiyoriSemanticIconBadge(it, iconTone, contentDescription = null,
-                containerSize = 32.dp, iconSize = 20.dp, shape = CircleShape, toneIsAuthoritative = true)
+                containerSize = 32.dp, iconSize = 20.dp, shape = CircleShape, toneIsAuthoritative = false)
             Spacer(Modifier.width(12.dp))
         }
 
@@ -270,7 +270,8 @@ internal fun KiyoriSettingsActionRow(
                 contentDescription = null,
                 containerSize = 32.dp,
                 iconSize = 20.dp,
-                toneIsAuthoritative = true,
+                toneIsAuthoritative = destructive,
+                isSafetyStatus = destructive,
             )
             Spacer(Modifier.width(12.dp))
         }
@@ -787,7 +788,7 @@ internal fun KiyoriHubSwitchRow(
                     iconSize = KIYORI_HUB_ICON_GLYPH_DP.dp,
                     shape = CircleShape,
                     enabled = enabled,
-                    toneIsAuthoritative = true,
+                    toneIsAuthoritative = false,
                 )
             } else {
                 KiyoriHubLineIcon(imageVector = icon, enabled = enabled)
