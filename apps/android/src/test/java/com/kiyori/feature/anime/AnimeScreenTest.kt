@@ -152,7 +152,7 @@ class AnimeScreenTest {
     }
 
     @Test fun sharedBrowserHistorySupportsEditRollbackDoneAndClearConfirmation() {
-        host().use { ui ->
+        pageHost().use { ui ->
             var searches by androidx.compose.runtime.mutableStateOf(mapOf("奇幻" to 3L,"日常" to 2L,"原创" to 1L))
             var opened = ""; var removed = emptySet<String>()
             ui.view.setContent { CompositionLocalProvider(LocalResources provides ui.resources,LocalContext provides ui.resourceContext) {
@@ -170,7 +170,7 @@ class AnimeScreenTest {
     }
 
     @Test fun watchDrawerOpensImmediatelyAndShowsIndependentSourceStatuses() {
-        for(dark in listOf(false,true)) for(font in listOf(1f,2f)) host(width = if(font == 2f) 320 else 390,font = font,dark = dark).use { ui ->
+        for(dark in listOf(false,true)) for(font in listOf(1f,2f)) pageHost(width = if(font == 2f) 320 else 390,font = font).use { ui ->
             var queries = 0; var retried = ""; var closed = 0
             val first = AnimeRule.parse(org.json.JSONObject("""{"name":"来源一","api":"8","baseURL":"https://example.org","searchURL":"https://example.org?q=@keyword","searchList":"//li","searchName":"//a","searchResult":"//a","chapterRoads":"//ul","chapterResult":"//a"}"""))
             val second = AnimeRule.parse(first.json.put("name","来源二"))
@@ -190,7 +190,7 @@ class AnimeScreenTest {
     }
 
     @Test fun watchLongErrorsKeepNamesReadableAndEpisodeBackRetainsResults() {
-        for(dark in listOf(false,true)) host(width=320,font=2f,dark=dark).use { ui ->
+        for(dark in listOf(false,true)) pageHost(width=320,font=2f).use { ui ->
             val r=AnimeRule.parse(org.json.JSONObject("""{"name":"1ANI","api":"8","baseURL":"https://example.org/","searchURL":"https://example.org?q=@keyword","searchList":"//li","searchName":"//a","searchResult":"//a","chapterRoads":"//ul","chapterResult":"//a"}"""))
             var roads by mutableStateOf<List<AnimeRoad>?>(null)
             var opened=""; var queries=0
@@ -273,7 +273,11 @@ class AnimeScreenTest {
             ui.click("评分排序"); assertTrue(ui.selected("评分排序"))
             ui.click("更多筛选")
             assertTrue(ui.texts().contains("全部月份")); assertTrue(ui.texts().contains("全部星期"))
-            val monthRow = ui.nodes().single { it.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) != null && ui.containsLabel(it,"全部月份") }
+            // 外层 HorizontalPager 也暴露横向滚动语义，只有离月份选项最近的 LazyRow 应接收滚动。
+            fun filterRow(anchor: String) = generateSequence(ui.nodes().single { node ->
+                node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == anchor }
+            }) { it.parent }.first { it.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) != null }
+            val monthRow = filterRow("全部月份")
             for(month in 1..12) {
                 repeat(4) {
                     if(!ui.texts().contains("${month}月")) {
@@ -296,8 +300,19 @@ class AnimeScreenTest {
             ui.click("全部月份"); assertTrue(ui.selected("全部月份")); assertFalse(ui.selected("1月"))
             ui.click("日常"); ui.click("原创"); assertTrue(ui.selected("日常")); assertTrue(ui.selected("原创")); assertFalse(ui.selected("全部题材"))
             ui.click("日常"); assertFalse(ui.selected("日常")); assertTrue(ui.selected("原创")); ui.click("全部题材"); assertTrue(ui.selected("全部题材"))
-            ui.click("周一"); ui.click("周二"); assertTrue(ui.selected("周一")); assertTrue(ui.selected("周二"))
-            ui.click("全部星期"); assertTrue(ui.selected("全部星期")); assertFalse(ui.selected("周一"))
+            // Pager 预加载的时间表也有周一、周二，点击和选中态必须来自索引的同一筛选行。
+            fun weekday(label: String) = filterRow("全部星期").children.single { ui.containsLabel(it, label) }
+            fun clickWeekday(label: String) {
+                assertTrue(weekday(label).config[SemanticsActions.OnClick].action!!.invoke())
+                ui.settle()
+            }
+            clickWeekday("周一")
+            clickWeekday("周二")
+            assertTrue(weekday("周一").config[SemanticsProperties.Selected])
+            assertTrue(weekday("周二").config[SemanticsProperties.Selected])
+            clickWeekday("全部星期")
+            assertTrue(weekday("全部星期").config[SemanticsProperties.Selected])
+            assertFalse(weekday("周一").config[SemanticsProperties.Selected])
             ui.screenshot("index-multi-select-expanded")
         }
     }
@@ -313,7 +328,7 @@ class AnimeScreenTest {
             val network = AnimeNetwork(okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
                 requests += chain.request().url.toString(); chain.proceed(chain.request())
             }.build())
-            for(dark in listOf(false,true)) host(width = 320,font = 2f,dark = dark).use { ui ->
+            for(dark in listOf(false,true)) pageHost(width = 320,font = 2f).use { ui ->
                 var opened: AnimeRule? = null
                 ui.view.setContent { CompositionLocalProvider(LocalDensity provides Density(1f,2f),LocalResources provides ui.resources,LocalContext provides ui.resourceContext) {
                     KiyoriTheme(colorScheme = resolveKiyoriColorScheme(dark)) { Surface(Modifier.fillMaxSize()) {
@@ -323,7 +338,7 @@ class AnimeScreenTest {
                 ui.settle(); ui.click(rule.name); assertSame(rule,opened)
                 assertFalse(ui.texts().contains("编辑")); ui.assertNoVerticalTextOverflow(); ui.screenshot("sources-${dark}-2.0x")
             }
-            host().use { ui ->
+            pageHost().use { ui ->
                 ui.view.setContent { CompositionLocalProvider(LocalResources provides ui.resources,LocalContext provides ui.resourceContext) {
                     KiyoriTheme(colorScheme = resolveKiyoriColorScheme(false)) {
                         AnimeSourcePage(rule,AnimeLibraryState(rules = listOf(rule),loading = false),AnimeRepository.getInstance(ui.activity),network) { ui.exits++ }
@@ -350,7 +365,8 @@ class AnimeScreenTest {
                     ui.screenshot("${tab.name.lowercase()}-${if (dark) "dark" else "light"}-${font}x")
                     val tabs = ui.nodes().filter { it.config.getOrNull(SemanticsProperties.Role) == Role.Tab }
                     assertEquals(5, tabs.size)
-                    tabs.forEach { assertEquals(50f, it.boundsInRoot.height, .1f) }
+                    // 悬浮胶囊高 60dp，操作行上下各留 4dp。
+                    tabs.forEach { assertEquals(52f, it.boundsInRoot.height, .1f) }
                     ui.assertNoVerticalTextOverflow()
                 }
                 ui.click("搜索番剧")
@@ -376,7 +392,7 @@ class AnimeScreenTest {
                 .put("names", "chs\$\$\$chs")
                 .put("urls", "第一组\$/one\$\$\$第二组\$/two").toString()))
             var opened = ""
-            host().use { ui ->
+            pageHost().use { ui ->
                 ui.view.setContent { CompositionLocalProvider(LocalResources provides ui.resources, LocalContext provides ui.resourceContext) {
                     KiyoriTheme(colorScheme = resolveKiyoriColorScheme(false)) {
                         AnimeSourcePage(rule, AnimeLibraryState(rules = listOf(rule), loading = false),
@@ -402,7 +418,7 @@ class AnimeScreenTest {
         )
         var selected by mutableStateOf(0)
         var played: Pair<Int, Int>? = null
-        host(width = 320, font = 2f).use { ui ->
+        pageHost(width = 320, font = 2f).use { ui ->
             ui.view.setContent { CompositionLocalProvider(LocalDensity provides Density(1f, 2f)) {
                 KiyoriTheme(colorScheme = resolveKiyoriColorScheme(false)) {
                     AnimeWatchContent(AnimeSubject(1, "测试番剧"), AnimeLibraryState(loading = false),
@@ -425,7 +441,7 @@ class AnimeScreenTest {
         val subject = AnimeSubject(1,"测试番剧 · 很长的标题",summary = "这是完整简介，验证详情布局和选集操作。",score = 8.6,episodes = 12)
         val rule = AnimeRule.parse(org.json.JSONObject("""{"name":"测试来源","api":"8","baseURL":"https://example.org","searchURL":"https://example.org?q=@keyword","searchList":"//li","searchName":"//a","searchResult":"//a","chapterRoads":"//ul","chapterResult":"//a"}"""))
         var played = -1; var downloaded = -1
-        host(width = 320,font = 2f,dark = true).use { ui ->
+        pageHost(width = 320,font = 2f).use { ui ->
             ui.view.setContent { CompositionLocalProvider(LocalDensity provides Density(1f,2f),LocalResources provides ui.resources,LocalContext provides ui.resourceContext) {
                 KiyoriTheme(colorScheme = resolveKiyoriColorScheme(true)) {
                     Surface(Modifier.fillMaxSize()) {
@@ -442,7 +458,7 @@ class AnimeScreenTest {
     }
     @Test fun recommendationContentRendersRealGridWithLongChineseTitles() {
         val subjects = (1L..6L).map { AnimeSubject(it,"长标题番剧第${it}部用于检查窄屏卡片",score = 8.0) }
-        for(dark in listOf(false,true)) for(font in listOf(1f,2f)) host(width = if(font == 2f) 320 else 390,font = font,dark = dark).use { ui ->
+        for(dark in listOf(false,true)) for(font in listOf(1f,2f)) pageHost(width = if(font == 2f) 320 else 390,font = font).use { ui ->
             ui.view.setContent { CompositionLocalProvider(LocalDensity provides Density(1f,font)) {
                 KiyoriTheme(colorScheme = resolveKiyoriColorScheme(dark)) { AnimeSubjectList(subjects,{},false,null,"",false,{}) }
             } }
@@ -479,7 +495,7 @@ class AnimeScreenTest {
     @Test fun paginationWaitsForBottomAndStopsOnErrorOrLoading() {
         var requested = 0
         val subjects = (1L..30L).map { AnimeSubject(it,"番剧$it") }
-        host(height = 400).use { ui ->
+        pageHost(height = 400).use { ui ->
             val error = androidx.compose.runtime.mutableStateOf<String?>(null)
             val loading = androidx.compose.runtime.mutableStateOf(false)
             ui.view.setContent { KiyoriTheme(colorScheme = resolveKiyoriColorScheme(false)) {
@@ -497,7 +513,7 @@ class AnimeScreenTest {
 
     @Test fun detailsHaveIndependentTabsAndAutomaticComments() {
         val subject = AnimeSubject(11,"葬送的芙莉莲",originalName = "葬送のフリーレン",summary = "勇者一行击败魔王之后，精灵魔法使踏上新的旅途。",score = 8.6,rank = 35,date = "2023-09-29",episodes = 28,tags = listOf("奇幻","冒险"))
-        for(dark in listOf(false,true)) for(font in listOf(1f,2f)) host(width = if(font == 2f) 320 else 390,font = font,dark = dark).use { ui ->
+        for(dark in listOf(false,true)) for(font in listOf(1f,2f)) pageHost(width = if(font == 2f) 320 else 390,font = font).use { ui ->
             var requested = 0; var selectedCharacter = 0L; var selectedRelated = 0L; var collected = ""
             // 本地几何海报夹具只验证 Coil/Crop 和背景绘制，不冒充线上番剧封面。
             val poster = java.io.File(ui.activity.cacheDir,"detail-poster-fixture.png")
@@ -552,7 +568,7 @@ class AnimeScreenTest {
 
     @Test fun emptyFilteredPageCanContinueWithExplicitPagination() {
         var requested = 0
-        host().use { ui ->
+        pageHost().use { ui ->
             ui.view.setContent {
                 KiyoriTheme(colorScheme = resolveKiyoriColorScheme(false)) {
                     AnimeSubjectList(emptyList(),{},false,null,"本页没有匹配结果",true,{ requested++ })
@@ -568,7 +584,7 @@ class AnimeScreenTest {
         try {
             server.enqueue(okhttp3.mockwebserver.MockResponse().setBody("""[{"name":"7sefun","version":"1.0"}]"""))
             val rule = AnimeRule.parse(org.json.JSONObject("""{"name":"7sefun","api":"8","baseURL":"https://example.org","searchURL":"https://example.org?q=@keyword","searchList":"//li","searchName":"//a","searchResult":"//a","chapterRoads":"//","chapterResult":"//a"}"""))
-            host(height = 2000).use { ui ->
+            pageHost(height = 2000).use { ui ->
                 ui.view.setContent { CompositionLocalProvider(LocalResources provides ui.resources,LocalContext provides ui.resourceContext) {
                     KiyoriTheme(colorScheme = resolveKiyoriColorScheme(false)) { Surface(Modifier.fillMaxSize()) {
                         AnimeUtilityPage(AnimePage.RULES,AnimeRepository.getInstance(ui.activity),
@@ -603,7 +619,7 @@ class AnimeScreenTest {
         val instance = KiyoriNetworkProxyManager::class.java.getDeclaredField("instance").apply { isAccessible = true }
         val previous = instance.get(null); instance.set(null,manager)
         try {
-            for(dark in listOf(false,true)) host(dark = dark,height = 1800).use { ui ->
+            for(dark in listOf(false,true)) pageHost(height = 1800).use { ui ->
                 ui.view.setContent { CompositionLocalProvider(LocalResources provides ui.resources,LocalContext provides ui.resourceContext) {
                     KiyoriTheme(colorScheme = resolveKiyoriColorScheme(dark)) { KiyoriNetworkProxySettingsPage({}) }
                 } }
@@ -626,7 +642,7 @@ class AnimeScreenTest {
         val state = AnimeLibraryState(loading = false,
             library = subjects.map { AnimeLibraryEntry(it,"在看",1) },
             history = subjects.map { AnimeHistoryEntry(it,"7sefun","https://example.org/1",0,0,"第一集",position = 90.0,updated = 1) })
-        host(width = 320,font = 2f,height = 1600).use { ui ->
+        pageHost(width = 320,font = 2f,height = 1600).use { ui ->
             ui.view.setContent { CompositionLocalProvider(LocalDensity provides Density(1f,2f),LocalResources provides ui.resources,LocalContext provides ui.resourceContext) {
                 KiyoriTheme(colorScheme = resolveKiyoriColorScheme(false)) { AnimeCollectionPage(state,"",{},
                     AnimeCollectionPreferences(listLayout = true),{},{ opened = it.id },{ _,_ -> },AnimeRepository.getInstance(ui.activity)) }
@@ -644,7 +660,7 @@ class AnimeScreenTest {
     }
     @Test fun installedRuleActionsStayAccessibleAtNarrowLargeText() {
         val rule = AnimeRule.parse(org.json.JSONObject("""{"name":"测试来源","api":"8","baseURL":"https://example.org","searchURL":"https://example.org?q=@keyword","searchList":"//li","searchName":"//a","searchResult":"//a","chapterRoads":"//","chapterResult":"//a"}"""))
-        host(width = 320,font = 2f,dark = true,height = 1600).use { ui ->
+        pageHost(width = 320,font = 2f,height = 1600).use { ui ->
             ui.view.setContent { CompositionLocalProvider(LocalDensity provides Density(1f,2f),LocalResources provides ui.resources,LocalContext provides ui.resourceContext) {
                 KiyoriTheme(colorScheme = resolveKiyoriColorScheme(true)) { Surface(Modifier.fillMaxSize()) {
                     AnimeUtilityPage(AnimePage.RULES,AnimeRepository.getInstance(ui.activity),AnimeLibraryState(rules = listOf(rule),loading = false),
@@ -730,7 +746,7 @@ class AnimeScreenTest {
     @Test fun reviewDraftIsLocalUntilExplicitPublishAndDiscardIsConfirmed() {
         var action: Triple<String,AnimeReview,Boolean>? = null
         var closed = false
-        host(width = 320,font = 2f,dark = true).use { ui ->
+        pageHost(width = 320,font = 2f).use { ui ->
             ui.view.setContent { CompositionLocalProvider(LocalDensity provides Density(1f,2f),LocalResources provides ui.resources,LocalContext provides ui.resourceContext) {
                 KiyoriTheme(colorScheme = resolveKiyoriColorScheme(true)) {
                     AnimeReviewDialog(AnimeSubject(12,"测试番剧"),null,{ closed = true }) { status,review,publish -> action = Triple(status,review,publish) }
@@ -765,7 +781,7 @@ class AnimeScreenTest {
                     else -> """{"id":10,"sort":1,"name":"第一集","desc":"分集简介"}"""
                 })
             }
-            host(width=320,font=2f,dark=true).use { ui ->
+            pageHost(width=320,font=2f).use { ui ->
                 ui.view.setContent { CompositionLocalProvider(LocalDensity provides Density(1f,2f),LocalResources provides ui.resources,LocalContext provides ui.resourceContext) {
                     KiyoriTheme(colorScheme=resolveKiyoriColorScheme(true)) { AnimeEpisodeContent(AnimeSubject(12,"番剧"),1,network) }
                 } }
@@ -826,7 +842,7 @@ class AnimeScreenTest {
     }
 
     @Test fun syncDraftSurvivesInactiveScreenAndPreviewListsEveryOperation() {
-        host(width = 320,font = 2f,height = 1200).use { ui ->
+        pageHost(width = 320,font = 2f,height = 1200).use { ui ->
             var active by mutableStateOf(true)
             val repo = AnimeRepository.getInstance(ui.activity)
             ui.view.setContent { CompositionLocalProvider(LocalIsCurrentScreen provides active,LocalDensity provides Density(1f,2f),LocalResources provides ui.resources,LocalContext provides ui.resourceContext) {
@@ -853,7 +869,7 @@ class AnimeScreenTest {
     }
 
     @Test fun settingsBangumiUsesSharedLoginAndReadableTheme() {
-        for(dark in listOf(false,true)) for(font in listOf(1f,2f)) host(width = 320,font = font,dark = dark,height = 1200).use { ui ->
+        for(dark in listOf(false,true)) for(font in listOf(1f,2f)) pageHost(width = 320,font = font,height = 1200).use { ui ->
             assertSame(AnimeBangumiAccount.getInstance(ui.activity),AnimeBangumiAccount.getInstance(ui.resourceContext))
             ui.view.setContent { CompositionLocalProvider(LocalDensity provides Density(1f,font),LocalResources provides ui.resources,LocalContext provides ui.resourceContext) {
                 KiyoriTheme(colorScheme = resolveKiyoriColorScheme(dark)) { com.kiyori.design.theme.KiyoriSettingsTheme {
@@ -876,7 +892,7 @@ class AnimeScreenTest {
             val network = AnimeNetwork(okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
                 chain.proceed(chain.request().newBuilder().url(server.url("/search")).build())
             }.build())
-            host(width = 320,font = 2f).use { ui ->
+            pageHost(width = 320,font = 2f).use { ui ->
                 ui.view.setContent { CompositionLocalProvider(LocalDensity provides Density(1f,2f),LocalResources provides ui.resources,LocalContext provides ui.resourceContext) {
                     KiyoriTheme(colorScheme = resolveKiyoriColorScheme(false)) {
                         val scope = rememberCoroutineScope()
@@ -894,7 +910,7 @@ class AnimeScreenTest {
     }
 
     @Test fun danmakuSettingsPreviewSourceTogglesShieldValidationAndResetUseOneStore() {
-        for(dark in listOf(false,true)) for(font in listOf(1f,2f)) host(width = 320,font = font,dark = dark,height = 1200).use { ui ->
+        for(dark in listOf(false,true)) for(font in listOf(1f,2f)) pageHost(width = 320,font = font,height = 1200).use { ui ->
             val store = com.kiyori.runtime.player.PlayerSettingsStore.getInstance(ui.activity)
             store.setDanmaku(com.ai.assistance.operit.core.player.PlayerDanmakuSettings(blockedWords = "spam",server = "https://example.test"))
             ui.view.setContent { CompositionLocalProvider(LocalDensity provides Density(1f,font),LocalResources provides ui.resources,LocalContext provides ui.resourceContext) {
@@ -928,7 +944,7 @@ class AnimeScreenTest {
     }
 
     @Test fun personalUtilityCardsRemainReadableAtNarrowLargeText() {
-        for(dark in listOf(false,true)) for(font in listOf(1f,2f)) host(width = 320,font = font,dark = dark,height = 1200).use { ui ->
+        for(dark in listOf(false,true)) for(font in listOf(1f,2f)) pageHost(width = 320,font = font,height = 1200).use { ui ->
             for(page in listOf(AnimePage.STORAGE,AnimePage.COLLECTION_SYNC,AnimePage.DEVICE_SYNC,AnimePage.IMAGE_SEARCH)) {
                 ui.view.setContent { CompositionLocalProvider(LocalDensity provides Density(1f,font),LocalResources provides ui.resources,LocalContext provides ui.resourceContext) {
                     KiyoriTheme(colorScheme = resolveKiyoriColorScheme(dark)) {
@@ -942,7 +958,7 @@ class AnimeScreenTest {
     }
 
     @Test fun shortSubjectListsDoNotAutoDrainPagesAndOfferManualPaginationAtLargeFont() {
-        host(width = 320, font = 2f).use { ui ->
+        pageHost(width = 320, font = 2f).use { ui ->
             var requests = 0
             ui.view.setContent {
                 CompositionLocalProvider(LocalDensity provides Density(1f, 2f)) {
@@ -969,7 +985,7 @@ class AnimeScreenTest {
             hasUsableSubscription = true,
             activeSubscriptionName = "DemoSub",
         )
-        host(height = 1200).use { ui ->
+        pageHost(height = 1200).use { ui ->
             ui.view.setContent {
                 CompositionLocalProvider(LocalResources provides ui.resources, LocalContext provides ui.resourceContext) {
                     KiyoriTheme(colorScheme = resolveKiyoriColorScheme(false)) {
@@ -995,10 +1011,18 @@ class AnimeScreenTest {
         }
     }
 
-    private fun host(width: Int = 390,font: Float = 1f,dark: Boolean = false,active: Boolean = true,height: Int = 844,
-        offline: Boolean = true,network: AnimeNetwork? = null): Host {
+    // 页面测试直接挂载目标页面，避免先启动整套索引、Pager 和数据订阅再立即替换。
+    private fun pageHost(width: Int = 390, font: Float = 1f, height: Int = 844): Host {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val ui = Host(controller.get(), width,height,font) { controller.pause().stop().destroy() }
+        controller.get().setContentView(ui.view)
+        controller.visible()
+        return ui
+    }
+
+    private fun host(width: Int = 390,font: Float = 1f,dark: Boolean = false,active: Boolean = true,height: Int = 844,
+        offline: Boolean = true,network: AnimeNetwork? = null): Host {
+        val ui = pageHost(width, font, height)
         ui.view.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, font),LocalIsCurrentScreen provides active,LocalAnimeOpenSettingsHome provides { ui.settingsOpens++ },LocalResources provides ui.resources,LocalContext provides ui.resourceContext) {
                 KiyoriTheme(colorScheme = resolveKiyoriColorScheme(dark)) {
@@ -1006,8 +1030,6 @@ class AnimeScreenTest {
                 }
             }
         }
-        controller.get().setContentView(ui.view)
-        controller.visible()
         ui.settle()
         return ui
     }
@@ -1108,12 +1130,11 @@ class AnimeScreenTest {
             windowViews().forEach(::visitView)
             return result
         }
-        private fun windowViews(): List<View> {
-            val type = Class.forName("android.view.WindowManagerGlobal")
-            val global = type.getDeclaredMethod("getInstance").invoke(null)
-            val field = type.getDeclaredField("mViews").apply { isAccessible = true }
-            return (field.get(global) as List<*>).filterIsInstance<View>()
-        }
+        // 只在当前 Activity 生命周期内复用反射入口，每次仍读取最新窗口。
+        private val windowManagerType = Class.forName("android.view.WindowManagerGlobal")
+        private val windowManager = windowManagerType.getDeclaredMethod("getInstance").invoke(null)
+        private val viewsField = windowManagerType.getDeclaredField("mViews").apply { isAccessible = true }
+        private fun windowViews(): List<View> = (viewsField.get(windowManager) as List<*>).filterIsInstance<View>()
         fun texts() = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
         fun assertThreeCoverColumns(subjects: List<AnimeSubject>) {
             val covers = subjects.take(4).map { subject -> nodes().single {

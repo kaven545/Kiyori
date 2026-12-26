@@ -16,12 +16,14 @@ class DocumentWorkbenchSourceContractTest {
         assertFalse(library.contains("办公工具"))
         assertFalse(library.contains("OutlinedTextField("))
         assertTrue(search.contains("KiyoriFileSearchPage(manager"))
-        assertTrue(search.contains("documentSearch = true, consumeInsets = false"))
+        assertTrue(search.contains("documentSearch = true, consumeInsets = true"))
+        assertTrue(search.contains("WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)"))
+        assertFalse(search.contains(".safeDrawingPadding("))
         assertFalse(search.contains("scanFileManagerCategories("))
         assertFalse(search.contains("catalog.enter("))
         assertTrue(windows.contains("workspace.openedDocuments"))
         assertTrue(windows.contains("workspace.recentlyClosed"))
-        assertTrue(top.contains("WebSessionBrowserWindowCountIcon(count, Modifier.size(KiyoriSearchGeometry.icon.dp))"))
+        assertTrue(top.filterNot(Char::isWhitespace).contains("WebSessionBrowserWindowCountIcon(count=count,modifier=Modifier.size(20.dp),)"))
     }
 
     @Test fun `document settings own an opaque themed page and no caller adds a second safe area`() {
@@ -33,10 +35,15 @@ class DocumentWorkbenchSourceContractTest {
         val shell = File(root, "com/kiyori/app/shell/KiyoriAppShell.kt").readText()
         assertFalse(shell.contains("DocumentSettingsScreen"))
         val host = File(root, "com/kiyori/feature/documents/DocumentWorkbenchHost.kt").readText()
-        val settingsBranch = host.substringAfter("if (settings) {").substringBefore("val viewing =")
+        val settingsBranch = host.substringAfter("if (settings) {").substringBefore("} else {")
         assertTrue(settingsBranch.contains("DocumentSettingsScreen(workspace"))
         assertFalse(settingsBranch.contains("safeDrawingPadding"))
-        assertTrue(host.contains("if (viewing) Modifier else Modifier.safeDrawingPadding()"))
+        // 边到边宿主只处理 IME，安全区由各页的工具栏和共用搜索页消费一次。
+        assertFalse(host.contains(".safeDrawingPadding("))
+        assertTrue(host.contains(".imePadding()"))
+        assertTrue(host.contains(".kiyoriMistBackdrop(mist, appearance = resolvedAppearance)"))
+        val searchPage = File(root, "com/kiyori/app/ai/shell/KiyoriFileSearchPage.kt").readText()
+        assertTrue(searchPage.contains("if (consumeInsets) Modifier.safeDrawingPadding().imePadding() else Modifier"))
     }
 
     @Test fun `one shell host and a distinct office route preserve source without drawer gating`() {

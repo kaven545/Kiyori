@@ -5,6 +5,7 @@ import io.legado.app.domain.model.CacheMaintenanceRules.parseStoredWordCount
 import io.legado.app.domain.model.CacheMaintenanceRules.sumWordCounts
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import java.util.Locale
@@ -14,11 +15,17 @@ import java.util.Locale
  * 什么算孤儿、存的字数能不能还原、大书求和会不会溢出。这里把这些钉死。
  */
 class CacheMaintenanceRulesTest {
+    private val originalLocale = Locale.getDefault()
 
     // formatBytes 走 Locale.getDefault()，不同机器上小数分隔符可能不一致，这里固定住。
     @Before
     fun setUp() {
         Locale.setDefault(Locale.US)
+    }
+
+    @After
+    fun restoreLocale() {
+        Locale.setDefault(originalLocale)
     }
 
     @Test

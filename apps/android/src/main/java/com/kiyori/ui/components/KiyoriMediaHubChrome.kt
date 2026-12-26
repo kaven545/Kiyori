@@ -56,6 +56,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriMistBackdropColors
@@ -91,7 +92,7 @@ internal fun KiyoriMediaTopBar(
 
 /**
  * 媒体模块通用行内搜索顶栏：
- * 40dp 悬浮圆钮返回 + 42dp 悬浮晨雾胶囊搜索框 + 40dp 悬浮圆钮搜索，全站搜索顶栏统一几何与黑白中性色。
+ * 两侧为 40dp 悬浮圆钮，搜索框内清空操作始终预留 48dp 热区，避免输入时跳动。
  */
 @Composable
 internal fun KiyoriMediaSearchTopBar(
@@ -180,8 +181,9 @@ internal fun KiyoriMediaSearchTopBar(
                             }
                         },
                     )
+                    // 扩展的触控边界会和相邻文本框重叠，必须在布局中留出完整的点击区域。
                     Box(
-                        modifier = Modifier.size(40.dp),
+                        modifier = Modifier.size(KiyoriSearchGeometry.trailingAction.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (value.isNotEmpty()) {
@@ -191,7 +193,7 @@ internal fun KiyoriMediaSearchTopBar(
                                     focusRequester.requestFocus()
                                 },
                                 modifier = Modifier
-                                    .size(40.dp)
+                                    .matchParentSize()
                                     .semantics(mergeDescendants = true) {
                                         contentDescription = clearContentDescription
                                     },

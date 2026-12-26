@@ -16,7 +16,7 @@ class KiyoriSettingsDesignContractTest {
     @Test
     fun `canonical settings hosts and card use mist glass backdrop and 20dp frosted edge`() {
         val pageHost = source("ui/components/settings/KiyoriCollapsingSettingsPage.kt")
-        assertTrue(pageHost.contains(".kiyoriMistBackdrop(mistColors)"))
+        assertTrue(pageHost.contains(".kiyoriMistBackdrop(mistColors, appearance = resolvedAppearance)"))
         val cardBlock = pageHost.substringAfter("internal fun KiyoriSettingsGroupCard(")
             .substringBefore("@OptIn(")
         assertTrue(cardBlock.contains("KiyoriUiShapes.groupCard"))
@@ -140,8 +140,12 @@ class KiyoriSettingsDesignContractTest {
         assertTrue(nav.contains("PrimaryDestination.MINI_APP_HOME"))
         assertTrue(nav.contains("PrimaryDestination.FILE_MANAGEMENT_HOME"))
         assertTrue(nav.contains("PrimaryDestination.SETTINGS_HOME"))
-        assertTrue(nav.contains("mistColors.chromeFill"))
-        assertTrue(nav.contains("mistColors.chromeHairline"))
+        assertTrue(nav.contains("KiyoriFloatingCapsuleBottomBar("))
+        assertTrue(nav.contains("KiyoriFloatingCapsuleBottomBarItem("))
+        val capsule = source("ui/components/KiyoriBottomBar.kt").substringAfter("private fun KiyoriFloatingGlassChrome(")
+        assertTrue(capsule.contains("mistColors.cardFallbackFill"))
+        assertTrue(capsule.contains("mistColors.sheetHairline"))
+        assertTrue(capsule.contains(".kiyoriFloatingLiquidGlass("))
         assertFalse(nav.contains("useMistChrome"))
 
         listOf(
@@ -173,8 +177,9 @@ class KiyoriSettingsDesignContractTest {
         val biliBar = source("feature/bilibili/BiliHubScreen.kt")
         assertTrue(biliBar.contains("KiyoriMediaBottomBar("))
         val mediaChrome = source("ui/components/KiyoriMediaHubChrome.kt")
-        assertTrue(mediaChrome.contains("mistColors.chromeFill"))
-        assertTrue(mediaChrome.contains("mistColors.chromeHairline"))
+        assertTrue(mediaChrome.contains("KiyoriFloatingCapsuleBottomBar("))
+        assertTrue(mediaChrome.contains("color = mist.chromeFill"))
+        assertTrue(mediaChrome.contains("BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.chromeHairline)"))
 
         val bangumi = source("feature/bilibili/bangumi/BangumiScreen.kt")
         assertTrue(bangumi.contains("KiyoriGlassCard(") || bangumi.contains("mistColors.cardHairline"))

@@ -199,6 +199,8 @@ class ImageGenerationUiTest {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         controller.get().intent = android.content.Intent().putExtra("kiyori.appearance.dark", dark)
             .putExtra("kiyori.appearance.scale", appearanceScale)
+            // 独立进程主题从 Intent 建立自己的外观，Bitmap 软件画布不支持实时玻璃。
+            .putExtra("kiyori.appearance.liquidGlassEnabled", false)
         com.abrah.nightmare.embedded.ImageGenerationDesign.install(KiyoriImageGenerationChrome)
         val view = ComposeView(controller.get())
         view.setContent {

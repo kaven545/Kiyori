@@ -23,6 +23,7 @@ import com.kiyori.data.imageprocessing.*
 import com.kiyori.design.theme.KiyoriDarkColorScheme
 import com.kiyori.design.theme.KiyoriLightColorScheme
 import com.kiyori.design.theme.KiyoriTheme
+import com.kiyori.design.theme.softwareCanvasAppearance
 import com.kiyori.design.theme.ProvideKiyoriReducedMotion
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -332,7 +333,11 @@ class ImageEditorLayoutTest {
             }
         }
         view.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(1f, fontScale), LocalResources provides resources) {
+            CompositionLocalProvider(
+                LocalDensity provides Density(1f, fontScale),
+                LocalResources provides resources,
+                softwareCanvasAppearance(dark),
+            ) {
                 KiyoriTheme(colorScheme = if (dark) KiyoriDarkColorScheme else KiyoriLightColorScheme) {
                     ProvideKiyoriReducedMotion(reducedMotion) {
                         ImageEditorScreen(initialTool = tool, vmOverride = vm)

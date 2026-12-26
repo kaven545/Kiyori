@@ -103,6 +103,7 @@ ctest --test-dir work/quickjs-host --output-on-failure
 - 翻译资源：运行 AAPT2 resource compile 检查资源语法，不执行 resource link 或完整 Android 构建
 - Kotlin/Java 和普通 Android 资源：运行 JVM unit tests 与 Android lint
 - Native、Gradle 和构建输入：运行 assemble、JVM unit tests 与 Android lint
+- 阅读模块与共享 Gradle 输入变更时，完整 PR 检查追加 `:reader:testDebugUnitTest`。Android Build 的 JVM 步骤也覆盖阅读模块。全量结果需合并 `testDebugPureJvmUnitTest` 与 `testDebugUnitTest` 两份 XML 目录，定向 `--tests` 只读后者。
 - `buildSrc/**`：进入完整 Android lane；任务行为测试由 `:buildSrc:test` 执行，应用注册和 Variant 接线由 APK 构建验证
 - `tools/mcp_bridge/**`：进入完整 Android lane；先按 lockfile 构建并同步 bridge 资产，运行本地
   stdio/Streamable HTTP/SSE 行为测试，再核对已提交资产无生成漂移。Android Build 使用相同入口。

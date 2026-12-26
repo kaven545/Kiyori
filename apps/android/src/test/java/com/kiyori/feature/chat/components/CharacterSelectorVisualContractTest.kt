@@ -46,7 +46,7 @@ class CharacterSelectorVisualContractTest {
     }
 
     @Test
-    fun `collapsed character button uses blue default avatar and preserves custom image`() {
+    fun `collapsed character button uses account role for default avatar and preserves custom image`() {
         val source =
             repositoryFile(
                 "apps/android/src/main/java/com/kiyori/feature/chat/components/ChatHeader.kt",
@@ -57,7 +57,8 @@ class CharacterSelectorVisualContractTest {
                 .substringBefore("Text(")
 
         assertFalse(source.contains("KiyoriSemanticTone.PINK"))
-        assertTrue(source.contains("KiyoriSemanticTone.BLUE.resolveColors()"))
+        assertTrue(source.contains("val characterColors = resolveKiyoriIconColors(KiyoriIconRole.ACCOUNT, colorScheme)"))
+        assertTrue(source.contains("val characterAvatarInk = if (useSemanticColor) characterColors.icon else secondaryInk"))
         assertTrue(characterSwitcher.contains("activeCharacterAvatarUri == null"))
         assertTrue(characterSwitcher.contains("characterColors.container"))
         assertTrue(characterSwitcher.contains("Color.Transparent"))

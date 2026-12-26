@@ -16,7 +16,7 @@ import com.kiyori.platform.util.stream.Stream
 import com.kiyori.platform.util.stream.TextStreamEventCarrier
 import com.kiyori.platform.util.stream.TextStreamEventType
 import com.kiyori.platform.util.stream.TextStreamRevisionTracker
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -42,7 +42,7 @@ import java.util.concurrent.atomic.AtomicInteger
 @Config(manifest = Config.NONE)
 class ProviderRetryRollbackTest {
     @Test
-    fun `an interrupted submitted response keeps partial output and never resubmits`() = runBlocking {
+    fun `an interrupted submitted response keeps partial output and never resubmits`() = runTest {
         val attempts = AtomicInteger(0)
         val provider = providerFor(attempts) { abortedStream(ABORTED_FIRST_TEXT) }
         Mockito.mockStatic(KiyoriLogger::class.java).use {
@@ -63,7 +63,7 @@ class ProviderRetryRollbackTest {
     }
 
     @Test
-    fun `safe retries before submission publish absolute rollback offsets`() = runBlocking {
+    fun `safe retries before submission publish absolute rollback offsets`() = runTest {
         val attempts = AtomicInteger(0)
         val provider = providerFor(attempts, preSubmissionFailures = 2) { attempt ->
             if (attempt <= 2) throw java.io.IOException("connection failed before submission")
@@ -111,13 +111,16 @@ class ProviderRetryRollbackTest {
                     }
                 )
                 .build()
-        return OpenAIProvider(
+        // 拦截器直接给出响应。沿用收集协程的测试时钟推进退避，仍走真实重试与回滚策略。
+        return object : OpenAIProvider(
             apiEndpoint = "https://example.test/v1/chat/completions",
             apiKeyProvider = SingleApiKeyProvider("test-key"),
             modelName = "gpt-test",
             client = client,
             providerType = ApiProviderType.OPENAI
-        )
+        ) {
+            override val responseExecutionDispatcher = kotlinx.coroutines.Dispatchers.Unconfined
+        }
     }
 
     private suspend fun send(provider: OpenAIProvider): Stream<String> {

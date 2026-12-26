@@ -54,6 +54,7 @@ on:
       - package-lock.json
       - npm-shrinkwrap.json
       - libraries/quickjs/**
+      - libraries/reader/**
       - libraries/nightmare/**
       - tools/nightmare_mobile/**
       - libraries/webtoapp/**
@@ -66,6 +67,7 @@ on:
       - ci/test/test_android_audit.py
       - ci/test/test_android_export.py
       - ci/test/test_android_build_mode.py
+      - ci/test/test_select_targeted_tests.py
       - ci/test/test_application_network_proxy_contract.py
       - libraries/shower/**
       - libraries/terminal/**
@@ -320,7 +322,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -B -m unittest ci.test.test_android_audit ci.test.test_android_export ci.test.test_android_build_mode
+          python3 -B -m unittest ci.test.test_android_audit ci.test.test_android_export ci.test.test_android_build_mode ci.test.test_select_targeted_tests
           python3 -B -m unittest ci.test.test_application_network_proxy_contract
           python3 -B -m unittest discover -s tools/anima -p 'test_quality_matrix.py'
           python3 -B -m unittest discover -s tools/anima -p 'test_analyze_worker_timings.py'
@@ -349,7 +351,7 @@ jobs:
           !cancelled() &&
           steps.gradle-build.outcome == 'success' &&
           (github.event_name == 'push' || inputs.run_unit_tests)
-        run: ./gradlew :nightmare:testDebugUnitTest :webtoapp:testDebugUnitTest :app:testDebugUnitTest --stacktrace --no-build-cache --no-daemon
+        run: ./gradlew :nightmare:testDebugUnitTest :webtoapp:testDebugUnitTest :reader:testDebugUnitTest :app:testDebugUnitTest --stacktrace --no-build-cache --no-daemon
 
       - name: Run Android lint
         if: >-

@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewRootForTest
+import com.kiyori.design.theme.softwareCanvasAppearance
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -64,10 +65,17 @@ class BrowserModalUiTest {
             resources.updateConfiguration(android.content.res.Configuration(resources.configuration).apply { fontScale = font }, resources.displayMetrics)
         }
         private val view = ComposeView(activity.get())
+        // 同一场景窗口尺寸固定，逐帧复用位图，绘制主窗和弹层前各自清空。
+        private val bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
+        private val canvas = android.graphics.Canvas(bitmap)
+        private fun draw(target: View) {
+            bitmap.eraseColor(android.graphics.Color.TRANSPARENT)
+            target.draw(canvas)
+        }
         private val root: View get() = ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }?.window?.decorView ?: view
         fun mount(content: @Composable () -> Unit) {
             view.setContent {
-                CompositionLocalProvider(LocalDensity provides Density(1f, font)) {
+                CompositionLocalProvider(LocalDensity provides Density(1f, font), softwareCanvasAppearance(dark)) {
                     MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
                         KiyoriBrowserTheme { Surface(Modifier.fillMaxSize()) { content() } }
                     }
@@ -87,9 +95,7 @@ class BrowserModalUiTest {
                 (target as? ViewGroup)?.getChildAt(0)?.forceLayout()
                 target.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
                 target.layout(0, 0, width, height)
-                val bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
-                target.draw(android.graphics.Canvas(bitmap))
-                bitmap.recycle()
+                draw(target)
             }
             compose.waitForIdle()
         }
@@ -110,14 +116,19 @@ class BrowserModalUiTest {
             repeat(4) { frame() }
         }
         fun screenshot(name: String) {
-            val bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
-            root.draw(android.graphics.Canvas(bitmap))
+            draw(root)
             val output = File("build/outputs/browser-menu-qa/$name-$width-$height-$font-$dark.png")
             output.parentFile!!.mkdirs()
-            output.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-            bitmap.recycle()
+            output.outputStream().use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
         }
-        override fun close() { view.disposeComposition(); activity.pause().stop().destroy() }
+        override fun close() {
+            try {
+                view.disposeComposition()
+                activity.pause().stop().destroy()
+            } finally {
+                bitmap.recycle()
+            }
+        }
     }
 
     @Test fun `source window exposes initial top and functional scroll handle in light dark and short layouts`() {

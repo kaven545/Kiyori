@@ -158,6 +158,9 @@ class ReaderPresentationTest {
     }
 
     @Test fun hostDesignProjectsShellWithoutMutatingStoredReaderConfiguration() {
+        // API 35 默认使用玻璃顶栏。显式让宿主关闭它，验证阅读本地的 liquid 不会覆盖宿主。
+        ReaderDesignOwner.accept(Intent().putExtra("kiyori.appearance.revision", 1L)
+            .putExtra("kiyori.appearance.liquidGlassEnabled", false))
         val original = AppUiConfiguration().let { it.copy(
             appShell = it.appShell.copy(composeEngine = "miuix", useFloatingBottomBar = true),
             theme = it.theme.copy(enableBlur = true, topBarOpacity = 35, topBarButtonStyle = "liquid",
@@ -183,6 +186,7 @@ class ReaderPresentationTest {
         }
         compose.runOnIdle { assertTrue(checked) }
         assertEquals("miuix", original.appShell.composeEngine)
+        assertEquals("liquid", original.theme.topBarButtonStyle)
         assertTrue(original.appShell.useFloatingBottomBar)
         assertTrue(original.theme.enableBlur)
         assertTrue(original.theme.useFlexibleTopAppBar)
@@ -847,10 +851,8 @@ class ReaderPresentationTest {
             "阅读体验",
             "数据与诊断",
         )
-        expectedGroups.forEach { heading ->
-            compose.onNode(hasText(heading) and isHeading()).performScrollTo().assertExists()
-        }
-
+        // 从页面起点顺序点击。先滚到末组再反向 performScrollTo 会把首行放在悬浮顶栏下。
+        compose.onNodeWithText("界面与交互").assertIsDisplayed()
         listOf(
             "界面与交互",
             "封面外观",
@@ -878,6 +880,9 @@ class ReaderPresentationTest {
             ),
             visited,
         )
+        expectedGroups.forEach { heading ->
+            compose.onNode(hasText(heading) and isHeading()).performScrollTo().assertExists()
+        }
     }
 
     @Test fun otherConfigOmitsConflictingLocalLanguageSelectorInEmbeddedMode() {
@@ -948,6 +953,7 @@ class ReaderPresentationTest {
         var observedPrimary: Color? = null
         var observedBackdrop: Color? = null
         var observedMediumShape: androidx.compose.ui.graphics.Shape? = null
+        var observedButtonStyle: String? = null
 
         compose.setContent {
             CompositionLocalProvider(
@@ -958,7 +964,9 @@ class ReaderPresentationTest {
                     val primary = LegadoTheme.colorScheme.primary
                     val mist = LocalReaderMistTokens.current
                     val medium = MaterialTheme.shapes.medium
+                    val buttonStyle = LocalAppUiConfiguration.current.theme.topBarButtonStyle
                     SideEffect {
+                        observedButtonStyle = buttonStyle
                         observedPrimary = primary
                         observedBackdrop = mist?.backdropTop
                         observedMediumShape = medium
@@ -970,6 +978,7 @@ class ReaderPresentationTest {
 
         compose.runOnIdle {
             assertEquals(packAPrimary, observedPrimary)
+            assertEquals("liquid", observedButtonStyle)
             assertEquals(packABackdrop, observedBackdrop)
             assertEquals(RoundedCornerShape(12.dp), observedMediumShape)
         }
@@ -981,12 +990,14 @@ class ReaderPresentationTest {
                     putExtra("kiyori.appearance.dark", false)
                     putExtra("kiyori.appearance.themePackId", "sakura")
                     putExtra("kiyori.appearance.cornerScale", 1.5f)
+                    putExtra("kiyori.appearance.reduceTransparency", true)
                 }
             )
         }
 
         compose.runOnIdle {
             assertEquals(packBPrimary, observedPrimary)
+            assertEquals("plain", observedButtonStyle)
             assertEquals(packBBackdrop, observedBackdrop)
             assertEquals(RoundedCornerShape(18.dp), observedMediumShape)
         }

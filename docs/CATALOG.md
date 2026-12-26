@@ -43,6 +43,7 @@
 | [2026-12-24-runtime-drawer-plugins-and-sandbox-fs-v2.md](../.agents/project-memory/2026-12-24-runtime-drawer-plugins-and-sandbox-fs-v2.md) | 2026-12-24 扩展归属统一、模型与运行时三卡胶囊抽屉及沙箱目录文件系统 IPC 1.3 |
 | [2026-12-24-tri-runtime-unification-drawer-and-audit-fixes.md](../.agents/project-memory/2026-12-24-tri-runtime-unification-drawer-and-audit-fixes.md) | 2026-12-24 三运行时统一规范、左抽屉重构、审计与办公工具修复 |
 | [2026-12-24-unified-workspace-and-sandbox-storage-governance.md](../.agents/project-memory/2026-12-24-unified-workspace-and-sandbox-storage-governance.md) | 2026-12-24 统一工作区契约、文件管理器工作区分组与配套沙箱存储治理 |
+| [2026-12-25-test-parallelism-and-dsh-controls-kit.md](../.agents/project-memory/2026-12-25-test-parallelism-and-dsh-controls-kit.md) | 2026-12-25 测试并行调优、Android 15 排版修复与 dsh-Go 统一控件库 |
 
 ## .agents/rules
 

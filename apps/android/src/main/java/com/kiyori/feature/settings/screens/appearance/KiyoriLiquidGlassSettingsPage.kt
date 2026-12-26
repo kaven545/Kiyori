@@ -46,8 +46,6 @@ import androidx.compose.material.icons.outlined.Waves
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -84,6 +82,7 @@ import com.kiyori.design.theme.kiyoriTopBarIconPrimary
 import com.kiyori.design.theme.rememberIsPowerSaveMode
 import com.kiyori.design.theme.resolveKiyoriIsDarkSurface
 import com.kiyori.ui.components.KiyoriActionTooltip
+import com.kiyori.ui.components.KiyoriSlider
 import com.kiyori.ui.components.KiyoriSwitch
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -722,15 +721,12 @@ private fun LiquidGlassSliderCard(
                 )
             }
             Spacer(Modifier.height(4.dp))
-            Slider(
+            KiyoriSlider(
                 value = value.coerceIn(valueRange.start, valueRange.endInclusive),
                 onValueChange = onValueChange,
                 valueRange = valueRange,
-                colors = SliderDefaults.colors(
-                    thumbColor = scheme.primary,
-                    activeTrackColor = scheme.primary,
-                    inactiveTrackColor = scheme.primary.copy(alpha = 0.16f),
-                ),
+                accentColor = scheme.primary,
+                inactiveTrackColor = scheme.primary.copy(alpha = 0.16f),
             )
         }
     }

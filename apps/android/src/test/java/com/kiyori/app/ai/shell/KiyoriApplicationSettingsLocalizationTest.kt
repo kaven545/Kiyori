@@ -8,7 +8,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 界面定制 / 数据备份 / 我的账号从硬编码中文收敛为资源，并保持 7 套翻译完整。 */
+/** 界面 / 数据管理 / 账号使用资源标题，并保持 7 套翻译完整。 */
 class KiyoriApplicationSettingsLocalizationTest {
     private val locales =
         listOf(
@@ -160,15 +160,19 @@ class KiyoriApplicationSettingsLocalizationTest {
             )
         }
         val chinese = parsed.getValue("values")
-        assertEquals("界面定制", chinese["kiyori_appearance_settings_title"])
-        assertEquals("数据备份", chinese["kiyori_data_settings_title"])
-        assertEquals("我的账号", chinese["kiyori_account_settings_title"])
+        assertEquals("界面", chinese["kiyori_appearance_settings_title"])
+        assertEquals("数据管理", chinese["kiyori_data_settings_title"])
+        assertEquals("账号", chinese["kiyori_account_settings_title"])
         assertEquals("%1\$d 条对话", chinese["kiyori_data_settings_chat_count"])
         assertEquals("跟随系统", chinese["kiyori_appearance_summary_follow_system"])
         assertTrue(
             "translations must not reuse the Chinese copy",
             locales.filterNot { it == "values" }.all { locale ->
-                parsed.getValue(locale)["kiyori_appearance_settings_title"] != "界面定制"
+                val translated = parsed.getValue(locale)
+                translated["kiyori_appearance_settings_title"] != "界面定制" &&
+                    translated["kiyori_appearance_settings_title"] != "界面" &&
+                    translated["kiyori_data_settings_title"] != "数据管理" &&
+                    translated["kiyori_account_settings_title"] != "账号"
             },
         )
     }

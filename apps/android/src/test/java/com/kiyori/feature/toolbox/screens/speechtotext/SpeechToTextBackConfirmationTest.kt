@@ -2,8 +2,10 @@ package com.kiyori.feature.toolbox.screens.speechtotext
 
 import android.app.Application
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.test.core.app.ApplicationProvider
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.softwareCanvasAppearance
 import com.kiyori.ui.components.NativeDialogHarness
 import com.kiyori.ui.speech.SpeechProfilesState
 import com.kiyori.ui.speech.SpeechProfilesViewModel
@@ -67,7 +69,9 @@ class SpeechToTextBackConfirmationTest {
         return NativeDialogHarness {
             val dispatcher = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
             systemBack = dispatcher::onBackPressed
-            SpeechToTextScreen(onSettings = {}, onBack = { returns++ }, model = model, profilesModel = profilesModel)
+            CompositionLocalProvider(softwareCanvasAppearance(dark = false)) {
+                SpeechToTextScreen(onSettings = {}, onBack = { returns++ }, model = model, profilesModel = profilesModel)
+            }
         }
     }
 

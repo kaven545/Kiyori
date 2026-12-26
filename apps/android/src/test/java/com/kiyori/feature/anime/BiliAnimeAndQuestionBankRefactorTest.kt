@@ -225,6 +225,14 @@ class BiliAnimeAndQuestionBankRefactorTest {
                 assertTrue("搜索清空键应满足 48dp 热区 (dark=$dark)", clearNode.boundsInRoot.width >= 48f && clearNode.boundsInRoot.height >= 48f)
                 rendered.tap(clearNode.boundsInRoot.center.x, clearNode.boundsInRoot.center.y)
                 assertEquals("", searchText)
+                // 重放靠近输入框的一次点击，避免仅语义边界足够而点击被输入框截获。
+                searchText = "芙莉莲"
+                rendered.settle()
+                val clearCenter = rendered.nodes().single {
+                    it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().contains("清空关键词")
+                }.boundsInRoot.center
+                rendered.tap(clearCenter.x - 22f, clearCenter.y)
+                assertEquals("", searchText)
 
                 val chipNodes = nodes.filter { node ->
                     node.config.getOrNull(SemanticsProperties.Role) == Role.RadioButton &&

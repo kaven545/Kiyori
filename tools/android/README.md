@@ -34,6 +34,38 @@ cargo build --locked -p kiyori_search_jni -p kiyori_runtime_jni
 宿主编译不是桌面产品适配。Java 夹具只使用自身测试输入；tokenizer 的真实模型数据仍有单独边界。
 Linux CI 使用宿主 `.so`，Android APK 使用 NDK 构建的 ARM64 `.so`，三者不得混用。
 
+## 本地定向回归
+
+在仓库根目录激活项目 Python 环境。Android 工程工具 `select_targeted_tests.py` 只读路径、测试源码和 Git，逐行打印可复制命令，不执行测试或修改索引。
+
+```powershell
+python -B tools/android/select_targeted_tests.py
+python -B tools/android/select_targeted_tests.py --base HEAD~1
+python -B tools/android/select_targeted_tests.py apps/android/src/main/java/com/kiyori/runtime/api/chat/enhance/MultiServiceManager.kt
+python -B tools/android/select_targeted_tests.py libraries/reader/app/src/test/java/io/legado/app/ui/theme/ReaderPresentationTest.kt tools/android/check_android_mode.py
+python -B -m unittest ci.test.test_select_targeted_tests ci.test.test_android_build_mode
+```
+
+默认取相对 HEAD 的暂存及未暂存差异和未忽略的新文件。重命名按新旧路径分别路由，也可直接传路径列表。
+测试文件取实际包名和类名，生产源码按文件名匹配同模块同前缀的测试，含阅读漫画源码集。
+没有可靠匹配、删除测试、资源或模块配置改动时覆盖该模块全量；根构建配置覆盖三个模块及 Python 门禁。
+Python 优先选 `ci/test` 对应单测，未知工具用 discovery，其他未识别路径按宿主全量处理。
+名称匹配不推导间接调用或跨模块依赖，跨模块行为变更仍需按影响面验证。
+
+阅读全量入口为 `./gradlew :reader:testDebugUnitTest --no-daemon --console=plain`。可复用沙箱的用例和纯 JVM 用例共用热池，修改进程级状态的套件逐类隔离。
+统计全量时合并 `build/android/reader/test-results/` 下的 `testDebugPureJvmUnitTest` 和 `testDebugUnitTest`，按套件及用例名核对。
+显式 `--tests` 只运行后者，不要计入上次全量留下的热池 XML。Windows 可用 `.\gradlew.bat`。
+
+## APK 空洞定位
+
+```powershell
+python -B tools/android/check_android_mode.py build/android/app/outputs/apk/debug/app-debug.apk --show-gaps --max-gap-bytes 1048576
+```
+
+`--show-gaps` 按偏移列出空隙起点、长度与紧随记录。ZIP 局部头内对齐字段、数据描述符、APK 签名块与中央目录分别核算。
+`--max-gap-bytes` 可选，累计空隙超过指定字节数时输出报告并返回 1，示例的 1 MiB 仅用于本地诊断。
+外部填充也可能形成空隙，不能把总数直接当成可回收空间。与相同输入的新打包结果对照定位增量残留，禁止对已签名 APK 原位重写或截断。
+
 ## 构建与核验信息
 
 ```powershell

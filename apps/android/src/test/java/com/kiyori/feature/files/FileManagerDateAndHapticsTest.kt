@@ -134,12 +134,13 @@ class FileManagerDateAndHapticsTest {
             chromeSource.contains("com.kiyori.feature.browser.chrome"),
         )
         assertTrue(
-            "FileManagerChrome must use KiyoriActionBarAction",
-            chromeSource.contains("KiyoriActionBarAction("),
+            "FileManagerChrome must use shared toolbar actions",
+            chromeSource.contains("KiyoriToolbarAction(") && chromeSource.contains("KiyoriCompactTopBar("),
         )
         assertTrue(
-            "FileManagerChrome must use KiyoriActionBarSlot",
-            chromeSource.contains("KiyoriActionBarSlot("),
+            "FileManagerChrome must use shared floating action slots",
+            chromeSource.contains("KiyoriFloatingCapsuleBottomBar {") &&
+                chromeSource.contains("KiyoriFloatingCapsuleBottomBarItem("),
         )
 
         val listItemSource = resolveFilesSource("components/FileListItem.kt").readText()
