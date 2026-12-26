@@ -786,6 +786,23 @@ def adapt_workspace_navigation(path: Path, text: str) -> str:
         text = once(text, '        ViewSwitch(picked, go, hideChat)\n', '')
         text = once(text, 'if (mainView.isCanvas) Row(', '''if (mainView.isCanvas && !logSelected) ViewSwitch(picked, go, hideChat)
         if (mainView.isCanvas && !logSelected) Row(''')
+        text = once(
+            text,
+            '''            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            content = viewsAndModel,
+        )
+    }''',
+            '''            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            content = viewsAndModel,
+        )
+        if (mainView.isCanvas && !logSelected) {
+            androidx.compose.material3.HorizontalDivider(
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
+        }
+    }''',
+        )
         text = once(text, "        if (mainView.isCanvas) RunBar(", """        if (graphShown && logContent == null) {
             com.abrah.nightmare.embedded.CanvasViewMenu(
                 state, types, Modifier.align(Alignment.BottomEnd).padding(bottom = bottomPad + 6.dp, end = 12.dp),

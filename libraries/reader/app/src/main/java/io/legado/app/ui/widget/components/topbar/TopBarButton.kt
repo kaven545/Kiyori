@@ -36,11 +36,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
@@ -119,7 +122,7 @@ private val TopBarButtonStyle.iconSize: Dp
  */
 @Composable
 internal fun topBarActionSpacing(): Dp {
-    if (rememberReaderMistTokens() != null) return 0.dp
+    if (rememberReaderMistTokens() != null) return 6.dp
     val style = currentTopBarButtonStyle()
     return if (style == TopBarButtonStyle.Plain) 4.dp else 8.dp
 }
@@ -168,10 +171,54 @@ internal fun TopBarActionsRow(
     content: @Composable RowScope.() -> Unit
 ) {
     val mistTokens = rememberReaderMistTokens()
+    if (mistTokens != null) {
+        // 嵌入 Kiyori 晨雾模式：对齐宿主 KiyoriTopBarActionCapsule，将 2+ 动作按钮合并为单枚 40dp 悬浮胶囊，
+        // 消除多个独立圆钮以 0dp 紧贴重叠；空槽位自动零宽隐身，交互层完整保留 48dp 纵向热区。
+        val useLiquidGlass = topBarLiquidGlassEnabled()
+        SubcomposeLayout(modifier = modifier) { constraints ->
+            val actionsPlaceable = subcompose("reader_mist_actions") {
+                CompositionLocalProvider(LocalTopBarMergeState provides true) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        content = content,
+                    )
+                }
+            }.single().measure(constraints.copy(minWidth = 0, minHeight = 0))
+            if (actionsPlaceable.width <= 0) {
+                return@SubcomposeLayout layout(0, 0) {}
+            }
+            val visualHeightPx = ReaderMistDimensions.topBarIconButtonVisualSize.roundToPx()
+            val capsuleWidthPx = actionsPlaceable.width.coerceAtLeast(visualHeightPx)
+            val totalHeightPx = maxOf(actionsPlaceable.height, ReaderMistDimensions.touchTargetMin.roundToPx())
+            val backdropPlaceable = subcompose("reader_mist_capsule") {
+                Box(
+                    modifier = if (useLiquidGlass) {
+                        Modifier
+                            .size(width = capsuleWidthPx.toDp(), height = ReaderMistDimensions.topBarIconButtonVisualSize)
+                            .topBarLiquidGlass(CircleShape)
+                    } else {
+                        Modifier
+                            .size(width = capsuleWidthPx.toDp(), height = ReaderMistDimensions.topBarIconButtonVisualSize)
+                            .shadow(elevation = 3.dp, shape = CircleShape)
+                            .clip(CircleShape)
+                            .background(mistTokens.chromeFill, CircleShape)
+                            .border(ReaderMistDimensions.outlineWidth, mistTokens.chromeHairline, CircleShape)
+                    },
+                )
+            }.single().measure(Constraints.fixed(capsuleWidthPx, visualHeightPx))
+            layout(capsuleWidthPx, totalHeightPx) {
+                backdropPlaceable.placeRelative(0, (totalHeightPx - visualHeightPx) / 2)
+                actionsPlaceable.placeRelative(
+                    (capsuleWidthPx - actionsPlaceable.width) / 2,
+                    (totalHeightPx - actionsPlaceable.height) / 2,
+                )
+            }
+        }
+        return
+    }
     val style = currentTopBarButtonStyle()
-    val mergeEnabled = mistTokens == null && LocalAppUiConfiguration.current.theme.mergeTopBarActions
-    val liquidGlassEnabled = mistTokens == null && style == TopBarButtonStyle.LiquidGlass &&
-            topBarLiquidGlassEnabled()
+    val mergeEnabled = LocalAppUiConfiguration.current.theme.mergeTopBarActions
+    val liquidGlassEnabled = style == TopBarButtonStyle.LiquidGlass && topBarLiquidGlassEnabled()
     if (!mergeEnabled || style == TopBarButtonStyle.Plain) {
         Row(
             modifier = modifier,
@@ -231,26 +278,72 @@ private fun TopBarButton(
 ) {
     val mistTokens = rememberReaderMistTokens()
     val isMerged = LocalTopBarMergeState.current
+    val mistLiquidGlass = mistTokens != null && topBarLiquidGlassEnabled()
     val liquidGlassEnabled = mistTokens == null && style == TopBarButtonStyle.LiquidGlass &&
             topBarLiquidGlassEnabled()
-    if (mistTokens != null && !isMerged) {
-        // 嵌入晨雾模式：与 Kiyori 宿主顶栏统一为 48dp 命中区 + 40dp 圆形/胶囊磨砂玻璃表面 + 20dp 图标。
+    if (mistTokens != null && isMerged) {
+        // 合并胶囊内单键：与宿主 KiyoriTopBarActionCapsule 内动作槽对齐，保留 48dp 纵向热区与轻微分隔线。
         val interactionSource = remember { MutableInteractionSource() }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = modifier
+                .sizeIn(
+                    minWidth = 44.dp,
+                    minHeight = ReaderMistDimensions.touchTargetMin,
+                )
+                .mergedDivider()
+                .clip(CircleShape)
+                .combinedClickable(
+                    interactionSource = interactionSource,
+                    indication = ripple(bounded = true),
+                    role = Role.Button,
+                    onLongClick = onLongClick,
+                    onLongClickLabel = onLongClickLabel,
+                    onClick = onClick,
+                )
+                .padding(horizontal = if (text != null) 12.dp else 10.dp),
+        ) {
+            if (text != null) {
+                Text(
+                    text = text,
+                    color = LegadoTheme.colorScheme.onSurface,
+                    style = LegadoTheme.typography.labelLarge,
+                    maxLines = 1,
+                )
+            } else {
+                AppIcon(
+                    imageVector = imageVector,
+                    contentDescription = contentDescription,
+                    tint = LegadoTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(ReaderMistDimensions.topBarIconSize),
+                )
+            }
+        }
+        return
+    }
+    if (mistTokens != null && !isMerged) {
+        // 嵌入晨雾模式独立圆钮（如返回键）：与 Kiyori 宿主顶栏统一为 48dp 命中区 + 40dp 悬浮玻璃圆钮 + 20dp 图标。
+        val interactionSource = remember { MutableInteractionSource() }
+        val glassOrSurfaceModifier = if (mistLiquidGlass) {
+            Modifier.topBarLiquidGlass(CircleShape)
+        } else {
+            Modifier
+                .shadow(elevation = 2.dp, shape = CircleShape)
+                .clip(CircleShape)
+                .background(mistTokens.chromeFill, CircleShape)
+                .border(ReaderMistDimensions.outlineWidth, mistTokens.chromeHairline, CircleShape)
+        }
         val visualModifier = if (text != null) {
             Modifier
                 .widthIn(min = ReaderMistDimensions.topBarIconButtonVisualSize)
                 .height(ReaderMistDimensions.topBarIconButtonVisualSize)
-                .clip(CircleShape)
-                .background(mistTokens.chromeFill, CircleShape)
-                .border(ReaderMistDimensions.outlineWidth, mistTokens.chromeHairline, CircleShape)
+                .then(glassOrSurfaceModifier)
                 .indication(interactionSource, ripple(bounded = true))
                 .padding(horizontal = 12.dp)
         } else {
             Modifier
                 .size(ReaderMistDimensions.topBarIconButtonVisualSize)
-                .clip(CircleShape)
-                .background(mistTokens.chromeFill, CircleShape)
-                .border(ReaderMistDimensions.outlineWidth, mistTokens.chromeHairline, CircleShape)
+                .then(glassOrSurfaceModifier)
                 .indication(interactionSource, ripple(bounded = true))
         }
         Box(

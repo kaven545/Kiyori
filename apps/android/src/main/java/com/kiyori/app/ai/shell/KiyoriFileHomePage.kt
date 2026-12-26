@@ -377,13 +377,11 @@ internal fun KiyoriFileManagementPage(
                         onOpenSettings = onOpenSettings, sessionViewModel = manager, shortcutStart = shortcutScope,
                         onOpenAiDialogue = onOpenAiDialogue, onOpenBrowser = onOpenBrowser, onOpenBrowserUrl = onOpenBrowserUrl)
                     else if (shortcutScope == null || manager == null) {
-                        // 失效入口仍沿用文件页的表面与安全区，避免错误状态露出灰色系统栏。
-                        com.kiyori.ui.components.KiyoriStatusBarSurface()
-                        KiyoriCollapsingSettingsHeader(
-                            title = "快捷访问", onBack = { onPage("quick") },
-                            navigationIcon = KiyoriSettingsNavigationIcon.BACK,
-                            headerAction = null, headerActionWidth = 0.dp, statusBarHeight = 0.dp,
-                            frame = calculateKiyoriSettingsHeaderFrame(1f))
+                        // 失效入口与正常管理页保持一致的透明晨雾顶栏，直接由顶栏消费顶部安全区，避免状态栏两截色。
+                        com.kiyori.ui.components.KiyoriCompactTopBar(
+                            title = "快捷访问",
+                            onBack = { onPage("quick") },
+                        )
                         Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(
                             WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)).padding(16.dp)) {
                             Text("快捷入口已移除或尚未设置保存目录")

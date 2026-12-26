@@ -84,7 +84,8 @@ fun RoundDropdownMenu(
         val colorScheme = rememberOpaqueColorScheme()
         val embeddedKiyori = io.legado.app.embedded.LocalReaderDesign.current != null
         val mist = io.legado.app.ui.theme.rememberReaderMistTokens()
-        val popupContainerColor = mist?.sheetFill ?: LegadoTheme.colorScheme.surfaceContainerHigh
+        // 跨窗 DropdownMenu 无法安全采样宿主背景模糊，统一采用 L2 零透字高实度晨雾面杜绝透字重影。
+        val popupContainerColor = mist?.sheetFallbackFill ?: LegadoTheme.colorScheme.surfaceContainerHigh
         val menuBorder = if (embeddedKiyori) {
             androidx.compose.foundation.BorderStroke(
                 0.5.dp,
@@ -99,6 +100,7 @@ fun RoundDropdownMenu(
             onDismissRequest = onDismissRequest,
             modifier = modifier,
             shape = if (embeddedKiyori) androidx.compose.foundation.shape.RoundedCornerShape(22.dp) else shape,
+            tonalElevation = 0.dp,
             shadowElevation = if (embeddedKiyori) 8.dp else shadowElevation,
             containerColor = popupContainerColor,
             border = menuBorder,
@@ -174,7 +176,8 @@ fun RoundDropdownMenuLazy(
         val colorScheme = rememberOpaqueColorScheme()
         val embeddedKiyori = io.legado.app.embedded.LocalReaderDesign.current != null
         val mist = io.legado.app.ui.theme.rememberReaderMistTokens()
-        val popupContainerColor = mist?.sheetFill ?: LegadoTheme.colorScheme.surfaceContainerHigh
+        // 跨窗 DropdownMenu 无法安全采样宿主背景模糊，统一采用 L2 零透字高实度晨雾面杜绝透字重影。
+        val popupContainerColor = mist?.sheetFallbackFill ?: LegadoTheme.colorScheme.surfaceContainerHigh
         val menuBorder = if (embeddedKiyori) {
             androidx.compose.foundation.BorderStroke(
                 0.5.dp,
@@ -189,6 +192,7 @@ fun RoundDropdownMenuLazy(
             onDismissRequest = onDismissRequest,
             modifier = modifier,
             shape = if (embeddedKiyori) androidx.compose.foundation.shape.RoundedCornerShape(22.dp) else shape,
+            tonalElevation = 0.dp,
             shadowElevation = if (embeddedKiyori) 8.dp else shadowElevation,
             containerColor = popupContainerColor,
             border = menuBorder,

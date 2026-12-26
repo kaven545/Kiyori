@@ -39,7 +39,8 @@ fun GlassTopAppBar(
     val mistTokens = rememberReaderMistTokens()
 
     val containerColor = when {
-        mistTokens != null -> mistTokens.chromeFill
+        // 嵌入 Kiyori 晨雾模式（A 类）：透明悬浮于连续晨雾背景上，不盖实底条或底部分割线。
+        mistTokens != null -> Color.Transparent
         !isMiuix -> GlassTopAppBarDefaults.containerColor()
         else -> GlassTopAppBarDefaults.getMiuixAppBarColor()
     }
@@ -94,12 +95,6 @@ fun GlassTopAppBar(
                     navigationIconContentColor = contentColor,
                     actionIconContentColor = contentColor,
                 )
-            )
-        }
-        if (mistTokens != null) {
-            HorizontalDivider(
-                thickness = ReaderMistDimensions.outlineWidth,
-                color = mistTokens.chromeHairline,
             )
         }
     }

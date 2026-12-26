@@ -84,12 +84,27 @@ fun GlassMediumFlexibleTopAppBar(
         else -> GlassDefaults.secondaryColorOr { GlassTopAppBarDefaults.getMiuixAppBarColor() }
     }
 
-    val finalModifier = if (hazeState != null) {
-        modifier
-            .background(color = animatedColor)
-            .responsiveHazeEffect(state = hazeState)
-    } else {
-        modifier.background(color = animatedColor)
+    val finalModifier = when {
+        mistTokens != null -> {
+            val clampedVeil = scrollFraction.coerceIn(0f, 1f)
+            if (clampedVeil > 0.001f) {
+                modifier.background(
+                    brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                        0f to mistTokens.backdropTop.copy(alpha = clampedVeil * 0.96f),
+                        0.78f to mistTokens.backdropTop.copy(alpha = clampedVeil * 0.86f),
+                        1f to Color.Transparent,
+                    ),
+                )
+            } else {
+                modifier
+            }
+        }
+        hazeState != null -> {
+            modifier
+                .background(color = animatedColor)
+                .responsiveHazeEffect(state = hazeState)
+        }
+        else -> modifier.background(color = animatedColor)
     }
 
     val contentColor = LegadoTheme.colorScheme.onSurface

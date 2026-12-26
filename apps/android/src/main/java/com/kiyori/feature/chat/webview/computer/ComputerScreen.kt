@@ -8,7 +8,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
@@ -22,6 +27,7 @@ import com.ai.assistance.operit.terminal.TerminalManager
 import com.ai.assistance.operit.terminal.main.TerminalScreen
 import com.ai.assistance.operit.terminal.rememberTerminalEnv
 import com.kiyori.integration.ai.ProvideTerminalDrawers
+import com.kiyori.platform.window.KiyoriStatusBarAppearanceOverride
 
 @RequiresApi(Build.VERSION_CODES.O)
 @Composable
@@ -53,12 +59,17 @@ fun ComputerScreen(
     val terminalEnv = rememberTerminalEnv(terminalManager)
     terminalEnv.environmentCategories = com.kiyori.integration.ai.KiyoriEnvironmentCatalog.categories
     
+    // 终端画布固定纯黑背景，显式切换状态栏浅色图标，并让纯黑底延伸至顶部安全区后再绘制标签栏，
+    // 彻底消除“Ubuntu/+ 标签与状态栏时钟/电量重叠”以及黑底黑字不可读问题。
+    KiyoriStatusBarAppearanceOverride(darkIcons = false)
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             // SurfaceView 在厂商合成或 setup 路由切换的瞬间可能暂时没有可见内容；
             // 宿主必须保持不透明，避免下层 AI 对话残影露出。
             .background(Color.Black)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
             // A passive pointer node keeps hit testing on this foreground sibling. It must not
             // consume sub-slop movement: setup/settings need vertical drag accumulation and the
             // ancestor Shell pager intentionally owns horizontal navigation.

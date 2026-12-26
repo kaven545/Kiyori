@@ -87,17 +87,17 @@ internal fun WebSessionBrowserBottomBar(
             menuBaseDescription
         }
     val shouldCapture = rememberShouldRenderRealtimeLiquidGlass()
-    val barBackdrop = if (shouldCapture) com.kiyori.design.theme.rememberKiyoriSolidLayerBackdrop() else null
-    // 安全悬浮胶囊底栏：位于 WebView 下方的独立晨雾承载区内，既具备真实液态玻璃悬浮胶囊视觉，又不遮挡网页底部内容。
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val barBackdrop = if (shouldCapture) com.kiyori.design.theme.rememberKiyoriSolidLayerBackdrop(surfaceColor) else null
+    // B 类纯净画布浏览器底栏：承载区与顶栏保持同一中性 surface 对称配色，避免上白下蓝割裂。
     Box(modifier = modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier
                 .matchParentSize()
                 .then(if (barBackdrop != null) Modifier.layerBackdrop(barBackdrop) else Modifier)
-                .background(MaterialTheme.colorScheme.background)
-                .kiyoriMistBackdrop(mistColors, glow = false),
+                .background(surfaceColor),
         )
-        Box(Modifier.fillMaxWidth().height(KiyoriSurfaceTokens.outlineWidth).background(mistColors.chromeHairline))
+        Box(Modifier.fillMaxWidth().height(KiyoriSurfaceTokens.outlineWidth).background(MaterialTheme.colorScheme.outlineVariant))
         CompositionLocalProvider(LocalLiquidGlassBackdrop provides barBackdrop) {
             KiyoriFloatingCapsuleBottomBar(
                 windowInsets =

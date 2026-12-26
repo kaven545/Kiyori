@@ -69,10 +69,13 @@ fun WtaScreen(
 ) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
-    val screenContent: @Composable () -> Unit = {
+    val useHostMistBackdrop = WebToAppDesign.isInstalled
+    val effectiveContainerColor = if (useHostMistBackdrop) Color.Transparent else containerColor
+
+    val scaffoldContent: @Composable () -> Unit = {
         Scaffold(
             modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-            containerColor = containerColor,
+            containerColor = effectiveContainerColor,
             snackbarHost = {
                 snackbarHostState?.let { state ->
                     SnackbarHost(hostState = state) { data ->
@@ -107,7 +110,7 @@ fun WtaScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(containerColor)
+                    .then(if (useHostMistBackdrop) Modifier else Modifier.background(containerColor))
                     .padding(padding)
                     .then(if (consumeInsets) Modifier.consumeWindowInsets(padding) else Modifier)
                     .padding(contentPadding),
@@ -116,6 +119,16 @@ fun WtaScreen(
                 // 向子内容传递零边距，避免上游页面再次 `.padding(padding)` 造成顶栏下方大片空白。
                 content(PaddingValues(0.dp))
             }
+        }
+    }
+
+    val screenContent: @Composable () -> Unit = {
+        if (useHostMistBackdrop) {
+            WebToAppDesign.MistPageBackdrop(modifier = Modifier.fillMaxSize()) {
+                scaffoldContent()
+            }
+        } else {
+            scaffoldContent()
         }
     }
 

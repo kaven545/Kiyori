@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.SubcomposeLayout
@@ -33,21 +34,20 @@ import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.design.theme.LocalLiquidGlassBackdrop
 import com.kiyori.design.theme.kiyoriFloatingLiquidGlass
-import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriPressScale
-import com.kiyori.design.theme.rememberShouldRenderRealtimeLiquidGlass
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.design.theme.resolveKiyoriIsDarkSurface
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 /** 只在普通标题顶栏内提供紧凑槽位，不影响搜索、正文或底栏按钮。 */
 internal val LocalKiyoriCompactTopBar = compositionLocalOf { false }
 
-/** 顶部安全区的材质与普通顶栏一致；高度读取未被父级消费的 inset，隐藏栏时自然为零。 */
+/**
+ * 顶部安全区独立占位色块（仅用于历史测试兼容）。
+ * 新代码与页面重构禁止将其与下方异色顶栏拼接（否则会产生状态栏与顶栏两截色）；
+ * 应由顶栏容器自身从物理顶边绘制并在内部消费 `WindowInsetsSides.Top + WindowInsetsSides.Horizontal`。
+ */
 @Composable
 internal fun KiyoriStatusBarSurface(
     insets: WindowInsets = WindowInsets.safeDrawing,
@@ -232,6 +232,7 @@ internal fun KiyoriCompactTopBar(
     encapsulateActions: Boolean = true,
     usePlainNavigationIcon: Boolean = false,
     containerColor: Color = Color.Transparent,
+    scrollVeilAlpha: Float = 0f,
     windowInsets: WindowInsets = WindowInsets.safeDrawing.only(
         WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
     ),
@@ -239,124 +240,124 @@ internal fun KiyoriCompactTopBar(
 ) {
     val mist = kiyoriMistBackdropColors()
     val iconInk = com.kiyori.design.theme.kiyoriTopBarIconPrimary()
-    val existingBackdrop = LocalLiquidGlassBackdrop.current
-    val shouldSelfCapture = existingBackdrop == null && rememberShouldRenderRealtimeLiquidGlass()
-    val selfBackdrop = if (shouldSelfCapture) com.kiyori.design.theme.rememberKiyoriSolidLayerBackdrop() else null
-    val effectiveBackdrop = existingBackdrop ?: selfBackdrop
+    val clampedVeil = scrollVeilAlpha.coerceIn(0f, 1f)
+    // 禁止在顶栏内部私自创建 selfBackdrop 重绘无光晕晨雾矩形块：
+    // 否则会在晨雾页切出泛白横条，或在纯白画布页凭空染出蓝色色带。
+    // 需要真实液态玻璃折射的页面应由页面根容器提供兄弟 layerBackdrop，无采样层时悬浮按钮自动平滑降级为 L2 晨雾磨砂。
+    val veilModifier = if (containerColor == Color.Transparent && clampedVeil > 0.001f) {
+        Modifier.background(
+            brush = Brush.verticalGradient(
+                0f to mist.backdropTop.copy(alpha = clampedVeil * 0.96f),
+                0.78f to mist.backdropTop.copy(alpha = clampedVeil * 0.86f),
+                1f to Color.Transparent,
+            ),
+        )
+    } else {
+        Modifier
+    }
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(containerColor),
+            .background(containerColor)
+            .then(veilModifier),
     ) {
-        if (selfBackdrop != null) {
-            // 若调用页尚未提供全局兄弟采样层，由顶栏自身挂载轻量晨雾兄弟采样层，确保左右悬浮按钮始终激活真实液态玻璃。
-            Box(
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
                 modifier = Modifier
-                    .matchParentSize()
-                    .layerBackdrop(selfBackdrop)
-                    .background(if (containerColor != Color.Transparent) containerColor else MaterialTheme.colorScheme.background)
-                    .kiyoriMistBackdrop(mist, glow = false),
-            )
-        }
-        CompositionLocalProvider(LocalLiquidGlassBackdrop provides effectiveBackdrop) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .windowInsetsPadding(windowInsets)
-                        .heightIn(min = 64.dp)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    when {
-                        navigationSlot != null -> navigationSlot()
-                        onBack != null && usePlainNavigationIcon -> {
-                            val backSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                            KiyoriActionTooltip(backContentDescription) {
-                                IconButton(
-                                    onClick = onBack,
-                                    enabled = backEnabled,
-                                    interactionSource = backSource,
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .clip(CircleShape)
-                                        .kiyoriPressScale(backSource),
-                                ) {
-                                    Icon(
-                                        imageVector = backIcon,
-                                        contentDescription = backContentDescription,
-                                        tint = if (backEnabled) iconInk else iconInk.copy(alpha = 0.38f),
-                                        modifier = Modifier.size(21.dp),
-                                    )
-                                }
+                    .fillMaxWidth()
+                    .windowInsetsPadding(windowInsets)
+                    .heightIn(min = 64.dp)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                when {
+                    navigationSlot != null -> navigationSlot()
+                    onBack != null && usePlainNavigationIcon -> {
+                        val backSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                        KiyoriActionTooltip(backContentDescription) {
+                            IconButton(
+                                onClick = onBack,
+                                enabled = backEnabled,
+                                interactionSource = backSource,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .kiyoriPressScale(backSource),
+                            ) {
+                                Icon(
+                                    imageVector = backIcon,
+                                    contentDescription = backContentDescription,
+                                    tint = if (backEnabled) iconInk else iconInk.copy(alpha = 0.38f),
+                                    modifier = Modifier.size(21.dp),
+                                )
                             }
                         }
-                        onBack != null -> KiyoriGlassIconButton(
-                            icon = backIcon,
-                            contentDescription = backContentDescription,
-                            onClick = onBack,
-                            enabled = backEnabled,
-                        )
                     }
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(
-                                start = if (navigationSlot == null && onBack == null) 8.dp else 4.dp,
-                                end = 4.dp,
-                            ),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        if (titleContent != null) {
-                            titleContent()
-                        } else {
-                            Column {
+                    onBack != null -> KiyoriGlassIconButton(
+                        icon = backIcon,
+                        contentDescription = backContentDescription,
+                        onClick = onBack,
+                        enabled = backEnabled,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(
+                            start = if (navigationSlot == null && onBack == null) 8.dp else 4.dp,
+                            end = 4.dp,
+                        ),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (titleContent != null) {
+                        titleContent()
+                    } else {
+                        Column {
+                            Text(
+                                text = title,
+                                modifier = Modifier.semantics { heading() },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (!subtitle.isNullOrBlank()) {
                                 Text(
-                                    text = title,
-                                    modifier = Modifier.semantics { heading() },
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                if (!subtitle.isNullOrBlank()) {
-                                    Text(
-                                        text = subtitle,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    if (actions != null) {
-                        if (encapsulateActions) {
-                            KiyoriTopBarActionCapsule(content = actions)
-                        } else {
-                            CompositionLocalProvider(
-                                LocalKiyoriCompactTopBar provides true,
-                                LocalContentColor provides iconInk,
-                                LocalMinimumInteractiveComponentSize provides KiyoriTopBarGeometry.action.dp,
-                            ) {
-                                Row(
-                                    modifier = Modifier.heightIn(min = 48.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    content = actions,
-                                )
                             }
                         }
                     }
                 }
-                if (showBottomHairline) {
-                    HorizontalDivider(
-                        thickness = KiyoriSurfaceTokens.outlineWidth,
-                        color = mist.chromeHairline,
-                    )
+                if (actions != null) {
+                    if (encapsulateActions) {
+                        KiyoriTopBarActionCapsule(content = actions)
+                    } else {
+                        CompositionLocalProvider(
+                            LocalKiyoriCompactTopBar provides true,
+                            LocalContentColor provides iconInk,
+                            LocalMinimumInteractiveComponentSize provides KiyoriTopBarGeometry.action.dp,
+                        ) {
+                            Row(
+                                modifier = Modifier.heightIn(min = 48.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                content = actions,
+                            )
+                        }
+                    }
                 }
+            }
+            if (showBottomHairline) {
+                HorizontalDivider(
+                    thickness = KiyoriSurfaceTokens.outlineWidth,
+                    color = mist.chromeHairline,
+                )
             }
         }
     }

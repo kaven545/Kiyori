@@ -83,13 +83,14 @@ internal fun FileManagerCategoryBrowseTopBar(category: FileManagerCategory, grid
 @OptIn(ExperimentalMaterial3Api::class)
 internal fun FileManagerCategorySelectionTopBar(count: Int, onSelectAll: () -> Unit, onCancel: () -> Unit,
     canSelectAll: Boolean = true, containerColor: Color = kiyoriMistBackdropColors().chromeFill,
-    contentColor: Color = MaterialTheme.colorScheme.onSurface) {
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
+    windowInsets: WindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)) {
     val accent = kiyoriFolderColors().icon
     val mist = kiyoriMistBackdropColors()
     Column(Modifier.fillMaxWidth()) {
         Surface(color = containerColor, contentColor = contentColor) {
             // 与普通 TopAppBar 使用同一个高度和系统 inset，切换选择态时下方内容不移动。
-            Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+            Box(Modifier.fillMaxWidth().windowInsetsPadding(windowInsets)
                 .height(TopAppBarDefaults.TopAppBarExpandedHeight).padding(horizontal = 4.dp)) {
                 TextButton(onClick = onSelectAll, enabled = canSelectAll, shape = KiyoriUiShapes.control, modifier = Modifier.align(Alignment.CenterStart).heightIn(min = 48.dp)) {
                     Text("全选", color = accent.copy(alpha = if (canSelectAll) 1f else 0.38f), style = MaterialTheme.typography.bodyLarge)

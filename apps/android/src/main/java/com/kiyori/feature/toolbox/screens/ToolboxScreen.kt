@@ -25,7 +25,8 @@ import com.kiyori.feature.toolbox.screens.uidebugger.UIDebuggerScreen
  */
 @Composable
 internal fun ToolboxToolBody(content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxSize().kiyoriMistBackdrop(kiyoriMistBackdropColors())) { content() }
+    // 顶层 AppContent 已从 y = 0 铺设整页连续晨雾画布，工具正文不再重绘第二层渐变造成顶栏下缘色差接缝。
+    Box(Modifier.fillMaxSize()) { content() }
 }
 
 /** 显示文件管理器工具屏幕 */

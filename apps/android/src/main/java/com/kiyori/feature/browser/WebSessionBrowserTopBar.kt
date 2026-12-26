@@ -188,7 +188,7 @@ internal fun WebSessionBrowserTopBar(
     )
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = mistColors.chromeFallbackFill,
+        color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
@@ -580,17 +580,18 @@ private fun WebSessionQuickSearchEngineChip(
     }
 }
 
-/** 两种地址栏共享同一安全区。采样源只绘制原生晨雾背景，隔离网页、文字与浮动操作。 */
+/** B 类纯净画布浏览器顶栏：状态栏与地址栏共用同一中性 surface，隔离任意网页配色并消除两截色。 */
 @Composable
 private fun BrowserChromeLayer(modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
-    val mist = kiyoriMistBackdropColors()
     val backdrop = if (com.kiyori.design.theme.rememberShouldRenderRealtimeLiquidGlass())
-        com.kiyori.design.theme.rememberKiyoriSolidLayerBackdrop() else null
+        com.kiyori.design.theme.rememberKiyoriSolidLayerBackdrop(MaterialTheme.colorScheme.surface) else null
     Box(modifier) {
-        Box(Modifier.matchParentSize()
-            .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
-            .background(MaterialTheme.colorScheme.background)
-            .kiyoriMistBackdrop(mist, glow = false))
+        Box(
+            Modifier
+                .matchParentSize()
+                .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
+                .background(MaterialTheme.colorScheme.surface),
+        )
         CompositionLocalProvider(LocalLiquidGlassBackdrop provides backdrop) {
             Box(
                 Modifier.fillMaxWidth().windowInsetsPadding(

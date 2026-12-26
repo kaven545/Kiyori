@@ -46,6 +46,7 @@ import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.rememberKiyoriUiTokens
 import com.kiyori.design.theme.resolveKiyoriColorScheme
+import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriDialogOwnsScrim
 import com.kiyori.ui.components.KiyoriDrawerFooter
@@ -419,7 +420,7 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
             keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }))
     }
 
-    /** 首页和三个管理页共用导航槽、文字基线与动作槽；采用透明晨雾铬层。 */
+    /** 首页画布与三个管理页共用导航槽、文字基线与动作槽；背景完全透明以无缝融入宿主画布（画布页纯净实底 / 管理页连续晨雾）。 */
     @Composable override fun TopBar(title: String, onMenu: () -> Unit, modifier: Modifier,
         actions: @Composable () -> Unit) {
         val openDrawerLabel = generationText(NightmareR.string.kiyori_gen_open_drawer)
@@ -531,28 +532,62 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
                     }
                 }
                 if (fixedHeader) {
-                    // 管理列表固定标题与内容起点，统一晨雾玻璃背景，不订阅嵌套滚动。
+                    // A 类沉浸晨雾管理页：全屏铺设连续晨雾背景并通过兄弟层供给真实液态玻璃采样，顶栏直接消费顶部安全区。
                     val mist = kiyoriMistBackdropColors()
-                    Scaffold(Modifier.fillMaxSize().kiyoriMistBackdrop(mist).navigationBarsPadding().imePadding(),
-                        containerColor = androidx.compose.ui.graphics.Color.Transparent,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                        topBar = {
-                            if (onMenu != null) Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(
-                                WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-                                TopBar(title, onMenu) { headerAction?.invoke() }
-                            } else {
-                                KiyoriCompactTopBar(
-                                    title = title,
-                                    onBack = back,
-                                    actions = headerAction?.let { action -> { action() } },
+                    val openDrawerLabel = generationText(NightmareR.string.kiyori_gen_open_drawer)
+                    val shouldCaptureGlass = com.kiyori.design.theme.rememberShouldRenderRealtimeLiquidGlass()
+                    val pageBackdrop = if (shouldCaptureGlass) com.kiyori.design.theme.rememberKiyoriSolidLayerBackdrop() else null
+                    Box(Modifier.fillMaxSize()) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .then(
+                                    if (pageBackdrop != null) Modifier.layerBackdrop(pageBackdrop)
+                                    else Modifier,
                                 )
-                            }
-                        },
-                        content = { padding ->
-                            Box(Modifier.fillMaxSize().windowInsetsPadding(
-                                WindowInsetsSides.Horizontal.let { WindowInsets.safeDrawing.only(it) })) { pageContent(padding) }
-                        })
+                                .background(MaterialTheme.colorScheme.background)
+                                .kiyoriMistBackdrop(mist),
+                        )
+                        CompositionLocalProvider(com.kiyori.design.theme.LocalLiquidGlassBackdrop provides pageBackdrop) {
+                            Scaffold(
+                                Modifier.fillMaxSize().navigationBarsPadding().imePadding(),
+                                containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                                topBar = {
+                                    if (onMenu != null) {
+                                        KiyoriCompactTopBar(
+                                            title = title,
+                                            navigationSlot = {
+                                                KiyoriGlassIconButton(
+                                                    icon = Icons.Outlined.Menu,
+                                                    contentDescription = openDrawerLabel,
+                                                    onClick = onMenu,
+                                                    modifier = Modifier.onGloballyPositioned { coordinates ->
+                                                        val p = coordinates.positionOnScreen()
+                                                        com.abrah.nightmare.ui.ShellAnchors.menu = androidx.compose.ui.geometry.Rect(
+                                                            p.x, p.y, p.x + coordinates.size.width, p.y + coordinates.size.height,
+                                                        )
+                                                    },
+                                                )
+                                            },
+                                            actions = headerAction?.let { action -> { action() } },
+                                        )
+                                    } else {
+                                        KiyoriCompactTopBar(
+                                            title = title,
+                                            onBack = back,
+                                            actions = headerAction?.let { action -> { action() } },
+                                        )
+                                    }
+                                },
+                                content = { padding ->
+                                    Box(Modifier.fillMaxSize().windowInsetsPadding(
+                                        WindowInsetsSides.Horizontal.let { WindowInsets.safeDrawing.only(it) })) { pageContent(padding) }
+                                },
+                            )
+                        }
+                    }
                 } else KiyoriSettingsWorkspacePage(title = page.title ?: title, onBack = back,
                     headerAction = headerAction, content = pageContent)
                 overlay()

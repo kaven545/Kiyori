@@ -54,7 +54,7 @@ fun PageKeyConfigSheet(
     AlertDialog(
         onDismissRequest = onDismissRequest,
         shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
-        containerColor = mist?.sheetFill ?: LegadoTheme.colorScheme.surfaceContainerHigh,
+        containerColor = mist?.sheetFallbackFill ?: LegadoTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = 0.dp,
         title = { ProvideAppDensity { Text(stringResource(R.string.custom_page_key)) } },
         text = {

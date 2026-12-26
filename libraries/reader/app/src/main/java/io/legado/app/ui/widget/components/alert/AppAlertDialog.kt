@@ -102,7 +102,7 @@ fun AppAlertDialog(
                 onDismissRequest = onDismissRequest,
                 modifier = modifier,
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
-                containerColor = mist?.sheetFill ?: LegadoTheme.colorScheme.surfaceContainerHigh,
+                containerColor = mist?.sheetFallbackFill ?: LegadoTheme.colorScheme.surfaceContainerHigh,
                 iconContentColor = LegadoTheme.colorScheme.primary,
                 titleContentColor = LegadoTheme.colorScheme.onSurface,
                 textContentColor = LegadoTheme.colorScheme.onSurfaceVariant,

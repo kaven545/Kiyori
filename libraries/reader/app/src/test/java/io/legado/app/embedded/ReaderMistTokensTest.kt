@@ -38,6 +38,8 @@ class ReaderMistTokensTest {
         assertTrue("Dark chromeFill should be semi-opaque", dark.chromeFill.alpha in 0.6f..0.85f)
         assertTrue("Sheet fill should be denser than card fill", light.sheetFill.alpha > light.cardFill.alpha)
         assertTrue("Dark sheet fill should be denser than card fill", dark.sheetFill.alpha > dark.cardFill.alpha)
+        assertEquals("Light sheetFallbackFill must be fully opaque L2 mist", 1f, light.sheetFallbackFill.alpha, 0.001f)
+        assertEquals("Dark sheetFallbackFill must be fully opaque L2 mist", 1f, dark.sheetFallbackFill.alpha, 0.001f)
         assertTrue(light.cardHairline.alpha > 0f)
         assertTrue(dark.cardHairline.alpha > 0f)
         assertTrue(light.rowDivider.alpha > 0f)

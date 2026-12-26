@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,9 +22,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -204,10 +209,22 @@ internal fun QuestionBankPracticeScreen(
         val mist = kiyoriMistBackdropColors()
 
         Column(Modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
-            // 固定列刷题顶栏：窄屏（<390dp）压缩次级文本并确保“交卷/成绩单”维持 >=48dp 可达触控热区
-            Column(Modifier.fillMaxWidth().background(mist.chromeFill)) {
-                KiyoriStatusBarSurface()
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // B 类纯净刷题顶栏：统一 surface 从状态栏无缝延伸至分隔线，消除状态栏与顶栏两截色；窄屏压缩次级文本并保留 >=48dp 触控热区
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.fillMaxWidth()) {
+                    BoxWithConstraints(
+                        Modifier
+                            .fillMaxWidth()
+                            .windowInsetsPadding(
+                                WindowInsets.safeDrawing.only(
+                                    WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
+                                ),
+                            ),
+                    ) {
                     val narrowPhone = maxWidth < 390.dp
                     Row(
                         modifier = Modifier
@@ -324,6 +341,7 @@ internal fun QuestionBankPracticeScreen(
                     }
                 }
                 HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+                }
             }
 
         // 左右滑动题卡区（仅题卡滑动，顶栏完全静止）

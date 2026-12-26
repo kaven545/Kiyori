@@ -109,6 +109,14 @@ interface WebToAppChrome {
     )
 
     @Composable
+    fun MistPageBackdrop(
+        modifier: Modifier = Modifier,
+        content: @Composable BoxScope.() -> Unit,
+    ) {
+        Box(modifier = modifier, content = content)
+    }
+
+    @Composable
     fun FloatingBackdropBox(
         modifier: Modifier = Modifier,
         content: @Composable BoxScope.() -> Unit,
@@ -400,6 +408,19 @@ object WebToAppDesign {
         placeholder: String = "",
     ) {
         checkNotNull(chrome).SearchField(value, onValueChange, modifier, placeholder)
+    }
+
+    @Composable
+    fun MistPageBackdrop(
+        modifier: Modifier = Modifier,
+        content: @Composable BoxScope.() -> Unit,
+    ) {
+        val host = chrome
+        if (host != null) {
+            host.MistPageBackdrop(modifier, content)
+        } else {
+            Box(modifier = modifier, content = content)
+        }
     }
 
     @Composable

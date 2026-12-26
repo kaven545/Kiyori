@@ -102,6 +102,7 @@ internal fun mistBackdropColorsToReaderMistTokens(mist: KiyoriMistBackdropColors
         sheetHairline = mist.sheetHairline,
         sunkenFill = mist.sunkenFill,
         rowDivider = mist.rowDivider,
+        sheetFallbackFill = mist.sheetFallbackFill,
     )
 
 /** 进程内纯 UI 适配，不初始化宿主的数据库、偏好、网络或下载 owner。 */

@@ -128,16 +128,21 @@ fun RoundDropdownMenuItem(
                 else -> defaultContentColor.copy(alpha = 0.38f)
             }
         }
-        val containerColor = Color.Transparent
+        val embeddedKiyori = io.legado.app.embedded.LocalReaderDesign.current != null
+        val containerColor = if (embeddedKiyori && isSelected) {
+            legadoColorScheme.primary.copy(alpha = 0.12f)
+        } else {
+            Color.Transparent
+        }
 
         Surface(
             onClick = onClick,
             modifier = modifier
-                .padding(horizontal = 8.dp)
+                .padding(horizontal = if (embeddedKiyori) 6.dp else 8.dp)
                 .fillMaxWidth()
                 .semantics { selected = isSelected },
             enabled = enabled,
-            shape = MaterialTheme.shapes.small,
+            shape = if (embeddedKiyori) androidx.compose.foundation.shape.RoundedCornerShape(14.dp) else MaterialTheme.shapes.small,
             color = containerColor,
             contentColor = contentColor,
             interactionSource = interaction

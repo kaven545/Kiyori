@@ -9,14 +9,17 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import com.kyant.backdrop.backdrops.layerBackdrop
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -374,11 +377,48 @@ internal object KiyoriWebToAppChrome : WebToAppChrome {
     }
 
     @Composable
+    override fun MistPageBackdrop(
+        modifier: Modifier,
+        content: @Composable BoxScope.() -> Unit,
+    ) {
+        val mist = com.kiyori.design.theme.kiyoriMistBackdropColors()
+        val resolved = com.kiyori.design.theme.LocalKiyoriResolvedAppearance.current
+        val shouldCapture = com.kiyori.design.theme.rememberShouldRenderRealtimeLiquidGlass()
+        val backdrop = if (shouldCapture) com.kiyori.design.theme.rememberKiyoriSolidLayerBackdrop() else null
+        // A 类整页沉浸晨雾画布：从物理顶边 y=0 延伸至底栏，并通过兄弟 layerBackdrop 供给顶/底栏玻璃折射，
+        // 彻底消除状态栏白条、顶栏灰蓝条与正文晨雾的三层割裂。
+        Box(modifier = modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
+                    .background(MaterialTheme.colorScheme.background)
+                    .kiyoriMistBackdrop(mist, appearance = resolved),
+            )
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.kiyori.design.theme.LocalLiquidGlassBackdrop provides backdrop,
+                androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+            ) {
+                content()
+            }
+        }
+    }
+
+    @Composable
     override fun FloatingBackdropBox(
         modifier: Modifier,
         content: @Composable BoxScope.() -> Unit,
         overlay: @Composable BoxScope.() -> Unit,
     ) {
+        // 若外层 WtaScreen 已提供全屏兄弟采样层，则直接复用避免在顶栏下方重绘第二层渐变；
+        // 独立调用时再自建液态玻璃采样容器。
+        if (com.kiyori.design.theme.LocalLiquidGlassBackdrop.current != null) {
+            Box(modifier = modifier) {
+                content()
+                overlay()
+            }
+            return
+        }
         com.kiyori.design.theme.KiyoriLiquidGlassBackdropBox(
             modifier = modifier.kiyoriMistBackdrop(com.kiyori.design.theme.kiyoriMistBackdropColors()),
             content = content,
@@ -450,7 +490,7 @@ internal object KiyoriWebToAppChrome : WebToAppChrome {
             subtitle = subtitle,
             onBack = onBack,
             titleContent = titleContent,
-            showBottomHairline = true,
+            showBottomHairline = false,
             actions = actions,
             modifier = modifier,
         )

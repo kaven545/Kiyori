@@ -66,19 +66,17 @@ internal fun DocumentTopBar(
 internal fun DocumentLibraryTopBar(count: Int, onBack: () -> Unit, onSearch: () -> Unit,
     onWindows: () -> Unit, backEnabled: Boolean) {
     KiyoriBrowserTheme {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+        KiyoriFileSearchTopBar(
+            onBack = onBack,
+            backLabel = "返回",
+            backEnabled = backEnabled,
+            trailingAction = { DocumentOpenedButton(count, onWindows) },
         ) {
-            KiyoriFileSearchTopBar(onBack, "返回", backEnabled,
-                trailingAction = { DocumentOpenedButton(count, onWindows) }) {
-                Row(Modifier.clickable(role = Role.Button, onClick = onSearch).heightIn(min = KiyoriSearchGeometry.fieldHeight.dp).padding(horizontal = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Outlined.Search, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("搜索文档", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+            Row(Modifier.clickable(role = Role.Button, onClick = onSearch).heightIn(min = KiyoriSearchGeometry.fieldHeight.dp).padding(horizontal = 11.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Outlined.Search, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("搜索文档", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

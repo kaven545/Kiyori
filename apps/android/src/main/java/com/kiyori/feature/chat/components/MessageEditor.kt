@@ -752,7 +752,7 @@ private fun TagEditorDialog(
                                 )
                             }
 
-                            DropdownMenu(
+                            com.kiyori.ui.components.KiyoriPopupMenu(
                                 expanded = tagMenuExpanded,
                                 onDismissRequest = { tagMenuExpanded = false },
                                 modifier = Modifier
@@ -763,11 +763,11 @@ private fun TagEditorDialog(
                                     text = observableResources.getString(R.string.xml_tag_menu_title),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                                 )
-                                HorizontalDivider()
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                                 XmlTagSuggestions.forEach { suggestion ->
-                                    DropdownMenuItem(
+                                    com.kiyori.ui.components.KiyoriMenuItem(
                                         text = {
                                             Column {
                                                 Text(

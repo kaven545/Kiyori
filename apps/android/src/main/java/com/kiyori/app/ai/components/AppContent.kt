@@ -350,7 +350,8 @@ fun AppContent(
                         }
                     )
                     .fillMaxSize(),
-                color = if (isAiChatScreen) Color.Transparent else MaterialTheme.colorScheme.background
+                color = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onSurface,
             ) {
                 if (isLoading) {
                     // 加载中状态

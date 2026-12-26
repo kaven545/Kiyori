@@ -174,7 +174,7 @@ internal fun WebSessionPageSourceEditor(
         // 输入法属于源码 Dialog，必须读取该窗口的 Insets，不能复用后方 Activity 的值。
         val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
         val compact = maxHeight < 500.dp || imeVisible
-        Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
+        Column(modifier = Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
             PageSourceEditorHeader(
                 title = stringResource(R.string.web_session_page_source),
                 changed = state.hasChanges,
@@ -665,7 +665,11 @@ private fun PageSourceEditorHeader(
     val changedColors = KiyoriSemanticTone.ORANGE.resolveColors()
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 4.dp, vertical = 2.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .heightIn(min = 52.dp)
+                .padding(horizontal = 4.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {

@@ -127,24 +127,11 @@ internal fun WeatherSettingsScreen(
                     )
                     .imePadding(),
             ) {
-                KiyoriStatusBarSurface()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp)
-                        .padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回天气")
-                    }
-                    Text(
-                        text = "天气设置与数据源",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f).padding(start = 4.dp),
-                    )
-                }
+                com.kiyori.ui.components.KiyoriCompactTopBar(
+                    title = "天气设置与数据源",
+                    onBack = onBack,
+                    backContentDescription = "返回天气",
+                )
 
                 LazyColumn(
                     modifier = Modifier.weight(1f),

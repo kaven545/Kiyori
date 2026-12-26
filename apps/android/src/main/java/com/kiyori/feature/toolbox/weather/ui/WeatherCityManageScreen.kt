@@ -151,30 +151,11 @@ internal fun WeatherCityManageScreen(
                     )
                     .imePadding(),
             ) {
-                KiyoriStatusBarSurface()
-                // 顶栏
-                Surface(color = mist.chromeFill) {
-                    Column(Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(56.dp)
-                                .padding(horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回天气")
-                            }
-                            Text(
-                                text = "城市管理",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.weight(1f).padding(start = 4.dp),
-                            )
-                        }
-                        HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
-                    }
-                }
+                com.kiyori.ui.components.KiyoriCompactTopBar(
+                    title = "城市管理",
+                    onBack = onBack,
+                    backContentDescription = "返回天气",
+                )
 
                 // 搜索框
                 Box(

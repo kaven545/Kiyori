@@ -121,7 +121,7 @@ internal fun WebSessionUserscriptEditorPage(
         Box(
             modifier = modifier.fillMaxSize().kiyoriMistBackdrop(mist),
         ) {
-        Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+        Column(modifier = Modifier.fillMaxSize()) {
             UserscriptEditorHeader(
                 title =
                     script?.name
@@ -304,7 +304,6 @@ private fun UserscriptEditorHeader(
 ) {
     KiyoriCompactTopBar(
         title = title,
-        windowInsets = WindowInsets(0, 0, 0, 0),
         onBack = onBack,
         backContentDescription = stringResource(R.string.back),
         titleContent = {

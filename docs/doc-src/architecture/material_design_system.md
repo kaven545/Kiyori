@@ -211,6 +211,19 @@ DSL 插件继承宿主主题与控件语义，内容和状态仍由插件契约�
   趋势图分别列出最低、平均、最高和有效点数。局部放大只改变纵轴，保留缺测断点和真实上下界。
   内存曲线保留 MiB 采样，刻度、统计与触摸读数按 GiB 显示。小功率读数以带方向的 mW 显示。
 
+## 顶栏、状态栏延伸与三类画布规范
+
+全站顶栏与状态栏遵循「单层延伸、按画布语义分层」的统一契约，由 `KiyoriTopBarChromeContractTest` 在源码层面防回退：
+
+- **不可违反的底线**：
+  1. 状态栏与顶栏必须属于同一绘制层，从屏幕物理顶边（`y = 0`）连续延伸；禁止在顶栏之前消费 `statusBarsPadding()`/`safeDrawingPadding()` 后再给顶栏涂底色，禁止在生产页面中用 `KiyoriStatusBarSurface()` 单独填白拼接异色顶栏。
+  2. 共享顶栏组件（`KiyoriCompactTopBar`、`KiyoriFileSearchTopBar` 等）严禁在缺少外层 `LocalLiquidGlassBackdrop` 时私自创建 `selfBackdrop` 重绘无光晕 `kiyoriMistBackdrop` 矩形块；需要真实液态玻璃折射的页面由页面根容器提供兄弟 `layerBackdrop`，无采样层时按钮自动平滑降级为 L2 晨雾磨砂，绝不篡改顶栏自身背景色。
+  3. 非高频多键工作台统一使用 40dp 视觉悬浮圆钮/合并胶囊 + 48dp 触控热区，不再手写裸 `Surface(surface)` + 平面 `IconButton`/`TextButton` 顶栏。
+- **三类页面画布与顶栏模式**：
+  - **A 类·沉浸晨雾页（默认，覆盖约 80% 原生页与跨进程管理页）**：设置全系、工具箱、文件首页与分组管理（文件类型/快捷访问/存储位置/AI 项目）、文件搜索与分类浏览、AI 对话与详情（含全屏覆盖的对话详情 5 页签胶囊避让顶部安全区）、负一屏、账号中心、文档库、媒体目录、生图/天气管理页、内置阅读（`:reader` `GlassTopAppBar` 透明融入晨雾 + `TopBarActionsRow` 多键合并悬浮胶囊 + 跨窗 `RoundDropdownMenu`/`AppAlertDialog` 强制使用高实度 `sheetFallbackFill` 杜绝透字重影）以及应用工坊（`:webtoapp` `WtaScreen` 经 `MistPageBackdrop` 全屏铺设连续晨雾并取消顶栏硬分割线）。整页从 `y = 0` 铺设连续 `kiyoriMistBackdrop`，**静止态顶栏完全透明无分界线**，内容上滚 24dp 内渐显羽化晨雾遮罩（`scrollVeilAlpha` / `veilAlpha`）。
+  - **B 类·纯净画布页（内容优先，约 15%）**：内置浏览器（顶栏与底栏承载区对称采用中性 `surface` 隔离任意网页配色）、图片生成主画布（状态栏 + 导航栏 + 分段栏 + 模型选择条一体化）、图片编辑、视频剪辑工作台、文档正文阅读/编辑、源码/脚本编辑器、题库答题页、暗色终端工作区（`ComputerScreen` 声明 `KiyoriStatusBarAppearanceOverride(darkIcons = false)` 并在纯黑底内避让顶部安全区）。顶部状态栏与控制区统一使用纯净中性实底 `MaterialTheme.colorScheme.surface`（或画布 `background`）无缝延伸至 `y = 0`，底部以 `0.5dp` `outlineVariant` 发丝线与下方网页/网格/画布利落分隔，不铺晨雾渐变干扰创作视口。
+  - **C 类·全屏媒体覆盖页（约 5%）**：全屏视频播放器、图片预览、相机取景、天气动态天空主屏。媒体/天空直达物理顶边，顶栏完全透明并叠加轻度顶部渐隐 scrim，通过 `KiyoriStatusBarAppearanceOverride` 显式声明状态栏图标明暗极性。
+
 ## 状态与系统交互
 
 加载要说明正在进行的任务；可知进度用确定进度，未知时用等待说明。
@@ -229,8 +242,7 @@ Insets 由原页面宿主消费一次，IME 不遮挡输入与执行操作。窗
 选择、滚动、播放器或任务；后台页面不能抢占当前 Back 或继续无关高频采样。
 动效解释状态、层级或方向并服从系统动画设置，不能成为唯一状态提示；统一物理曲线、时长阶梯、触控缩放与减速退化规则见 [动效与微交互规范](kiyori_motion_system.md)。
 
-分组页面不得在整页先消费顶部安全区后才绘制白色顶栏。顶部安全区必须绘制同一`surface`，
-工具箱与文件首页通过`KiyoriStatusBarSurface`绘制剩余安全区，顶栏内容不再重复留白。
+分组页面与沉浸晨雾页不得在整页先消费顶部安全区后才绘制顶栏，也不得使用 `KiyoriStatusBarSurface` 在晨雾或半透顶栏上方拼接纯白状态栏；顶部安全区必须由连续背景或顶栏自身容器从 `y = 0` 统一绘制。
 阅读设置用同样的白色顶栏、浅灰画布与白色分组，维护入口与阅读资料分开。
 
 ## 验证职责

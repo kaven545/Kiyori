@@ -1612,7 +1612,7 @@ private fun BookshelfOverlays(
                         contentDescription = loadingDescription
                     },
                     cornerRadius = if (mistTokens != null) ReaderMistDimensions.groupCardRadius else 12.dp,
-                    containerColor = mistTokens?.sheetFill ?: LegadoTheme.colorScheme.surfaceContainerHigh,
+                    containerColor = mistTokens?.sheetFallbackFill ?: LegadoTheme.colorScheme.surfaceContainerHigh,
                     border = mistTokens?.let {
                         BorderStroke(ReaderMistDimensions.outlineWidth, it.sheetHairline)
                     },

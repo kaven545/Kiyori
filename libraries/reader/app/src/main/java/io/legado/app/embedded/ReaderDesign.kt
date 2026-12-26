@@ -39,6 +39,8 @@ data class ReaderMistTokens(
     val sheetHairline: Color,
     val sunkenFill: Color,
     val rowDivider: Color,
+    /** 跨窗 DropdownMenu / AlertDialog 使用的 L2 零透字高实度晨雾面，杜绝透字重影。 */
+    val sheetFallbackFill: Color = sheetFill.copy(alpha = 1f),
 ) {
     companion object {
         fun light(): ReaderMistTokens {
@@ -58,6 +60,7 @@ data class ReaderMistTokens(
                 sheetHairline = ink.copy(alpha = 0.07f),
                 sunkenFill = Color(0xFF1E232E).copy(alpha = 0.05f),
                 rowDivider = ink.copy(alpha = 0.06f),
+                sheetFallbackFill = mistLow,
             )
         }
 
@@ -78,6 +81,7 @@ data class ReaderMistTokens(
                 sheetHairline = Color.White.copy(alpha = 0.08f),
                 sunkenFill = Color.White.copy(alpha = 0.07f),
                 rowDivider = Color.White.copy(alpha = 0.07f),
+                sheetFallbackFill = sheetDark,
             )
         }
 

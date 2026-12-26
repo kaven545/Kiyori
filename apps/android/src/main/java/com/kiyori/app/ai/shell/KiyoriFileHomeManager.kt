@@ -85,15 +85,30 @@ internal fun KiyoriFileHomeManager(group: String, entries: List<KiyoriFileHomeEn
     var removing by remember { mutableStateOf<FileManagerHomeShortcut?>(null) }
     var coloringEntryId by rememberSaveable { mutableStateOf<String?>(null) }
     var reset by remember { mutableStateOf(false) }
-    // 白色/深色表面先绘制，安全区再进入内容，状态栏与 48dp 紧凑顶栏形成完整背景。
-    Surface(color = MaterialTheme.colorScheme.surface) {
-        Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-            .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onBack, enabled = !dragging) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回文件管理") }
-            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            TextButton({ reset = true }, Modifier.padding(end = 4.dp), enabled = !dragging) { Text("重置", style = MaterialTheme.typography.labelLarge) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val veilAlpha by remember(listState, density) {
+        derivedStateOf {
+            val veilPx = with(density) { 24.dp.toPx() }.coerceAtLeast(1f)
+            if (listState.firstVisibleItemIndex > 0) 1f
+            else (listState.firstVisibleItemScrollOffset / veilPx).coerceIn(0f, 1f)
         }
     }
+    // A 类沉浸晨雾管理页：透明顶栏直接融入连续晨雾画布，滚动时渐显羽化遮罩，消除白顶硬切蓝底。
+    com.kiyori.ui.components.KiyoriCompactTopBar(
+        title = title,
+        onBack = onBack,
+        backContentDescription = "返回文件管理",
+        backEnabled = !dragging,
+        encapsulateActions = false,
+        scrollVeilAlpha = veilAlpha,
+        actions = {
+            com.kiyori.ui.components.KiyoriTopBarActionPill(
+                label = "重置",
+                onClick = { reset = true },
+                enabled = !dragging,
+            )
+        },
+    )
     LazyColumn(state = listState, modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         item("hint") { Text(if (group == "storage" || group == "ai_projects") "长按条目拖动排序，切换开关控制是否在首页显示，松手自动保存。"

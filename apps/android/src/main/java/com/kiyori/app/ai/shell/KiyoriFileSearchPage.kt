@@ -234,20 +234,38 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
         }
     }
     if (foreground) KiyoriStatusBarAppearanceOverride(darkIcons = MaterialTheme.colorScheme.background.luminance() > 0.5f)
-    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-    Box(
+    val topBarInsets = if (consumeInsets) {
+        WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+    } else {
+        WindowInsets(0, 0, 0, 0)
+    }
+    val bottomInsetsModifier = if (consumeInsets) {
         Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .kiyoriMistBackdrop(mist)
-            .then(if (consumeInsets) Modifier.safeDrawingPadding().imePadding() else Modifier),
-    ) {
-        Column(Modifier.fillMaxSize()) {
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+            .imePadding()
+    } else {
+        Modifier
+    }
+    val shouldCaptureGlass = com.kiyori.design.theme.rememberShouldRenderRealtimeLiquidGlass()
+    val pageBackdrop = if (shouldCaptureGlass) com.kiyori.design.theme.rememberKiyoriSolidLayerBackdrop() else null
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .then(if (pageBackdrop != null) Modifier.layerBackdrop(pageBackdrop) else Modifier)
+                .background(MaterialTheme.colorScheme.background)
+                .kiyoriMistBackdrop(mist),
+        )
+        CompositionLocalProvider(com.kiyori.design.theme.LocalLiquidGlassBackdrop provides pageBackdrop) {
+        Column(Modifier.fillMaxSize().then(bottomInsetsModifier)) {
             if (selecting) FileManagerCategorySelectionTopBar(selected.size, ::selectAll, ::leaveSelection, canSelectAll = canSelect,
                 containerColor = mist.chromeFill,
-                contentColor = MaterialTheme.colorScheme.onSurface)
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                windowInsets = topBarInsets)
             else KiyoriFileSearchTopBar(onBack = ::close,
                 backLabel = if (documentSearch) "返回文档工作台" else "返回文件管理",
+                windowInsets = topBarInsets,
                 trailingAction = {
                     if (catalog.loading) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -365,6 +383,7 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
             ))
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (selecting) KiyoriBottomBarGeometry.contentHeight.dp else 0.dp))
+        }
     }
     }
     if (foreground) {
@@ -447,41 +466,40 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
     }
 }
 
-/** 文档入口与实际输入共用几何，切换搜索时不移动返回、搜索框和右侧操作。 */
+/** 文档入口与实际输入共用几何，切换搜索时不移动返回、搜索框和右侧操作；透明融入连续晨雾画布。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun KiyoriFileSearchTopBar(onBack: () -> Unit, backLabel: String, backEnabled: Boolean = true,
-    trailingAction: @Composable () -> Unit, searchContent: @Composable () -> Unit) {
+internal fun KiyoriFileSearchTopBar(
+    onBack: () -> Unit,
+    backLabel: String,
+    backEnabled: Boolean = true,
+    windowInsets: WindowInsets = WindowInsets.safeDrawing.only(
+        WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
+    ),
+    trailingAction: @Composable () -> Unit,
+    searchContent: @Composable () -> Unit,
+) {
     KiyoriSettingsTheme {
         val mist = kiyoriMistBackdropColors()
-        val existingBackdrop = com.kiyori.design.theme.LocalLiquidGlassBackdrop.current
-        val shouldCapture = existingBackdrop == null && com.kiyori.design.theme.rememberShouldRenderRealtimeLiquidGlass()
-        val selfBackdrop = if (shouldCapture) com.kiyori.design.theme.rememberKiyoriSolidLayerBackdrop() else null
-        Box(Modifier.fillMaxWidth()) {
-            if (selfBackdrop != null) {
-                Box(
-                    Modifier
-                        .matchParentSize()
-                        .layerBackdrop(selfBackdrop)
-                        .background(MaterialTheme.colorScheme.background)
-                        .kiyoriMistBackdrop(mist, glow = false),
+        KiyoriSearchTopBar(
+            modifier = Modifier.windowInsetsPadding(windowInsets),
+            leading = {
+                com.kiyori.ui.components.KiyoriGlassIconButton(
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = backLabel,
+                    onClick = onBack,
+                    enabled = backEnabled,
                 )
-            }
-            CompositionLocalProvider(
-                com.kiyori.design.theme.LocalLiquidGlassBackdrop provides (existingBackdrop ?: selfBackdrop),
-            ) {
-                KiyoriSearchTopBar(leading = {
-                    com.kiyori.ui.components.KiyoriGlassIconButton(
-                        icon = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = backLabel,
-                        onClick = onBack,
-                        enabled = backEnabled,
-                    )
-                }, trailing = trailingAction) {
-                    Surface(Modifier.weight(1f), shape = KiyoriUiShapes.pill, color = mist.chromeFill,
-                        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.chromeHairline), content = searchContent)
-                }
-            }
+            },
+            trailing = trailingAction,
+        ) {
+            Surface(
+                Modifier.weight(1f),
+                shape = KiyoriUiShapes.pill,
+                color = mist.chromeFill,
+                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.chromeHairline),
+                content = searchContent,
+            )
         }
     }
 }
